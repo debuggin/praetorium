@@ -63,7 +63,7 @@
 
   const dot = (item: Item): Dot => card({
     id: item.id,
-    w: item.kind === 'epic' ? 250 : 220,
+    w: 220,
     h: 62,
     title: item.title,
     // On a phone the kind of it stands in the sheet.

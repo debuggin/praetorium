@@ -54,6 +54,36 @@ test('two chains meet at the harbour root without changing the counts, filters o
   }
 })
 
+test('in the graph of the order an epic is as large as any other item', async () => {
+  const { page, go, close, wrong } = await still(browser, dist, { viewport: { width: 1920, height: 950 } }, 'light')
+  try {
+    // The nodes are painted: what is noted is the size of each, and the kind that is written in it.
+    await page.addInitScript(() => {
+      const [sizes, kinds] = [new Set<string>(), new Set<string>()]
+      const { roundRect, fillText } = CanvasRenderingContext2D.prototype
+      Object.assign(window, { painted: () => ({ sizes: [...sizes], kinds: [...kinds] }) })
+      CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+        if (r === 10 && h === 62) sizes.add(`${w} by ${h}`)
+        return roundRect.call(this, x, y, w, h, r)
+      }
+      CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
+        const kind = text.match(/^p-\S+ {2}(\w+)/)?.[1]
+        if (kind) kinds.add(kind)
+        return fillText.call(this, text, x, y)
+      }
+    })
+    const epic = open.find((item) => item.kind === 'epic' && open.some((other) => other.place === item.id))!
+    await go(`${STILL.graph}&way=task:${epic.id}`)
+    await page.waitForTimeout(800)
+    const { sizes, kinds } = await page.evaluate(() => (window as unknown as { painted: () => { sizes: string[]; kinds: string[] } }).painted())
+    assert.ok(kinds.includes('epic') && kinds.includes('task'), `${kinds}`)
+    assert.deepEqual(sizes, ['220 by 62'])
+    assert.deepEqual(wrong, [])
+  } finally {
+    await close()
+  }
+})
+
 for (const [width, height] of [[390, 844], [360, 740], [844, 390]]) {
   const on = (name: string, address: string, look: (page: Page) => Promise<void>) =>
     test(`${width} by ${height}: ${name}`, async () => {
