@@ -12,6 +12,8 @@
     group?: string
     /** Its number in a row that is shown, as the longest chain. */
     step?: number
+    /** Its title broken into lines, when the node is made for it. */
+    lines?: string[]
   }
   export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; name?: string; /** Its name is read from `to` to `from`. */ back?: boolean; ends?: [string, string] }
 </script>
@@ -21,6 +23,7 @@
   import { onMount, untrack } from 'svelte'
   import { around, frame, free, hasMap, sees } from '../lib/frame.ts'
   import { look } from '../lib/heat.ts'
+  import { across, LETTERS } from '../lib/cards.ts'
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
   import { drawn as places, intoPanel, keeps } from '../lib/route.svelte.ts'
@@ -44,6 +47,8 @@
     lineOf,
     round = false,
     by = '',
+    near = null,
+    under: covered = 0,
   }: {
     nodes: Dot[]
     lines: Line[]
@@ -62,8 +67,14 @@
     round?: boolean
     /** What the user asked to see: when that changes the graph is laid out at once, and else not under the hand. */
     by?: string
+    /** On a phone: the node at which one begins, near enough to read, since all at once would be dust. What comes first
+        stands above then. */
+    near?: string | null
+    /** So much of the picture is covered from below. */
+    under?: number
   } = $props()
 
+  const upright = $derived(near !== null)
   let box: HTMLDivElement
   let canvas: HTMLCanvasElement
   let map: HTMLCanvasElement
@@ -176,11 +187,11 @@
     waiting = graph
     const plain = graph.nodes.map(({ id, w, h, group }) => ({ id, w, h, group }))
     const gap = graph.lines.some((line) => line.name) ? 190 : undefined
-    worker.postMessage({ n: ++asked, kind: graph.kind, gap, nodes: plain, edges: graph.lines.map(({ from, to }) => ({ from, to })) })
+    worker.postMessage({ n: ++asked, kind: graph.kind, gap, across: upright ? across() : undefined, nodes: plain, edges: graph.lines.map(({ from, to, name }) => ({ from, to, name })) })
   }
   $effect(() => {
     const graph = { nodes, lines, kind }
-    const own = `${kind} ${nodes.map((node) => `${node.id}:${node.w}`).join()} ${lines.map((line) => `${line.from}>${line.to}`).join()}`
+    const own = `${kind}${upright ? across() : ''} ${nodes.map((node) => `${node.id}:${node.w}${upright ? `:${node.h}` : ''}`).join()} ${lines.map((line) => `${line.from}>${line.to}`).join()}`
     const wanted = by
     untrack(() => {
       const same = wanted === asking
@@ -229,6 +240,8 @@
   }
   /** As one sees it on coming in: all of it, or what is chosen when all would be too small to read. */
   function begin(moving = true) {
+    const first = at.has(picked) ? picked : near
+    if (upright && first !== null && at.has(first)) return bring([first], moving)
     if (at.has(picked) && (aimed('all')?.k ?? 1) < WORDS) bring(beside(picked), moving)
     else bring('all', moving)
   }
@@ -249,17 +262,25 @@
   let aim: 'all' | string[] | null = null
   const boxOfNode = (n: number) => ({ x: laid!.x[n], y: laid!.y[n], w: drawn.nodes[n].w, h: drawn.nodes[n].h })
   /** The eye that sees what is aimed at. */
-  function aimed(what: NonNullable<typeof aim>): typeof eye | null {
+  function aimed(what: NonNullable<typeof aim>, moving = true): typeof eye | null {
     if (!laid || !size.w) return null
     if (what === 'all') return frame({ x: 0, y: 0, w: laid.width, h: laid.height }, free(size, false), { x: SIDE, y: 24 }, 1.15)
     const boxes = what.flatMap((id) => at.get(id) ?? []).map(boxOfNode)
     if (!boxes.length) return null
+    if (upright && boxes.length === 1) {
+      // Near enough to read, with room after it for what waits for it.
+      const [k, { x, y, w, h }] = [1, boxes[0]]
+      const high = size.h - covered
+      // To the side one is only taken when it stands outside.
+      const aside = moving && goal.k === k && x - goal.x >= EDGE && x + w - goal.x <= size.w - EDGE
+      return { k, x: aside ? goal.x : x + w / 2 - size.w / 2, y: y - Math.max(12, high * 0.3 - h / 2) }
+    }
     // Beside the steps of a row there is room for their titles; one alone is only brought to where it can be read.
     const steps = what.some((id) => drawn.nodes[at.get(id) ?? -1]?.step)
     return boxes.length > 1 ? frame(around(boxes), free(size, true), steps ? { x: SIDE / 1.5, y: 84 } : { x: 20, y: 20 }, 1.15) : frame(boxes[0], free(size, true), { x: 20, y: 20 }, Math.max(goal.k, 0.8))
   }
   function bring(what: NonNullable<typeof aim>, moving = true) {
-    const to = aimed(what)
+    const to = aimed(what, moving)
     aim = what
     if (to) lead(to, moving)
   }
@@ -276,6 +297,7 @@
   // A node that was chosen and cannot be seen well is travelled to; one that is in sight stays where it is.
   $effect(() => {
     const id = picked
+    void covered
     untrack(() => {
       const n = at.get(id)
       if (ready && n !== undefined) keepSeen(n)
@@ -287,12 +309,13 @@
     if (restore || afresh) return
     // Among those of a row that is shown whole, one is lit and nothing moves.
     if (goal.k > 0.45 || (Array.isArray(aim) && aim.length > 1 && aim.includes(drawn.nodes[n].id))) {
-      if (sees(boxOfNode(n), goal, free(size, true))) return
+      if (sees(boxOfNode(n), goal, upright ? [{ x: 0, y: 0, w: size.w, h: size.h - covered }] : free(size, true), upright ? EDGE : undefined)) return
     }
     bring(beside(drawn.nodes[n].id))
   }
   /** A node with all that is linked to it, when they can be read together; else the node alone. */
   function beside(id: string) {
+    if (upright) return [id]
     const all = [id, ...drawn.lines.flatMap(({ from, to }) => (from === id ? to : to === id ? from : []))]
     return all.length > 1 && (aimed(all)?.k ?? 0) >= WORDS ? all : [id]
   }
@@ -321,6 +344,8 @@
   })
 
   const WORDS = 0.62
+  /** So near to the edge of a phone a card may stand. */
+  const EDGE = 4
   /** The size of a title that is read from far away, and half of what a line of it takes. */
   const [TITLE, HALF] = touch ? [14, 9] : [12.5, 8]
   /** Room at the sides of the whole picture, for the titles of what stands at its edge: in layers that is what comes first. */
@@ -397,14 +422,14 @@
 
     // Links, gathered by their look so that each look is one stroke.
     const strokes = new Map<string, { path: Path2D; colour: string; dashed: boolean; bright: boolean }>()
-    const names: { line: Line; ax: number; ay: number; bx: number; by: number }[] = []
+    const names: { line: Line; ax: number; ay: number; bx: number; by: number; tag?: [number, number] }[] = []
     drawn.lines.forEach((line, e) => {
       const [a, b] = [at.get(line.from), at.get(line.to)]
       if (a === undefined || b === undefined) return
       const [from, to] = [drawn.nodes[a], drawn.nodes[b]]
-      const forward = x[a] + from.w <= x[b]
-      const [ax, ay] = round ? [x[a] + from.w / 2, y[a] + from.h / 2] : [forward ? x[a] + from.w : x[a], y[a] + from.h / 2]
-      const [bx, by] = round ? [x[b] + to.w / 2, y[b] + to.h / 2] : [forward ? x[b] : x[b] + to.w, y[b] + to.h / 2]
+      const forward = upright ? y[a] + from.h <= y[b] : x[a] + from.w <= x[b]
+      const [ax, ay] = upright ? [x[a] + from.w / 2, forward ? y[a] + from.h : y[a]] : round ? [x[a] + from.w / 2, y[a] + from.h / 2] : [forward ? x[a] + from.w : x[a], y[a] + from.h / 2]
+      const [bx, by] = upright ? [x[b] + to.w / 2, forward ? y[b] : y[b] + to.h] : round ? [x[b] + to.w / 2, y[b] + to.h / 2] : [forward ? x[b] : x[b] + to.w, y[b] + to.h / 2]
       if (Math.max(ax, bx) < left - 200 || Math.min(ax, bx) > right + 200) return
       const way = spots ? null : ways[e]
       if (!way && (Math.max(ay, by) < top - 40 || Math.min(ay, by) > bottom + 40)) return
@@ -419,14 +444,20 @@
       else {
         let [px, py] = [ax, ay]
         const step = (qx: number, qy: number) => {
-          const bend = Math.max(18, Math.abs(qx - px) / 2) * (qx >= px ? 1 : -1)
-          path.bezierCurveTo(px + bend, py, qx - bend, qy, qx, qy)
+          if (upright) {
+            const bend = Math.max(14, Math.abs(qy - py) / 2) * (qy >= py ? 1 : -1)
+            path.bezierCurveTo(px, py + bend, qx, qy - bend, qx, qy)
+          } else {
+            const bend = Math.max(18, Math.abs(qx - px) / 2) * (qx >= px ? 1 : -1)
+            path.bezierCurveTo(px + bend, py, qx - bend, qy, qx, qy)
+          }
           ;[px, py] = [qx, qy]
         }
         for (let i = 0; way && i < way.length; i += 2) step(way[i], way[i + 1])
         step(bx, by)
       }
-      if (line.name && k > 0.55) names.push({ line, ax, ay, bx, by })
+      const tag = spots ? undefined : laid!.tags?.[e]
+      if (line.name && k > 0.55 && tag !== null) names.push({ line, ax, ay, bx, by, tag })
     })
     for (const { path, colour: name, dashed, bright } of strokes.values()) {
       // Many links seen at once are a texture, not lines to follow.
@@ -491,13 +522,14 @@
       c.stroke()
       glyph(c, shape, tint, nx + 15, ny + (node.sub === undefined ? node.h / 2 : 15))
       if (node.sub !== undefined) {
-        c.font = '11px "Commit Mono"'
+        c.font = `${upright ? 14 : 11}px "Commit Mono"`
         c.fillStyle = colour('ink-3')
         c.fillText(cut(c, `${node.step ? `${node.step}.  ` : ''}${node.sub}`, node.w - 40), nx + 28, ny + 15)
       }
-      c.font = '500 12.5px "Hanken Grotesk Variable"'
+      c.font = upright ? LETTERS : '500 12.5px "Hanken Grotesk Variable"'
       c.fillStyle = colour(shape === 'dot' || shape === 'bar' ? 'ink-2' : 'ink')
-      if (node.sub === undefined) c.fillText(cut(c, node.title, node.w - 38), nx + 28, ny + node.h / 2)
+      if (node.lines) node.lines.forEach((text, n) => c.fillText(text, nx + 11, ny + 36 + n * 17))
+      else if (node.sub === undefined) c.fillText(cut(c, node.title, node.w - 38), nx + 28, ny + node.h / 2)
       else if (node.h < 60) c.fillText(cut(c, node.title, node.w - 21), nx + 11, ny + 33)
       else wrapped(c, node.title, node.w - 21).lines.forEach((text, n) => c.fillText(text, nx + 11, ny + 32 + n * 16))
     })
@@ -510,10 +542,10 @@
         const [a, b] = [at.get(line.from), at.get(line.to)]
         if (a === undefined || b === undefined) continue
         const [from, to] = [drawn.nodes[a], drawn.nodes[b]]
-        const forward = x[a] + from.w <= x[b]
+        const forward = upright ? y[a] + from.h <= y[b] : x[a] + from.w <= x[b]
         const into = lit ? (lit.has(line.from) && lit.has(line.to) ? hot : null) : line.from === picked || line.to === picked ? hot : joints
         for (const [n, node, right] of [[a, from, forward], [b, to, !forward]] as const) {
-          const [jx, jy] = [x[n] + (right ? node.w : 0), y[n] + node.h / 2]
+          const [jx, jy] = upright ? [x[n] + node.w / 2, y[n] + (right ? node.h : 0)] : [x[n] + (right ? node.w : 0), y[n] + node.h / 2]
           into?.moveTo(jx + 3, jy)
           into?.arc(jx, jy, 3, 0, 7)
         }
@@ -538,8 +570,24 @@
         ends.set(id, (ends.get(id) ?? 0) + 1)
         if (own) (counts.get(id + n) ?? counts.set(id + n, new Set()).get(id + n)!).add(own[n])
       }
-    for (const { line, ax, ay, bx, by } of names) {
+    for (const { line, ax, ay, bx, by, tag: stands } of names) {
       if (lit && !(lit.has(line.from) && lit.has(line.to))) continue
+      if (upright) {
+        // Between two cards that stand one over the other the name has a line of its own, with how many stand at each end.
+        const low = ends.get(line.from)! > ends.get(line.to)!
+        const [tx, ty] = stands ?? (low ? [bx, by - 17] : [ax, ay + 17])
+        const [over, below] = line.ends ?? ['', '']
+        c.font = LETTERS
+        const text = cut(c, [below, line.back ? `↑ ${line.name}` : `↓ ${line.name}`, over].filter(Boolean).join('  '), 200)
+        const width = c.measureText(text).width + 14
+        c.fillStyle = colour('well')
+        c.beginPath()
+        c.roundRect(tx - width / 2, ty - 10, width, 20, 10)
+        c.fill()
+        c.fillStyle = colour('ink-2')
+        c.fillText(text, tx, ty + 0.5)
+        continue
+      }
       const tag = (text: string, tx: number, ty: number, strong: boolean, side = 0) => {
         c.font = strong ? '600 11px "Commit Mono"' : '500 11px "Hanken Grotesk Variable"'
         const width = c.measureText(text).width + 9
@@ -777,9 +825,11 @@
     return -1
   }
 
+  /** Whether one looks from so far away that no box can be read. */
+  const far = $derived(eye.k < WORDS)
   /** Where all is in sight, no map is needed. */
   const whole = $derived(!!laid && eye.x <= 0 && eye.y <= 0 && eye.x + size.w / eye.k >= laid.width && eye.y + size.h / eye.k >= laid.height)
-  const mapped = $derived(!whole && hasMap(size))
+  const mapped = $derived(!whole && !upright && hasMap(size))
   // The copy glyph stands at the right end of the node under the pointer, or of the chosen one.
   const marked = $derived.by(() => {
     void [eye, laid, t]
@@ -933,10 +983,14 @@
   ></canvas>
   {#if marked && !touch}<div class="mark" style:transform="translate({marked.x}px, {marked.y}px)"><Copy line={() => lineOf(marked!.id)} /></div>{/if}
   <div class="tools">
-    <button class="pill tight solid" onclick={() => zoom(0.8)} aria-label="Zoom out">−</button>
-    <button class="pill tight solid" onclick={() => show()}>Show all</button>
-    <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
-    <Again opened />
+    {#if !upright}
+      <button class="pill tight solid" onclick={() => zoom(0.8)} aria-label="Zoom out">−</button>
+      <button class="pill tight solid" onclick={() => show()}>Show all</button>
+      <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
+      <Again opened />
+    {:else if !covered}
+      <button class="pill tight solid" onclick={() => (far ? show([near!]) : show())}>{far ? 'Back to the start' : 'Show all'}</button>
+    {/if}
   </div>
   <canvas class="map" style:visibility={mapped ? undefined : 'hidden'} bind:this={map} width="400" height="240" onpointerdown={mapDown} onpointermove={mapMove} onpointerup={() => (frameGrip = null)} onwheel={mapWheel} aria-hidden="true"></canvas>
   {#if !laid && nodes.length}<div class="wait"><Nothing kind="loading" says="Laying out {nodes.length} nodes" /></div>{/if}

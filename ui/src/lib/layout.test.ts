@@ -65,3 +65,30 @@ test('a tree with many branches is as wide as a screen, and nothing in it covers
   for (let a = 0; a < nodes.length; a++)
     for (let b = 0; b < a; b++) assert.ok(Math.abs(x[a] - x[b]) >= 100 || Math.abs(y[a] - y[b]) >= 30, `${nodes[a].id} and ${nodes[b].id} stand apart`)
 })
+
+test('on a phone what comes first stands above, and thirty followers stand below it no wider than the screen', () => {
+  const followers = Array.from({ length: 30 }, (_, n) => ({ ...box(`f${n}`), h: 40 + (n % 4) * 17 }))
+  const nodes = [box('root'), ...followers, box('last'), box('alone'), box('other')]
+  const edges: Edge[] = [...followers.map(({ id }) => ({ from: 'root', to: id })), ...followers.slice(0, 9).map(({ id }) => ({ from: id, to: 'last' }))]
+  const { x, y, ways } = lay({ kind: 'layers', nodes, edges, across: 2 })
+  const at = (id: string) => nodes.findIndex((node) => node.id === id)
+  for (const { from, to } of edges) assert.ok(y[at(from)] + nodes[at(from)].h < y[at(to)], `${from} is above ${to}`)
+  const own = followers.map(({ id }) => x[at(id)])
+  assert.equal(new Set(own).size, 2)
+  assert.ok(Math.max(...own) + 100 - Math.min(...own) <= 210)
+  for (let a = 0; a < nodes.length; a++)
+    for (let b = 0; b < a; b++) assert.ok(Math.abs(x[a] - x[b]) >= 100 || y[a] >= y[b] + nodes[b].h || y[b] >= y[a] + nodes[a].h, `${a} and ${b} stand apart`)
+  // Lines run between the columns and not through a card.
+  ways.forEach((way, e) => {
+    for (let k = 0; way && k < way.length; k += 2)
+      nodes.forEach((node, n) => assert.ok(!(way[k] > x[n] && way[k] < x[n] + node.w && way[k + 1] > y[n] && way[k + 1] < y[n] + node.h), `${edges[e].from} to ${edges[e].to} passes ${node.id}`))
+  })
+})
+
+test('on a phone links of one name stand together and say it once', () => {
+  const nodes = ['root', 'a', 'b', 'c', 'd'].map(box)
+  const edges: Edge[] = [{ from: 'root', to: 'a', name: 'holds' }, { from: 'root', to: 'b', name: 'calls' }, { from: 'root', to: 'c', name: 'holds' }, { from: 'root', to: 'd', name: 'calls' }]
+  const { y, tags } = lay({ kind: 'layers', nodes, edges, across: 2 })
+  assert.ok(y[1] === y[3] && y[2] === y[4] && y[1] !== y[2])
+  assert.equal(tags!.filter(Boolean).length, 2)
+})

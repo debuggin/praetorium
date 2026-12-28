@@ -1,13 +1,88 @@
 // Lays graphs out. It runs in a worker, so that the page never waits for it.
 
 export type Node = { id: string; w: number; h: number; group?: string }
-export type Edge = { from: string; to: string }
-export type Asked = { kind: 'layers' | 'tree' | 'web'; nodes: Node[]; edges: Edge[]; /** Room between the columns, for links that carry names. */ gap?: number }
-export type Laid = { x: Float64Array; y: Float64Array; ways: (Float64Array | null)[]; width: number; height: number }
+export type Edge = { from: string; to: string; name?: string }
+export type Asked = { kind: 'layers' | 'tree' | 'web'; nodes: Node[]; edges: Edge[]; /** Room between the columns, for links that carry names. */ gap?: number; /** On a phone: what comes first stands above, and so many nodes stand beside each other at most. */ across?: number }
+export type Laid = { x: Float64Array; y: Float64Array; ways: (Float64Array | null)[]; width: number; height: number; /** Where the name of a link stands that says it for a whole block; null when it is said there already. */ tags?: ([number, number] | null | undefined)[] }
 
 const GAP = { x: 84, y: 12, part: 46 }
 
-export function lay({ kind, nodes, edges, gap = GAP.x }: Asked): Laid {
+export const lay = (asked: Asked): Laid => (asked.across ? down(asked.nodes, asked.edges, asked.across) : level(asked))
+
+/** From above to below, for a narrow screen. All that comes after the same things stands in one block of a few columns, so
+    that a node with very many followers has them all below it and not in one row far to the sides; so does what begins
+    before the same things. Within a block what is linked by the same name stands together. */
+function down(nodes: Node[], edges: Edge[], most: number): Laid {
+  const at = new Map(nodes.map((node, n) => [node.id, n]))
+  type Near = { end: string; name: string }[]
+  const [before, after] = [nodes.map((): Near => []), nodes.map((): Near => [])]
+  for (const { from, to, name = '' } of edges) before[at.get(to)!].push({ end: from, name }), after[at.get(from)!].push({ end: to, name })
+  const each = (all: Near, of: 'end' | 'name') => [...new Set(all.map((one) => one[of]))].sort().join()
+  const ends = nodes.map((_, n) => (before[n].length ? `<${each(before[n], 'end')}` : `>${each(after[n], 'end')}`))
+  const names = nodes.map((_, n) => each(before[n].length ? before[n] : after[n], 'name'))
+  const [x, y] = [new Float64Array(nodes.length), new Float64Array(nodes.length)]
+  /** Beside which column a line runs down to a node, whether it can come to it at once, and where the name of its part stands. */
+  const spots = nodes.map(() => ({ block: 0, lane: 0, first: true, last: true, over: 0, under: 0 }))
+  const blocks = [...Map.groupBy(nodes.keys(), (n) => ends[n]).values()].map((mixed, block) => {
+    // What goes on stands last, so that its lines are short.
+    const all = mixed.sort((a, b) => Number(before[a].length && after[a].length) - Number(before[b].length && after[b].length))
+    const wide = Math.max(...all.map((n) => nodes[n].w))
+    const w = Math.min(most, all.length) * (wide + BLOCK.x) - BLOCK.x
+    const parts = [...Map.groupBy(all, (n) => names[n]).values()]
+    const said = parts.some(([n]) => names[n]) && all.length > 1
+    const [head, foot] = ends[all[0]].startsWith('<') ? [said ? BLOCK.head : 0, 0] : [0, said ? BLOCK.head : 0]
+    let top = 0
+    for (const [p, part] of parts.entries()) {
+      const over = top + head / 2 - 4
+      top += head
+      for (let k = 0; k < part.length; k += most) {
+        const row = part.slice(k, k + most)
+        row.forEach((n, column) => {
+          ;[x[n], y[n]] = [column * (wide + BLOCK.x), top]
+          const lane = x[n] + (column < Math.floor(Math.min(most, all.length) / 2) ? wide + BLOCK.x / 2 : -BLOCK.x / 2)
+          Object.assign(spots[n], { block, lane, first: !p && !k, last: p === parts.length - 1 && k + most >= part.length, over })
+        })
+        top += Math.max(...row.map((n) => nodes[n].h)) + BLOCK.y
+      }
+      top += foot
+      for (const n of part) spots[n].under = top - BLOCK.y - foot / 2 + 4
+    }
+    return { w, h: top - BLOCK.y, head, foot }
+  })
+  const joined = new Map<string, number>()
+  const between: Edge[] = []
+  const line = edges.map(({ from, to }) => {
+    const key = `${spots[at.get(from)!].block}>${spots[at.get(to)!].block}`
+    if (!joined.has(key)) joined.set(key, between.push({ from: key.split('>')[0], to: key.split('>')[1] }) - 1)
+    return joined.get(key)!
+  })
+  // The same picture with its sides exchanged, before and after.
+  const laid = level({ kind: 'layers', nodes: blocks.map(({ w, h }, b) => ({ id: String(b), w: h, h: w })), edges: between, gap: edges.some(({ name }) => name) ? BLOCK.named : BLOCK.gap }, true)
+  spots.forEach(({ block }, n) => ((x[n] += laid.y[block]), (y[n] += laid.x[block])))
+  const heard = new Set<string>()
+  const tags: Laid['tags'] = []
+  const ways = edges.map(({ from, to, name }, e) => {
+    const [a, b] = [at.get(from)!, at.get(to)!]
+    const [out, into] = [spots[a], spots[b]]
+    const [ax, ay, bx, by] = [laid.y[out.block], laid.x[out.block], laid.y[into.block], laid.x[into.block]]
+    const way: number[] = []
+    if (!out.last) way.push(ax + out.lane, y[a] + nodes[a].h + BLOCK.y - 4, ax + out.lane, ay + blocks[out.block].h)
+    const through = laid.ways[line[e]]
+    for (let k = 0; through && k < through.length; k += 2) way.push(through[k + 1], through[k])
+    if (!into.first) way.push(bx + into.lane, by, bx + into.lane, y[b] - BLOCK.y + 4)
+    if (name && (blocks[into.block].head || blocks[out.block].foot)) {
+      const [spot, tx, ty] = blocks[into.block].head ? [into, bx, by + into.over] : [out, ax, ay + out.under]
+      const key = `${line[e]} ${ty} ${name}`
+      tags[e] = heard.has(key) ? null : [tx + blocks[spot.block].w / 2, ty]
+      heard.add(key)
+    }
+    return way.length ? Float64Array.from(way) : null
+  })
+  return { x, y, ways, width: laid.height, height: laid.width, tags }
+}
+const BLOCK = { x: 10, y: 26, gap: 44, named: 58, head: 28 }
+
+function level({ kind, nodes, edges, gap = GAP.x }: Asked, close = false): Laid {
   const x = new Float64Array(nodes.length)
   const y = new Float64Array(nodes.length)
   const ways: (Float64Array | null)[] = edges.map(() => null)
@@ -15,7 +90,7 @@ export function lay({ kind, nodes, edges, gap = GAP.x }: Asked): Laid {
   const pairs = edges.map((edge) => [at.get(edge.from) ?? -1, at.get(edge.to) ?? -1] as const)
   if (kind === 'web') web(nodes, pairs, x, y)
   else if (kind === 'tree') tree(nodes, pairs, x, y, ways)
-  else layers(nodes, pairs, x, y, ways, gap)
+  else layers(nodes, pairs, x, y, ways, gap, close)
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
   nodes.forEach((node, n) => {
     left = Math.min(left, x[n])
@@ -53,7 +128,7 @@ function parts(count: number, pairs: (readonly [number, number])[]) {
  * What comes first stands left. Each part is laid out by itself: columns by the longest way to a node, then the order in
  * the columns by the middle of a node's neighbours, with a place kept in between for links that pass a column.
  */
-function layers(nodes: Node[], pairs: (readonly [number, number])[], x: Float64Array, y: Float64Array, ways: (Float64Array | null)[], gap: number) {
+function layers(nodes: Node[], pairs: (readonly [number, number])[], x: Float64Array, y: Float64Array, ways: (Float64Array | null)[], gap: number, close: boolean) {
   const all = parts(nodes.length, pairs)
   const linked = all.filter((part) => part.length > 1)
   const single = all.filter((part) => part.length === 1).map(([n]) => n)
@@ -61,7 +136,7 @@ function layers(nodes: Node[], pairs: (readonly [number, number])[], x: Float64A
   linked.forEach((part, p) => part.forEach((n) => (of[n] = p)))
   const inside: number[][] = linked.map(() => [])
   pairs.forEach(([a, b], e) => a >= 0 && b >= 0 && a !== b && inside[of[a]]?.push(e))
-  const boxes = linked.map((part, p) => ({ part, edges: inside[p], ...one(nodes, part, inside[p], pairs, x, y, ways, gap) }))
+  const boxes = linked.map((part, p) => ({ part, edges: inside[p], ...one(nodes, part, inside[p], pairs, x, y, ways, gap, close) }))
   // What has no link stands in a block of its own, by the group it is in.
   if (single.length) {
     single.sort((a, b) => (nodes[a].group ?? '').localeCompare(nodes[b].group ?? '') || a - b)
@@ -111,9 +186,10 @@ export function pack(boxes: { width: number; height: number }[]): [number, numbe
   return tries.sort((a, b) => a.size - b.size)[0].places
 }
 
+type Spot = { n: number; h: number; before: Spot[]; after: Spot[]; x: number; y: number; place: number }
 function one(
   nodes: Node[], part: number[], edges: number[], pairs: (readonly [number, number])[],
-  x: Float64Array, y: Float64Array, ways: (Float64Array | null)[], gap: number,
+  x: Float64Array, y: Float64Array, ways: (Float64Array | null)[], gap: number, close: boolean,
 ) {
   // Columns. A circle cannot be in pensum; in other graphs the link that closes one is passed over here.
   const next = new Map<number, number[]>(part.map((n) => [n, []]))
@@ -150,8 +226,7 @@ function one(
     const tos = next.get(n)!.filter((to) => rank.get(to)! > rank.get(n)!)
     if (!into.has(n) && tos.length) column.set(n, Math.min(...tos.map((to) => column.get(to)!)) - 1)
   }
-  type Spot = { n: number; h: number; before: Spot[]; after: Spot[]; y: number; place: number }
-  const spot = (n: number, h: number): Spot => ({ n, h, before: [], after: [], y: 0, place: 0 })
+  const spot = (n: number, h: number): Spot => ({ n, h, before: [], after: [], x: 0, y: 0, place: 0 })
   const columns: Spot[][] = Array.from({ length: Math.max(...part.map((n) => column.get(n)!)) + 1 }, () => [])
   const spots = new Map<number, Spot>()
   for (const n of part) {
@@ -227,16 +302,39 @@ function one(
     for (const spot of spots) {
       spot.y -= top
       bottom = Math.max(bottom, spot.y + spot.h)
-      if (spot.n >= 0) (x[spot.n] = lefts[c]), (y[spot.n] = spot.y)
+      spot.x = lefts[c] + (spot.n < 0 ? widths[c] / 2 : 0)
+      if (spot.n >= 0) y[spot.n] = spot.y
     }
   })
+  if (close) nearer(columns, (spot) => (spot.n < 0 ? 0 : nodes[spot.n].w), gap)
+  let right = 0
+  for (const spot of columns.flat()) if (spot.n >= 0) (x[spot.n] = spot.x), (right = Math.max(right, spot.x + nodes[spot.n].w))
   for (const [e, through] of passing) {
     if (!through.length) continue
-    const from = Math.min(column.get(pairs[e][0])!, column.get(pairs[e][1])!)
-    ways[e] = Float64Array.from(through.flatMap((spot, k) => [lefts[from + 1 + k] + widths[from + 1 + k] / 2, spot.y + spot.h / 2]))
+    ways[e] = Float64Array.from(through.flatMap((spot) => [spot.x, spot.y + spot.h / 2]))
     if (column.get(pairs[e][0])! > column.get(pairs[e][1])!) ways[e] = turned(ways[e]!)
   }
-  return { width: lefts[lefts.length - 1] + widths[widths.length - 1], height: bottom }
+  return { width: right, height: bottom }
+}
+
+/** Columns of very unlike widths are left: each spot moves to what comes before it, as far as nothing stands in its way. */
+function nearer(columns: Spot[][], wide: (spot: Spot) => number, gap: number) {
+  const beside = (a: Spot, b: Spot) => a.y < b.y + b.h + GAP.y / 2 && b.y < a.y + a.h + GAP.y / 2
+  const room = (a: Spot, b: Spot) => (a.n < 0 || b.n < 0 ? 16 : gap)
+  const placed: Spot[] = []
+  for (const spots of columns) {
+    for (const spot of spots) {
+      spot.x = 0
+      for (const one of placed) if (beside(one, spot) || spot.before.includes(one)) spot.x = Math.max(spot.x, one.x + wide(one) + room(one, spot))
+    }
+    placed.push(...spots)
+  }
+  // What waits for nothing stands right before what needs it.
+  for (const spot of placed.toReversed()) {
+    if (spot.before.length || !spot.after.length) continue
+    const after = placed.filter((one) => one !== spot && one.x >= spot.x + wide(spot) && (beside(one, spot) || spot.after.includes(one)))
+    spot.x = Math.max(spot.x, Math.min(...after.map((one) => one.x - room(one, spot))) - wide(spot))
+  }
 }
 
 function turned(way: Float64Array) {

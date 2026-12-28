@@ -128,6 +128,32 @@
     scrollbar-width: none;
     white-space: nowrap;
   }
+  /* A graph has all the room there is. */
+  #app .picture {
+    margin: 0 -8px -8px;
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+  #app aside .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+  }
+  #app aside .states {
+    flex-wrap: wrap;
+  }
+  #app aside .key {
+    flex-direction: column;
+    white-space: normal;
+  }
+  /* The panel has the whole width already. */
+  #app .panel .widen {
+    display: none;
+  }
   #app .inner {
     padding: 12px 14px 20px;
   }
@@ -286,9 +312,4 @@
     grid-template-columns: repeat(var(--columns), 300px);
   }
 }
-/* The panel has the whole width there, so nothing is to be made wider. */
-@media (max-width: 1000px) {
-  #app .panel .widen {
-    display: none;
-  }
-}
+

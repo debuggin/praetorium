@@ -148,15 +148,15 @@ test('phone: one finger moves the graph, two zoom it, a tap opens, a long touch 
     assert.doesNotMatch(page.url(), /way=/, 'moving it opens nothing')
 
     const middle = [cx - 40, cy + 50]
-    await send('touchStart', [[middle[0] - 30, middle[1]], [middle[0] + 30, middle[1]]])
-    for (let n = 1; n <= 6; n++) await send('touchMove', [[middle[0] - 30 - n * 5, middle[1]], [middle[0] + 30 + n * 5, middle[1]]])
+    await send('touchStart', [[middle[0] - 60, middle[1]], [middle[0] + 60, middle[1]]])
+    for (let n = 1; n <= 6; n++) await send('touchMove', [[middle[0] - 60 + n * 5, middle[1]], [middle[0] + 60 - n * 5, middle[1]]])
     await send('touchEnd', [])
     await settled()
     const near = await picture()
-    assert.ok(near.width > moved.width * 1.6 && near.width < moved.width * 2.4, `twice as far apart, about twice as large: ${JSON.stringify([moved, near])}`)
+    assert.ok(near.width > moved.width * 0.4 && near.width < moved.width * 0.65, `half as far apart, about half as large: ${JSON.stringify([moved, near])}`)
     assert.doesNotMatch(page.url(), /way=/, 'nor does zooming')
 
-    const on = [area.x + near.left + 15, area.y + near.top + 15] as const
+    const on = [area.x + near.left + 10, area.y + near.top + 10] as const
     await long(...on)
     assert.match((await page.getByRole('tooltip').textContent())!, /Groups of ten pay a fifth less|A refund is paid out twice/)
     assert.doesNotMatch(page.url(), /way=/)

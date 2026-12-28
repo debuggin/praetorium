@@ -4,6 +4,9 @@
   import { data, get, stage, titleOf, type Agent, type Call } from '../lib/data.svelte.ts'
   import { isList, lists, ofAgent, ofCall, startsOf, type Start } from '../lib/begin.ts'
   import { reach } from '../lib/chain.ts'
+  import { card } from '../lib/cards.ts'
+  import { phone } from '../lib/phone.ts'
+  import Near from '../parts/Near.svelte'
   import { linksOf, type Known, type Link } from '../lib/objects.ts'
   import { lineFor } from '../lib/named.svelte.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
@@ -91,11 +94,24 @@
     if (kind === 'code') return { title: id.split('#')[1].split(':')[0], sub: `code  ${id.split('#')[0].split('/').at(-1)}`, state: 'thing' }
     return { title: id, sub: 'project', state: 'thing' }
   }
+  /** On a phone what is chosen stands in the sheet from below, with all it is joined to by the names of the links. */
+  const sheet = $derived(phone.current && route.way.length && shown.things.includes(route.last) ? route.last : '')
+  let covered = $state(0)
+  const joined = $derived.by(() => {
+    void links
+    const all = Map.groupBy(links.get(sheet) ?? [], (link) => (link.from === sheet ? `It ${says[link.name] ?? link.name}` : `What ${says[link.name] ?? link.name} it`))
+    return [...all].map(([name, all]) => ({ name, all: [...new Set(all.map((link) => other(link, sheet)))].map((thing) => ({ thing, name: about(thing).title, state: about(thing).state })) }))
+  })
+  const says: Record<string, string> = { 'claimed by': 'is claimed by', 'made by': 'was made by', 'started by': 'was started by', 'linked to': 'is linked to' }
   const lineOf = (thing: string) => lineFor(thing, known)
   const nodes = $derived.by((): Dot[] => {
     void links
-    const things = shown.things.map((thing) => ({ id: thing, w: 280, h: 62, ...about(thing), weight: thing === drawn.opened[0] ? 9 : 1 }))
-    return [...things, ...shown.rest.map(({ id, left }) => ({ id: `more ${id}`, w: 280, h: 30, title: `${left} more`, state: 'waiting' }))]
+    const things = shown.things.map((thing) => {
+      const own = about(thing)
+      // On a phone its id stands in the sheet.
+      return card({ id: thing, w: 280, h: 62, ...own, sub: phone.current ? own.sub.split('  ').at(-1) : own.sub, weight: thing === drawn.opened[0] ? 9 : 1 })
+    })
+    return [...things, ...shown.rest.map(({ id, left }) => ({ id: `more ${id}`, w: 280, h: 30, title: `${left} more`, state: 'waiting' })).map((dot) => (phone.current ? { ...card(dot), sub: 'not shown yet' } : dot))]
   })
   // What holds, comes before or is rested on stands left of what hangs on it.
   const lines = $derived.by((): Line[] => [
@@ -172,20 +188,27 @@
   })
 </script>
 
-<div class="view">
-  <Side name="Objects" {groups}>{#snippet first()}<h2 class="small quiet kinds">All kinds and their links</h2><Kinds on={list ?? ''} pick={(next) => route.set({ list: next === list ? '' : next, find: '' })} light={(kind) => (pointed = kind)} />
-    {#if list}<input class="field find" placeholder={lists[list].filter} aria-label={lists[list].filter} value={find} oninput={(event) => route.set({ find: event.currentTarget.value }, false)} />{/if}{/snippet}
-    {#if list && starts}<p class="small quiet rest">{!starts.all.length ? 'Nothing found.' : starts.total > Math.min(MOST, starts.all.length) ? `The first ${Math.min(MOST, starts.all.length)} of ${count(starts.total)}. Filter to find others.` : ''}</p>{/if}
-  </Side>
-  <section class="card picture">
-    {#if nodes.length}
+{#snippet facts()}
       <div class="facts bar">
         <p><b>{about(from).title}</b> <span class="quiet">and what hangs on it: {many(shown.things.length, 'object')}, {many(shown.lines.length, 'link')}</span></p>
         <Copy all={() => shown.things.map(lineOf)} n={shown.things.length} says="things around {split(from)[1]}" />
         <States of={kinds} />
-        <span class="small quiet push">A click opens what hangs on a node, a second one folds it away. Dashed is what it has from the one above it.</span>
+        <span class="small quiet push">{phone.current ? 'A tap' : 'A click'} opens what hangs on a node, a second one folds it away. Dashed is what it has from the one above it.</span>
       </div>
-      <Graph by={[...drawn.opened, route.ask('more'), route.ask('hide')].join(' ')} {nodes} {lines} {lit} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick} />
+{/snippet}
+
+<div class="view">
+  <Side name="Objects" {groups}>{#snippet first()}<h2 class="small quiet kinds">All kinds and their links</h2><Kinds on={list ?? ''} pick={(next) => route.set({ list: next === list ? '' : next, find: '' })} light={(kind) => (pointed = kind)} />
+    {#if list}<input class="field find" placeholder={lists[list].filter} aria-label={lists[list].filter} value={find} oninput={(event) => route.set({ find: event.currentTarget.value }, false)} />{/if}{/snippet}
+    {#if list && starts}<p class="small quiet rest">{!starts.all.length ? 'Nothing found.' : starts.total > Math.min(MOST, starts.all.length) ? `The first ${Math.min(MOST, starts.all.length)} of ${count(starts.total)}. Filter to find others.` : ''}</p>{/if}
+    {#if phone.current && nodes.length}{@render facts()}{/if}
+  </Side>
+  <section class="card picture">
+    {#if nodes.length}
+      {#if !phone.current}{@render facts()}{/if}
+      <Graph by={[...drawn.opened, route.ask('more'), route.ask('hide')].join(' ')} {nodes} {lines} {lit} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick}
+        near={phone.current ? (drawn.opened[0] ?? '') : null} under={sheet ? covered : 0} />
+      {#if sheet}<Near id={split(sheet)[1].split(/[/#]/).at(-1)!.slice(0, 24)} title={about(sheet).title} state={about(sheet).state} go={(thing) => pick(thing, null)} groups={joined} bind:height={covered} />{/if}
     {:else}
       <Nothing kind={wrong ? 'failed' : data.has.agents && data.has.tasks && !from ? 'empty' : 'loading'} says={wrong || (from ? 'Gathering its links' : 'There is nothing to start from yet: no project and no agent is known.')} />
     {/if}
@@ -194,6 +217,7 @@
 
 <style>
   .picture {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;

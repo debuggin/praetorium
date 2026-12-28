@@ -53,6 +53,9 @@
   const reading = $derived(data.state?.reading)
   const whole = $derived(route.ask('whole') === 'yes' && route.way.length > 0)
 
+  /** In a graph on a phone the chosen thing stands below it (parts/Near), until one opens it. */
+  const below = $derived(phone.current && ['graph', 'objects'].includes(now.key) && !whole)
+
   const lines = () => picks.all.map((pick) => pick.line())
 
   /** The next or the one before in the list that the chosen thing stands in. */
@@ -152,9 +155,9 @@
         {@render note()}
       </div>
     {/if}
-    <main class={{ chosen: route.way.length > 0 }}>
+    <main class={{ chosen: route.way.length > 0 && !below }}>
       <div class={["place", whole && "away"]}>{#key now.key}<now.view />{/key}</div>
-      {#if route.way.length}<Panel />{/if}
+      {#if route.way.length && !below}<Panel />{/if}
     </main>
   </div>
   {#if phone.current}<Bar {views} now={now.key} {running}><Network /><Light /></Bar>{/if}

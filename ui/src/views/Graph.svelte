@@ -1,5 +1,8 @@
 <script lang="ts">
   // The tasks and the memories as graphs.
+  import { card } from '../lib/cards.ts'
+  import { phone } from '../lib/phone.ts'
+  import Near from '../parts/Near.svelte'
   import { longest, reach } from '../lib/chain.ts'
   import { inChosen, places, projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
@@ -58,16 +61,34 @@
     return kind === 'memory' ? new Set([picked, ...linked(picked)]) : new Set([...before, ...behind])
   })
 
-  const dot = (item: Item): Dot => ({
+  const dot = (item: Item): Dot => card({
     id: item.id,
     w: item.kind === 'epic' ? 250 : 220,
     h: 62,
     title: item.title,
-    sub: `${item.id}  ${item.kind}${item.priority === null ? '' : `  P${item.priority}`}`,
+    // On a phone the kind of it stands in the sheet.
+    sub: `${item.id}${phone.current ? '' : `  ${item.kind}`}${item.priority === null ? '' : `  P${item.priority}`}`,
     state: stage(item),
     weight: (item.kind === 'epic' ? 100 : 0) + (data.after.get(item.id)?.length ?? 0) * 10 + (5 - (item.priority ?? 5)),
     group: item.place ?? '',
     step: onChain && chain.includes(item.id) ? chain.indexOf(item.id) + 1 : undefined,
+  })
+  /** Where a phone begins: at what is in work and holds up the most, or at the epic that it stands in. */
+  const start = $derived.by(() => {
+    if (!phone.current) return null
+    if (kind === 'memory') return nodes.toSorted((a, b) => (b.weight ?? 0) - (a.weight ?? 0))[0]?.id ?? ''
+    const ids = new Set(nodes.map((node) => node.id))
+    const held = (item: Item) => reach(item.id, by === 'order' ? after : below).size
+    const busy = items.filter((item) => ids.has(item.id) && item.state === 'claimed')
+    const work = by === 'order' ? busy : [...new Set(busy.flatMap((item) => data.byId.get(item.place ?? '') ?? item))].filter((item) => ids.has(item.id))
+    return (work.length ? work : items.filter((item) => ids.has(item.id))).map((item) => [held(item), item.id] as const).sort((a, b) => b[0] - a[0])[0]?.[1] ?? ''
+  })
+  let covered = $state(0)
+  const row = (id: string) => ({ thing: `${kind}:${id}`, name: kind === 'memory' ? (data.memoryById.get(id)?.text.split('\n')[0] ?? id) : (data.byId.get(id)?.title ?? id), state: kind === 'memory' ? 'thing' : data.byId.has(id) ? stage(data.byId.get(id)!) : 'unknown' })
+  const joined = $derived.by(() => {
+    if (kind === 'memory') return [{ name: 'Linked to', all: linked(picked).map(row) }]
+    const order = (ids: string[]) => ids.map(row).sort((a, b) => Number(['completed', 'closed', 'fresh'].includes(a.state)) - Number(['completed', 'closed', 'fresh'].includes(b.state)))
+    return by === 'place' ? [{ name: 'Stands in', all: order(above(picked)) }, { name: 'Holds', all: order(below(picked)) }] : [{ name: 'Waits for', all: order(needs(picked)) }, { name: 'Makes possible', all: order(after(picked)) }]
   })
   const nodes = $derived.by((): Dot[] => {
     if (kind === 'memory') {
@@ -77,7 +98,7 @@
         .map((memory) => {
           const links = linked(memory.id).length
           const d = Math.min(30, 7 + 3 * Math.sqrt(links))
-          return { id: memory.id, w: d, h: d, title: memory.text.split('\n')[0], state: 'thing', weight: links }
+          return card({ id: memory.id, w: d, h: d, sub: phone.current ? memory.id : undefined, title: memory.text.split('\n')[0], state: 'thing', weight: links })
         })
     }
     // Items of other projects that this one waits for are shown too, or the link would lead nowhere.
@@ -97,10 +118,24 @@
   const alone = $derived(items.filter((item) => !linkedTo.has(item.id)).length)
   const lines = $derived.by((): Line[] => {
     const ids = new Set(nodes.map((node) => node.id))
+    if (kind === 'memory' && phone.current) return outward(nodes.map((node) => node.id), linked)
     if (kind === 'memory') return [...near].flatMap(([from, all]) => (ids.has(from) ? [...all].filter((other) => from < other && ids.has(other)).map((other) => ({ from, to: other })) : []))
     if (by === 'place') return nodes.flatMap(({ id }) => above(id).filter((up) => ids.has(up)).map((up) => ({ from: up, to: id })))
     return nodes.flatMap(({ id }) => needs(id).filter((need) => ids.has(need)).map((need) => ({ from: need, to: id, dashed: !finished(data.byId.get(need)!) })))
   })
+  /** On a phone what has the most links stands above what is linked to it, step by step; each link once. */
+  function outward(ids: string[], next: (id: string) => string[]): Line[] {
+    const shown = new Set(ids)
+    const met = new Map<string, number>()
+    const many = ids.map((id) => ({ id, n: next(id).length })).sort((a, b) => b.n - a.n)
+    for (const { id } of many) {
+      if (met.has(id)) continue
+      const row = [id]
+      met.set(id, met.size)
+      for (const one of row) for (const other of next(one)) if (shown.has(other) && !met.has(other)) met.set(other, met.size), row.push(other)
+    }
+    return ids.flatMap((from) => next(from).filter((to) => shown.has(to) && met.get(from)! < met.get(to)!).map((to) => ({ from, to })))
+  }
   const lineOf = (id: string) => (kind === 'memory' ? write.memory(data.memoryById.get(id)!) : write.task(data.byId.get(id)!))
   const named = () => nodes.map((node) => lineOf(node.id))
   const thing = (name: string) => (split(name)[0] === kind ? split(name)[1] : null)
@@ -114,20 +149,20 @@
   })
   /** What each graph is for, and what is drawn in it. */
   type Drawn = [says: string, colour: string, shape: 'line' | 'dashed' | 'dot']
-  const graphs: Record<string, { name: string; asks: string; key: Drawn[] }> = {
+  const graphs: Record<string, { name: string; asks: string; key: Drawn[] }> = $derived({
     order: {
       name: 'What waits for what', asks: 'What has to be finished before what',
-      key: [['from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], ['hangs on the chosen one', 'ember', 'line']],
+      key: [[phone.current ? 'from above, what comes first, to what waits for it' : 'from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], ['hangs on the chosen one', 'ember', 'line']],
     },
     place: {
       name: 'What belongs to what', asks: 'Which epic holds which work',
-      key: [['from an epic, on the left, to what it holds', 'ink-3', 'line'], ['hangs on the chosen one', 'ember', 'line']],
+      key: [[phone.current ? 'from an epic, above, to what it holds' : 'from an epic, on the left, to what it holds', 'ink-3', 'line'], ['hangs on the chosen one', 'ember', 'line']],
     },
     memories: {
       name: 'Linked memories', asks: 'Which memories are linked with each other',
-      key: [['a memory, larger the more links it has', 'ink-3', 'dot'], ['a link, the same in both directions', 'ink-3', 'line'], ['the chosen one and its links', 'ember', 'line']],
+      key: [...(phone.current ? [] : [['a memory, larger the more links it has', 'ink-3', 'dot'] as Drawn]), ['a link, the same in both directions', 'ink-3', 'line'], ['the chosen one and its links', 'ember', 'line']],
     },
-  }
+  })
   const about = $derived(graphs[by] ?? graphs.order)
   function follow() {
     route.set({ chain: onChain ? '' : 'yes' })
@@ -141,10 +176,7 @@
   }
 </script>
 
-<div class="view">
-  <Side name="Graph" {groups} />
-  <section class="card picture">
-    {#if has && !away}
+{#snippet facts()}
       <div class="facts bar">
         <Choice of={kind === 'memory' ? places() : projects()} all="all" every={kind === 'memory' ? 'All memories' : 'All projects'} />
         <h2>{about.asks}</h2>
@@ -164,12 +196,21 @@
           <Key of={about.key} />
         </div>
       </div>
+{/snippet}
+
+<div class="view">
+  <Side name="Graph" {groups}>{#snippet children()}{#if phone.current && has && !away}{@render facts()}{/if}{/snippet}</Side>
+  <section class="card picture">
+    {#if has && !away}
+      {#if !phone.current}{@render facts()}{/if}
     {/if}
     {#if nodes.length}
       {#key by}
-        <Graph bind:this={graph} by={[by, project, [...hidden], only && picked].join(' ')} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory'} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'layers'}
+        <Graph bind:this={graph} by={[by, project, [...hidden], only && picked].join(' ')} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory' && !phone.current} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'layers'}
+          near={start} under={picked && phone.current ? covered : 0}
           onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
       {/key}
+      {#if phone.current && picked}<Near id={picked} title={row(picked).name} state={row(picked).state} go={(thing) => route.open(thing, null, false)} groups={joined} bind:height={covered} />{/if}
     {:else}
       <Nothing kind={away ? 'failed' : has ? 'empty' : 'loading'} says={away ?? (has ? (every.length ? 'All that is here is hidden. A click on a state above shows it.' : 'There is nothing to draw here yet.') : `Asking ${kind === 'memory' ? 'tabula' : 'pensum'}`)} />
     {/if}
@@ -178,6 +219,7 @@
 
 <style>
   .picture {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
