@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS node
+FROM rust:1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2 AS test
+COPY --from=node /usr/local/ /usr/local/
+RUN nice -n 5 apt-get update && nice -n 5 apt-get install -y --no-install-recommends chromium fonts-liberation \
+ && mkdir -p /opt/google/chrome && ln -s /usr/bin/chromium /opt/google/chrome/chrome
+WORKDIR /src/ui
+COPY ui/package*.json ./
+RUN --mount=type=cache,id=officina-npm,target=/root/.npm nice -n 5 npm ci
+ENV RAYON_NUM_THREADS=4 CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4
+COPY ui/ .
+RUN nice -n 5 npm run check && nice -n 5 node --test --test-concurrency=4 src/lib/*.test.ts && nice -n 5 npm run build
+WORKDIR /src
+COPY . .
+# Clean Officina itself each time so Cargo never takes an executable from a newer commit in the cache.
+RUN --mount=type=cache,id=officina-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=officina-target,target=/src/target,sharing=locked \
+    nice -n 5 cargo clean --locked -p officina && nice -n 5 cargo test --locked -- --include-ignored \
+ && nice -n 5 cargo build --locked --bin officina --example harbour \
+ && git init -q && git --work-tree=before add -f ui && export OFFICINA_BEFORE=$(git write-tree) \
+ && cd ui && nice -n 5 timeout 15m node --test --test-concurrency=2 tests/*.test.ts
+
+FROM test AS build
+RUN --mount=type=cache,id=officina-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=officina-target,target=/src/target,sharing=locked \
+    nice -n 5 cargo clean --locked --release -p officina && nice -n 5 cargo build --release --locked \
+ && cp target/release/officina /officina
+
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+RUN install -d -o 1000 -g 1000 /data /records
+COPY --from=build /officina /usr/local/bin/
+ENV HOME=/records OFFICINA_DATA=/data
+USER 1000:1000
+WORKDIR /data
+STOPSIGNAL SIGINT
+ENTRYPOINT ["/usr/local/bin/officina"]
+ARG OFFICINA_COMMIT
+LABEL org.opencontainers.image.title="officina" org.opencontainers.image.revision="${OFFICINA_COMMIT}"
