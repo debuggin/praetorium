@@ -353,7 +353,7 @@
   /** The size of a title that is read from far away, and half of what a line of it takes. */
   const [TITLE, HALF] = touch ? [14, 9] : [12.5, 8]
   /** Room at the sides of the whole picture, for the titles of what stands at its edge: in layers that is what comes first. */
-  const SIDE = $derived(Math.min(kind === 'layers' ? 212 : 130, size.w * 0.23))
+  const SIDE = $derived(Math.min(kind === 'layers' || kind === 'order' ? 212 : 130, size.w * 0.23))
   let due = 0
   $effect(() => {
     void [laid, news, size.w, size.h, eye, t, hover, theme, picked, lit, picks.has]

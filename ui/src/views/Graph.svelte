@@ -221,7 +221,7 @@
     {/if}
     {#if nodes.length}
       {#key by}
-        <Graph bind:this={graph} by={[by, project, [...hidden], only && picked].join(' ')} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory' && !phone.current} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'layers'}
+        <Graph bind:this={graph} by={[by, project, [...hidden], only && picked].join(' ')} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory' && !phone.current} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'order'}
           near={start} under={picked && phone.current ? covered : 0}
           onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
       {/key}
