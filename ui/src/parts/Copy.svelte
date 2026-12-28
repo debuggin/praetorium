@@ -1,8 +1,10 @@
 <script lang="ts">
   // The glyph that copies a reference: the same on every row, card, node and panel. Nothing opens by it.
   import { copy, together } from '../lib/picks.svelte.ts'
+  import Pin from './Pin.svelte'
   import Icon from './Icon.svelte'
-  let { line, all, n = 0, says }: {
+  let { line, all, n = 0, says, pin }: {
+    pin?: string
     /** One thing. */
     line?: () => string
     /** Or a group, how many it has and what it is, as in "items waiting for p-5tb8e". */
@@ -25,3 +27,4 @@
 {#if line || n}
   <button class={['copy', { done }]} onclick={click} {title} aria-label={title}><Icon name={done ? 'done' : 'copy'} size={16} />{#if !line}<span>{n}</span>{/if}</button>
 {/if}
+{#if pin}<Pin source={pin} />{/if}

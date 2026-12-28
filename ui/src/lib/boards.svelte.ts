@@ -1,4 +1,4 @@
-import { add, preset, titles, type Shape } from './grid.ts'
+import { add, preset, shape, titles, type Shape } from './grid.ts'
 import { travel } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
 import { route, to } from './route.svelte.ts'
@@ -13,12 +13,37 @@ export const fresh = (name: string): Board => ({
   name: name.trim(), main: false, cards: null, shelf: [],
 })
 
+function shapeFor(id: string): Shape {
+  const last = localStorage.getItem('board.shape.' + id)
+  if (last === 'wide' || last === 'across' || last === 'narrow' || last === 'tall') return last
+  return shape(innerWidth, innerHeight - 66)
+}
+
+export function filtered(view: string, extra: Record<string, string> = {}) {
+  const { way, whole, ...filter } = Object.fromEntries(route.now.words)
+  return 'list:' + to(view, { ...filter, ...extra }).slice(2)
+}
+
 class Boards {
   all = $state.raw<Board[]>([])
   shape: Shape = $state('wide')
   draft = $state.raw<Board | null>(null)
   original: Board | null = null
   warning = $state('')
+  pin = $state('')
+  pinned = $state('')
+  #notice = 0
+
+  async put(board: Board, make = false) {
+    const size = shapeFor(board.id)
+    const cards = add(board.cards ?? preset(size), this.pin, size)
+    if (!cards) throw new Error('No room on this board. Make a card smaller or take one off.')
+    await this.save(make ? null : board, { ...board, cards, shelf: board.shelf.filter((s) => s !== this.pin) })
+    this.pin = ''
+    this.pinned = board.name
+    clearTimeout(this.#notice)
+    this.#notice = window.setTimeout(() => (this.pinned = ''), 2200)
+  }
 
   arrange() {
     if (!this.current) return
@@ -110,7 +135,7 @@ export function followWindows() {
   }
   addEventListener('focus', focus)
   $effect(() => {
-    if (onBoard()) {
+    if (onBoard() || boards.pin) {
       void data.boards
       void boards.read()
     } else focus()

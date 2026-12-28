@@ -7,9 +7,11 @@
   import Fresh from '../parts/Fresh.svelte'
   import Copy from '../parts/Copy.svelte'
   import Nothing from '../parts/Nothing.svelte'
+  import Pin from '../parts/Pin.svelte'
   import Num from '../parts/Num.svelte'
-  let { title, number, about, numbers, whole = false, all, n = 0, says, link, needs, list, children }: {
+  let { title, pin, number, about, numbers, whole = false, all, n = 0, says, link, needs, list, children }: {
     title: string
+    pin?: string
     number?: number
     about?: Snippet
     /** Several numbers, in the place of the one. */
@@ -34,6 +36,7 @@
   <header>
     <h2 class="cut">{title}</h2>
     {#if all}<Copy {all} {n} {says} />{/if}
+    {#if pin}<Pin source={pin} />{/if}
     {#if link}<a class="pill tight push" href={link.href}>{link.name}</a>{/if}
   </header>
   {#if away}

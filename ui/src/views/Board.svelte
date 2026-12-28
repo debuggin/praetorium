@@ -13,6 +13,9 @@
   let height = $state(0)
   const fixed = $derived(!!(boards.draft ?? boards.current)?.cards)
   $effect(() => { if (width && height) boards.shape = shape(width, height) })
+  $effect(() => {
+    if (boards.current && !fixed && width && height) localStorage.setItem('board.shape.' + boards.id, shape(width, height))
+  })
   onDestroy(() => {
     boards.original = boards.draft = null
     boards.warning = ''

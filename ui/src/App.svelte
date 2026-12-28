@@ -1,6 +1,7 @@
 <script lang="ts">
   import { boards, followWindows, inMain } from './lib/boards.svelte.ts'
   import Arrange from './parts/Arrange.svelte'
+  import PinTo from './parts/PinTo.svelte'
   import Boards from './parts/Boards.svelte'
   import { data } from './lib/data.svelte.ts'
   import { follow, route, to } from './lib/route.svelte.ts'
@@ -106,7 +107,9 @@
 <svelte:window onkeydown={key} onclick={(event) => { inMain(event); follow(event) }} onkeydowncapture={byKeys} onpointerdowncapture={(event) => (byHand(), press(event))} onpointerupcapture={release} onpointercancelcapture={release} onmousedowncapture={down} onclickcapture={letGo} />
 
 {#snippet note()}
-  {#if copied.text || copied.wrong}
+  {#if boards.pinned}
+    <p class="note" role="status"><Icon name="pin" /><span class="cut">Pinned to {boards.pinned}</span></p>
+  {:else if copied.text || copied.wrong}
     <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'claimed'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
   {:else if picks.all.length}
     <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} />
@@ -187,6 +190,7 @@
   {#if phone.current && !board}<Bar {views} now={now.key} {running}><Network /><Light /></Bar>{/if}
 </div>
 <Tip />
+{#if boards.pin}<PinTo />{/if}
 {#if searching}<Search close={() => (searching = false)} />{/if}
 
 <style>

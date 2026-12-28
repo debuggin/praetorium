@@ -13,5 +13,5 @@
 <div class={['hold', { picked: picks.has.has(thing) }]} role="presentation" data-move={thing} {@attach holds({ thing, line: () => line() })}
   onpointerenter={() => (near = true)} onpointerleave={() => (near = false)} onfocusin={() => (near = true)} onfocusout={(event) => (near = event.currentTarget.contains(event.relatedTarget as Node))}>
   {@render children()}
-  {#if near || touch}<Copy {line} />{/if}
+  {#if near || touch}<Copy {line} pin={/^(task|memory|agent):/.test(thing) ? thing : undefined} />{/if}
 </div>
