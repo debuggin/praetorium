@@ -30,7 +30,7 @@
     if (!outlined && boards.current && !fixed && width && height) visits.setItem('board.shape.' + boards.id, shape(width, height))
   })
   onDestroy(() => {
-    boards.original = boards.draft = boards.grip = boards.keyed = null
+    boards.original = boards.draft = boards.grip = boards.keyed = boards.leaving = null
     boards.warning = ''
   })
   $effect(() => outlined ? undefined : rememberScreen(boards.current?.id ?? ''))

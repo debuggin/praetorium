@@ -3,9 +3,9 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { phone } from '../lib/phone.ts'
+  import { phone, touch } from '../lib/phone.ts'
   import { PARTS } from '../lib/tones.ts'
-  import { brief, briefly, daysOf, large, NAMES, THREE, three, total, type Named, type Three } from '../lib/usage.ts'
+  import { brief, briefly, daysOf, keyOf, large, NAMES, THREE, three, total, type Named, type Three } from '../lib/usage.ts'
   import { chosen, DAYS, usage } from '../lib/usage.svelte.ts'
   import { count, dayOf } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
@@ -40,6 +40,8 @@
     if (range !== chosen.range || (entered && at >= 0)) show(range)
   }
   const show = (range: number) => route.set({ days: range === 7 ? '' : String(range), day: '' })
+  /** With a finger one chooses here whose tokens are shown. */
+  const accounts = $derived((usage.limits ?? []).map((one) => ({ key: keyOf(one), name: data.accountOf(one.app, one.account) })))
   const label = { account: (value: string) => name({ name: value.split('|')[0] }), model: (value: string) => value, project: (value: string) => value }
 </script>
 
@@ -51,7 +53,13 @@
       <input inputmode="numeric" aria-label="Number of days, from 1 to {chosen.most}" value={chosen.range} onfocus={(event) => event.currentTarget.select()} onblur={(event) => take(event.currentTarget)} onkeydown={(event) => event.key === 'Enter' && take(event.currentTarget, true)} />{chosen.range === 1 ? 'day' : 'days'}
     </label>
     {#if at >= 0}<button class="pill tight on" onclick={() => route.set({ day: '' })}>{dayOf(chosen.day)}<Icon name="close" size={12} /></button>{/if}
-    {#each chosen.filters as { name, value } (name)}<button class="pill tight on" aria-label="Show all again, not {value} alone" onclick={() => route.set({ [name]: '' })}><span class="cut">{value === '?' ? `${name} unknown` : label[name](value)}</span><Icon name="close" size={12} /></button>{/each}
+    {#if touch && accounts.length > 1}
+      <select class={['field small', { set: route.ask('account') }]} aria-label="Tokens of which account" value={route.ask('account')} onchange={(event) => route.set({ account: event.currentTarget.value })}>
+        <option value="">Tokens of all accounts</option>
+        {#each accounts as { key, name } (key)}<option value={key}>{name}</option>{/each}
+      </select>
+    {/if}
+    {#each chosen.filters.filter(({ name, value }) => !touch || name !== 'account' || accounts.length < 2 || !accounts.some(({ key }) => key === value)) as { name, value } (name)}<button class="pill tight on" aria-label="Show all again, not {value} alone" onclick={() => route.set({ [name]: '' })}><span class="cut">{value === '?' ? `${name} unknown` : label[name](value)}</span><Icon name="close" size={12} /></button>{/each}
     <span class="push"></span>
     <Again />
   </header>
@@ -81,6 +89,10 @@
     min-width: 0;
     min-height: 268px;
     padding: 16px 20px;
+  }
+  .set {
+    border-color: var(--line-strong);
+    background: var(--raised);
   }
   .days input {
     field-sizing: content;

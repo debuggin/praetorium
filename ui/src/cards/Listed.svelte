@@ -1,7 +1,7 @@
 <script lang="ts">
   import { clock } from '../lib/clock.svelte.ts'
   import { data, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
-  import { agentsMatching, tasksMatching } from '../lib/filters.ts'
+  import { agentsMatching, tasksMatching, timed } from '../lib/filters.ts'
   import { pinOf } from '../lib/pins.ts'
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
@@ -19,7 +19,9 @@
   const f = $derived(pin.filter)
   const hidden = $derived(new Set((f.hide === 'none' ? '' : f.hide ?? '').split(',').filter(Boolean)))
   const limit = 40
-  const calls = thing<{ calls: Call[]; total: number }>(() => pin.kind === 'list' && pin.view === 'history' ? 'calls' : '', () => ({ ...f, limit }), () => data.calls)
+  /** A span up to now goes on with each call that comes. */
+  const at = $derived((void data.calls, timed(f)))
+  const calls = thing<{ calls: Call[]; total: number }>(() => pin.kind === 'list' && pin.view === 'history' ? 'calls' : '', () => ({ ...at, limit }), () => data.calls)
   const agents = thing<{ ended: Agent[]; total: number }>(() => pin.kind === 'list' && pin.view === 'agents' && !hidden.has('ended') ? 'agents' : '', () => ({ ...f, limit }), () => data.ends)
   const memories = thing<Memory[]>(() => pin.kind === 'list' && pin.view === 'memories' && f.q?.trim() ? 'memories/find' : '',
     () => ({ q: f.q.trim(), exact: f.exact === 'yes', project: f.place === 'global' ? '' : f.place }), () => data.memories)

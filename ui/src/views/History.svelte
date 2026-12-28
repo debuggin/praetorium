@@ -2,6 +2,7 @@
   import { filtered as pinList } from '../lib/boards.svelte.ts'
   import { untrack } from 'svelte'
   import { data, get, type Call } from '../lib/data.svelte.ts'
+  import { spans, timed } from '../lib/filters.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
   import { keep, keeps, route } from '../lib/route.svelte.ts'
@@ -25,7 +26,7 @@
     facets: Record<string, [string | null, number][]>
     times: { from: number; step: number; counts: [number, string, number][] } | null
   }
-  const filters = ['q', 'agent', 'app', 'account', 'model', 'tool', 'name', 'project', 'hide', 'since', 'until']
+  const filters = ['q', 'agent', 'app', 'account', 'model', 'tool', 'name', 'project', 'hide', 'since', 'until', 'last']
   const asked = $derived(Object.fromEntries(filters.map((name) => [name, route.ask(name)])))
   const key = $derived(JSON.stringify(asked))
   let calls = $state.raw<Call[]>([])
@@ -35,6 +36,9 @@
   let wrong = $state('')
   let list = $state<HTMLElement>()
   let shown = $state('')
+  const now = $derived((void calls, Date.now()))
+  /** What is asked for, with the time that a span up to now begins at. */
+  const at = $derived(timed(asked, now))
   $effect(() => keeps('loaded', { save: () => calls.length, load: () => {} }))
   const rows = steady(() => calls, (call) => call.n, () => shown)
 
@@ -45,12 +49,13 @@
     const stop = new AbortController()
     // On the way back as many come at once as had been loaded.
     const had = before === own ? 0 : Number(untrack(() => route.sight('loaded')) ?? 0)
-    get<Page>('calls', { ...JSON.parse(own), limit: had > 200 ? had : '' }, stop.signal).then(
+    const wanted = timed(JSON.parse(own))
+    get<Page>('calls', { ...wanted, limit: had > 200 ? had : '' }, stop.signal).then(
       (found) =>
         travel(() => {
           // New calls come on top; what was loaded further down stays.
           const known = new Set(found.calls.map((call) => call.n))
-          const older = before === own ? calls.filter((call) => !known.has(call.n)) : []
+          const older = before === own ? calls.filter((call) => !known.has(call.n) && call.at >= Number(wanted.since)) : []
           calls = [...found.calls, ...older]
           if (!older.length) more = found.more
           page = found
@@ -65,7 +70,7 @@
     if (busy || !more) return
     busy = true
     const [own, last] = [key, calls.at(-1)!]
-    const found = await get<Page>('calls', { ...asked, at: last.at, n: last.n }).finally(() => (busy = false))
+    const found = await get<Page>('calls', { ...at, at: last.at, n: last.n }).finally(() => (busy = false))
     if (own !== key) return
     calls = [...calls, ...found.calls]
     rows.add(found.calls)
@@ -75,9 +80,10 @@
   /** All that fit, however many. */
   async function everyCall() {
     const all: Call[] = []
+    const wanted = timed(asked)
     for (let more = true; more; ) {
       const last = all.at(-1)
-      const found = await get<Page>('calls', { ...asked, limit: 2000, ...(last && { at: last.at, n: last.n }) })
+      const found = await get<Page>('calls', { ...wanted, limit: 2000, ...(last && { at: last.at, n: last.n }) })
       all.push(...found.calls)
       more = found.more
     }
@@ -87,7 +93,6 @@
   const pickers: [string, string, (value: string) => string][] = [
     ['app', 'Any app', app], ['account', 'Any account', (v) => data.homes.filter(({ homes }) => homes.includes(v.split('|')[0])).map((home) => data.accountOf(home.app, home.account))[0] ?? v], ['model', 'Any model', (v) => v],
   ]
-  const spans: [string, number][] = [['Last hour', 1], ['24 hours', 24], ['7 days', 168]]
   const facet = (name: string) => page?.facets[name] ?? []
   /** What can be chosen for a filter. The folders of one account are one choice. */
   const choices = (name: string) => {
@@ -109,13 +114,12 @@
       if (asked.tool === tool)
         for (const [name, n] of facet('name')) parts.push({ key: `${tool}.${name}`, name: name!, depth: 2, count: n, on: asked.name === name, pick: () => route.set({ name: asked.name === name ? '' : name! }) })
     }
-    const times = spans.map(([name, hours]) => ({ key: name, name, pick: () => route.set({ since: String(Date.now() - hours * 3_600_000), until: '' }) }))
-    const ever = { key: 'all', name: 'All there is', on: !asked.since && !asked.until, pick: () => route.set({ since: '', until: '' }) }
+    const times = spans.map(([key, name]) => ({ key, name, on: asked.last === key, pick: () => route.set({ last: key, since: '', until: '' }) }))
+    const ever = { key: 'all', name: 'All there is', on: !at.since && !at.until, pick: () => route.set({ last: '', since: '', until: '' }) }
     return [{ name: 'Asked', parts }, { name: 'Time', parts: [ever, ...times] }]
   })
   const by = $derived(asked.agent ? (data.names.get(asked.agent) ?? calls[0]?.by ?? asked.agent.slice(0, 8)) : '')
 
-  const now = $derived((void calls, Date.now()))
 </script>
 
 <div class="view">
@@ -132,15 +136,15 @@
           {#each choices(name) as [value, n] (value)}<option value={value ?? '?'}>{value === null ? 'unknown' : say(value)} ({count(n)})</option>{/each}
         </select>
       {/each}
-      {#if asked.since || asked.until}
-        <button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>{asked.since ? when(Number(asked.since)) : 'start'} to {asked.until ? when(Number(asked.until)) : 'now'}<Icon name="close" size={12} /></button>
+      {#if at.since || at.until}
+        <button class="pill tight on" onclick={() => route.set({ last: '', since: '', until: '' })}>{at.since ? when(Number(at.since)) : 'start'} to {at.until ? when(Number(at.until)) : 'now'}<Icon name="close" size={12} /></button>
       {/if}
       {#if asked.agent}<button class="pill tight on" onclick={() => route.set({ agent: '' })}><span class="cut">by {by}</span><Icon name="close" size={12} /></button>{/if}
       <Again />
       <Copy pin={pinList('history')} all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
       <input class="field push" placeholder="Filter calls by text" aria-label="Filter calls by text" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
-    <Times bins={page?.times ?? null} what="call" {now} since={asked.since} until={asked.until} narrow={(since, until) => route.set({ since, until })} />
+    <Times bins={page?.times ?? null} what="call" {now} since={at.since} until={at.until} narrow={(since, until) => route.set({ last: '', since, until })} />
     <div class="scroll rows" bind:this={list} {@attach keep('list')} {@attach rows.hold} onscroll={() => list && list.scrollHeight - list.scrollTop - list.clientHeight < 1200 && next()}>
       <Fresh n={rows.fresh} take={rows.take} />
       {#each rows.all as call (call.n)}<CallRow {call} />

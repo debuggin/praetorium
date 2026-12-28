@@ -2,6 +2,7 @@
   import { tick } from 'svelte'
   import { address, boards, fresh, local, widgetOrigin, type Board } from '../lib/boards.svelte.ts'
   import { alone, titles } from '../lib/grid.ts'
+  import { onTop } from '../lib/layers.svelte.ts'
   import { copied, copy } from '../lib/picks.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
   import Icon from './Icon.svelte'
@@ -9,6 +10,8 @@
   const base = widgetOrigin === location.origin ? '' : widgetOrigin + '/'
   let box: HTMLDialogElement
   let field = $state<HTMLInputElement>()
+  let open = $state(false)
+  onTop('boards', () => open, { show: () => show('choose'), hide: () => box.close() })
   let mode = $state<'choose' | 'make' | 'rename' | 'remove' | 'widgets'>('choose')
   let was = $state.raw<Board | null>(null)
   let name = $state('')
@@ -25,11 +28,14 @@
     error = ''
     await tick()
     if (!box.open) box.showModal()
+    open = true
     field?.select()
   }
-  async function save(board: Board | null) {
+  async function save(board: Board | null, stay = false) {
+    error = ''
     try {
       await boards.save(mode === 'make' ? null : was, board)
+      if (stay) return void (was = boards.current ?? null)
       box.close()
       route.go(board ? address(board.id) : '#/board')
     } catch (e) {
@@ -39,7 +45,7 @@
 </script>
 
 <button class="pill" aria-label="Boards" onclick={() => show('choose')}><Icon name="board" />Boards</button>
-<dialog class="card" aria-label="Boards" bind:this={box}>
+<dialog class="card" aria-label="Boards" bind:this={box} onclose={() => (open = false)}>
   <header><h1>Boards</h1><button class="pill push" aria-label="Close boards" onclick={() => box.close()}><Icon name="close" /></button></header>
   {#if mode === 'choose'}
     <div class="scroll">
@@ -61,7 +67,7 @@
         <button class="pill" onclick={() => show('widgets')}>Widget addresses</button>
       </div>
       {#if was}
-        <button class="row" aria-pressed={was.main} disabled={boards.saving} onclick={() => save({ ...was!, main: !was!.main })}>
+        <button class="row" aria-pressed={was.main} disabled={boards.saving} onclick={() => save({ ...was!, main: !was!.main }, true)}>
           Open in main window <span class="push">{was.main ? 'On' : 'Off'}</span>
         </button>
       {/if}

@@ -116,9 +116,27 @@ class Boards {
     over.draft = { ...over.draft, cards: this.draft.cards, shelf: this.draft.shelf }
   }
 
+  /** Whether arranging has changed anything that is not kept yet. */
+  get changed() {
+    const { draft, original } = this
+    if (!draft || !original) return false
+    const { name, width, height } = draft.screen ?? {}
+    const was = original.screen
+    return name !== was?.name || width !== was?.width || height !== was?.height || !same(this.cards, original.cards ?? preset(this.shape))
+  }
+  /** One is leaving with something changed, and is asked; `go` leads on from there. */
+  leaving = $state.raw<{ go?: () => void } | null>(null)
+  /** Ends arranging, but asks first when something would be lost. */
+  leave(go?: () => void): void {
+    if (this.over) return this.over.leave(go)
+    if (this.changed) this.leaving = { go }
+    else this.cancel()
+  }
+
   cancel(): void {
     if (this.over) return this.over.cancel()
     this.warning = ''
+    this.leaving = null
     this.original = null
     this.grip = this.keyed = null
     glide(() => (this.draft = null))
@@ -128,8 +146,10 @@ class Boards {
     try {
       await this.save(this.original, this.draft)
       this.cancel()
+      return true
     } catch (e) {
       this.warning = (e as Error).message
+      return false
     }
   }
 

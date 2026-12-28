@@ -2,6 +2,8 @@
   // The menu of a phone, where the thumb is: the first views, and behind the last button, which is always More, all
   // others. The page itself says at its top which it is.
   import type { Snippet } from 'svelte'
+  import { popover } from '../lib/layers.svelte.ts'
+  import { intoView } from '../lib/route.svelte.ts'
   import Icon from './Icon.svelte'
   let { views, now, running, children }: { views: { key: string; name: string }[]; now: string; running: number; /** What stands below the views. */ children: Snippet } = $props()
   const FIRST = 4
@@ -14,12 +16,12 @@
 {#snippet inside(key: string, name: string)}<Icon name={key} size={22} /><span>{name}</span>{#if key === 'agents' && running}<b>{running}</b>{/if}{/snippet}
 
 <nav class="bar" aria-label="Views">
-  {#each views.slice(0, FIRST) as { key, name } (key)}<a class="to" href="#/{key}" aria-current={now === key ? 'page' : undefined}>{@render inside(key, name)}</a>{/each}
+  {#each views.slice(0, FIRST) as { key, name } (key)}<a class="to" {...intoView(key)} aria-current={now === key ? 'page' : undefined}>{@render inside(key, name)}</a>{/each}
   <button class="to" popovertarget="more" aria-current={other ? 'page' : undefined} aria-expanded={open}>{@render inside('dots', 'More')}</button>
 </nav>
-<div class="card sheet" id="more" popover bind:this={sheet} ontoggle={(event) => (open = event.newState === 'open')}>
+<div class="card sheet" id="more" popover bind:this={sheet} {@attach popover('more')} ontoggle={(event) => (open = event.newState === 'open')}>
   <nav aria-label="More views">
-    {#each further as { key, name } (key)}<a class="row" href="#/{key}" aria-current={now === key ? 'page' : undefined} onclick={() => sheet!.hidePopover()}><Icon name={key} size={20} />{name}</a>{/each}
+    {#each further as { key, name } (key)}<a class="row" {...intoView(key)} aria-current={now === key ? 'page' : undefined} onclick={() => sheet!.hidePopover()}><Icon name={key} size={20} />{name}</a>{/each}
   </nav>
   <div class="below">{@render children()}</div>
 </div>

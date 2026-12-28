@@ -290,6 +290,7 @@ test('by key alone: a screen is chosen and turned, a card moved, put back, taken
     assert.equal(await frame.locator('.tile').count(), 5)
     await frame.locator('.waiting .move').focus()
     await page.keyboard.press('Escape')
+    await press(page.getByRole('button', { name: 'Discard', exact: true }))
     await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor()
     assert.equal(await page.locator('iframe').count(), 0)
     assert.equal(await page.locator('.tile').count(), 5)

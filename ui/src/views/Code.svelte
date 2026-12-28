@@ -1,8 +1,10 @@
 <script lang="ts">
   import { above, asThing, counted, isCut, plain, type Found } from '../lib/code.ts'
+  import { untrack } from 'svelte'
   import { data, get } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
-  import { into, keep, route } from '../lib/route.svelte.ts'
+  import { into, keep, keeps, route } from '../lib/route.svelte.ts'
+  import Again from '../parts/Again.svelte'
   import Copy from '../parts/Copy.svelte'
   import Hold from '../parts/Hold.svelte'
   import Lines from '../parts/Lines.svelte'
@@ -15,8 +17,13 @@
   const asked = $derived({ pattern: ask('pattern'), path: ask('path') || data.roots[0] || '', glob: ask('glob'), lang: ask('lang'), ignore_case: ask('case') === 'any' })
   const key = $derived(JSON.stringify(asked))
   let form = $state({ pattern: '', path: '', glob: '' })
+  // What one types stays in the fields until one searches, whatever one picks or wherever one goes meanwhile.
+  const told = () => ({ pattern: asked.pattern, path: asked.path, glob: asked.glob })
+  $effect(() => pinned ? undefined : untrack(() => keeps('form', { save: () => ({ ...form }), load: (value) => (form = (value as typeof form | undefined) ?? told()) })))
+  // The folder that nobody has chosen is only known once the folders are.
   $effect(() => {
-    form = { pattern: asked.pattern, path: asked.path, glob: asked.glob }
+    const { path } = asked
+    untrack(() => (form.path ||= path))
   })
   let found = $state.raw<Found | null>(null)
   let wrong = $state('')
@@ -34,6 +41,11 @@
     return () => stop.abort()
   })
   const search = (event: SubmitEvent) => (event.preventDefault(), route.set(form))
+  /** What is picked beside the fields counts together with what stands in them. */
+  function pick(words: { path?: string; lang?: string; case?: string }) {
+    if (words.path) form.path = words.path
+    route.set({ ...form, ...words })
+  }
   /** When one file alone was searched, what is told as the folder is the file itself. */
   const file = (path: string) => (plain(found!.base).endsWith(`/${path}`) ? plain(found!.base) : `${plain(found!.base)}/${path}`)
 
@@ -43,8 +55,8 @@
 
   const ghost = $derived(asked.lang ? 'Search code by pattern, as in price($A)' : 'Search code by regular expression')
   const groups = $derived.by((): Group[] => {
-    const folders = data.roots.map((path) => ({ key: path, name: plain(path).split('/').at(-1)!, title: path, on: plain(asked.path) === plain(path), pick: () => route.set({ path }) }))
-    const ways = ['', 'bash', 'c', 'cpp', 'cs', 'go', 'java', 'js', 'lua', 'py', 'rust', 'ts'].map((lang) => ({ key: lang, name: lang ? `Syntax of ${lang}` : 'Text', on: asked.lang === lang, pick: () => route.set({ lang }) }))
+    const folders = data.roots.map((path) => ({ key: path, name: plain(path).split('/').at(-1)!, title: path, on: plain(asked.path) === plain(path), pick: () => pick({ path }) }))
+    const ways = ['', 'bash', 'c', 'cpp', 'cs', 'go', 'java', 'js', 'lua', 'py', 'rust', 'ts'].map((lang) => ({ key: lang, name: lang ? `Syntax of ${lang}` : 'Text', on: asked.lang === lang, pick: () => pick({ lang }) }))
     return [{ name: 'Where agents worked', parts: folders }, { name: 'Search by', parts: ways }]
   })
 </script>
@@ -56,8 +68,9 @@
       <input class="field code" placeholder={ghost} aria-label={ghost} bind:value={form.pattern} />
       <input class="field code" placeholder="Folder or file" aria-label="Folder or file" bind:value={form.path} />
       <input class="field code glob" placeholder="Only files like *.rs !tests" aria-label="Only files like *.rs !tests" bind:value={form.glob} />
-      {#if !asked.lang}<button type="button" class="pill" aria-pressed={asked.ignore_case} onclick={() => route.set({ ...form, case: asked.ignore_case ? '' : 'any' })}>Any case</button>{/if}
+      {#if !asked.lang}<button type="button" class="pill" aria-pressed={asked.ignore_case} onclick={() => pick({ case: asked.ignore_case ? '' : 'any' })}>Any case</button>{/if}
       <button class="pill on">Search</button>
+      <Again />
     </form>{/if}
     <div class={['scroll rows', { busy }]} {@attach keep('list')}>
       {#if wrong}<Nothing kind="failed" says={wrong} />

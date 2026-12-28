@@ -4,13 +4,14 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { brief, percent, span, stands, three, told, total, until, type Allowance, type Limit, type Three } from '../lib/usage.ts'
+  import { brief, keyOf, percent, span, stands, three, told, total, until, type Allowance, type Limit, type Three } from '../lib/usage.ts'
+  import { touch } from '../lib/phone.ts'
   import { usage } from '../lib/usage.svelte.ts'
   import { app, many, when } from '../lib/words.ts'
   import Mark from '../parts/Mark.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Card from './Card.svelte'
-  const accounts = $derived(usage.limits?.map((one) => ({ ...one, key: one.homes.map((home) => `${one.app}/${home}`).join('|') })) ?? [])
+  const accounts = $derived(usage.limits?.map((one) => ({ ...one, key: keyOf(one) })) ?? [])
   const own = $derived(route.ask('account'))
   const used = (home: string) => usage.used?.account.all.find((one) => one.name === home)?.sum
   /** The tokens of all homes of an account. */
@@ -42,7 +43,7 @@
       one.limits[0]?.plan && `Plan ${one.limits[0].plan}`,
       ...(one.homes.length > 1 ? [...one.homes.map((home) => `${home}: ${brief(used(`${one.app}/${home}`) ? total(used(`${one.app}/${home}`)!) : 0)} tokens`), 'The limits are those of the account that the command line uses'] : []),
       !data.homes.find((home) => home.app === one.app && home.account === one.account)?.called && `${app(one.app)} does not tell the name of the account`,
-      'Show the tokens of this account alone',
+      !touch && 'Show the tokens of this account alone',
     ].filter(Boolean).join('\n')
 </script>
 
@@ -52,12 +53,17 @@
       {#each accounts as one, i (i)}
         {const sum = $derived(spent(one.key))}
         <div class="account" aria-current={own === one.key || undefined}>
-          <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span>{app(one.app).replace(/ Code$/, '')}</span><span class="cut small quiet">{data.nameOf(one.app, one.account)}</span></button>
+          {#snippet name()}<Mark name={one.app} size={16} /><span>{app(one.app).replace(/ Code$/, '')}</span><span class="cut small quiet">{data.nameOf(one.app, one.account)}</span>{/snippet}
+          <!-- What a click does here only the pointer is told; for a finger the choice of an account stands at the tokens. -->
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          {#if touch}<span class="name" role="note" tabindex="0" data-tip={whose(one)}>{@render name()}</span>
+          {:else}<button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}>{@render name()}</button>{/if}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <span class="tokens" role="note" tabindex="0" data-tip={sum ? `${sum.told}\n${many(sum.answers, 'answer')}` : 'no answer recorded'}>{sum ? brief(sum.tokens) : usage.used ? '0' : ''}</span>
           {#each one.limits as limit (`${limit.name} ${limit.minutes}`)}
             {const { over, passed } = $derived(stands(limit, clock.now))}
-            <button class="limit" data-tip={more(limit, one, clock.now)} onclick={() => pick(one.key)}>
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <div class="limit" role="note" tabindex="0" data-tip={more(limit, one, clock.now)}>
               <span class="holds cut">{holds(limit, one.limits)}</span>
               <span class="span quiet">{span(limit)}</span>
               <span class={['track', { over, full: limit.used >= 90 && !over }]}>
@@ -66,8 +72,11 @@
               </span>
               <span class={['percent', { old: one.why }]}>{over ? '?' : percent(limit.used)}</span>
               <span class="resets small quiet">{resets(limit, clock.now)}</span>
-            </button>
-          {:else}<button class="limit" data-tip={one.why} onclick={() => pick(one.key)}><span class="none quiet">not known</span></button>{/each}
+            </div>
+          {:else}
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <div class="limit" role="note" tabindex="0" data-tip={one.why}><span class="none quiet">not known</span></div>
+          {/each}
         </div>
       {/each}
     </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { boards, local, outlined } from '../lib/boards.svelte.ts'
+  import { popover } from '../lib/layers.svelte.ts'
   import { label } from '../lib/pins.ts'
   import { titles } from '../lib/grid.ts'
   import Size from './Size.svelte'
@@ -18,7 +19,7 @@
   <button class="pill" data-tip={hint} disabled={!boards.cards.length}
     onpointerenter={look} onfocus={look} onclick={() => { boards.auto(); look() }}>Auto</button>
   <button class="pill" popovertarget="tray">Add card</button>
-  <div class="menu card" id="tray" popover bind:this={tray}>
+  <div class="menu card" id="tray" popover bind:this={tray} {@attach popover('tray')}>
     {#each available as source (source)}
       <button class="row" onclick={() => { boards.add(source); tray?.hidePopover() }}>{label(source)}</button>
     {:else}<p class="quiet">Every card is on the board. Pin more from a list or a detail.</p>{/each}

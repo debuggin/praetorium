@@ -2,6 +2,7 @@
   // Who can open these pages: this machine alone, or every device in the network that has the key.
   import { local as here } from '../lib/boards.svelte.ts'
   import { api, data } from '../lib/data.svelte.ts'
+  import { popover } from '../lib/layers.svelte.ts'
   import { phone } from '../lib/phone.ts'
   import Icon from './Icon.svelte'
   type Told = { listen: 'loopback' | 'all'; wrong: string | null; links: { address: string; url: string; qr: { side: number; path: string } | null }[] }
@@ -37,7 +38,7 @@
 {#if here}
   <button class="open" popovertarget="network" data-tip="Network: {name ?? ''}" aria-label="Network: {name ?? ''}">{#if told}<Icon name={told.listen} size={20} />{/if}</button>
   <!-- The addresses may have changed since it was last open. -->
-  <div class="card menu" id="network" popover role="group" aria-label="Network" onbeforetoggle={(event) => event.newState === 'open' && ask('network')}>
+  <div class="card menu" id="network" popover {@attach popover('network')} role="group" aria-label="Network" onbeforetoggle={(event) => event.newState === 'open' && ask('network')}>
     {#if phone.current}<div class="top"><h2>Network</h2><button class="shut" popovertarget="network" popovertargetaction="hide" aria-label="Close"><Icon name="close" /></button></div>{/if}
     {#if link?.qr}
       {const quiet = 4}

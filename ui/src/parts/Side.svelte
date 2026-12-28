@@ -20,6 +20,7 @@
 <script lang="ts">
   // The second column of the menu: the parts of the view that is open, on the line that joins them.
   import { untrack, type Snippet } from 'svelte'
+  import { popover } from '../lib/layers.svelte.ts'
   import { keep } from '../lib/route.svelte.ts'
   import { count } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
@@ -55,7 +56,7 @@
 {/snippet}
 
 {#if phone.current}
-  <aside class="card over" id="side" popover aria-label="Parts of {name}" bind:this={sheet}>{@render inside()}</aside>
+  <aside class="card over" id="side" popover aria-label="Parts of {name}" bind:this={sheet} {@attach popover('side')}>{@render inside()}</aside>
 {:else if side.open && !narrow.current}
   <aside class="scroll" aria-label="Parts of {name}" {@attach keep(`side ${name}`)}>
     {@render inside()}

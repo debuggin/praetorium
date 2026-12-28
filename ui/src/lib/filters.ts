@@ -3,6 +3,15 @@ import { finished, stage, type Agent, type Item } from './data.svelte.ts'
 type Filter = Record<string, string>
 
 export const columnOf = (item: Item) => (finished(item) ? 'completed' : stage(item))
+const HOUR = 3_600_000
+/** The spans up to now that a list can be narrowed to: how the address names each, how it is called and how long it is. */
+export const spans = [['1h', 'Last hour', HOUR], ['24h', '24 hours', 24 * HOUR], ['7d', '7 days', 168 * HOUR]] as const
+/** A filter with such a span as the time it begins at. */
+export function timed({ last, ...rest }: Filter, now = Date.now()): Filter {
+  const span = spans.find(([key]) => key === last)
+  return span ? { ...rest, since: String(now - span[2]), until: '' } : rest
+}
+
 const words = (q = '') => q.toLowerCase().split(/\s+/).filter(Boolean)
 
 export function tasksMatching(filter: Filter, hidden: Set<string>) {

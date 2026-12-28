@@ -5,7 +5,8 @@
   import Boards from './parts/Boards.svelte'
   import { titles } from './lib/grid.ts'
   import { data } from './lib/data.svelte.ts'
-  import { follow, route, to } from './lib/route.svelte.ts'
+  import { onTop } from './lib/layers.svelte.ts'
+  import { follow, intoView, route, to } from './lib/route.svelte.ts'
   import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
   import { groupOf } from './lib/named.svelte.ts'
   import { down, isSelecting, letGo, press, release } from './lib/select.ts'
@@ -15,6 +16,7 @@
   import Copy from './parts/Copy.svelte'
   import Glyph from './parts/Glyph.svelte'
   import Icon from './parts/Icon.svelte'
+  import Leave from './parts/Leave.svelte'
   import Light from './parts/Light.svelte'
   import Loom from './parts/Loom.svelte'
   import Mark from './parts/Mark.svelte'
@@ -57,6 +59,8 @@
     if (boards.bare) widget = { name: now.name, hash: to(route.view) }
   })
   let searching = $state(false)
+  onTop('search', () => searching, { show: () => (searching = true), hide: () => (searching = false) })
+  onTop('pin', () => !!boards.pin, { hide: () => (boards.pin = '') })
   data.follow()
   followWindows()
 
@@ -86,7 +90,11 @@
   function key(event: KeyboardEvent) {
     if (document.querySelector('dialog[open]') && !searching) return
     if (boards.draft) {
-      if (event.key === 'Escape' && !document.querySelector(':popover-open') && !boards.saving && !boards.letGo()) boards.cancel()
+      if (event.key === 'Escape' && !document.querySelector(':popover-open') && !boards.saving) {
+        // The same key would close at once what asks.
+        event.preventDefault()
+        if (!boards.letGo()) boards.leave()
+      }
       return
     }
     const typing = event.target instanceof HTMLElement && event.target.matches('input, select, textarea')
@@ -102,7 +110,7 @@
       const own = heldBy(document.activeElement)?.line ?? here.line
       if (picks.all.length) copy(together(lines()))
       else if (own) copy(own())
-    } else if (!typing && plain && views['1234567890'.indexOf(event.key)]) route.go(to(views['1234567890'.indexOf(event.key)].key))
+    } else if (!typing && plain && views['1234567890'.indexOf(event.key)]) route.visit(views['1234567890'.indexOf(event.key)].key)
     else if (!typing && plain && (event.key === 'j' || event.key === 'k')) step(event.key === 'j' ? 1 : -1)
   }
 </script>
@@ -147,12 +155,12 @@
 <div class={['shell', { phone: phone.current && !boards.bare, screen: board, bare: boards.bare }]}>
   {#if !phone.current && !board}
     <nav aria-label="Views">
-      <a class="way brand" href="#/start" data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
+      <a class="way brand" {...intoView('start')} data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
       {#each views as { key, name }, n (key)}
         <!-- Another click on the view that is open shows or hides its side bar, and the arrow says so. -->
         {const again = $derived(now.key === key && !route.way.length)}
         {const bar = $derived(again && turns())}
-        <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-expanded={bar ? side.open : undefined} aria-label={name}
+        <a class="way" {...intoView(key)} aria-current={now.key === key ? 'page' : undefined} aria-expanded={bar ? side.open : undefined} aria-label={name}
           data-tip="{name}{n < 10 ? `, key ${(n + 1) % 10}` : ''}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}"
           onclick={(event) => again && (event.preventDefault(), bar && turn())}>
           {#if now.key === key}<i data-move="view"></i>{/if}
@@ -169,7 +177,7 @@
       {#if copied.text || copied.wrong || data.gone}<div class="said">{@render note()}</div>{/if}
     {:else if board}
       <div class="line" inert={outlined}>
-        {#if !phone.current}<a class="way" href="#/start" aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
+        {#if !phone.current}<a class="way" {...intoView('start')} aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
         {@render home()}
         <Path view={now.name} />
         {#if !phone.current}{@render note()}{/if}
@@ -209,6 +217,7 @@
 </div>
 <Tip />
 {#if boards.pin}<PinTo />{/if}
+{#if boards.draft && !outlined}<Leave />{/if}
 {#if searching}<Search close={() => (searching = false)} />{/if}
 
 <style>

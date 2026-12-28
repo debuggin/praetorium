@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { flushSync } from 'svelte'
   import Pin from '../parts/Pin.svelte'
   import { to } from '../lib/route.svelte.ts'
   import { reach } from '../lib/chain.ts'
@@ -40,6 +41,14 @@
   const now = $derived(step === 'day' ? 'today' : 'this week')
   const unusual = $derived(`${now} until now; no whole ${step} is known yet, so there is no mean`)
   const digits = (n: number) => (n >= 10 ? 0 : 1)
+  const outlook = $derived.by(() => {
+    if (!left) return 'all is finished'
+    if (last.length < 3) return last.length ? `too few whole ${step}s are known to tell how long the rest takes` : unusual
+    return pace > opened ? `at this pace what is left takes ${many(Math.ceil(left / (pace - opened)), step)}` : 'no less comes in than is finished, so no end can be told'
+  })
+  const rate = (n: number) => n.toLocaleString('en', { maximumFractionDigits: digits(n) })
+  /** The numbers of the chosen epic, said where it was chosen: its cards may be far above. */
+  const brief = $derived(last.length ? `${rate(pace)} finished and ${rate(opened)} opened in a ${step}; ${outlook}` : `${count(present ? present.done + present.dropped : 0)} finished and ${count(present?.opened ?? 0)} opened ${now}; ${outlook}`)
 
   // The epics as they stand in each other. One that is chosen is told by the cards above the list.
   const epics = $derived.by(() => {
@@ -54,9 +63,12 @@
   })
   const largest = $derived(Math.max(1, ...epics.map((one) => one.all)))
   let page = $state<HTMLElement>()
-  const pick = (id: string) => {
+  /** The row stays where it was clicked, also when the charts above it are of another height for this epic. */
+  const pick = (id: string, row: HTMLElement) => {
+    const was = row.getBoundingClientRect().top
     route.set({ epic: epic === id ? '' : id })
-    page?.scrollTo({ top: 0, behavior: 'smooth' })
+    flushSync()
+    page!.scrollTop += row.getBoundingClientRect().top - was
   }
   const groups = $derived.by((): Group[] => {
     const steps: Part[] = [{ key: 'day', name: 'By day', on: step === 'day', pick: () => route.set({ step: '' }) }, { key: 'week', name: 'By week', on: step === 'week', pick: () => route.set({ step: 'week' }) }]
@@ -85,7 +97,7 @@
       <section class="card">
         <h2>Opened {last.length ? `in a ${step}` : now}</h2>
         <p class="number"><Num of={last.length ? opened : (present?.opened ?? 0)} digits={last.length ? digits(opened) : 0} /></p>
-        <p class="quiet">{#if !left}all is finished{:else if last.length < 3}{last.length ? `too few whole ${step}s are known to tell how long the rest takes` : unusual}{:else if pace > opened}at this pace what is left takes {many(Math.ceil(left / (pace - opened)), step)}{:else}no less comes in than is finished, so no end can be told{/if}</p>
+        <p class="quiet">{outlook}</p>
       </section>
       <section class="card wide">
         <h2>What is left, beside all there is <Pin source={chart('course')} /></h2>
@@ -98,12 +110,13 @@
           <Key of={[['left', 'ink-3', 'bar'], [data.since ? `finished since ${dayOf(data.since)}` : 'finished', 'line-strong', 'bar']]} />
           <div>
             {#each epics as one (one.id)}
-              <button class="row epic" aria-current={one.id === epic || undefined} onclick={() => pick(one.id)}>
+              <button class="row epic" aria-current={one.id === epic || undefined} data-move="epic {one.id}" onclick={(event) => pick(one.id, event.currentTarget)}>
                 <span class="lines" style:margin-left="{one.depth * 18}px">{one.title}</span>
                 <span class="small quiet">{count(one.done)} finished</span>
                 <span class="small left">{count(one.all - one.done)} left</span>
                 <span class="share"><i style:transform="scaleX({one.all / largest})"></i><b style:transform="scaleX({(one.all - one.done) / largest})"></b></span>
               </button>
+              {#if one.id === epic}<p class="small quiet brief" style:margin-left="{one.depth * 18}px">{brief}</p>{/if}
             {/each}
           </div>
         </section>
@@ -158,6 +171,9 @@
     border-radius: var(--radius-in);
     content-visibility: auto;
     contain-intrinsic-height: auto 31px;
+  }
+  .brief {
+    padding: 0 0 8px;
   }
   .epic .small {
     text-align: right;

@@ -1,8 +1,13 @@
+<script lang="ts" module>
+  /** What was typed or pasted last, for the next time the box is opened. */
+  let last = { q: '', pasted: '' }
+</script>
+
 <script lang="ts">
   import Pin from './Pin.svelte'
   // One box over everything. Each kind answers by itself, so that a slow one holds up no other.
   import { untrack } from 'svelte'
-  import { above, last, plain } from '../lib/code.ts'
+  import { above, last as wordOf, plain } from '../lib/code.ts'
   import { data, get, stage, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
   import { boxOf } from '../lib/move.ts'
@@ -19,13 +24,18 @@
   type Row = { key: string; thing?: string; href?: string; id: string; title: string; project?: string | null; note?: string; state?: string }
   type Part = { name: string; rows: Row[]; wrong?: string; asked?: string }
 
-  let q = $state('')
+  let q = $state(last.q)
   let at = $state(0)
   // What a pasted text names is listed, each thing once, in the order of the text.
-  let pasted = $state('')
+  let pasted = $state(last.pasted)
   let parts = $state<Record<string, Part>>({})
   let dialog: HTMLDialogElement
-  $effect(() => dialog.showModal())
+  $effect(() => {
+    dialog.showModal()
+    // Typing takes its place.
+    dialog.querySelector('input')!.select()
+  })
+  $effect(() => void (last = { q, pasted }))
 
   const line = (text: string | null) => (text ?? '').replace(/\s+/g, ' ')
   const kinds: Record<string, [string, (all: never[]) => Row[]]> = {
@@ -104,7 +114,7 @@
     if (agent) return kinds.agents[1]([agent] as never[])[0]
     if (kind === 'call' && learned.calls.has(id)) return kinds.calls[1]([learned.calls.get(id)!] as never[])[0]
     if (thing.startsWith('file:')) return { ...own, thing: undefined, href: to('code', { path: id.replace(/:\d+$/, '') }), id: 'code', title: plain(id).slice(above(id.replace(/:\d+$/, ''), data.roots).length + 1) || id }
-    if (kind === 'code') return { ...own, id: 'code', title: last(id.split('#')[1].split(':')[0]), note: `${id.split('#')[0].split('/').at(-1)}${id.match(/:\d+$/)?.[0] ?? ''}` }
+    if (kind === 'code') return { ...own, id: 'code', title: wordOf(id.split('#')[1].split(':')[0]), note: `${id.split('#')[0].split('/').at(-1)}${id.match(/:\d+$/)?.[0] ?? ''}` }
     return own
   }
   const told = $derived(

@@ -1,6 +1,7 @@
 <script lang="ts">
   // For which screen the board is laid out, and how that stands.
   import { boards } from '../lib/boards.svelte.ts'
+  import { popover } from '../lib/layers.svelte.ts'
   import { LEAST } from '../lib/grid.ts'
   import { choose, known, OWN, scaleOf, scales, turn, upright } from '../lib/screens.ts'
   import Icon from './Icon.svelte'
@@ -29,7 +30,7 @@
 <button class="pill" popovertarget="size" aria-label="Lay out for {screen?.name ?? 'this window'}">
   <Icon name="system" /><span class="cut">{screen?.name ?? 'This window'}</span>{#if screen}<span class="quiet">{size(screen.width, screen.height)}</span>{/if}
 </button>
-<div class="menu card" id="size" popover bind:this={list} role="group" aria-label="Lay out for">
+<div class="menu card" id="size" popover bind:this={list} {@attach popover('size')} role="group" aria-label="Lay out for">
   <button class="row" aria-pressed={!screen} aria-current={!screen || undefined} onclick={() => { boards.lay(null); list?.hidePopover() }}>This window</button>
   {#each known as one (one.name)}
     {const is = $derived(screen?.name === one.name)}
