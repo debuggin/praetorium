@@ -80,7 +80,6 @@ const faults = (page: Page) =>
 
 /** Pages whose cards are not done yet. They are tried all the same, and what they lack is told. */
 const OPEN: Partial<Record<keyof typeof PAGES, string>> = {
-  usage: 'open: the names and limits of the accounts are too low for a finger',
   code: 'open: the lines of code have letters of 12.5',
 }
 

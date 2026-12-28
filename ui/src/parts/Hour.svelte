@@ -6,12 +6,12 @@
   import { timeOf } from '../lib/words.ts'
   import Fade from './Fade.svelte'
   type Point = { at: number; value: number | null; part?: number }
-  let { lines, now, says, part, height = 90 }: { lines: { name: string; points: Point[]; colour?: string }[]; now: number; /** What is measured. */ says: string; /** What the filled part is. */ part?: string; height?: number } = $props()
+  let { lines, now, says, part, height = 90, bare = false }: { lines: { name: string; points: Point[]; colour?: string }[]; now: number; /** What is measured. */ says: string; /** What the filled part is. */ part?: string; height?: number; /** Without the words below it, where another one stands under it. */ bare?: boolean } = $props()
   const id = $props.id()
   let width = $state(300)
   let over = $state(-1)
   const HOUR = 3_600_000
-  const [B, T] = [20, 8]
+  const [B, T] = $derived([bare && over < 0 ? 8 : 20, 8])
   const R = 9
   const several = $derived(lines.length > 1)
   const within = $derived(lines.map((line) => ({ ...line, points: line.points.filter((point) => point.at >= now - HOUR) })))
@@ -68,7 +68,7 @@
       {/each}
     {/if}
     {#if over >= 0}<text x="0" y={height - 4}>{told}</text>
-    {:else}<text x="0" y={height - 4}>an hour ago</text><text x={width - R} y={height - 4} text-anchor="end">now</text>{/if}
+    {:else if !bare}<text x="0" y={height - 4}>an hour ago</text><text x={width - R} y={height - 4} text-anchor="end">now</text>{/if}
   </svg>
 </div>
 

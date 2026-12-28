@@ -2,6 +2,7 @@
   // The tokens of each day, one bar with a part for each kind, on a logarithmic scale: there the small ones are seen beside
   // the large. A part ends where the sum of all up to it lies on the scale. The legend says which are shown. A click on a day narrows the lists to it; the days that the lists speak of are
   // brighter.
+  import { touch } from '../lib/phone.ts'
   import { route } from '../lib/route.svelte.ts'
   import { large, sums, tens, THREE, unknownDays, type Three } from '../lib/usage.ts'
   import { tones } from '../lib/tones.ts'
@@ -26,7 +27,7 @@
   const step = $derived((width - L) / Math.max(1, days.length))
   const bar = $derived(Math.min(24, Math.max(Math.min(3, step * 0.8), step * 0.5)))
   const round = $derived(Math.min(4, bar / 2))
-  const every = $derived(Math.max(1, Math.ceil(64 / step)))
+  const every = $derived(Math.max(1, Math.ceil((touch ? 88 : 64) / step)))
   const unknown = $derived(unknownDays(days, first))
 </script>
 

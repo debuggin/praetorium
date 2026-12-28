@@ -1,6 +1,7 @@
 <script lang="ts">
   // What was finished in each period, and as a line above it what was opened. Only the present one has colour.
   import { further, type Period } from '../lib/progress.ts'
+  import { touch } from '../lib/phone.ts'
   import { route } from '../lib/route.svelte.ts'
   import { count, dayOf } from '../lib/words.ts'
   import Key from './Key.svelte'
@@ -21,7 +22,7 @@
   const bar = $derived(Math.min(22, Math.max(2, step * 0.46)))
   const h = (value: number) => (value / most) * (height - B - T)
   const middle = (n: number) => (n + 0.5) * step
-  const every = $derived(Math.max(1, Math.ceil(64 / step)))
+  const every = $derived(Math.max(1, Math.ceil((touch ? 88 : 64) / step)))
   const opened = $derived(known.map((period, n) => `${n ? 'L' : 'M'}${middle(n + blank.length).toFixed(1)} ${(height - B - h(period.opened)).toFixed(1)}`).join(''))
 </script>
 
@@ -42,7 +43,7 @@
         <rect x={middle(n) - bar / 2} y={base - h(done)} width={bar} height={h(done)} rx={Math.min(4, bar / 2)} fill="var(--{now ? 'ember' : 'ash'})" />
         {#if dropped}<rect x={middle(n) - bar / 2 + 0.5} y={base - Math.max(h(all), h(done) + 4) + 0.5} width={bar - 1} height={Math.max(3, h(dropped) - 2)} rx={Math.min(4, bar / 2)} fill="none" stroke="var(--{now ? 'ember' : 'ash'})" />{/if}
         {#if step > 30 && all}<text x={middle(n)} y={base - h(all) - 6} text-anchor="middle" class={{ now }}>{count(all)}</text>{/if}
-        {#if (periods.length - 1 - n) % every === 0}<text x={now ? width : middle(n)} y={height - 5} text-anchor={now ? 'end' : 'middle'} class={{ now }}>{dayOf(period.at)}</text>{/if}
+        {#if (periods.length - 1 - n) % every === 0}<text x={now ? width : middle(n)} y={height - 5} text-anchor={now ? 'end' : touch && middle(n) < 28 ? 'start' : 'middle'} class={{ now }}>{dayOf(period.at)}</text>{/if}
       </g>
     {/each}
     {#if shows('opened')}<path d={opened} fill="none" stroke="var(--steel)" stroke-width="1.500" stroke-linejoin="round" pointer-events="none" />
