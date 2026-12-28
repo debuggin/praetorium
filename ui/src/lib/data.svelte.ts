@@ -236,8 +236,13 @@ function gather<T extends { id: string }>(all: T[], to: (one: T) => string | str
 
 export const data = new Data()
 
-/** What an agent is called: by its name, or by the beginning of what it was asked. */
-export const titleOf = (agent: Pick<Agent, 'id' | 'name' | 'role' | 'prompt'>) => agent.name ?? agent.role ?? ((agent.prompt ?? '').replace(/\s+/g, ' ').slice(0, 80) || agent.id.slice(0, 8))
+/** What an agent is called: by its name; else by the item its order names, since orders often begin alike; else by its
+    kind or by the beginning of the order. */
+export function titleOf(agent: Pick<Agent, 'id' | 'name' | 'role' | 'prompt'>) {
+  if (agent.name) return agent.name
+  const item = agent.prompt?.match(/\b[a-z]{1,8}-[a-z0-9]{4,6}\b/g)?.map((id) => data.byId.get(id)).find((item) => item)
+  return item?.title ?? agent.role ?? ((agent.prompt ?? '').replace(/\s+/g, ' ').slice(0, 80) || agent.id.slice(0, 8))
+}
 
 /** What an item rests on through what it stands in, the nearest first, each memory once. */
 export function inherited(item: Item) {

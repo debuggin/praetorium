@@ -150,7 +150,7 @@
         <h2>{about.asks}</h2>
         <p class="quiet"><Num of={nodes.length} /> {kind === 'memory' ? 'linked memories' : 'items'} shown, {many(lines.length, 'link')}</p>
         <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all that hangs on ${picked}` : ''}" />
-                <div class="bar push">
+                {#if by === 'order'}<div class="bar walk">
           {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest open chain, {chain.length} steps</button>{/if}
           {#if onChain}
             <button class="pill tight" disabled={step < 2} onclick={() => walk(-1)}>Step before</button>
@@ -158,7 +158,7 @@
             <button class="pill tight" disabled={step === chain.length} onclick={() => walk(1)}>{step ? 'Next step' : 'First step'}</button>
           {/if}
           {#if picked}<button class="pill tight" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only what hangs on the chosen one</button>{/if}
-        </div>
+        </div>{:else if picked && kind === 'task'}<button class="pill tight push" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only what hangs on the chosen one</button>{/if}
         <div class="legend">
           {#if kind === 'task'}<States of={states} usual={USUAL} />{/if}
           <Key of={about.key} />
@@ -198,6 +198,11 @@
   .steps {
     min-width: 84px;
     text-align: center;
+  }
+  /* A row of its own, so that no button moves away from the hand when the panel opens. */
+  .walk {
+    flex: 1 0 100%;
+    min-height: 28px;
   }
   .legend {
     display: flex;
