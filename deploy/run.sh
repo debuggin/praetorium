@@ -68,13 +68,16 @@ EOF
         user=$(stat -c %u:%g "$HOME")
       fi
     fi
+    engine=$(docker info --format '{{.OperatingSystem}} {{.SecurityOptions}}')
+    # Where Docker runs without root rights, its containers' root is the caller, and every other number is a stranger.
+    case $engine in *name=rootless*) user=0:0 ;; esac
     set -- "$@" --user "$user"
     case $(uname -r) in
       *microsoft*) system=windows ;;
       *)
         system=linux
         # The programs beside a container of Docker Desktop are those of its own machine. Without them the page says so.
-        case $(docker info --format '{{.OperatingSystem}}') in "Docker Desktop"*) ;; *) set -- "$@" --pid=host ;; esac ;;
+        case $engine in "Docker Desktop"*) ;; *) set -- "$@" --pid=host ;; esac ;;
     esac ;;
   *) exit 2 ;;
 esac

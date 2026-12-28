@@ -190,10 +190,13 @@ impl Watch {
         let alone = self.meter.alone(HERE, &here, &self.agents);
         self.marks.retain(|(pid, _), _| here.contains_key(pid));
         self.learn(&alone);
-        let said: HashMap<u32, String> = alone.iter().filter_map(|pid| Some((*pid, self.starter(index, *pid, "")?))).collect();
+        let seen = self.beyond.as_ref().and_then(|beyond| beyond.seen.clone().ok());
+        let marked =
+            alone.iter().map(|pid| (HERE, *pid)).chain(seen.iter().flat_map(|seen| seen.marks.keys().map(|pid| (BEYOND, *pid))));
+        let said: HashMap<(Side, u32), String> =
+            marked.filter_map(|(side, pid)| Some(((side, pid), self.starter(index, side, pid, "")?))).collect();
 
         let mut sides = vec![(looked, &here)];
-        let seen = self.beyond.as_ref().and_then(|beyond| beyond.seen.clone().ok());
         let whole = match (&seen, &mut self.counters) {
             (Some(seen), _) => {
                 sides.push((seen.looked, &seen.programs));
@@ -215,7 +218,7 @@ impl Watch {
             // With no machine totals, express a program's CPU time in units of one processor.
             (None, None) => Whole { threads: 1, ..Default::default() },
         };
-        self.meter.take(when::now(), whole, &sides, &self.agents, |side, pid| said.get(&pid).filter(|_| side == HERE).cloned());
+        self.meter.take(when::now(), whole, &sides, &self.agents, |side, pid| said.get(&(side, pid)).cloned());
         Some(&self.meter.now)
     }
 
@@ -267,9 +270,12 @@ impl Watch {
 
     /// The agent that the environment of a program names, but for this one. With several names the agent that began last
     /// is the nearest.
-    fn starter(&self, index: &Index, pid: u32, but: &str) -> Option<String> {
-        let started = self.system.process(Pid::from_u32(pid))?.start_time();
-        let marks = self.marks.get(&(pid, started))?;
+    fn starter(&self, index: &Index, side: Side, pid: u32, but: &str) -> Option<String> {
+        let marks = if side == HERE {
+            self.marks.get(&(pid, self.system.process(Pid::from_u32(pid))?.start_time()))?
+        } else {
+            self.beyond.as_ref()?.seen.as_ref().ok()?.marks.get(&pid)?
+        };
         let named: Vec<&String> = MARKS.iter().filter_map(|name| marks.get(*name)).filter(|id| *id != but).collect();
         let began = |id: &str| {
             let started =
@@ -424,7 +430,7 @@ impl Watch {
             if *side == HERE {
                 self.learn(&[*pid]);
             }
-            let parent = nearest.or_else(|| self.starter(index, *pid, id).filter(|_| *side == HERE));
+            let parent = nearest.or_else(|| self.starter(index, *side, *pid, id));
             if let Some(parent) = parent {
                 index
                     .write(|c| c.execute("INSERT OR IGNORE INTO started_by SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM started_by WHERE child = ?1)", [id, &parent]))

@@ -6,6 +6,7 @@
 use crate::counters::{gpu, physical};
 use crate::load::{Program, Programs, Whole};
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -31,6 +32,8 @@ pub struct Seen {
     pub programs: Programs,
     /// The names of the conversations' files that are open, and who has them.
     pub open: Vec<(String, u32)>,
+    /// What the environments of programs say about who started them.
+    pub marks: HashMap<u32, HashMap<String, String>>,
 }
 
 pub struct Beyond {
@@ -218,6 +221,8 @@ fn read(said: &[u8], looked: Instant) -> Result<Seen, serde_json::Error> {
         command: String,
         cpu: u64,
         memory: u64,
+        #[serde(default)]
+        marks: HashMap<String, String>,
     }
     #[derive(Deserialize)]
     struct Open {
@@ -248,7 +253,9 @@ fn read(said: &[u8], looked: Instant) -> Result<Seen, serde_json::Error> {
     }
     let Said { at, programs, open, machine } = serde_json::from_slice(said)?;
     let engines: Vec<_> = machine.engines.into_iter().map(|one| (one.name, one.busy)).collect();
+    let marks = programs.iter().filter(|one| !one.marks.is_empty()).map(|one| (one.id, one.marks.clone())).collect();
     Ok(Seen {
+        marks,
         looked,
         at,
         whole: Whole {
@@ -261,7 +268,7 @@ fn read(said: &[u8], looked: Instant) -> Result<Seen, serde_json::Error> {
         programs: programs
             .into_iter()
             .map(|one| {
-                let One { id, parent, started, command, cpu, memory } = one;
+                let One { id, parent, started, command, cpu, memory, .. } = one;
                 (id, Program { parent, started, cpu, memory, name: command })
             })
             .collect(),
@@ -281,6 +288,7 @@ mod tests {
 function Get-CimInstance($Query) {
   switch -Wildcard ($Query) {
     '*FROM Win32_Process' {
+      [pscustomobject]@{ ProcessId=$PID; ParentProcessId=7; Name='asks.exe'; WorkingSetSize=0; KernelModeTime=0; UserModeTime=0 }
       [pscustomobject]@{ ProcessId=7; ParentProcessId=4; Name='ferry "2".exe'; CreationDate=[datetime]'2026-01-01Z'; WorkingSetSize=4096; KernelModeTime=10000; UserModeTime=20000 }
       [pscustomobject]@{ ProcessId=4; ParentProcessId=0; Name='pier.exe'; WorkingSetSize=0; KernelModeTime=0; UserModeTime=0 }
     }
@@ -302,12 +310,14 @@ function Get-CimInstance($Query) {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("over.jsonl"), "").unwrap();
         let open = std::fs::File::create(folder.join("open.jsonl")).unwrap();
-        let script = format!("$env:USERPROFILE = '{}'\n{fixture}{WINDOWS}", home.display());
+        let script = format!("$env:CODEX_THREAD_ID = 'pier'\n$env:USERPROFILE = '{}'\n{fixture}{WINDOWS}", home.display());
         let said = run(Path::new("powershell.exe"), &script).unwrap();
         drop(open);
         std::fs::remove_dir_all(&home).unwrap();
         let seen = read(&said, Instant::now()).unwrap();
-        assert_eq!(seen.programs.len(), 2);
+        assert_eq!(seen.programs.len(), 3);
+        let asks = seen.programs.iter().find(|(_, program)| program.name == "asks.exe").unwrap().0;
+        assert_eq!(seen.marks[asks]["CODEX_THREAD_ID"], "pier");
         let ferry = Program { parent: Some(4), started: 1_767_225_600, cpu: 3, memory: 4096, name: "ferry \"2\".exe".into() };
         assert_eq!((&seen.programs[&7], seen.programs[&4].started), (&ferry, 0));
         assert_eq!(seen.open, [("open.jsonl".to_string(), std::process::id())]);

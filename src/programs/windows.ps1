@@ -42,16 +42,51 @@ public static class Files {
     return found.ToArray();
   }
 }
+
+public static class Marks {
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int rights, bool inherit, int id);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr process);
+  [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr process, IntPtr from, byte[] into, IntPtr size, IntPtr read);
+  [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int what, long[] into, int size, IntPtr said);
+
+  // The marks by which an app tells the programs it starts which conversation started them. They stand in the environment
+  // of a program, of which nothing else is taken. Those of other users and of Windows itself are closed to us.
+  static readonly string[] Names = { "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "ANTIGRAVITY_CONVERSATION_ID" };
+  public static Dictionary<string, string> Of(int id) {
+    var found = new Dictionary<string, string>();
+    var process = OpenProcess(0x1010, false, id);
+    if (process == IntPtr.Zero) return found;
+    try {
+      var about = new long[6];
+      var place = new byte[8];
+      Func<long, long> at = from => ReadProcessMemory(process, new IntPtr(from), place, new IntPtr(8), IntPtr.Zero) ? BitConverter.ToInt64(place, 0) : 0;
+      if (NtQueryInformationProcess(process, 0, about, 48, IntPtr.Zero) != 0 || about[1] == 0) return found;
+      long given = at(about[1] + 0x20);
+      if (given == 0) return found;
+      long from_ = at(given + 0x80), size = at(given + 0x3f0);
+      if (from_ == 0 || size <= 0 || size > 1 << 20) return found;
+      var all = new byte[size];
+      if (!ReadProcessMemory(process, new IntPtr(from_), all, new IntPtr(size), IntPtr.Zero)) return found;
+      foreach (var line in Encoding.Unicode.GetString(all).Split('\0'))
+        foreach (var name in Names)
+          if (line.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase)) found[name] = line.Substring(name.Length + 1);
+    } finally { CloseHandle(process); }
+    return found;
+  }
+}
 '@
 
 $zero = [DateTime]'1970-01-01'
 $at = [long]([DateTime]::UtcNow - $zero).TotalMilliseconds
 $programs = @(foreach ($p in Get-CimInstance -Query 'SELECT ProcessId, ParentProcessId, CreationDate, KernelModeTime, UserModeTime, WorkingSetSize, Name FROM Win32_Process') {
-  [ordered]@{
+  $one = [ordered]@{
     id = $p.ProcessId; parent = $p.ParentProcessId
     started = $(if ($p.CreationDate) { [long][Math]::Floor(($p.CreationDate.ToUniversalTime() - $zero).TotalSeconds) } else { 0 })
     command = $p.Name; cpu = [long](($p.KernelModeTime + $p.UserModeTime) / 10000); memory = $p.WorkingSetSize
   }
+  $marks = [Marks]::Of($p.ProcessId)
+  if ($marks.Count) { $one.marks = $marks }
+  $one
 })
 
 function Folders($home_, $folder) {
