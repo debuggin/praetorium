@@ -51,6 +51,32 @@ fn reads(tool: &str, name: &str) -> bool {
     matches!((tool, name), ("pensum", "read" | "find" | "next") | ("tabula", "recall" | "read" | "list") | ("forma", _))
 }
 
+// The Windows share can return ENOMEM for one read under load. Retry from the same committed offset
+// before reporting the error. No part of a failed batch has reached the index.
+fn transcript<T>(share: bool, mut read: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    match read() {
+        Err(e) if share && e.kind() == std::io::ErrorKind::OutOfMemory => {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            read()
+        }
+        result => result,
+    }
+}
+
+#[test]
+fn a_share_gets_one_retry_on_memory_pressure() {
+    use std::io::ErrorKind::OutOfMemory;
+    for (share, attempts) in [(true, 2), (false, 1)] {
+        let mut count = 0;
+        let failure = transcript(share, || {
+            count += 1;
+            Err::<(), _>(OutOfMemory.into())
+        });
+        assert_eq!(failure.unwrap_err().kind(), OutOfMemory);
+        assert_eq!(count, attempts);
+    }
+}
+
 /// Reads what changed since the last pass.
 pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, which: Which) -> Result<Found, String> {
     let told = |e: rusqlite::Error| format!("officina's own index: {e}");
@@ -117,6 +143,7 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
         return Ok(found);
     }
     let waiting = index.waiting().map_err(told)?;
+    let share = std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows");
     // The newest first, so that what is looked at most is there first.
     jobs.sort_by_key(|job| -job.changed);
     progress.done.store(0, Ordering::Relaxed);
@@ -131,10 +158,11 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
                 while let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let open = waiting.get(job.path.to_string_lossy().as_ref()).map_or(&[][..], Vec::as_slice);
                     let read = match job.home.app {
-                        App::Claude => {
-                            claude::read(&job.path, &job.from, open).map_err(|e| format!("{}: {e}", job.path.display()))
+                        App::Claude | App::Codex => {
+                            let read = if job.home.app == App::Claude { claude::read } else { codex::read };
+                            transcript(share, || read(&job.path, &job.from, open))
+                                .map_err(|e| format!("{}: {e}", job.path.display()))
                         }
-                        App::Codex => codex::read(&job.path, &job.from, open).map_err(|e| format!("{}: {e}", job.path.display())),
                         App::Antigravity => antigravity::read(&job.path, &job.from, copies),
                     };
                     if send.send((job, read)).is_err() {
