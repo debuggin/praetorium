@@ -1,6 +1,7 @@
 //! Check the program Cargo just built, including any paths from native libraries and the linker.
 use aho_corasick::AhoCorasick;
 use std::env;
+
 #[cfg(windows)]
 fn short_path(path: &std::path::Path) -> Option<String> {
     use std::os::windows::ffi::OsStrExt;
@@ -123,6 +124,6 @@ fn recognises_native_and_rust_paths_and_distinguishes_names_from_words() {
         wide.extend(sample.encode_utf16().flat_map(u16::to_le_bytes));
         assert!(check.is_match(&wide));
         #[cfg(windows)]
-        assert!(check.is_match(ansi(sample)));
+        assert!(check.is_match(&ansi(sample)));
     }
 }
