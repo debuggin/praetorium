@@ -22,16 +22,16 @@ test('a circle does not hang it', () => {
   assert.ok(x.every(Number.isFinite))
 })
 
-test('many short chains meeting at an epic use the width of the picture and still run to the right', () => {
+test('many short chains starting at an epic use the width of the picture and still run to the right', () => {
   const nodes = [box('root')]
   const edges: Edge[] = []
   for (let i = 0; i < 120; i++) {
     nodes.push(box(`a${i}`), box(`b${i}`))
-    edges.push({ from: `a${i}`, to: `b${i}` }, { from: `b${i}`, to: 'root' })
+    edges.push({ from: 'root', to: `a${i}` }, { from: `a${i}`, to: `b${i}` })
   }
   const { x, y, width, height } = lay({ kind: 'order', nodes, edges })
   assert.ok(width > height, `${width} by ${height}`)
-  for (let n = 1; n < nodes.length; n += 2) assert.ok(x[n] + 100 < x[n + 1] && x[n + 1] + 100 < x[0])
+  for (let n = 1; n < nodes.length; n += 2) assert.ok(x[0] + 100 < x[n] && x[n] + 100 < x[n + 1])
   for (let a = 0; a < nodes.length; a++)
     for (let b = 0; b < a; b++) assert.ok(Math.abs(x[a] - x[b]) >= 100 || Math.abs(y[a] - y[b]) >= 30)
 })

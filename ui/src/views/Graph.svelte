@@ -3,7 +3,7 @@
   import { card } from '../lib/cards.ts'
   import { phone } from '../lib/phone.ts'
   import Near from '../parts/Near.svelte'
-  import { longest, reach, toEpics } from '../lib/chain.ts'
+  import { fromEpics, longest, reach } from '../lib/chain.ts'
   import { inChosen, places, projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
@@ -100,13 +100,13 @@
     if (by !== 'order' || !hidden.has('alone')) return chosen
     return chosen.filter((item) => linkedTo.has(item.id) || item.id === picked)
   })
-  const ends = $derived.by(() => {
+  const roots = $derived.by(() => {
     if (by !== 'order' || only) return { epics: [], links: [] }
-    const ends = toEpics(shown, data.byId)
+    const roots = fromEpics(shown, data.byId)
     // A project with no visible dependency still has its root, even when 'alone' hides all its work.
     const represented = new Set(shown.map((item) => item.project))
-    for (const item of items) if (!represented.has(item.project) && item.kind === 'epic' && !item.place) ends.epics.push(item)
-    return ends
+    for (const item of items) if (!represented.has(item.project) && item.kind === 'epic' && !item.place) roots.epics.push(item)
+    return roots
   })
   const nodes = $derived.by((): Dot[] => {
     if (kind === 'memory') {
@@ -119,7 +119,7 @@
           return card({ id: memory.id, w: d, h: d, sub: phone.current ? memory.id : undefined, title: memory.text.split('\n')[0], state: 'thing', weight: links })
         })
     }
-    return [...shown, ...ends.epics].map(dot)
+    return [...shown, ...roots.epics].map(dot)
   })
   /** What is shown and has a line to something that is shown; the rest is only counted until one asks for it. */
   const linkedTo = $derived.by(() => {
@@ -136,7 +136,7 @@
     if (kind === 'memory') return [...near].flatMap(([from, all]) => (ids.has(from) ? [...all].filter((other) => from < other && ids.has(other)).map((other) => ({ from, to: other })) : []))
     if (by === 'place') return nodes.flatMap(({ id }) => above(id).filter((up) => ids.has(up)).map((up) => ({ from: up, to: id })))
     const waits = shown.flatMap(({ id, needs }) => needs.filter((need) => ids.has(need)).map((need) => ({ from: need, to: id, dashed: !finished(data.byId.get(need)!) })))
-    return [...waits, ...ends.links.map((link) => ({ ...link, epic: true }))]
+    return [...waits, ...roots.links.map((link) => ({ ...link, epic: true }))]
   })
   /** On a phone what has the most links stands above what is linked to it, step by step; each link once. */
   function outward(ids: string[], next: (id: string) => string[]): Line[] {
@@ -167,7 +167,7 @@
   const graphs: Record<string, { name: string; asks: string; key: Drawn[] }> = $derived({
     order: {
       name: 'What waits for what', asks: 'What has to be finished before what',
-      key: [[phone.current ? 'from above, what comes first, to what waits for it' : 'from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], ['leads to its epic', 'steel', 'dotted'], ['hangs on the chosen one', 'ember', 'line']],
+      key: [[phone.current ? 'from above, what comes first, to what waits for it' : 'from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], ['from an epic to a sub-epic or the start of a chain', 'steel', 'dotted'], ['hangs on the chosen one', 'ember', 'line']],
     },
     place: {
       name: 'What belongs to what', asks: 'Which epic holds which work',
@@ -195,7 +195,7 @@
       <div class="facts bar">
         <Choice of={kind === 'memory' ? places() : projects()} all="all" every={kind === 'memory' ? 'All memories' : 'All projects'} />
         <h2>{about.asks}</h2>
-        <p class="quiet"><Num of={nodes.length} /> {kind === 'memory' ? 'linked memories' : nodes.length === 1 ? 'item' : 'items'} shown, {many(lines.length - ends.links.length, 'link')}{#if ends.links.length}{` + ${many(ends.links.length, 'epic link')}`}{/if}</p>
+        <p class="quiet"><Num of={nodes.length} /> {kind === 'memory' ? 'linked memories' : nodes.length === 1 ? 'item' : 'items'} shown, {many(lines.length - roots.links.length, 'link')}{#if roots.links.length}{` + ${many(roots.links.length, 'epic link')}`}{/if}</p>
         <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all that hangs on ${picked}` : ''}" />
                 {#if by === 'order'}<div class="bar walk">
           {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest open chain, {chain.length} steps</button>{/if}

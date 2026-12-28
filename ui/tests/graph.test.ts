@@ -17,7 +17,7 @@ const open = items.filter(({ state }) => !['completed', 'closed'].includes(state
 const followers = (id: string) => open.filter((item) => item.needs.includes(id))
 const hub = open.toSorted((a, b) => followers(b.id).length - followers(a.id).length)[0]
 
-test('two chains meet at the harbour root without changing the counts, filters or longest chain', async () => {
+test('two chains start at the harbour root without changing the counts, filters or longest chain', async () => {
   const { page, go, close, wrong } = await still(browser, dist, { viewport: { width: 1920, height: 950 } }, 'light')
   try {
     // Two of the harbour's epics, one inside the other, with two pairs of tasks and one alone.
@@ -32,7 +32,7 @@ test('two chains meet at the harbour root without changing the counts, filters o
     const graph = (nodes: number, links: number) => page.getByRole('application', { name: new RegExp(`Graph of ${nodes} things and ${links} links`) }).waitFor()
     await go(STILL.graph)
     await graph(6, 5)
-    await page.getByText('leads to its epic').waitFor()
+    await page.getByText('from an epic to a sub-epic or the start of a chain').waitFor()
     await page.getByText('6 items shown, 2 links + 3 epic links').waitFor()
     const alone = page.getByRole('button', { name: /not linked\s*3/ })
     await alone.click()

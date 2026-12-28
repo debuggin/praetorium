@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { longest, reach, toEpics } from './chain.ts'
+import { fromEpics, longest, reach } from './chain.ts'
 import { lay } from './layout.ts'
 
 const items = [
@@ -24,12 +24,12 @@ test('an epic leads to the visible starts, even when the rest of a chain belongs
   const a = task('a', boats.id), b = task('b', pier.id, 'a'), c = task('c', pier.id, 'a'), alone = task('alone', boats.id)
   const all = [root, pier, boats, a, b, c, alone]
   const byId = new Map(all.map((item) => [item.id, item]))
-  assert.deepEqual(toEpics([a, b, c], byId), {
+  assert.deepEqual(fromEpics([a, b, c], byId), {
     epics: [boats, root, pier],
     links: [{ from: 'boats', to: 'a' }, { from: 'root', to: 'boats' }, { from: 'root', to: 'pier' }],
   })
-  assert.ok(toEpics([b], byId).links.some(({ from, to }) => from === pier.id && to === b.id), 'a hidden prerequisite does not count')
-  const { epics, links } = toEpics(all, byId)
+  assert.ok(fromEpics([b], byId).links.some(({ from, to }) => from === pier.id && to === b.id), 'a hidden prerequisite does not count')
+  const { epics, links } = fromEpics(all, byId)
   assert.deepEqual(epics, [])
   assert.ok(links.some(({ from, to }) => from === boats.id && to === alone.id))
   assert.deepEqual(longest(all), ['a', 'b'])
@@ -42,7 +42,7 @@ test('every link runs right from the root, down on a phone, and every item can b
     { id: 'next', kind: 'task', place: 'pier', needs: ['first'] },
   ]
   const all = [...shown, ...['pier', 'boats', 'root'].map((id) => ({ id, kind: 'epic', place: id === 'root' ? null : 'root', needs: [] }))]
-  const { epics, links } = toEpics(shown, new Map(all.map((item) => [item.id, item])))
+  const { epics, links } = fromEpics(shown, new Map(all.map((item) => [item.id, item])))
   const edges = [...links, ...shown.flatMap(({ id, needs }) => needs.map((from) => ({ from, to: id })))]
   const nodes = [...shown, ...epics].map(({ id }) => ({ id, w: 220, h: 62 }))
   const at = new Map(nodes.map(({ id }, n) => [id, n]))

@@ -195,21 +195,19 @@ function one(
   // Columns. A circle cannot be in pensum; in other graphs the link that closes one is passed over here.
   const next = new Map<number, number[]>(part.map((n) => [n, []]))
   for (const e of edges) next.get(pairs[e][0])!.push(pairs[e][1])
-  // The epics bring many short chains together. Walk back from the root to keep each branch
-  // together and let full columns spill to the right instead of stacking all starts at the left.
+  // Start at the root to keep each branch together. Let full columns spill to the right.
   const rooted = how === 'order'
-  const walk = rooted ? new Map<number, number[]>(part.map((n) => [n, []])) : next
-  if (rooted) for (const e of edges) walk.get(pairs[e][1])!.push(pairs[e][0])
+  const into = new Set(edges.map((e) => pairs[e][1]))
   const column = new Map<number, number>()
   const seen = new Map<number, 1 | 2>()
   const order: number[] = []
-  for (const root of rooted ? [...part.filter((n) => !next.get(n)!.length), ...part] : part) {
+  for (const root of rooted ? [...part.filter((n) => !into.has(n)), ...part] : part) {
     if (seen.has(root)) continue
     const path: [number, number][] = [[root, 0]]
     seen.set(root, 1)
     while (path.length) {
       const top = path[path.length - 1]
-      const to = walk.get(top[0])![top[1]++]
+      const to = next.get(top[0])![top[1]++]
       if (to === undefined) {
         seen.set(top[0], 2)
         order.push(top[0])
@@ -220,7 +218,7 @@ function one(
       }
     }
   }
-  if (!rooted) order.reverse()
+  order.reverse()
   const rank = new Map(order.map((n, k) => [n, k]))
   const limit = rooted ? Math.ceil(Math.sqrt(part.length)) : Infinity
   const rows: number[] = []
@@ -232,7 +230,6 @@ function one(
     for (const to of next.get(n)!) if (rank.get(to)! > rank.get(n)!) column.set(to, Math.max(column.get(to) ?? 0, own + 1))
   }
   // A node without anything before it stands right beside what needs it.
-  const into = new Set(edges.map((e) => pairs[e][1]))
   for (const n of part) {
     const tos = next.get(n)!.filter((to) => rank.get(to)! > rank.get(n)!)
     if (!into.has(n) && tos.length) column.set(n, Math.min(...tos.map((to) => column.get(to)!)) - 1)

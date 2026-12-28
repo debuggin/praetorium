@@ -2,19 +2,18 @@
 
 export type Needing = { id: string; needs: string[] }
 
-/** Follow only the ends of the visible chains up to their epics. Stop where another chain
- * already goes on. These links are for the picture alone, never for reach or longest. */
-export function toEpics<T extends Needing & { kind: string; place: string | null }>(shown: T[], byId: Map<string, T>) {
+/** Show the epics of all the work, but link them only to the starts of visible chains.
+ * These links are for the picture alone, never for reach or longest. */
+export function fromEpics<T extends Needing & { kind: string; place: string | null }>(shown: T[], byId: Map<string, T>) {
   const drawn = new Set(shown.map((item) => item.id))
-  const needed = new Set(shown.flatMap((item) => item.needs))
+  const waiting = new Set(shown.filter((item) => item.needs.some((need) => drawn.has(need))))
   const epics: T[] = []
   const links: { from: string; to: string }[] = []
   for (let item of shown) {
-    if (needed.has(item.id)) continue
     while (item.place) {
       const parent = byId.get(item.place)
       if (parent?.kind !== 'epic') break
-      links.push({ from: item.id, to: parent.id })
+      if (!waiting.has(item)) links.push({ from: parent.id, to: item.id })
       if (drawn.has(parent.id)) break
       drawn.add(parent.id)
       epics.push(parent)

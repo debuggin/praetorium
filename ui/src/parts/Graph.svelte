@@ -15,7 +15,7 @@
     /** Its title broken into lines, when the node is made for it. */
     lines?: string[]
   }
-  export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; /** From a chain end to its epic, outside the dependencies. */ epic?: boolean; name?: string; /** Its name is read from `to` to `from`. */ back?: boolean; ends?: [string, string] }
+  export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; /** From an epic to a chain start or another epic, outside the dependencies. */ epic?: boolean; name?: string; /** Its name is read from `to` to `from`. */ back?: boolean; ends?: [string, string] }
 </script>
 
 <script lang="ts">
