@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 6;
+const VERSION: i64 = 7;
 
 const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL) WITHOUT ROWID;
@@ -214,12 +214,31 @@ fn attach(c: &Connection, index: &Path) -> Result<()> {
     c.execute("ATTACH ?1 AS apps", [index.with_file_name("accounts.db").to_string_lossy()]).map(drop)
 }
 
+fn open_accounts(writer: &Connection, file: &Path) -> Result<()> {
+    attach(writer, file)?;
+    writer.execute_batch(&format!("PRAGMA apps.journal_mode=WAL; {ACCOUNTS}"))?;
+    for table in ["allowance", "called"] {
+        let there = "SELECT count(*) > 0 FROM main.sqlite_master WHERE type = 'table' AND name = ?1";
+        if writer.query_row(there, [table], |r| r.get(0))? {
+            writer.execute_batch(&format!(
+                "BEGIN; INSERT OR IGNORE INTO apps.{table} SELECT * FROM main.{table}; DROP TABLE main.{table}; COMMIT;"
+            ))?;
+        }
+    }
+    Ok(())
+}
+
 impl Index {
     pub fn open(folder: &Path) -> Result<Self> {
         let file = folder.join("index.db");
         let version = |c: &Connection| c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0));
         let mut writer = Connection::open(&file)?;
-        if version(&writer).map_or(true, |v| v != VERSION && v != 0) {
+        let previous = version(&writer);
+        // Some indexes of version 6 still hold the accounts. Keep them before rebuilding the agent records.
+        if previous == Ok(6) {
+            open_accounts(&writer, &file)?;
+        }
+        if previous.map_or(true, |v| v != VERSION && v != 0) {
             drop(writer);
             for end in ["", "-wal", "-shm"] {
                 let _ = std::fs::remove_file(folder.join(format!("index.db{end}")));
@@ -230,17 +249,7 @@ impl Index {
         if version(&writer)? == 0 {
             writer.execute_batch(&format!("BEGIN; {TABLES} PRAGMA user_version={VERSION}; COMMIT;"))?;
         }
-        attach(&writer, &file)?;
-        writer.execute_batch(&format!("PRAGMA apps.journal_mode=WAL; {ACCOUNTS}"))?;
-        // An index of before has them in itself.
-        for table in ["allowance", "called"] {
-            let there = "SELECT count(*) > 0 FROM main.sqlite_master WHERE type = 'table' AND name = ?1";
-            if writer.query_row(there, [table], |r| r.get(0))? {
-                writer.execute_batch(&format!(
-                    "BEGIN; INSERT OR IGNORE INTO apps.{table} SELECT * FROM main.{table}; DROP TABLE main.{table}; COMMIT;"
-                ))?;
-            }
-        }
+        open_accounts(&writer, &file)?;
         Ok(Self { file, writer: Mutex::new(writer), readers: Mutex::default(), kin: Mutex::default() })
     }
 

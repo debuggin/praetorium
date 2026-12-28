@@ -322,6 +322,15 @@ fn accounts_with_the_same_folder_and_parent_filter_separately() {
     }
     let homes = homes::find(&folder.0, &[], &settings);
     assert_eq!(homes.len(), 4);
+    // An existing index grouped three accounts under the same name. The files themselves have not changed.
+    let index = Index::open(&folder.0).unwrap();
+    let mut old = homes.clone();
+    for home in &mut old[1..] {
+        home.account = "codex in home".into();
+    }
+    scan::pass(&index, &old, &folder.0, &Progress::default(), Which::All).unwrap();
+    index.write(|c| c.execute_batch("PRAGMA user_version = 6")).unwrap();
+    drop(index);
     let index = Index::open(&folder.0).unwrap();
     scan::pass(&index, &homes, &folder.0, &Progress::default(), Which::All).unwrap();
     for home in &homes {
