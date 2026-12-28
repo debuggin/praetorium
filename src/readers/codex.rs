@@ -76,9 +76,13 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
             }
         } else if is("\"type\":\"task_started\"") || is("\"type\":\"turn_started\"") {
             batch.agent.turn = Some(Turn::Open);
+            batch.agent.last_line = None;
             (known, steps) = Default::default();
         } else if is("\"type\":\"task_complete\"") || is("\"type\":\"turn_complete\"") || is("\"type\":\"turn_aborted\"") {
             batch.agent.turn = Some(Turn::Done);
+            batch.agent.last_line = serde_json::from_slice::<Value>(line)
+                .ok()
+                .and_then(|value| value["payload"]["last_agent_message"].as_str().and_then(super::last_line));
             (known, steps) = Default::default();
         } else if is("\"type\":\"message\"") && is("\"role\":\"user\"") {
             if let Ok(value) = serde_json::from_slice::<Value>(line)

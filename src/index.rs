@@ -10,13 +10,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 10;
+const VERSION: i64 = 11;
 
 const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE agent(
     id TEXT PRIMARY KEY, app TEXT NOT NULL, account TEXT NOT NULL, sub INTEGER NOT NULL DEFAULT 0, parent TEXT, name TEXT, role TEXT,
-    model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT);
+    model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT, last_line TEXT);
 -- What calls are counted by, without the long prompts beside it.
 CREATE INDEX agent_about ON agent(id, account, project);
 CREATE INDEX agent_updated ON agent(updated);
@@ -75,6 +75,8 @@ pub struct Agent {
     pub updated: Option<i64>,
     /// Whether it is in the middle of its work, by its own record.
     pub turn: Option<Turn>,
+    /// The last line the agent itself gave on ending this turn.
+    pub last_line: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -184,6 +186,9 @@ pub struct Doing {
     /// The command, path or question itself, and what the agent said it is for.
     pub text: String,
     pub note: Option<String>,
+    /// Only explicit calls for user input carry questions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<String>,
     pub at: i64,
 }
 
@@ -538,13 +543,14 @@ pub fn put_agent(
     agent: &Agent,
 ) -> Result<()> {
     c.prepare_cached(
-        "INSERT INTO agent VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) ON CONFLICT(id) DO UPDATE SET
+        "INSERT INTO agent VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17) ON CONFLICT(id) DO UPDATE SET
          parent=coalesce(excluded.parent,parent), name=coalesce(excluded.name,name), role=coalesce(excluded.role,role),
          model=coalesce(excluded.model,model), cwd=coalesce(cwd,excluded.cwd), project=coalesce(project,excluded.project),
          prompt=coalesce(prompt,excluded.prompt), latest=coalesce(excluded.latest,latest),
          started=min(coalesce(started,excluded.started),coalesce(excluded.started,started)),
          updated=max(coalesce(updated,excluded.updated),coalesce(excluded.updated,updated)),
-         turn=coalesce(excluded.turn,turn), file=coalesce(file,excluded.file)",
+         turn=coalesce(excluded.turn,turn), file=coalesce(file,excluded.file),
+         last_line=CASE WHEN excluded.turn IS NULL THEN last_line ELSE excluded.last_line END",
     )?
     .execute(params![
         agent.id,
@@ -562,7 +568,8 @@ pub fn put_agent(
         agent.started,
         agent.updated,
         agent.turn.map(Turn::key),
-        file
+        file,
+        agent.last_line
     ])?;
     Ok(())
 }

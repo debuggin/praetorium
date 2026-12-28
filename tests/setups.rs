@@ -212,7 +212,7 @@ fn what_was_read_in_two_parts_is_the_same_as_in_one() {
     };
     for sql in [
         "SELECT id, agent, tool, name, at, took, state, args, answer, line FROM call ORDER BY id",
-        "SELECT id, sub, parent, name, role, model, prompt, latest, started, updated, turn FROM agent ORDER BY id",
+        "SELECT id, sub, parent, name, role, model, prompt, latest, started, updated, turn, last_line FROM agent ORDER BY id",
         "SELECT child, agent FROM told ORDER BY 1",
         "SELECT line, doing FROM file ORDER BY path",
         "SELECT * FROM used ORDER BY at, agent, model, label",
@@ -221,6 +221,51 @@ fn what_was_read_in_two_parts_is_the_same_as_in_one() {
     ] {
         assert_eq!(table(&once, sql), table(&parts, sql));
     }
+}
+
+#[test]
+fn only_an_outstanding_request_asks_the_user() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let mut seen = look(&folder, &harbour, None);
+    for id in [MAIN, REFUNDS] {
+        seen.living.insert(id.into(), Told { state: State::Running, why: "At work".into() });
+    }
+    let append = |id: &str, line: Value| {
+        use std::io::Write;
+        let path = PathBuf::from(seen.agent(id)["agent"]["file"].as_str().unwrap());
+        let mut file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        writeln!(file, "{line}").unwrap();
+        scan::pass(&seen.index, &seen.homes, &folder.0.join("data/copies"), &Progress::default(), Which::These(&[path])).unwrap();
+        seen.agent(id)["agent"].clone()
+    };
+    let at = iso(harbour.now);
+    let input = json!({"questions":[{"question":"Which pier?"},{"question":"When?"}]});
+    let said = |part: Value, stop: &str| {
+        json!({"type":"assistant","timestamp":at,"message":{
+            "id":format!("msg_{}", part["name"]),"role":"assistant","content":[part],"stop_reason":stop
+        }})
+    };
+    let ask = |name: &str| said(json!({"type":"tool_use","id":"pier","name":name,"input":input}), "tool_use");
+    assert!(append(MAIN, ask("mcp__tabula__recall"))["doing"][0]["questions"].is_null());
+    let agent = append(MAIN, ask("AskUserQuestion"));
+    assert_eq!(agent["doing"][0]["questions"], json!(["Which pier?", "When?"]));
+    let answered = json!({"type":"user","timestamp":at,"message":{"role":"user",
+        "content":[{"type":"tool_result","tool_use_id":"pier","content":"North, tomorrow"}]}});
+    assert_eq!(append(MAIN, answered)["doing"], json!([]));
+    let done = append(MAIN, said(json!({"type":"text","text":"Done.\nThe sign reads Where to?\n "}), "end_turn"));
+    assert_eq!(done["last_line"], "The sign reads Where to?");
+    assert_eq!(done["turn"], "done");
+    assert_ne!(done["latest"], done["last_line"]);
+
+    let call = json!({"type":"function_call","call_id":"pier","name":"request_user_input","arguments":input.to_string()});
+    let agent = append(REFUNDS, json!({"type":"response_item","timestamp":at,"payload":call}));
+    assert_eq!(agent["doing"].as_array().unwrap().last().unwrap()["questions"], json!(["Which pier?", "When?"]));
+    let event = |payload: Value| json!({"type":"event_msg","timestamp":at,"payload":payload});
+    let done = append(REFUNDS, event(json!({"type":"task_complete","last_agent_message":"Finished.\nRefund issued."})));
+    assert_eq!(done["last_line"], "Refund issued.");
+    assert_eq!(done["doing"], json!([]));
+    assert!(append(REFUNDS, event(json!({"type":"task_started"})))["last_line"].is_null());
 }
 
 #[test]

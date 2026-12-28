@@ -80,14 +80,31 @@ pub fn doing(id: &str, message: &str, name: &str, input: &Value, at: i64) -> Doi
         None => name.to_string(),
     };
     let cut = |text: String| text.trim().chars().take(LONGEST).collect::<String>();
+    let questions = match name {
+        "AskUserQuestion" | "request_user_input" | "functions__request_user_input" => input["questions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|one| one["question"].as_str())
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    };
     Doing {
         id: id.into(),
         message: message.into(),
         tool,
         text: cut(text),
         note: said(&["description", "justification", "toolSummary"]).map(cut),
+        questions,
         at,
     }
+}
+
+pub fn last_line(text: &str) -> Option<String> {
+    text.lines().rev().map(str::trim).find(|line| !line.is_empty()).map(|line| line.chars().take(PROMPT).collect())
 }
 
 /// The text of a content that is a string or a list of parts.

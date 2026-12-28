@@ -111,7 +111,11 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
         batch.agent.model = model(&value);
     }
     if let Ok(value) = serde_json::from_slice::<Value>(&last) {
-        batch.agent.turn = Some(turn(&value));
+        let turn = turn(&value);
+        batch.agent.turn = Some(turn);
+        if turn == Turn::Done && value["type"] == "assistant" {
+            batch.agent.last_line = super::last_line(&text_of(&value["message"]["content"]));
+        }
     }
     Ok((batch, Stand { at, line, doing: steps.left() }))
 }
