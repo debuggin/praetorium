@@ -167,15 +167,18 @@ impl Network {
             (now.listen, now.wrong.clone(), now.key.clone())
         };
         let Some(key) = key.filter(|_| listen == Listen::All) else {
-            return json!({"listen": listen, "wrong": wrong, "qr": null, "links": []});
+            return json!({"listen": listen, "wrong": wrong, "links": []});
         };
         let (addresses, none) = match addresses() {
             Ok(found) if found.is_empty() => (found, Some("This machine is in no network.".to_string())),
             Ok(found) => (found, None),
             Err(why) => (Vec::new(), Some(why)),
         };
-        let links: Vec<String> = addresses.iter().map(|address| format!("http://{address}:{}/?key={key}", self.port)).collect();
-        json!({"listen": listen, "wrong": wrong.or(none), "qr": links.first().and_then(|link| drawn(link)), "links": links})
+        let link = |address: &Ipv4Addr| {
+            let url = format!("http://{address}:{}/?key={key}", self.port);
+            json!({"address": address, "qr": drawn(&url), "url": url})
+        };
+        json!({"listen": listen, "wrong": wrong.or(none), "links": addresses.iter().map(link).collect::<Vec<_>>()})
     }
 }
 
@@ -318,12 +321,18 @@ fn addresses() -> Result<Vec<Ipv4Addr>, String> {
 }
 
 /// First those of a real network card: a virtual switch, a container network or a VPN has a hardware address that was
-/// made up, or none. Among these first the one that leads out.
+/// made up, or none. Among these first the one that leads out. No other device reaches this machine by a switch or a
+/// container network of its own, so those are left out where there is anything else.
 fn in_order(mut all: Vec<(Ipv4Addr, [u8; 6])>, outward: Option<Ipv4Addr>) -> Vec<Ipv4Addr> {
     const HYPER_V: [u8; 3] = [0x00, 0x15, 0x5d];
+    const DOCKER: [u8; 2] = [0x02, 0x42];
     let made_up = |mac: &[u8; 6]| *mac == [0; 6] || mac[0] & 2 != 0 || mac[..3] == HYPER_V;
     // A link-local address is what a card has that is not connected.
     all.retain(|(address, _)| !address.is_loopback() && !address.is_link_local() && !address.is_unspecified());
+    let inner = |(address, mac): &(Ipv4Addr, [u8; 6])| (mac[..3] == HYPER_V || mac[..2] == DOCKER) && Some(*address) != outward;
+    if !all.iter().all(inner) {
+        all.retain(|one| !inner(one));
+    }
     all.sort_by_key(|(address, mac)| (made_up(mac), Some(*address) != outward, *address));
     all.dedup_by_key(|(address, _)| *address);
     all.into_iter().map(|(address, _)| address).collect()
@@ -391,9 +400,9 @@ mod tests {
     fn the_address_others_reach_comes_first() {
         let home = ("192.168.10.20", REAL);
         let found = ordered(&[("127.0.0.1", NONE), ("172.24.100.1", SWITCH), ("169.254.9.12", REAL), home], "192.168.10.20");
-        assert_eq!(found, "192.168.10.20 172.24.100.1");
+        assert_eq!(found, "192.168.10.20");
         // A VPN takes everything that goes out.
-        assert_eq!(ordered(&[("10.8.0.2", NONE), ("172.17.0.1", DOCKER), home], "10.8.0.2"), "192.168.10.20 10.8.0.2 172.17.0.1");
+        assert_eq!(ordered(&[("10.8.0.2", NONE), ("172.17.0.1", DOCKER), home], "10.8.0.2"), "192.168.10.20 10.8.0.2");
         assert_eq!(
             ordered(&[("10.0.0.7", REAL), home], "192.168.10.20"),
             "192.168.10.20 10.0.0.7",
@@ -401,9 +410,10 @@ mod tests {
         );
         assert_eq!(
             ordered(&[("172.17.0.1", DOCKER), ("172.20.0.9", SWITCH)], "172.20.0.9"),
-            "172.20.0.9 172.17.0.1",
+            "172.20.0.9",
             "in a virtual machine"
         );
+        assert_eq!(ordered(&[("172.17.0.1", DOCKER)], ""), "172.17.0.1", "better than none");
         assert_eq!(ordered(&[home], ""), "192.168.10.20");
     }
 }

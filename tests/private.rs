@@ -259,11 +259,11 @@ fn every_answer() {
     // The code on the menu must have been drawn anew, and the printed example must not admit a device.
     let told = served.set(Listen::All);
     let menu = json("/api/network", true);
-    if let Some(real) = told["links"][0].as_str() {
+    if let Some(real) = told["links"][0]["url"].as_str() {
         let key = real.split_once("?key=").unwrap().1;
         assert!(!menu.to_string().contains(key));
-        assert!(menu["qr"].is_object() && menu["qr"] != told["qr"]);
-        assert!(!served.network.opens(menu["links"][0].as_str().unwrap().split_once("?key=").unwrap().1));
+        assert!(menu["links"][0]["qr"].is_object() && menu["links"][0]["qr"] != told["links"][0]["qr"]);
+        assert!(!served.network.opens(menu["links"][0]["url"].as_str().unwrap().split_once("?key=").unwrap().1));
         let host = format!("{OUTSIDE}:{}", served.port);
         let (status, answer) = ask_at(OUTSIDE, served.port, &format!("GET /?key={key}&private=1"), &[("Host", &host)]);
         assert_eq!(status, 403);

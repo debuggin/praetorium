@@ -195,7 +195,7 @@ impl Names {
                     self.hide(value, key);
                 }
                 if map.contains_key("qr")
-                    && let Some(link) = map["links"][0].as_str()
+                    && let Some(link) = map["url"].as_str()
                 {
                     map["qr"] = network::drawn(link).unwrap_or_default();
                 }

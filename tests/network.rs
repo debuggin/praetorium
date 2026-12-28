@@ -24,7 +24,7 @@ impl Drop for Folder {
 }
 
 fn key(told: &Value) -> String {
-    told["links"][0].as_str().unwrap().split_once("/?key=").unwrap().1.to_string()
+    told["links"][0]["url"].as_str().unwrap().split_once("/?key=").unwrap().1.to_string()
 }
 
 /// A page's live stream.
@@ -163,7 +163,7 @@ fn it_switches_at_once_and_open_pages_stay() {
     let phone = Stream::open(OUTSIDE, port, &format!("officina-{port}={second}"));
 
     let told = served.set(Listen::Loopback);
-    assert_eq!((&told["listen"], &told["links"], &told["qr"]), (&"loopback".into(), &Value::Array(vec![]), &Value::Null));
+    assert_eq!((&told["listen"], &told["links"]), (&"loopback".into(), &Value::Array(vec![])));
     phone.wait_for_cut();
     assert!(TcpStream::connect((OUTSIDE, port)).is_err());
     page.until("data: network\n\n");

@@ -7,7 +7,6 @@ import { many, wholeOf } from './many.ts'
 
 export const NOW = new Date(2026, 2, 17, 14, 32).getTime()
 const [MINUTE, HOUR, DAY] = [60_000, 3_600_000, 86_400_000]
-const URL_ = 'http://harbour.test/'
 
 const TITLES = ['Spring at the ticket office', 'Fares for groups of ten and more, also when children are among them', 'Signs read aloud', 'Repairs of the northern pier before the winter storms begin', 'Boards that show the next crossings', 'Refunds on the day a crossing is cancelled', 'Night watch', 'Reads the rules on refunds', 'Counts the cars at the barrier', 'Paints the numbers on the bollards']
 const COMMANDS = ['cargo test fares --release', 'rg -n "refund" src/tickets', 'Get-Content D:/harbour/results/2026-03-17/repairs/northern-pier/last-run.log -Tail 40', 'sleep 240; tail -5 build.log', 'git log --oneline -12']
@@ -77,7 +76,7 @@ function answer(path: string, asked: URLSearchParams): unknown {
     case 'counts': return { agents: 1257, calls: 12_204, callers: 1100, started: 840, starters: 210 }
     case 'flow': return APPS.flatMap(([app, account, model], n) => [model, `${model}-mini`].flatMap((model, m) => ['pensum', 'tabula', 'forma'].map((tool, k) => ({ app, account, model, tool, count: 20 + (((n * 7 + m) * 331 + k * 157) % 1460), fresh: (n * k + m) % 30 }))))
     case 'code': return code
-    case 'network': return { listen: 'loopback', wrong: null, qr: null, links: [] }
+    case 'network': return { listen: 'loopback', wrong: null, links: [] }
     case 'load': {
       const point = (n: number) => ({ at: NOW - (240 - n) * 15_000, cpu: 55 + 40 * some(n), memory: 61 + 6 * some(n >> 4), disks: { 'C:': 30 * some(n), 'D:': 88 * some(n + 5), 'E:': 4 * some(n + 9) }, gpu: 24 * some(n + 3), agents: [31 + 20 * some(n), 22] })
       return { at: NOW - 2000, whole: { threads: 32, cpu: 87.2, memory: [66e9, 102.6e9], disks: [{ name: 'C:', busy: 17, read: 26e6, written: 12e6 }, { name: 'D:', busy: 64, read: 310e6, written: 95e6 }, { name: 'E:', busy: 0, read: 0, written: 0 }], gpu: { busy: 15.2, memory: 2.6e9 } }, agents: live.slice(0, 14).map((one, n) => ({ agent: one.id, cpu: 26 / (n + 1), memory: 7.9e9 / (n + 1), gpu: n ? 0 : 3, programs: 112 >> n || 1, most: [of(['rustc.exe', 'clang-cl.exe', 'test_runner_with_long_name.exe', 'node.exe'], n), 1 + (n % 4)], about: about(one) })), hour: Array.from({ length: 240 }, (_, n) => point(n)), untold: [] }
@@ -96,7 +95,7 @@ function answer(path: string, asked: URLSearchParams): unknown {
 
 const KINDS: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain' }
 /** Opens the pages that lie in `dist`, at an address within them. */
-export async function still(browser: Browser, dist: string, options: BrowserContextOptions, theme: 'light' | 'dark') {
+export async function still(browser: Browser, dist: string, options: BrowserContextOptions, theme: 'light' | 'dark', from = 'http://harbour.test/') {
   const context = await browser.newContext({ reducedMotion: 'reduce', ...options })
   const page = await context.newPage()
   const wrong: string[] = []
@@ -119,7 +118,7 @@ export async function still(browser: Browser, dist: string, options: BrowserCont
   })
   const go = async (address: string) => {
     await page.goto('about:blank')
-    await page.goto(URL_ + address)
+    await page.goto(from + address)
     await page.locator('main .place > *').first().waitFor({ state: 'attached' })
     await page.waitForTimeout(700)
   }
