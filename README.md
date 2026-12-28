@@ -63,7 +63,8 @@ It changes neither the records on disk nor who can open the ordinary pages.
 
 ## Build and start it
 
-You need Rust 1.95 or newer, Node 22.18 or newer with npm for the pages, and the C compiler that Rust uses on your system.
+You need Rust 1.101 or newer, Node 22.18 or newer with npm for the pages, and the C compiler that Rust uses on your system.
+If Cargo says the `trim-paths` feature is required, update to Rust 1.101 or newer.
 Node is needed for building only.
 
 On Windows, use the MSVC toolchain of Rust and install **Desktop development with C++** in Visual Studio Build Tools,
@@ -78,6 +79,8 @@ cargo build --release
 ```
 
 The one program, `target/release/officina`, has everything in it and can be put anywhere.
+Keep the debugger files beside it local. In particular, Cargo's `*.trim-paths.json` maps the short file names
+in crash reports back to full paths on the computer that built it.
 
 ```sh
 officina           # starts it and says its address

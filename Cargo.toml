@@ -2,6 +2,7 @@
 name = "officina"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.101"
 description = "A local workbench that shows the tasks, memories and code search of AI agents, and the agents themselves"
 license = "MIT"
 publish = false
@@ -28,5 +29,9 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_Performance", "Win32_System_RestartManager", "Win32_System_Threading"] }
 
+[profile.dev]
+trim-paths = "object"
+
 [profile.release]
+trim-paths = "object"
 debug = 1

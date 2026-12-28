@@ -1,3 +1,7 @@
 # Git for Windows also ships a link.exe. Use the linker that comes with Rust.
 [target.'cfg(all(target_os = "windows", target_env = "msvc"))']
 linker = "rust-lld"
+
+# Apple's linker records absolute object paths in the debug map. Keep it in the dSYM.
+[target.'cfg(target_os = "macos")']
+rustflags = ["-Csplit-debuginfo=packed", "-Cstrip=debuginfo"]
