@@ -81,9 +81,7 @@ const faults = (page: Page) =>
   })
 
 /** Pages whose cards are not done yet. They are tried all the same, and what they lack is told. */
-const OPEN: Partial<Record<keyof typeof PAGES, string>> = {
-  code: 'open: the lines of code have letters of 12.5',
-}
+const OPEN: Partial<Record<keyof typeof PAGES, string>> = {}
 
 for (const size of Object.keys(SIZES) as Size[])
   for (const [name, address] of Object.entries(PAGES))

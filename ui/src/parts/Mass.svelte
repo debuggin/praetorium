@@ -7,7 +7,7 @@
   // Very many like things seen at once from above: a small cell for each, in groups. The shape shows where it is hot and
   // where it stands still; a cell is a way in like any row.
   import { route } from '../lib/route.svelte.ts'
-  import { touch } from '../lib/phone.ts'
+  import { phone, touch } from '../lib/phone.ts'
   import { tip } from '../lib/tip.svelte.ts'
   import { many } from '../lib/words.ts'
   let { groups, what, height = 92 }: { groups: Mass[]; what: string; height?: number } = $props()
@@ -16,11 +16,17 @@
   let theme = $state(0)
   let over = $state<{ cell: Cell; group: string } | null>(null)
   const GAP = 10
-  const LABEL = touch ? 19 : 16
+  const LINE = 17
   const FONT = `${touch ? 14 : 11.5}px "Hanken Grotesk Variable"`
   const total = $derived(groups.reduce((sum, group) => sum + group.cells.length, 0))
+  /** On a phone many groups would be fine lines without names. There each has room for its name, on two lines, and the
+      picture is pushed to the side. */
+  const long = $derived(phone.current && groups.length > 6)
+  const NAMED = 132
+  const LABEL = $derived(long ? 2 * LINE + 4 : touch ? 19 : 16)
   /** The largest cells with which all groups fit beside each other. */
   const form = $derived.by(() => {
+    if (long) return { cell: 7, rows: Math.floor((height - LABEL) / 7) }
     for (let cell = 14; cell > 1; cell -= cell > 6 ? 1 : 0.5) {
       const rows = Math.max(1, Math.floor((height - LABEL) / cell))
       const wide = groups.reduce((sum, group) => sum + Math.ceil(group.cells.length / rows) * cell + GAP, 0)
@@ -28,11 +34,14 @@
     }
     return { cell: 1, rows: height - LABEL }
   })
+  const wideOf = (group: Mass) => Math.max(long ? NAMED : 0, Math.ceil(group.cells.length / form.rows) * form.cell)
+  /** How wide the whole picture is. */
+  const all = $derived(long ? groups.reduce((sum, group) => sum + wideOf(group) + GAP, 0) : width)
   const lefts = $derived.by(() => {
     let left = 0
     return groups.map((group) => {
       const own = left
-      left += Math.ceil(group.cells.length / form.rows) * form.cell + GAP
+      left += wideOf(group) + GAP
       return own
     })
   })
@@ -53,8 +62,9 @@
     void theme
     const c = canvas.getContext('2d')
     if (!c || !width) return
-    const dense = Math.min(devicePixelRatio || 1, 2)
-    canvas.width = width * dense
+    // A canvas may only be so wide.
+    const dense = Math.min(devicePixelRatio || 1, 2, 16_000 / all)
+    canvas.width = all * dense
     canvas.height = height * dense
     c.scale(dense, dense)
     const style = getComputedStyle(document.documentElement)
@@ -73,6 +83,16 @@
       c.globalAlpha = 1
       c.fillStyle = colour('ink-3')
       c.font = FONT
+      if (long) {
+        const room = wideOf(group)
+        const words = group.name.split(' ')
+        let first = words.shift()!
+        while (words.length && c.measureText(`${first} ${words[0]}`).width <= room) first += ` ${words.shift()}`
+        const rest = words.join(' ')
+        c.fillText(first, lefts[g], height - 3 - LINE)
+        c.fillText(c.measureText(rest).width <= room ? rest : shorter(c, rest, room), lefts[g], height - 3)
+        return
+      }
       // A name that has no room is not cut to a few letters: how many there are stands there, and the name comes on
       // the line when one goes over the group.
       if (over) return
@@ -82,7 +102,7 @@
       else if (room > 150) c.fillText(shorter(c, group.name, room), lefts[g], height - 3)
       else if (c.measureText(number).width <= room + 6) c.fillText(number, lefts[g], height - 3)
     })
-    if (over) {
+    if (over && !long) {
       const g = groups.findIndex((group) => group.name === over!.group)
       if (g < 0) return
       c.fillStyle = colour('ink')
@@ -112,10 +132,10 @@
   }
 </script>
 
-<div class="mass" bind:clientWidth={width} style:height="{height}px">
+<div class={['mass', { long }]} bind:clientWidth={width} style:height="{height}px">
   <!-- Each cell stands as a row in the list below too, which the keyboard and a screen reader use. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_interactive_element_to_noninteractive_role -->
-  <canvas bind:this={canvas} class={{ over }} role="img" aria-label="{many(total, what, what === 'memory' ? 'memories' : undefined)} at once"
+  <canvas bind:this={canvas} style:width={long ? `${all}px` : undefined} class={{ over }} role="img" aria-label="{many(total, what, what === 'memory' ? 'memories' : undefined)} at once"
     onpointermove={hover} onpointerleave={() => ((over = null), tip.gone())} onclick={open}></canvas>
 </div>
 
@@ -123,6 +143,11 @@
   .mass {
     flex: none;
     margin: 0 8px 12px;
+  }
+  .long {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
   }
   canvas {
     display: block;
