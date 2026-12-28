@@ -2,11 +2,13 @@
 //! for it. What the system leaves out, a look at intervals finds.
 
 use crate::homes::{App, Home};
+use crate::index::Index;
+use crate::when;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 pub struct Eyes {
     /// None when the system offers nothing of the kind; the looks at intervals are enough then.
@@ -80,5 +82,95 @@ impl Eyes {
 impl Default for Eyes {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// A Windows share sends no notifications. A folder's time tells of new names, but says nothing about
+/// appends. Follow growing records separately and check a few of the rest on each turn.
+#[derive(Default)]
+pub struct Share {
+    folders: HashMap<PathBuf, SystemTime>,
+    known: HashSet<PathBuf>,
+    older: VecDeque<PathBuf>,
+    // An app can create an empty file well before it writes the first line.
+    new: HashMap<PathBuf, Instant>,
+}
+
+impl Share {
+    pub fn first(&mut self, index: &Index, homes: &[Home]) -> rusqlite::Result<Vec<PathBuf>> {
+        let marks = index.marks()?;
+        let since = when::now() - 86_400_000;
+        let mut files = self.discover(homes);
+        files.retain(|file| {
+            marks.get(file.to_string_lossy().as_ref()).is_none_or(|mark| crate::scan::changed_at(&mark.stamp) >= since)
+        });
+        Ok(files)
+    }
+
+    pub fn poll(&mut self, index: &Index, homes: &[Home], discover: bool) -> rusqlite::Result<Vec<PathBuf>> {
+        let mut files = if discover { self.discover(homes) } else { Vec::new() };
+        self.new.retain(|_, at| at.elapsed() < Duration::from_secs(300));
+        self.new.extend(files.iter().map(|path| (path.clone(), Instant::now())));
+        files.extend(self.new.keys().cloned());
+        let count = self.older.len().min(8);
+        files.extend(self.older.iter().take(count).cloned());
+        self.older.rotate_left(count);
+        index.read(|c| {
+            let mut active = c.prepare_cached("SELECT file FROM agent WHERE updated > ? AND file IS NOT NULL")?;
+            for file in active.query_map([when::now() - 900_000], |r| r.get::<_, String>(0))? {
+                files.push(file?.into());
+            }
+            Ok(files)
+        })
+    }
+
+    fn discover(&mut self, homes: &[Home]) -> Vec<PathBuf> {
+        let mut files = Vec::new();
+        for home in homes {
+            let roots: &[(&str, usize)] = match home.app {
+                App::Claude => &[("projects", 7)],
+                App::Codex => &[("sessions", 4), ("archived_sessions", 4)],
+                App::Antigravity => {
+                    files.push(home.path.join("conversation_summaries.db"));
+                    &[("conversations", 0)]
+                }
+            };
+            for &(root, depth) in roots {
+                let root = home.path.join(root);
+                let mut folders = vec![root.clone()];
+                folders.extend(self.folders.keys().filter(|p| p.starts_with(&root) && **p != root).cloned());
+                for folder in folders {
+                    let below = folder.strip_prefix(&root).unwrap().components().count();
+                    self.list(&folder, depth - below, &mut files);
+                }
+            }
+        }
+        files
+    }
+
+    fn list(&mut self, folder: &Path, depth: usize, files: &mut Vec<PathBuf>) {
+        let time = std::fs::symlink_metadata(folder).ok().filter(|m| m.is_dir()).and_then(|m| m.modified().ok());
+        let Some(time) = time else {
+            self.folders.remove(folder);
+            return;
+        };
+        if self.folders.get(folder) == Some(&time) {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(folder) else { return };
+        self.folders.insert(folder.into(), time);
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else { continue };
+            let path = entry.path();
+            if kind.is_dir() && depth > 0 && entry.file_name() != "tool-results" {
+                self.list(&path, depth - 1, files);
+            } else if kind.is_file()
+                && path.extension().is_some_and(|ext| ext == "db" || ext == "jsonl")
+                && self.known.insert(path.clone())
+            {
+                self.older.push_back(path.clone());
+                files.push(path);
+            }
+        }
     }
 }

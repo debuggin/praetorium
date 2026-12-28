@@ -58,7 +58,7 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
         Which::These(files) => index.marks_of(files),
         _ => index.marks(),
     };
-    let (marks, waiting) = (marks.map_err(told)?, index.waiting().map_err(told)?);
+    let marks = marks.map_err(told)?;
     let projects = Projects::default();
     let mut found = Found::default();
     let mut jobs = Vec::new();
@@ -112,6 +112,11 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
             jobs.push(Job { home, path, from, stamp, changed: time });
         }
     }
+    if jobs.is_empty() {
+        progress.done.store(0, Ordering::Relaxed);
+        return Ok(found);
+    }
+    let waiting = index.waiting().map_err(told)?;
     // The newest first, so that what is looked at most is there first.
     jobs.sort_by_key(|job| -job.changed);
     progress.done.store(0, Ordering::Relaxed);
@@ -177,7 +182,7 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
 }
 
 /// The later of the times in a stamp, that of the file and that of the log beside it.
-fn changed_at(stamp: &str) -> i64 {
+pub(crate) fn changed_at(stamp: &str) -> i64 {
     stamp.split(' ').filter_map(|part| part.split_once('@')?.1.parse().ok()).max().unwrap_or(i64::MAX)
 }
 

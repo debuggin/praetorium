@@ -1,6 +1,6 @@
 //! All that the pages are made from, and the two threads that keep it up to date.
 
-use crate::eyes::Eyes;
+use crate::eyes::{Eyes, Share};
 use crate::homes::{self, Home};
 use crate::index::{self, Index};
 use crate::limits;
@@ -119,36 +119,58 @@ impl Office {
         };
         watch.keep_in(&self.data);
         let mut eyes = Eyes::new();
-        self.round(&mut watch, &mut eyes, Which::All);
+        let windows = std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows");
+        let mut share = windows.then(Share::default);
+        self.round(&mut watch, &mut eyes, share.as_mut());
         self.ready.store(since.elapsed().as_millis().max(1) as usize, Ordering::Relaxed);
         self.tell("agents");
         let (mut all, mut recent, mut living) = (Instant::now(), Instant::now(), Instant::now());
         loop {
             // While somebody looks, what the system tells is read at once; else it is gathered.
-            let mut files = eyes.wait(|| Duration::from_secs(if self.watched() { 1 } else { 20 }));
+            let files = eyes.wait(|| {
+                Duration::from_secs(if !self.watched() {
+                    20
+                } else if windows {
+                    2
+                } else {
+                    1
+                })
+            });
             if all.elapsed() >= Duration::from_secs(60) {
-                (all, recent, living) = (Instant::now(), Instant::now(), Instant::now());
-                self.round(&mut watch, &mut eyes, Which::All);
-                continue;
+                all = Instant::now();
+                if !windows {
+                    (recent, living) = (all, all);
+                    self.round(&mut watch, &mut eyes, None);
+                    continue;
+                }
+                self.find_homes(&mut watch, &mut eyes);
             }
             let homes = self.homes.read().unwrap().clone();
-            if std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows") {
-                // The Windows share sends no file events. Look at the files that were growing, between discoveries.
-                if let Ok(active) = self.index.read(|c| {
-                    c.prepare_cached("SELECT file FROM agent WHERE updated > ? AND file IS NOT NULL")?
-                        .query_map([when::now() - 300_000], |r| r.get::<_, String>(0).map(PathBuf::from))?
-                        .collect::<rusqlite::Result<Vec<_>>>()
-                }) {
-                    files.extend(active);
+            let changed = if let Some(share) = &mut share {
+                let discover = recent.elapsed() >= Duration::from_secs(7);
+                if discover {
+                    recent = Instant::now();
                 }
-            }
-            let changed = if recent.elapsed() >= Duration::from_secs(10) {
+                match share.poll(&self.index, &homes, discover) {
+                    Ok(paths) => self.read(&homes, Which::These(&paths)),
+                    Err(e) => {
+                        self.wrong.write().unwrap().push(e.to_string());
+                        false
+                    }
+                }
+            } else if recent.elapsed() >= Duration::from_secs(10) {
                 recent = Instant::now();
                 self.read(&homes, Which::Recent)
             } else {
                 !files.is_empty() && self.read(&homes, Which::These(&files))
             };
-            let due = if changed || !files.is_empty() { 1 } else { 3 };
+            let due = if windows {
+                7
+            } else if changed || !files.is_empty() {
+                1
+            } else {
+                3
+            };
             if living.elapsed() >= Duration::from_secs(due) {
                 living = Instant::now();
                 watch.look();
@@ -158,9 +180,7 @@ impl Office {
         }
     }
 
-    /// One look at everything: which homes there are, who lives, and what was added to the files.
-    fn round(self: &Arc<Self>, watch: &mut Watch, eyes: &mut Eyes, which: Which) {
-        watch.look();
+    fn find_homes(self: &Arc<Self>, watch: &mut Watch, eyes: &mut Eyes) -> Vec<Home> {
         let mut named = homes::named_by(|name| std::env::var(name).ok());
         named.extend(watch.homes());
         let homes = homes::find(&self.user, &named, &self.settings);
@@ -168,9 +188,17 @@ impl Office {
         self.ask_names(&homes);
         // Whoever writes from now on is heard, so nothing is lost between this look and the next.
         eyes.open(&homes);
+        homes
+    }
+
+    /// One look at everything: which homes there are, who lives, and what was added to the files.
+    fn round(self: &Arc<Self>, watch: &mut Watch, eyes: &mut Eyes, share: Option<&mut Share>) {
+        watch.look();
+        let homes = self.find_homes(watch, eyes);
         // Who lives is known at once; what they said takes longer the first time.
         self.see_living(watch, &homes);
-        if self.read(&homes, which) {
+        let files = share.and_then(|s| s.first(&self.index, &homes).ok());
+        if self.read(&homes, files.as_deref().map_or(Which::All, Which::These)) {
             self.see_living(watch, &homes);
         }
     }

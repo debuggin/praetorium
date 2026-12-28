@@ -308,6 +308,36 @@ fn a_file_that_grew_is_read_alone_and_says_what_it_changed() {
 }
 
 #[test]
+fn a_share_finds_new_folders_and_follows_appends_without_walking_again() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let seen = look(&folder, &harbour, None);
+    let mut share = officina::eyes::Share::default();
+    let first = share.first(&seen.index, &seen.homes).unwrap();
+    for file in seen.index.marks().unwrap().keys() {
+        assert!(first.contains(&PathBuf::from(file)), "missed {file}");
+    }
+    let path = harbour.user.join(".claude/projects/new").join(format!("{GULL}1.jsonl"));
+    let sub = path.with_extension("").join("subagents/deeper/agent-deck.jsonl");
+    let day = harbour.user.join(".codex/sessions/2027/01/01/new.jsonl");
+    let read = |paths: &[PathBuf]| {
+        scan::pass(&seen.index, &seen.homes, &folder.0.join("copies"), &Progress::default(), Which::These(paths)).unwrap()
+    };
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    for p in [&path, &sub, &day] {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "").unwrap();
+    }
+    let next = share.poll(&seen.index, &seen.homes, true).unwrap();
+    assert!(next.contains(&path) && next.contains(&sub) && next.contains(&day));
+    assert_eq!(read(&next).files, 3);
+    let line = json!({"type":"assistant","timestamp":iso(when::now()),"message":{"id":"msg_tide","content":[{"type":"tool_use","id":"tide","name":"mcp__pensum__read","input":{}}]}});
+    std::fs::write(&path, format!("{line}\n")).unwrap();
+    assert!(read(&share.poll(&seen.index, &seen.homes, false).unwrap()).calls);
+    assert!(share.poll(&seen.index, &seen.homes, false).unwrap().contains(&path));
+}
+
+#[test]
 fn one_app_alone_or_none_at_all() {
     for (parts, agents, calls) in [
         (&[Part::Claude, Part::ClaudeNight][..], 5, 7),
