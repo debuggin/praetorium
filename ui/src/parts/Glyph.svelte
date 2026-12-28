@@ -1,7 +1,7 @@
 <script lang="ts">
   // The shape of a state, on a grid of 12: a joint of the one line.
   import { look } from '../lib/heat.ts'
-  let { state: of, size = 12 }: { state: string; size?: number } = $props()
+  let { state: of, size = 12, tone }: { state: string; size?: number; /** In the place of the colour of its state: the shape says the state. */ tone?: string } = $props()
   const { shape, colour } = $derived(look(of))
   // What was hot a moment ago cools: the old heat gives way over the new shape.
   let was = ''
@@ -12,7 +12,7 @@
   })
 </script>
 
-<svg width={size} height={size} viewBox="0 0 12 12" style:color="var(--{colour})" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+<svg width={size} height={size} viewBox="0 0 12 12" style:color="var(--{tone ?? colour})" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
   {#if shape === 'live'}
     <circle cx="6" cy="6" r="5" stroke="none" fill="currentColor" opacity=".26" /><circle cx="6" cy="6" r="3" stroke="none" fill="currentColor" />
   {:else if shape === 'ring'}

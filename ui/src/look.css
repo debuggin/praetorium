@@ -27,6 +27,15 @@
   --tone-4: #de6826;
   --tone-5: #bc5520;
   --tone-6: #9e4619;
+  /* One more between the second and the third, and seven quiet ones, for where more stand together. */
+  --tone-7: #ff9754;
+  --tone-8: #fdd5bd;
+  --tone-9: #e5bea7;
+  --tone-10: #cea891;
+  --tone-11: #b8927c;
+  --tone-12: #a27d68;
+  --tone-13: #8f6c57;
+  --tone-14: #7d5b46;
   --radius: 18px;
   --radius-in: 10px;
   --sans: 'Hanken Grotesk Variable', system-ui, sans-serif;
@@ -60,6 +69,14 @@
   --tone-4: #d8632a;
   --tone-5: #df8550;
   --tone-6: #e79a6c;
+  --tone-7: #ab3600;
+  --tone-8: #4a2d1e;
+  --tone-9: #5e3f30;
+  --tone-10: #725242;
+  --tone-11: #876655;
+  --tone-12: #9a7866;
+  --tone-13: #ad8978;
+  --tone-14: #b49080;
 }
 
 *,

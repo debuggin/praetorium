@@ -6,6 +6,7 @@
   import { write } from '../lib/reference.ts'
   import { keep, keeps, route } from '../lib/route.svelte.ts'
   import { app, apps, when } from '../lib/words.ts'
+  import { rowsOf } from '../lib/tones.ts'
   import { steady } from '../lib/steady.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
   import AgentRow from '../parts/AgentRow.svelte'
@@ -65,15 +66,7 @@
   // Those that live, each below the one that started it. Who has ended is among them only when somebody below still lives.
   const tree = $derived.by(() => {
     const shown = data.live.filter((agent) => fits(agent) && !hidden.has(agent.state))
-    const ids = new Set(shown.map((agent) => agent.id))
-    const below = Map.groupBy(shown, (agent) => (agent.parent && ids.has(agent.parent) ? agent.parent : ''))
-    const rows: { agent: Agent; depth: number }[] = []
-    // Among those that one agent started, the longest silence comes first.
-    const add = (id: string, depth: number) => {
-      for (const agent of (below.get(id) ?? []).toSorted((a, b) => (a.updated ?? 0) - (b.updated ?? 0))) rows.push({ agent, depth }), add(agent.id, depth + 1)
-    }
-    add('', 0)
-    return rows
+    return rowsOf(shown)
   })
   const alive = steady(() => tree, ({ agent }) => agent.id, () => [key, route.ask('hide')])
   const over = steady(() => ended, (agent) => agent.id, () => of)

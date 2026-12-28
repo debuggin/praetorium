@@ -17,7 +17,7 @@
 
 <Hold thing="agent:{agent.id}" line={() => write.agent(agent)}>
   <a class="row agent" {...into(`agent:${agent.id}`)} style:--d={depth}>
-    <Glyph state={agent.state} />
+    <Glyph state={agent.state} tone={data.toneOf(agent.id)} />
     <span class="two">
       <span class="lines name">{titleOf(agent)}</span>
       {#if has.length}

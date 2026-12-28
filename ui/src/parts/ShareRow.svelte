@@ -9,7 +9,7 @@
   import type { Snippet } from 'svelte'
   import { into } from '../lib/route.svelte.ts'
   import Hold from './Hold.svelte'
-  let { thing, line, pick, on = false, part, hot = false, lead, name, note, columns }: {
+  let { thing, line, pick, on = false, part, hot = false, tone, lead, name, note, columns }: {
     /** What it opens, and how that is written for an agent. */
     thing?: string
     line?: () => string
@@ -18,6 +18,8 @@
     /** From 0 to 1; null for what stands beside the scale. */
     part: number | null
     hot?: boolean
+    /** The tone of the line, when what it speaks of has one of its own. */
+    tone?: string
     lead?: Snippet
     name: string
     note?: string
@@ -30,7 +32,7 @@
   <span class="lead">{@render lead?.()}</span>
   <span class="names"><span class="lines">{name}</span>{#if note}<span class="cut small quiet">{note}</span>{/if}</span>
   {#each columns as column, n (n)}<span class={['value', n && 'small quiet']} data-tip={column.tip}>{column.text}</span>{/each}
-  <span class={['part', { hot: hot || on }]}>{#if part !== null}<i style:transform="scaleX({width})"></i><b style:transform="translateX({width * 100}%)"></b>{/if}</span>
+  <span class={['part', { hot: hot || on }]} style:--own={tone && `var(--${tone})`}>{#if part !== null}<i style:transform="scaleX({width})"></i><b style:transform="translateX({width * 100}%)"></b>{/if}</span>
 {/snippet}
 
 {#if thing && line}
@@ -88,7 +90,7 @@
   .part i {
     top: 3px;
     height: 1.5px;
-    background: var(--ash);
+    background: var(--own, var(--ash));
     transform-origin: 0 0;
   }
   .part b::before {
@@ -98,11 +100,11 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--ash);
+    background: var(--own, var(--ash));
   }
   .hot i,
   .hot b::before {
-    background: var(--ember);
+    background: var(--own, var(--ember));
   }
   @container list (max-width: 460px) {
     .share {

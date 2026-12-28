@@ -31,9 +31,9 @@
   {#if load && rest}
     {#each list.all as share (share.agent)}
       {const agent = $derived(about(share))}
-      <ShareRow thing="agent:{share.agent}" line={() => write.agent(agent)} part={share.cpu / 100} hot={share.cpu >= 1} name={titleOf(agent)} columns={columns(share.cpu, share.memory, share.gpu)}
+      <ShareRow thing="agent:{share.agent}" line={() => write.agent(agent)} part={share.cpu / 100} tone={data.toneOf(share.agent)} name={titleOf(agent)} columns={columns(share.cpu, share.memory, share.gpu)}
         note="{many(share.programs, 'program')}{share.most ? `, most by ${share.most[0]}${share.most[1] > 1 ? ` (${share.most[1]})` : ''}` : ''}">
-        {#snippet lead()}<Glyph state={data.liveById.get(share.agent)?.state ?? 'ended'} />{/snippet}
+        {#snippet lead()}<Glyph state={data.liveById.get(share.agent)?.state ?? 'ended'} tone={data.toneOf(share.agent)} />{/snippet}
       </ShareRow>
     {:else}<p class="quiet none">No program here was started by an agent.</p>{/each}
     <ShareRow part={rest.cpu / 100} name="Everything else" note="Programs that no agent started, and those that ended before they were seen" columns={columns(rest.cpu, rest.memory, null)} />

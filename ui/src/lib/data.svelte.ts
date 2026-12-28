@@ -1,3 +1,4 @@
+import { toned } from './tones.ts'
 import { travel } from './move.ts'
 import { toldSince } from './progress.ts'
 
@@ -104,6 +105,8 @@ class Data {
   memoriesAway = $state<string | null>(null)
   claims = $state.raw<Claim[]>([])
   live = $state.raw<Agent[]>([])
+  /** The tone of ember that each agent has. The browser remembers it, so that it is the same after a reload. */
+  tones = $state.raw(new Map<string, string>(JSON.parse(localStorage.getItem('tones') ?? '[]')))
   homes = $state.raw<{ app: string; account: string; agents: number }[]>([])
   marks = $state.raw<Mark[]>([])
   /** Since when the program does not answer, and since when a tool does not. What was known stays. */
@@ -132,6 +135,11 @@ class Data {
   since = $derived(toldSince(this.tasks))
   memoryById = $derived(new Map(this.memories.map((memory) => [memory.id, memory])))
   claimedBy = $derived(gather(this.tasks.filter((item) => item.state === 'claimed'), (item) => holderOf(item) ?? []))
+  /** The tone of an agent; none when it has ended. */
+  toneOf(id: string) {
+    const state = this.liveById.get(id)?.state
+    return state && state !== 'ended' ? this.tones.get(id) : undefined
+  }
   liveById = $derived(new Map(this.live.map((agent) => [agent.id, agent])))
 
   /** Names of agents and calls as far as they were seen, for the way at the top and wherever only an id is told. */
@@ -221,6 +229,10 @@ class Data {
         const ids = (all: Agent[]) => all.map((agent) => agent.id).sort().join()
         if (!this.has.agents || ids(agents.live) !== ids(this.live)) this.ends++
         this.live = agents.live
+        const living = agents.live.filter(({ state }) => state !== 'ended')
+        const tones = toned(this.tones, living)
+        if (living.some(({ id }) => !this.tones.has(id))) localStorage.setItem('tones', JSON.stringify([...tones]))
+        this.tones = tones
         this.homes = agents.homes
         this.has.agents = true
         this.agents++
