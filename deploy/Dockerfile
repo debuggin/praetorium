@@ -11,6 +11,7 @@ ENV RAYON_NUM_THREADS=4 CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4
 COPY ui/ .
 RUN nice -n 5 npm run check && nice -n 5 node --test --test-concurrency=4 src/lib/*.test.ts && nice -n 5 npm run build
 WORKDIR /src
+RUN nice -n 5 rustup toolchain install 1.101.0 --profile minimal --no-self-update && rustup default 1.101.0
 COPY Cargo.* build.rs ./
 COPY src/ src/
 COPY examples/ examples/
