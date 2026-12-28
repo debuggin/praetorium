@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { question, waiting } from './board.ts'
+import { question, replies, waiting } from './board.ts'
 import type { Agent, Item } from './data.svelte.ts'
 
 const agent = (id: string, at: number) => ({
   id, state: 'running', turn: 'open', doing: [{ questions: ['Which crossing?'], at }],
 } as Agent)
 const item = (id: string, waits: string[] = []) => ({ id, waits } as Item)
+
+test('only personal conversations still open for an answer stand below questions, in turn order', () => {
+  const one = { ...agent('First', 10), state: 'idle', turn: 'done', last_line: 'Ready?', turned: 1, updated: 9 } as Agent
+  const two = { ...one, id: 'Second', turned: 2, updated: 3 }
+  assert.deepEqual(replies([one, two, { ...one, sub: true }, { ...one, parent: 'Second' }, { ...one, scripted: true },
+    { ...one, state: 'ended' }, { ...one, state: 'unknown' }, { ...one, turn: 'open' }, { ...one, last_line: null }]), [two, one])
+})
 
 test('an old question, a question mark or silence alone never calls for the user', () => {
   const one = agent('Fares', 10)

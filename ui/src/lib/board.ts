@@ -16,6 +16,12 @@ export function waiting(agents: Agent[], claimed: Map<string, Item[]>, after: Ma
   }).sort((a, b) => b.blocked.length - a.blocked.length || a.ask.at - b.ask.at)
 }
 
+/** Only a conversation that is still open to its user can take an answer. */
+export function replies(agents: Agent[]) {
+  return agents.filter((a) => a.state === 'idle' && !a.sub && !a.parent && !a.scripted && a.turn === 'done' && a.last_line)
+    .sort((a, b) => (b.turned ?? 0) - (a.turned ?? 0))
+}
+
 export function urgent(a: Item, b: Item) {
   return (a.priority ?? 9) - (b.priority ?? 9) || (a.created ?? Infinity) - (b.created ?? Infinity)
 }

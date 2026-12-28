@@ -333,7 +333,7 @@
   .screen .way, .screen :global(.open), .screen :global(.tools button) { width: 44px; height: 44px }
   .screen :global(.path h1), .screen :global(.path button) { font-size: 18px }
   .screen :global(.path button) { min-height: 44px }
-  .screen :global(#light) { inset: 50px 14px auto auto }
+  .screen :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
   /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */
   .phone {
