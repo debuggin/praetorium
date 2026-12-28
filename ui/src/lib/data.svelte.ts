@@ -76,7 +76,7 @@ export type Home = { app: string; path: string; account: string }
 export type State = {
   tools: { name: string; url: string | null }[]
   homes: Home[]
-  reading: { done: number; total: number }
+  reading: { first: boolean; done: number; total: number }
   ready: number
   wrong: string[]
   data: string
@@ -217,7 +217,10 @@ class Data {
     document.addEventListener('visibilitychange', () => (document.hidden ? rest() : listen()))
     addEventListener('pagehide', rest)
     addEventListener('pageshow', listen)
-    setInterval(() => !document.hidden && this.state?.reading.total && this.refresh('state'), 1000)
+    setInterval(() => {
+      const reading = this.state?.reading
+      if (!document.hidden && (reading?.first || reading?.total)) this.refresh('state')
+    }, 1000)
   }
 
   async refresh(what: string) {

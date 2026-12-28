@@ -6,6 +6,22 @@ let site: Officina
 before(async () => (site = await officina()))
 after(() => site?.stop())
 
+test('the first reading shows up before the count and clears when it finishes', async (t) => {
+  const page = await site.browser.newPage({ viewport: { width: 360, height: 740 } })
+  t.after(() => page.close())
+  const state = await (await page.request.get(site.url + 'api/state')).json()
+  let reading = { first: true, done: 0, total: 0 }
+  await page.route('**/api/state', (route) => route.fulfill({ json: { ...state, reading, ready: reading.first ? 0 : 1 } }))
+  await page.goto(site.url)
+  const note = page.locator('p.note').filter({ hasText: 'a few minutes' })
+  await note.waitFor()
+  reading = { first: true, done: 2, total: 9 }
+  await note.getByText('2 of 9').waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
+  reading = { first: false, done: 9, total: 0 }
+  await note.waitFor({ state: 'hidden' })
+})
+
 test('an unavailable tool and a damaged record are both explained', async (t) => {
   const page = await site.open('#/agents')
   t.after(() => page.close())

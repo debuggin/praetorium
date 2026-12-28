@@ -117,6 +117,11 @@
       <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
   {:else if data.gone}
     <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: officina has stopped. What you see is as it was.</p>
+  {:else if reading?.first}
+    <p class="note" role="status">
+      <Glyph state="running" />Reading records for the first time can take a few minutes.
+      {#if reading.total}<span>{count(reading.done)} of {count(reading.total)}</span>{/if}
+    </p>
   {:else if data.away.length && !data.state?.wrong.length}
     <p class="note" data-tip={data.away.map(({ why }) => why).join('\n')}><Glyph state="failed" />{data.away.map(({ tool, since }) => `${tool} does not answer since ${timeOf(since)}`).join(', ')}{data.tasks.length || data.memories.length ? '; what it said before still stands here' : ''}</p>
   {:else if reading && reading.total > 50}
