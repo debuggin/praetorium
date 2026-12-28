@@ -404,6 +404,116 @@
     return wraps.get(key)!
   }
 
+  /** How much of a box's words is seen, by its size alone: all of them at full size, and less and less evenly as it gets
+      smaller, without a size at which they go. */
+  const nearness = (k: number) => 1 - (1 - Math.min(1, k)) ** 2
+  /** And of the titles beside the boxes: none at full size, and nearly all far out, where they are what one reads. */
+  const farness = (k: number) => (1 - Math.min(1, k) ** 2) ** 4
+  type Said = { n: number; node: Dot; x: number; y: number; strong: number; ink: string }
+  /** The words of a box as they fit in it, each line with its place. */
+  type Fit = { of: string; sub: string; lines: [text: string, x: number, y: number][] }
+  const fitted = new WeakMap<Dot, Fit>()
+  const TEXT = $derived(upright ? LETTERS : '500 12.5px "Hanken Grotesk Variable"')
+  const SUB = $derived(`${upright ? 14 : 11}px "Commit Mono"`)
+  function fit(c: CanvasRenderingContext2D, all: Said[]) {
+    // With other fonts, as when they have come, the words fit in otherwise.
+    const of = `${SUB} ${TEXT} ${theme}`
+    const fresh = all.filter(({ node }) => fitted.get(node)?.of !== of)
+    if (!fresh.length) return
+    c.font = SUB
+    for (const { node } of fresh) fitted.set(node, { of, sub: node.sub === undefined ? '' : cut(c, `${node.step ? `${node.step}.  ` : ''}${node.sub}`, node.w - 40), lines: [] })
+    c.font = TEXT
+    for (const { node } of fresh)
+      fitted.get(node)!.lines = node.lines ? node.lines.map((text, n) => [text, 11, 36 + n * 17])
+        : node.sub === undefined ? [[cut(c, node.title, node.w - 38), 28, node.h / 2]]
+        : node.h < 60 ? [[cut(c, node.title, node.w - 21), 11, 33]]
+        : wrapped(c, node.title, node.w - 21).lines.map((text, n) => [text, 11, 32 + n * 16])
+  }
+  /** Pictures of the words of all boxes, at a few sizes: thousands of small letters are written once and not in each frame.
+      They serve where letters are drawn at half their size or smaller, each time from the next larger picture. */
+  const SIZES = [0.5, 0.25, 0.125]
+  type Print = { canvas: HTMLCanvasElement; c: CanvasRenderingContext2D; w: number; h: number; across: number; cells: { fit: Fit; ink: string }[] }
+  const prints = new Map<number, Print>()
+  let largest = { of: null as typeof drawn | null, w: 0, h: 0 }
+  function printed(scale: number, colour: (name: string) => string, all: Said[]) {
+    if (largest.of !== drawn) largest = { of: drawn, w: Math.max(...drawn.nodes.map((node) => node.w)), h: Math.max(...drawn.nodes.map((node) => node.h)) }
+    const [w, h] = [Math.ceil(largest.w * scale), Math.ceil(largest.h * scale)]
+    const many = drawn.nodes.length
+    const across = Math.ceil(Math.sqrt((many * h) / w))
+    let print = prints.get(scale)
+    if (!print || print.w !== w || print.h !== h || print.across !== across) {
+      const canvas = Object.assign(document.createElement('canvas'), { width: across * w, height: Math.ceil(many / across) * h })
+      print = { canvas, c: canvas.getContext('2d')!, w, h, across, cells: [] }
+      prints.set(scale, print)
+    }
+    const { c, cells } = print
+    const alike = (a: Fit, b: Fit) => a === b || (a.of === b.of && a.sub === b.sub && a.lines.length === b.lines.length && a.lines.every(([text], n) => text === b.lines[n][0]))
+    const anew: Said[] = []
+    fit(c, all)
+    for (const said of all) {
+      const [is, was] = [fitted.get(said.node)!, cells[said.n]]
+      if (was && was.ink === said.ink && alike(was.fit, is)) continue
+      cells[said.n] = { fit: is, ink: said.ink }
+      const [x, y] = [(said.n % across) * w, Math.floor(said.n / across) * h]
+      c.setTransform(1, 0, 0, 1, 0, 0)
+      c.clearRect(x, y, w, h)
+      anew.push({ ...said, x: x / scale, y: y / scale, strong: 1 })
+    }
+    if (anew.length) {
+      c.setTransform(scale, 0, 0, scale, 0, 0)
+      c.textBaseline = 'middle'
+      write(c, colour, anew)
+    }
+    return print
+  }
+  /** The words of these boxes on the picture, of which a point has so many of the screen's. */
+  function say(c: CanvasRenderingContext2D, colour: (name: string) => string, all: Said[], sharp: number) {
+    const scale = SIZES.findLast((size) => size >= sharp)
+    if (!scale) return fit(c, all), write(c, colour, all)
+    const { canvas, w, h, across } = printed(scale, colour, all)
+    for (const { n, x, y, strong } of all) {
+      c.globalAlpha = strong
+      c.drawImage(canvas, (n % across) * w, Math.floor(n / across) * h, w, h, x, y, w / scale, h / scale)
+    }
+  }
+  /** Writes them, all that have one font together, since taking up another costs more than writing. */
+  function write(c: CanvasRenderingContext2D, colour: (name: string) => string, all: Said[]) {
+    c.font = TEXT
+    for (const { node, x, y, strong, ink } of all) {
+      c.globalAlpha = strong
+      c.fillStyle = colour(ink)
+      for (const [text, dx, dy] of fitted.get(node)!.lines) c.fillText(text, x + dx, y + dy)
+    }
+    c.font = SUB
+    c.fillStyle = colour('ink-3')
+    for (const { node, x, y, strong } of all) {
+      const { sub } = fitted.get(node)!
+      c.globalAlpha = strong
+      if (sub) c.fillText(sub, x + 28, y + 15)
+    }
+  }
+  /** What a thing is from far away: its shape and colour, on the path that stands. */
+  function shaped(c: CanvasRenderingContext2D, colour: (name: string) => string, shape: string, tint: string, k: number, glows: boolean) {
+    const strength = c.globalAlpha
+    if (shape === 'ring' || shape === 'dashed') {
+      c.fillStyle = colour(round ? 'ash' : 'raised')
+      c.fill()
+      c.strokeStyle = tint
+      c.lineWidth = Math.min(4, 1.3 / k)
+      if (!round) c.stroke()
+      return
+    }
+    c.fillStyle = tint
+    if (shape === 'live' && glows) {
+      c.globalAlpha = strength * 0.24
+      c.lineWidth = 9 / Math.max(k, 0.2)
+      c.strokeStyle = tint
+      c.stroke()
+      c.globalAlpha = strength
+    }
+    c.fill()
+  }
+
   function draw() {
     due = 0
     const began = performance.now()
@@ -421,6 +531,7 @@
       return colours.get(name)!
     }
     const { k } = eye
+    const near = nearness(k)
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.clearRect(0, 0, canvas.width, canvas.height)
     c.setTransform(dense * k, 0, 0, dense * k, -eye.x * dense * k, -eye.y * dense * k)
@@ -467,7 +578,7 @@
         step(bx, by)
       }
       const tag = spots ? undefined : laid!.tags?.[e]
-      if (line.name && k > 0.55 && tag !== null) names.push({ line, ax, ay, bx, by, tag })
+      if (line.name && near && tag !== null) names.push({ line, ax, ay, bx, by, tag })
     })
     for (const { path, colour: name, dashed, epic, bright } of strokes.values()) {
       // Many links seen at once are a texture, not lines to follow.
@@ -481,9 +592,8 @@
     c.setLineDash([])
     c.globalAlpha = 1
 
-    // Below this size a title in its box could not be read.
-    const words = k > WORDS
     c.textBaseline = 'middle'
+    const words: Said[] = []
     drawn.nodes.forEach((node, n) => {
       const [nx, ny] = [x[n], y[n]]
       if (nx > right || ny > bottom || nx + node.w < left || ny + node.h < top) return
@@ -493,29 +603,11 @@
       const { shape, colour: name } = look(own && round ? 'chosen' : node.state)
       const tint = colour(name)
       c.globalAlpha = (faint ? 0.22 : 1) * (spots?.[n].k ?? 1)
-      if (round || !words) {
-        // From far away a thing is its shape alone; the titles that matter most follow below.
-        const [cx, cy] = [nx + node.w / 2, ny + node.h / 2]
+      const all = c.globalAlpha
+      if (round) {
         c.beginPath()
-        if (round) c.arc(cx, cy, node.w / 2, 0, 7)
-        else c.roundRect(nx, ny, node.w, node.h, 9)
-        if (shape === 'ring' || shape === 'dashed') {
-          c.fillStyle = colour(round ? 'ash' : 'raised')
-          c.fill()
-          c.strokeStyle = tint
-          c.lineWidth = Math.min(4, 1.3 / k)
-          if (!round) c.stroke()
-        } else {
-          c.fillStyle = tint
-          if (shape === 'live' && !faint) {
-            c.globalAlpha = 0.24
-            c.lineWidth = 9 / Math.max(k, 0.2)
-            c.strokeStyle = tint
-            c.stroke()
-            c.globalAlpha = 1
-          }
-          c.fill()
-        }
+        c.arc(nx + node.w / 2, ny + node.h / 2, node.w / 2, 0, 7)
+        shaped(c, colour, shape, tint, k, !faint)
         if (chosen) {
           c.strokeStyle = colour('ember')
           c.lineWidth = Math.min(8, 2 / k)
@@ -523,29 +615,33 @@
         }
         return
       }
+      // A box and its words are one picture at every size: they get smaller with it, and as they do they give way to its
+      // shape alone, which is what is seen of it from far away.
       c.beginPath()
       c.roundRect(nx, ny, node.w, node.h, 10)
       c.fillStyle = colour(n === hover ? 'raised' : 'card')
       c.fill()
-      c.lineWidth = own || chosen ? 1.8 : 1
-      c.strokeStyle = own || chosen || shape === 'live' ? colour('ember') : colour('line-strong')
-      c.stroke()
-      glyph(c, shape, tint, nx + 15, ny + (node.sub === undefined ? node.h / 2 : 15))
-      if (node.sub !== undefined) {
-        c.font = `${upright ? 14 : 11}px "Commit Mono"`
-        c.fillStyle = colour('ink-3')
-        c.fillText(cut(c, `${node.step ? `${node.step}.  ` : ''}${node.sub}`, node.w - 40), nx + 28, ny + 15)
+      if (near < 1) {
+        c.globalAlpha = all * (1 - near)
+        shaped(c, colour, shape, tint, k, !faint)
       }
-      c.font = upright ? LETTERS : '500 12.5px "Hanken Grotesk Variable"'
-      c.fillStyle = colour(shape === 'dot' || shape === 'bar' ? 'ink-2' : 'ink')
-      if (node.lines) node.lines.forEach((text, n) => c.fillText(text, nx + 11, ny + 36 + n * 17))
-      else if (node.sub === undefined) c.fillText(cut(c, node.title, node.w - 38), nx + 28, ny + node.h / 2)
-      else if (node.h < 60) c.fillText(cut(c, node.title, node.w - 21), nx + 11, ny + 33)
-      else wrapped(c, node.title, node.w - 21).lines.forEach((text, n) => c.fillText(text, nx + 11, ny + 32 + n * 16))
+      const marked = own || chosen
+      c.globalAlpha = marked ? all : all * near
+      c.lineWidth = marked ? Math.min(8, 1.8 / Math.min(1, k)) : 1
+      c.strokeStyle = marked || shape === 'live' ? colour('ember') : colour('line-strong')
+      c.stroke()
+      c.globalAlpha = all * near
+      glyph(c, shape, tint, nx + 15, ny + (node.sub === undefined ? node.h / 2 : 15))
+      const said = { n, node, x: nx, y: ny, strong: all * near, ink: shape === 'dot' || shape === 'bar' ? 'ink-2' : 'ink' }
+      // Boxes that travel pass over each other, and each covers the words of the one below.
+      if (spots) say(c, colour, [said], k * dense)
+      else words.push(said)
     })
+    say(c, colour, words, k * dense)
     c.globalAlpha = 1
     // The joints where lines meet a node.
-    if (k > 0.4 && !round) {
+    if (near && !round) {
+      c.globalAlpha = near
       const joints = new Path2D()
       const hot = new Path2D()
       for (const line of drawn.lines) {
@@ -566,11 +662,13 @@
       c.fillStyle = colour('ember')
       c.fill(hot)
     }
-    if (round || !words) titles(c, colour, x, y)
-    c.globalAlpha = 1
+    c.globalAlpha = round ? 1 : farness(k)
+    if (c.globalAlpha) titles(c, colour, x, y)
+    c.globalAlpha = near
     c.textAlign = 'center'
     if (!names.length) {
       c.textAlign = 'start'
+      c.globalAlpha = 1
       drawMap(colour)
       return void performance.measure('graph', { start: began })
     }
@@ -627,6 +725,7 @@
       if (!alike && far !== '') tag(far, beyond, sy, true, side)
     }
     c.textAlign = 'start'
+    c.globalAlpha = 1
     drawMap(colour)
     performance.measure('graph', { start: began })
   }
@@ -656,7 +755,7 @@
   }
 
   /** A title that is read from far away: the node it belongs to, and how far from its corner it stands on the screen. */
-  type Title = { n: number; lines: string[]; dx: number; dy: number; inside: boolean }
+  type Title = { n: number; lines: string[]; dx: number; dy: number }
   let placed: { titles: Title[]; of: unknown[] } = { titles: [], of: [] }
   /** Where titles have room, the weightiest first: one stands only where it covers neither a node nor another title, so
       that far out there are few and they become more as one comes nearer. It depends on the size and not on where one
@@ -702,11 +801,6 @@
       const { step } = drawn.nodes[n]
       const title = `${step ? `${step}. ` : ''}${drawn.nodes[n].title}`
       const [middle, centre] = [(b + bottom) / 2, (a + right) / 2]
-      // A box that is wide enough holds its title itself.
-      if (!round && right - a > 90 && bottom - b > 15) {
-        titles.push({ n, lines: [cut(c, title, Math.floor(right - a) - 12)], dx: 6, dy: middle - b, inside: true })
-        continue
-      }
       const room = (w: number, h: number) => {
         const spots = [[a, b - 3 - h], [right + 6, middle], [a - 6 - w, middle], [centre - w / 2, bottom + 3 + h]]
         // A title of a row that is lit may stand further off; a fine line leads to it.
@@ -723,7 +817,7 @@
         const spot = room(w, h)
         if (!spot) continue
         take([spot[0] - 3, spot[1] - h, spot[0] + w + 3, spot[1] + h])
-        titles.push({ n, lines: form.lines, dx: spot[0] - a, dy: spot[1] - b, inside: false })
+        titles.push({ n, lines: form.lines, dx: spot[0] - a, dy: spot[1] - b })
         break
       }
     }
@@ -738,11 +832,11 @@
     c.lineWidth = 4
     c.lineJoin = 'round'
     c.strokeStyle = colour('well')
-    for (const { n, lines, dx, dy, inside } of placeTitles(c)) {
+    for (const { n, lines, dx, dy } of placeTitles(c)) {
       const [tx, ty] = [(x[n] - eye.x) * k + dx, (y[n] - eye.y) * k + dy]
       if (tx > size.w || tx < -220 || ty < -20 || ty > size.h + 20) continue
       const node = drawn.nodes[n]
-      if (node.step && !inside && Math.abs(dy) > 60) {
+      if (node.step && Math.abs(dy) > 60) {
         const [from, to] = dy < 0 ? [ty + lines.length * HALF, ty - dy] : [ty - dy + node.h * k, ty - lines.length * HALF]
         c.save()
         c.lineWidth = 1
@@ -753,10 +847,10 @@
         c.stroke()
         c.restore()
       }
-      c.fillStyle = colour(inside ? (look(node.state).shape === 'live' ? 'on-ember' : 'ink-2') : node.id === picked || (node.weight ?? 0) >= 100 ? 'ink' : 'ink-2')
+      c.fillStyle = colour(node.id === picked || (node.weight ?? 0) >= 100 ? 'ink' : 'ink-2')
       lines.forEach((line, m) => {
         const at = ty + (m - (lines.length - 1) / 2) * (2 * HALF - 1)
-        if (!inside) c.strokeText(line, tx, at)
+        c.strokeText(line, tx, at)
         c.fillText(line, tx, at)
       })
     }

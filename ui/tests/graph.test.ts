@@ -82,6 +82,36 @@ test('two chains start at the harbour root without changing the counts, filters 
   }
 })
 
+for (const [length, long] of [['long', true], ['short', false]] as const)
+  for (const width of [1010, 1280])
+    test(`${width} wide: each step of a ${length} chain is travelled to, until it can be read`, async () => {
+      const { page, go, close, wrong } = await still(browser, dist, { viewport: { width, height: 800 } }, 'dark')
+      try {
+        // A short one is seen whole and readable before the first step, and has less room once the panel is open.
+        const next = followers(hub.id).filter((item) => item.kind !== 'epic').slice(0, 2)
+        if (!long) await page.route('**/api/tasks', async (route) => route.fulfill({ json: { ready: true, away: null, since: null, projects: ['harbour'], held_by_all: {}, unread: 0, items: [hub, ...next].map((item) => ({ ...item, place: null, needs: item === hub ? [] : [hub.id] })) } }))
+        await page.addInitScript(() => {
+          const { roundRect } = CanvasRenderingContext2D.prototype
+          CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+            if (h === 62) Object.assign(window, { size: this.getTransform().a })
+            return roundRect.call(this, x, y, w, h, r)
+          }
+        })
+        await go(STILL.graph)
+        await page.getByRole('button', { name: /^Longest open chain/ }).click()
+        for (const name of ['First step', 'Next step']) {
+          await page.getByRole('button', { name, exact: true }).click()
+          await page.locator('.panel').waitFor()
+          await page.waitForTimeout(500)
+          const size = await page.evaluate(() => (window as unknown as { size: number }).size)
+          assert.ok(size > 0.6, `${name}: a box is drawn at ${size} of its size`)
+        }
+        assert.deepEqual(wrong, [])
+      } finally {
+        await close()
+      }
+    })
+
 test('in the graph of the order an epic is as large as any other item', async () => {
   const { page, go, close, wrong } = await still(browser, dist, { viewport: { width: 1920, height: 950 } }, 'light')
   try {
