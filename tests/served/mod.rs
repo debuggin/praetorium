@@ -5,7 +5,7 @@
 
 use officina::network::{self, Network};
 use officina::office::Office;
-use officina::settings::{Listen, Settings};
+use officina::settings::Listen;
 use officina::web::{Site, site};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
@@ -29,10 +29,9 @@ impl Served {
         if !folder.join("settings.toml").exists() {
             std::fs::write(folder.join("settings.toml"), "find = false\n").unwrap();
         }
-        let set = Settings::read(folder).unwrap().network;
         let office = Office::open(folder.into(), folder.into()).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let (door, network) = runtime.block_on(network::open(folder, Some(port), set, OUTSIDE)).unwrap();
+        let (door, network) = runtime.block_on(network::open(folder, Some(port), &office.settings, OUTSIDE)).unwrap();
         let stop = Arc::new(tokio::sync::Notify::new());
         let site = site(Site { office: office.clone(), network: network.clone(), secret: "known".into(), stop });
         runtime.spawn(async move { axum::serve(door, site).await });

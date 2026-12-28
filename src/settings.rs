@@ -13,6 +13,9 @@ pub const PORT: u16 = 8790;
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     pub port: Option<u16>,
+    pub domain: Option<String>,
+    pub certificate: Option<PathBuf>,
+    pub key: Option<PathBuf>,
     /// The pages change this one themselves.
     pub network: Listen,
     /// `false`: only the homes and tools that are named here are looked at, and nothing is searched for.

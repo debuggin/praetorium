@@ -96,7 +96,9 @@ async fn only_who_may(
     next: Next,
 ) -> Response {
     let port = site.network.port;
-    let own = if ends.here() {
+    let own = if ends.tls {
+        vec![site.network.https.as_ref().unwrap().authority(port)]
+    } else if ends.here() {
         vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")]
     } else {
         let name = sysinfo::System::host_name().unwrap_or_default().to_lowercase();
@@ -109,7 +111,8 @@ async fn only_who_may(
     let headers = request.headers();
     let text = |name| headers.get(name).map(|value: &header::HeaderValue| value.to_str().unwrap_or("?").to_lowercase());
     let host_fits = text(header::HOST).is_some_and(|host| own.contains(&host));
-    let origin_fits = text(header::ORIGIN).is_none_or(|origin| own.iter().any(|own| origin == format!("http://{own}")));
+    let scheme = if ends.tls { "https" } else { "http" };
+    let origin_fits = text(header::ORIGIN).is_none_or(|origin| own.iter().any(|own| origin == format!("{scheme}://{own}")));
     let site_fits =
         headers.get("sec-fetch-site").is_none_or(|from| from == "same-origin" || from == "none") || !path.starts_with("/api/");
     if !(host_fits && origin_fits && site_fits) {
@@ -131,9 +134,10 @@ async fn only_who_may(
             let page = if private { "/?private=1" } else { "/" };
             let mut response =
                 (StatusCode::SEE_OTHER, [(header::LOCATION, page), (header::CACHE_CONTROL, "no-store")]).into_response();
+            let policy = if ends.tls { "None; Secure" } else { "Lax" };
             if !private
                 && site.network.opens(key)
-                && let Ok(kept) = format!("{cookie}={key}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax").parse()
+                && let Ok(kept) = format!("{cookie}={key}; Path=/; Max-Age=34560000; HttpOnly; SameSite={policy}").parse()
             {
                 response.headers_mut().insert(header::SET_COOKIE, kept);
             }
@@ -205,7 +209,7 @@ async fn picture(site: Site, pictures: Pictures, request: Request, next: Next) -
     Ok(Response::from_parts(parts, body.into()))
 }
 
-async fn page(uri: Uri) -> Response {
+async fn page(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>, uri: Uri) -> Response {
     let name = uri.path().trim_start_matches('/');
     let name = if name.is_empty() { "index.html" } else { name };
     match Pages::get(name) {
@@ -213,7 +217,20 @@ async fn page(uri: Uri) -> Response {
             let kind = file.metadata.mimetype().to_string();
             // Names of built files change with what is in them.
             let keep = if name.starts_with("assets/") { "max-age=31536000, immutable" } else { "no-cache" };
-            ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, keep.into())], file.data).into_response()
+            let headers = [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, keep.into())];
+            // The domain is the same here and on a paired device. Only the connection tells them apart.
+            if name == "index.html"
+                && ends.here()
+                && let Some(https) = &site.network.https
+            {
+                let mut local = String::from("<html data-local ");
+                if !private(&uri) && (ends.tls || https.acceptor().is_ok()) {
+                    local.push_str(&format!(r#"data-origin="https://{}" "#, https.authority(site.network.port)));
+                }
+                let page = String::from_utf8_lossy(&file.data).replacen("<html ", &local, 1);
+                return (headers, page).into_response();
+            }
+            (headers, file.data).into_response()
         }
         None => (StatusCode::NOT_FOUND, "There is no such page.").into_response(),
     }

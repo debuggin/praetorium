@@ -129,6 +129,9 @@ impl Names {
         if let Some(key) = network.key() {
             self.add(&key, "samplelink");
         }
+        if let Some(domain) = &office.settings.domain {
+            self.add(domain, "studio");
+        }
         if self.words.is_none() {
             // Take whole ids first. Even a one-letter login must not change a link in the middle of a sentence.
             let ids = r"[pt]-[a-z0-9]{4,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";

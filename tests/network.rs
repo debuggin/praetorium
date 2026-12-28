@@ -217,7 +217,7 @@ fn all_addresses_are_really_open() {
     std::fs::create_dir_all(&folder.0).unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let all = Ipv4Addr::UNSPECIFIED;
-    let (mut door, network) = runtime.block_on(officina::network::open(&folder.0, Some(0), Listen::Loopback, all)).unwrap();
+    let (mut door, network) = runtime.block_on(officina::network::open(&folder.0, Some(0), &Default::default(), all)).unwrap();
     runtime.spawn(async move {
         loop {
             // Kept open: a switch has to work beside connections that go on.

@@ -15,6 +15,8 @@ use tokio::sync::Notify;
 #[derive(Serialize, Deserialize)]
 struct Running {
     port: u16,
+    #[serde(default)]
+    url: Option<String>,
     secret: String,
 }
 
@@ -63,7 +65,7 @@ pub fn start(mut open: Open) -> Result<(), String> {
         open = Open::Board(board.id);
     }
     if let Some(running) = running(&data) {
-        let url = format!("http://127.0.0.1:{}", running.port);
+        let url = running.url.unwrap_or_else(|| format!("http://127.0.0.1:{}", running.port));
         println!("Officina runs already at {url}");
         open.show(&data, &url);
         return Ok(());
@@ -88,14 +90,21 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Resu
         .transpose()
         .map_err(|e| e.to_string())?
         .or(office.settings.port);
-    let (door, network) = network::open(&office.data, port, office.settings.network, Ipv4Addr::UNSPECIFIED).await?;
+    let (door, network) = network::open(&office.data, port, &office.settings, Ipv4Addr::UNSPECIFIED).await?;
     let port = network.port;
     let stop = Arc::new(Notify::new());
     let secret = secret().map_err(|e| format!("no random number from the system: {e}"))?;
     let file = office.data.join("running.json");
-    keep(&file, &serde_json::to_vec(&Running { port, secret: secret.clone() }).unwrap_or_default())
-        .map_err(|e| format!("{}: {e}", file.display()))?;
-    let url = format!("http://127.0.0.1:{port}");
+    let url = network.https.as_ref().and_then(|https| match https.acceptor() {
+        Ok(_) => Some(format!("https://{}", https.authority(port))),
+        Err(why) => {
+            println!("HTTPS is unavailable. {why}");
+            None
+        }
+    });
+    let running = Running { port, url, secret: secret.clone() };
+    keep(&file, &serde_json::to_vec(&running).unwrap_or_default()).map_err(|e| format!("{}: {e}", file.display()))?;
+    let url = running.url.unwrap_or_else(|| format!("http://127.0.0.1:{port}"));
     println!("Officina is at {url}\nCtrl+C or `officina stop` ends it.");
     if let Some(wrong) = network.wrong() {
         println!("Only this machine can reach it. {wrong}");

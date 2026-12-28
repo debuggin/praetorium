@@ -3,8 +3,9 @@
 //! What comes to 127.0.0.1 can only come from the machine itself. Every other connection counts as another device: it
 //! needs the key, and it is cut when the key changes or when only Loopback is left.
 
+use crate::https::Https;
 use crate::run;
-use crate::settings::{self, Listen};
+use crate::settings::{self, Listen, Settings};
 use axum::extract::connect_info::Connected;
 use axum::serve::{IncomingStream, Listener};
 use serde_json::{Value, json};
@@ -17,6 +18,7 @@ use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinSet;
 
 const HERE: Ipv4Addr = Ipv4Addr::LOCALHOST;
 /// Without those that are easily taken for another when a key is typed.
@@ -26,6 +28,7 @@ const KEY: usize = 16;
 /// The setting as it stands, and the key.
 pub struct Network {
     pub port: u16,
+    pub(crate) https: Option<Arc<Https>>,
     pub(crate) published: Vec<Ipv4Addr>,
     data: PathBuf,
     now: Mutex<Now>,
@@ -50,13 +53,15 @@ pub struct Door {
     gateway: Option<IpAddr>,
     here: Option<TcpListener>,
     everywhere: Option<TcpListener>,
+    https: Option<Arc<Https>>,
+    handshakes: JoinSet<Option<(Line, Ends)>>,
     cut: watch::Sender<()>,
     orders: mpsc::Receiver<Order>,
 }
 
 /// Opens the door on 127.0.0.1, and on `all` as well when that is the setting. That it cannot be opened there is said
 /// and ends nothing.
-pub async fn open(data: &Path, port: Option<u16>, listen: Listen, all: Ipv4Addr) -> Result<(Door, Arc<Network>), String> {
+pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4Addr) -> Result<(Door, Arc<Network>), String> {
     // Docker forwards the host's 127.0.0.1 to a separate port. Even the gateway needs a key on the LAN port.
     let published = std::env::var("OFFICINA_PUBLISH").ok();
     let port = port.or_else(|| published.as_ref().map(|_| settings::PORT));
@@ -95,11 +100,24 @@ pub async fn open(data: &Path, port: Option<u16>, listen: Listen, all: Ipv4Addr)
     let port = if gateway.is_some() { port.unwrap() } else { here.local_addr().map_err(|e| e.to_string())?.port() };
     let (ordering, orders) = mpsc::channel(1);
     let cut = watch::Sender::new(());
-    let mut door = Door { port, all, gateway, here: Some(here), everywhere: None, cut: cut.clone(), orders };
+    let listen = settings.network;
+    let https = Https::configured(settings).map(Arc::new);
+    let mut door = Door {
+        port,
+        all,
+        gateway,
+        here: Some(here),
+        everywhere: None,
+        https: https.clone(),
+        handshakes: JoinSet::new(),
+        cut: cut.clone(),
+        orders,
+    };
     let key =
         std::fs::read_to_string(key_file(data)).ok().filter(|key| key.len() == KEY && key.bytes().all(|b| SIGNS.contains(&b)));
     let network = Network {
         port,
+        https,
         published,
         data: data.into(),
         now: Mutex::new(Now { listen: Listen::Loopback, key, wrong: None }),
@@ -190,10 +208,20 @@ impl Network {
 
     /// What the page at the machine itself shows. It holds the key, so nobody else is told.
     pub fn told(&self) -> Value {
-        let (listen, wrong, key) = {
+        let (listen, mut wrong, key) = {
             let now = self.now.lock().unwrap();
             (now.listen, now.wrong.clone(), now.key.clone())
         };
+        if let Some(https) = &self.https {
+            let mut links = Vec::new();
+            if let Err(why) = https.acceptor() {
+                wrong = Some(why);
+            } else if let Some(key) = key.filter(|_| listen == Listen::All) {
+                let url = format!("https://{}/?key={key}", https.authority(self.port));
+                links.push(json!({"address": https.domain, "qr": drawn(&url), "url": url}));
+            }
+            return json!({"listen": listen, "wrong": wrong, "links": links});
+        }
         let Some(key) = key.filter(|_| listen == Listen::All) else {
             return json!({"listen": listen, "wrong": wrong, "links": []});
         };
@@ -258,6 +286,12 @@ impl Listener for Door {
                     let _ = done.send(self.turn(listen).await);
                     continue;
                 }
+                ready = self.handshakes.join_next(), if !self.handshakes.is_empty() => {
+                    if let Some(Ok(Some(line))) = ready {
+                        return line;
+                    }
+                    continue;
+                }
                 came = next(&mut self.here) => came,
                 came = next(&mut self.everywhere) => came,
             };
@@ -273,18 +307,40 @@ impl Listener for Door {
                 Some(_) => false,
                 None => at.ip() == HERE && peer.ip().is_loopback(),
             };
-            let ends = Ends { here, at };
+            let mut ends = Ends { here, at, tls: false };
             let cut: Option<Cut> = (!ends.here()).then(|| {
                 let mut cut = self.cut.subscribe();
                 Box::pin(async move { drop(cut.changed().await) }) as Cut
             });
-            return (Line { stream, cut }, ends);
+            let Some(https) = self.https.clone() else {
+                return (Line { stream: Box::new(stream), cut }, ends);
+            };
+            // A browser can open a socket long before using it. Don't make other connections or the switch wait.
+            self.handshakes.spawn(async move {
+                let connect = async {
+                    // Only loopback still takes HTTP. A TLS handshake starts with record type 22.
+                    if here {
+                        let mut first = [0];
+                        if stream.peek(&mut first).await.ok()? == 0 {
+                            return None;
+                        }
+                        if first[0] != 22 {
+                            return Some((Line { stream: Box::new(stream), cut }, ends));
+                        }
+                    }
+                    let acceptor = tokio::task::spawn_blocking(move || https.acceptor()).await.ok()?.ok()?;
+                    let stream = acceptor.accept(stream).await.ok()?;
+                    ends.tls = true;
+                    Some((Line { stream: Box::new(stream), cut }, ends))
+                };
+                tokio::time::timeout(std::time::Duration::from_secs(10), connect).await.ok()?
+            });
         }
     }
 
     fn local_addr(&self) -> io::Result<Ends> {
         let at = SocketAddr::from((HERE, self.port));
-        Ok(Ends { here: true, at })
+        Ok(Ends { here: true, at, tls: false })
     }
 }
 
@@ -292,6 +348,7 @@ impl Listener for Door {
 #[derive(Clone, Copy, Debug)]
 pub struct Ends {
     here: bool,
+    pub(crate) tls: bool,
     pub at: SocketAddr,
 }
 
@@ -310,9 +367,13 @@ impl Connected<IncomingStream<'_, Door>> for Ends {
 
 type Cut = Pin<Box<dyn Future<Output = ()> + Send>>;
 
+trait Socket: AsyncRead + AsyncWrite + Send + Unpin {}
+impl Socket for TcpStream {}
+impl Socket for tokio_rustls::server::TlsStream<TcpStream> {}
+
 /// A connection that ends when it is cut, also in the middle of an answer.
 pub struct Line {
-    stream: TcpStream,
+    stream: Box<dyn Socket>,
     cut: Option<Cut>,
 }
 
