@@ -51,14 +51,14 @@
         {/each}
       </div>
       <div bind:clientHeight={below}>
-      {#if most && agent && most.cpu > 0 && load.whole.cpu !== null}
-        <Hold thing="agent:{agent.id}" line={() => write.agent(agent!)}>
-          <a class="row top" {...into(`agent:${agent.id}`)}>
-            <span><Glyph state={data.liveById.get(agent.id)?.state ?? 'unknown'} size={16} />{titleOf(agent)}</span>
-            <span class="quiet">Most CPU among agents · {percent(most.cpu)}{most.most ? ` · ${most.most[0]}` : ''} · {bytes(most.memory)}</span>
-          </a>
-        </Hold>
-      {/if}
+        {#if most && agent && most.cpu > 0 && load.whole.cpu !== null}
+          <Hold thing="agent:{agent.id}" line={() => write.agent(agent!)}>
+            <a class="row top" {...into(`agent:${agent.id}`)}>
+              <span><Glyph state={data.liveById.get(agent.id)?.state ?? 'unknown'} size={16} />{titleOf(agent)}</span>
+              <span class="quiet">Most CPU among agents · {percent(most.cpu)}{most.most ? ` · ${most.most[0]}` : ''} · {bytes(most.memory)}</span>
+            </a>
+          </Hold>
+        {/if}
       </div>
     {:else}<Nothing kind="loading" says="Measuring" />{/if}
   </div>
