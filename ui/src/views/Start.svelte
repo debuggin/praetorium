@@ -74,10 +74,13 @@
     .start {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       grid-template-rows: none;
-      grid-auto-rows: minmax(350px, max-content);
+      grid-auto-rows: auto;
     }
-    .asked {
-      min-height: var(--least);
+    .start > :global(*) {
+      min-height: 350px;
+    }
+    .start > .asked {
+      min-height: max(350px, var(--least));
     }
     .wide {
       grid-column: 1 / -1;
