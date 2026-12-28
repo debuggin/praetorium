@@ -1,6 +1,6 @@
 <script lang="ts">
   // What the tokens of the chosen days went to, by one of its sides, the most first.
-  import { data, stage, titleOf } from '../lib/data.svelte.ts'
+  import { data, nameBeside, stage, titleOf } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { route } from '../lib/route.svelte.ts'
   import { steady } from '../lib/steady.svelte.ts'
@@ -34,8 +34,8 @@
   }
   const pick = (one: Named) => (by === 'model' || by === 'project' ? () => route.set({ [by]: own === one.name ? '' : one.name }) : undefined)
   const note = (one: Named) => {
-    if (by === 'agent' && one.about) return `${one.about.model ?? 'model unknown'}${one.about.project ? `, ${one.about.project}` : ''}`
-    return `${by === 'task' && one.name !== '?' ? `${one.name}, ` : ''}${many(one.sum.answers, 'answer')}`
+    if (by === 'agent' && one.about) return `${nameBeside(one.about)}${one.about.model ?? 'model unknown'}${one.about.project ? `, ${one.about.project}` : ''}`
+    return `${by === 'task' && one.name !== '?' ? `${one.name}, ` : ''}${many(one.sum.answers, 'response')}`
   }
   const lines = $derived((found?.all ?? []).filter((one) => thing(one)))
 </script>
@@ -43,14 +43,14 @@
 <Card {list} title={titles[by]} all={by === 'task' || by === 'agent' ? () => lines.map(line) : undefined} n={lines.length} says="{by}s by the tokens they used, the most first">
   {#each list.all as one (one.name)}
     <ShareRow thing={thing(one)} line={() => line(one)} pick={pick(one)} on={own === one.name} part={one.name === '?' ? null : of(one) / most} hot={by === 'agent' && data.liveById.get(one.name)?.state === 'running'} name={title(one)} note={note(one)}
-      columns={[{ text: brief(of(one)), tip: `written by the model ${brief(one.sum.output)}\nread anew ${brief(one.sum.fresh)}\nput into the cache ${brief(one.sum.written)}\nread from the cache ${brief(one.sum.cached)}` }, { text: own && own !== one.name ? '' : percent((of(one) / whole) * 100) }]}>
+      columns={[{ text: brief(of(one)), tip: `output ${brief(one.sum.output)}\ninput ${brief(one.sum.fresh)}\ncache writes ${brief(one.sum.written)}\ncache reads ${brief(one.sum.cached)}` }, { text: own && own !== one.name ? '' : percent((of(one) / whole) * 100) }]}>
       {#snippet lead()}
         {#if by === 'agent'}{#if one.about}<Mark name={one.about.app ?? ''} size={14} />{/if}
         {:else if task(one)}<Glyph state={stage(task(one)!)} />{/if}
       {/snippet}
     </ShareRow>
-  {:else}<Nothing kind={found ? 'empty' : 'loading'} says={found ? 'No tokens are recorded for this.' : 'Adding up the tokens'} />{/each}
-  {#if found && found.count > found.all.length}<p class="small quiet more">and {count(found.count - found.all.length)} more with less each</p>{/if}
+  {:else}<Nothing kind={found ? 'empty' : 'loading'} says={found ? 'No tokens recorded.' : 'Loading tokens'} />{/each}
+  {#if found && found.count > found.all.length}<p class="small quiet more">and {count(found.count - found.all.length)} more, each smaller</p>{/if}
 </Card>
 
 <style>

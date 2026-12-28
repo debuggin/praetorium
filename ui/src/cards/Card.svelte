@@ -3,6 +3,7 @@
   // rest itself, so it can stand on any page; it looks at the room it has and not at the window.
   import type { Snippet } from 'svelte'
   import { data } from '../lib/data.svelte.ts'
+  import { keep } from '../lib/route.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
   import Copy from '../parts/Copy.svelte'
   import Nothing from '../parts/Nothing.svelte'
@@ -32,11 +33,11 @@
     {#if link}<a class="pill tight push" href={link.href}>{link.name}</a>{/if}
   </header>
   {#if away}
-    <Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Asking pensum'} />
+    <Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Loading tasks'} />
   {:else}
     <div class="body">
       {#if number !== undefined}<p class="big"><span class="number"><Num of={number} /></span><span class="quiet">{@render about?.()}</span></p>{/if}
-      <div class="content scroll" {@attach list?.hold}>{#if list}<Fresh n={list.fresh} take={list.take} />{/if}{@render children()}</div>
+      <div class="content scroll" {@attach keep(`card ${title}`)} {@attach list?.hold}>{#if list}<Fresh n={list.fresh} take={list.take} />{/if}{@render children()}</div>
     </div>
   {/if}
 </section>

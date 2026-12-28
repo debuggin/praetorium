@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { data, get, type Call } from '../lib/data.svelte.ts'
+  import { called, data, get, type Call } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
   import { keep, keeps, route } from '../lib/route.svelte.ts'
@@ -99,10 +99,10 @@
         for (const [name, n] of facet('name')) parts.push({ key: `${tool}.${name}`, name: name!, depth: 2, count: n, on: asked.name === name, pick: () => route.set({ name: asked.name === name ? '' : name! }) })
     }
     const times = spans.map(([name, hours]) => ({ key: name, name, pick: () => route.set({ since: String(Date.now() - hours * 3_600_000), until: '' }) }))
-    const ever = { key: 'all', name: 'All there is', on: !asked.since && !asked.until, pick: () => route.set({ since: '', until: '' }) }
-    return [{ name: 'Asked', parts }, { name: 'Time', parts: [ever, ...times] }]
+    const ever = { key: 'all', name: 'Any time', on: !asked.since && !asked.until, pick: () => route.set({ since: '', until: '' }) }
+    return [{ name: 'Tool', parts }, { name: 'Time', parts: [ever, ...times] }]
   })
-  const by = $derived(asked.agent ? (data.names.get(asked.agent) ?? calls[0]?.by ?? asked.agent.slice(0, 8)) : '')
+  const by = $derived(asked.agent ? (data.names.get(asked.agent) ?? (calls[0]?.by ? called(calls[0].by) : asked.agent.slice(0, 8))) : '')
 
   const now = $derived((void calls, Date.now()))
 </script>
@@ -126,8 +126,8 @@
       {/if}
       {#if asked.agent}<button class="pill tight on" onclick={() => route.set({ agent: '' })}><span class="cut">by {by}</span><Icon name="close" size={12} /></button>{/if}
       <Again />
-      <Copy all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
-      <input class="field push" placeholder="Words asked or answered" aria-label="Words" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
+      <Copy all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that match the filter' : ''}" />
+      <input class="field push" placeholder="Filter calls by text" aria-label="Filter calls by text" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
     <Times bins={page?.times ?? null} what="call" {now} since={asked.since} until={asked.until} narrow={(since, until) => route.set({ since, until })} />
     <div class="scroll rows" bind:this={list} {@attach keep('list')} {@attach rows.hold} onscroll={() => list && list.scrollHeight - list.scrollTop - list.clientHeight < 1200 && next()}>
@@ -135,9 +135,9 @@
       {#each rows.all as call (call.n)}<CallRow {call} />
       {:else}
         {#if wrong}<Nothing kind="failed" says={wrong} />
-        {:else if !page}<Nothing kind="loading" says="Looking up the calls" />
+        {:else if !page}<Nothing kind="loading" says="Loading calls" />
         {:else if Object.values(asked).some(Boolean)}
-          <Nothing kind="empty" says="No call fits these filters."><button class="pill" onclick={() => route.set(Object.fromEntries(filters.map((name) => [name, ''])))}>Show all calls</button></Nothing>
+          <Nothing kind="empty" says="No calls match these filters."><button class="pill" onclick={() => route.set(Object.fromEntries(filters.map((name) => [name, ''])))}>Clear filters</button></Nothing>
         {:else}<Nothing kind="empty" says="No agent has called pensum, tabula or forma yet." />{/if}
       {/each}
     </div>

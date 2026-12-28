@@ -25,7 +25,7 @@
   const opened = $derived(known.map((period, n) => `${n ? 'L' : 'M'}${middle(n + blank.length).toFixed(1)} ${(height - B - h(period.opened)).toFixed(1)}`).join(''))
 </script>
 
-<Key of={[['done', 'ash', 'bar', 'done'], ['closed as not needed', 'ash', 'hollow', 'dropped'], ['opened', 'steel', 'line', 'opened'], [since ? `before ${dayOf(since)}: not known` : 'not known', 'ash', 'hatch']]} />
+<Key of={[['done', 'ash', 'bar', 'done'], ['closed without being done', 'ash', 'hollow', 'dropped'], ['opened', 'steel', 'line', 'opened'], [since ? `before ${dayOf(since)}: not known` : 'not known', 'ash', 'hatch']]} />
 <div bind:clientWidth={width}>
   <svg {width} {height} role="img" aria-label="Opened and finished in each {by}">
     <defs><pattern id="{id}-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="var(--line-strong)" /></pattern></defs>
@@ -37,7 +37,7 @@
       {const done = $derived(shows('done') ? period.done : 0)}
       {const dropped = $derived(shows('dropped') ? period.dropped : 0)}
       {const all = $derived(done + dropped)}
-      <g data-tip="{dayOf(period.at)}: {n < blank.length ? 'not known' : `${period.opened} opened, ${period.done} done, ${period.dropped} closed as not needed`}">
+      <g data-tip="{dayOf(period.at)}: {n < blank.length ? 'not known' : `${period.opened} opened, ${period.done} done, ${period.dropped} closed without being done`}">
         <rect x={n * step} width={step} y="0" {height} fill="transparent" />
         <rect x={middle(n) - bar / 2} y={base - h(done)} width={bar} height={h(done)} rx={Math.min(4, bar / 2)} fill="var(--{now ? 'ember' : 'ash'})" />
         {#if dropped}<rect x={middle(n) - bar / 2 + 0.5} y={base - Math.max(h(all), h(done) + 4) + 0.5} width={bar - 1} height={Math.max(3, h(dropped) - 2)} rx={Math.min(4, bar / 2)} fill="none" stroke="var(--{now ? 'ember' : 'ash'})" />{/if}

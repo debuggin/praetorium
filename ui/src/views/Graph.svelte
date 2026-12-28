@@ -108,7 +108,7 @@
   const has = $derived(kind === 'memory' ? data.has.memories : data.has.tasks)
 
   const groups = $derived.by((): Group[] => {
-    return [{ name: 'Three graphs', parts: Object.entries(graphs).map(([key, { name }]) => ({
+    return [{ name: 'Graphs', parts: Object.entries(graphs).map(([key, { name }]) => ({
       key, name, on: by === key, pick: () => route.go(to('graph', { by: key === 'order' ? '' : key, project })),
     })) }]
   })
@@ -116,16 +116,16 @@
   type Drawn = [says: string, colour: string, shape: 'line' | 'dashed' | 'dot']
   const graphs: Record<string, { name: string; asks: string; key: Drawn[] }> = {
     order: {
-      name: 'What waits for what', asks: 'What has to be finished before what',
-      key: [['from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], ['hangs on the chosen one', 'ember', 'line']],
+      name: 'Dependencies', asks: 'What must be finished before what',
+      key: [['left is needed first, right waits for it', 'ink-3', 'line'], ['not finished yet', 'ink-3', 'dashed'], ['connected to the selected item', 'ember', 'line']],
     },
     place: {
-      name: 'What belongs to what', asks: 'Which epic holds which work',
-      key: [['from an epic, on the left, to what it holds', 'ink-3', 'line'], ['hangs on the chosen one', 'ember', 'line']],
+      name: 'Hierarchy', asks: 'Which items belong to which epic',
+      key: [['from an epic, on the left, to its items', 'ink-3', 'line'], ['connected to the selected item', 'ember', 'line']],
     },
     memories: {
-      name: 'Linked memories', asks: 'Which memories are linked with each other',
-      key: [['a memory, larger the more links it has', 'ink-3', 'dot'], ['a link, the same in both directions', 'ink-3', 'line'], ['the chosen one and its links', 'ember', 'line']],
+      name: 'Linked memories', asks: 'How memories are linked',
+      key: [['a memory, larger with more links', 'ink-3', 'dot'], ['a link between two', 'ink-3', 'line'], ['the selected memory and its links', 'ember', 'line']],
     },
   }
   const about = $derived(graphs[by] ?? graphs.order)
@@ -149,16 +149,16 @@
         <Choice of={kind === 'memory' ? places() : projects()} all="all" every={kind === 'memory' ? 'All memories' : 'All projects'} />
         <h2>{about.asks}</h2>
         <p class="quiet"><Num of={nodes.length} /> {kind === 'memory' ? 'linked memories' : 'items'} shown, {many(lines.length, 'link')}</p>
-        <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all that hangs on ${picked}` : ''}" />
+        <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all connected to ${picked}` : ''}" />
                 {#if by === 'order'}<div class="bar walk">
           {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest open chain, {chain.length} steps</button>{/if}
           {#if onChain}
-            <button class="pill tight" disabled={step < 2} onclick={() => walk(-1)}>Step before</button>
+            <button class="pill tight" disabled={step < 2} onclick={() => walk(-1)}>Previous step</button>
             <span class="small steps">{step ? `step ${step} of ${chain.length}` : 'step by step'}</span>
             <button class="pill tight" disabled={step === chain.length} onclick={() => walk(1)}>{step ? 'Next step' : 'First step'}</button>
           {/if}
-          {#if picked}<button class="pill tight" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only what hangs on the chosen one</button>{/if}
-        </div>{:else if picked && kind === 'task'}<button class="pill tight push" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only what hangs on the chosen one</button>{/if}
+          {#if picked}<button class="pill tight" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only connected items</button>{/if}
+        </div>{:else if picked && kind === 'task'}<button class="pill tight push" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only connected items</button>{/if}
         <div class="legend">
           {#if kind === 'task'}<States of={states} usual={USUAL} />{/if}
           <Key of={about.key} />
@@ -171,7 +171,7 @@
           onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
       {/key}
     {:else}
-      <Nothing kind={away ? 'failed' : has ? 'empty' : 'loading'} says={away ?? (has ? (every.length ? 'All that is here is hidden. A click on a state above shows it.' : 'There is nothing to draw here yet.') : `Asking ${kind === 'memory' ? 'tabula' : 'pensum'}`)} />
+      <Nothing kind={away ? 'failed' : has ? 'empty' : 'loading'} says={away ?? (has ? (every.length ? 'Everything is hidden. Click a state above to show it.' : 'Nothing here yet.') : `Loading ${kind === 'memory' ? 'memories' : 'tasks'}`)} />
     {/if}
   </section>
 </div>

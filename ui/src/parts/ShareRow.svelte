@@ -28,7 +28,7 @@
 
 {#snippet inside()}
   <span class="lead">{@render lead?.()}</span>
-  <span class="names"><span class="lines" style:--n="1">{name}</span>{#if note}<span class="cut small quiet">{note}</span>{/if}</span>
+  <span class="names"><span class="lines">{name}</span>{#if note}<span class="cut small quiet">{note}</span>{/if}</span>
   {#each columns as column, n (n)}<span class={['value', n && 'small quiet']} data-tip={column.tip}>{column.text}</span>{/each}
   <span class={['part', { hot: hot || on }]}>{#if part !== null}<i style:transform="scaleX({width})"></i><b style:transform="translateX({width * 100}%)"></b>{/if}</span>
 {/snippet}
@@ -44,7 +44,7 @@
 <style>
   .share {
     display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) repeat(var(--c), 74px);
+    grid-template-columns: 16px minmax(0, 1fr) repeat(var(--c), 62px);
     align-items: center;
     gap: 0 12px;
     width: calc(100% + 24px);

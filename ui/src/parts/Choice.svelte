@@ -4,7 +4,7 @@
   import { route } from '../lib/route.svelte.ts'
   import { count } from '../lib/words.ts'
   let { of, all = '', name = 'project', every = 'All projects' }: {
-    of: { key: string; n: number }[]
+    of: { key: string; /** How many things it has, when that says something here. */ n?: number; name?: string }[]
     /** What the address says for all of them. */
     all?: string
     name?: string
@@ -16,7 +16,7 @@
 <select class="field choice" aria-label="Project" value={own} onchange={(event) => route.set({ [name]: event.currentTarget.value, epic: '' })}>
   <option value={all}>{every}</option>
   {#if own !== all && !of.some(({ key }) => key === own)}<option value={own}>{own}</option>{/if}
-  {#each of as { key, n } (key)}<option value={key}>{key} ({count(n)})</option>{/each}
+  {#each of as { key, n, name = key } (key)}<option value={key}>{name}{n === undefined ? '' : ` (${count(n)})`}</option>{/each}
 </select>
 
 <style>

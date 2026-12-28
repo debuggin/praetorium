@@ -67,7 +67,7 @@
     <div class="bar">{#each ['claimed', 'open', 'waiting', 'fresh', 'completed', 'closed'] as state (state)}<Chip {state} />{/each}</div>
     <div class="bar">{#each ['running', 'idle', 'ended', 'unknown'] as state (state)}<Chip {state} />{/each}</div>
     <div class="bar">{#each ['answered', 'unanswered', 'failed'] as state (state)}<Chip {state} />{/each}</div>
-    <div class="bar gap"><button class="pill" aria-pressed="true">Board</button><button class="pill">Tree</button><input class="field" placeholder="Words in the title" aria-label="Example" /></div>
+    <div class="bar gap"><button class="pill" aria-pressed="true">Board</button><button class="pill">Tree</button><input class="field" placeholder="Filter tasks by title" aria-label="Filter tasks by title" /></div>
     <div class="marks">{#each [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']] as [key, name] (key)}<span><Mark name={key} size={24} />{name}</span>{/each}</div>
   </section>
   <section class="card graph"><Graph {nodes} {lines} kind="layers" picked="" thing={() => null} thingOf={(id) => id} lineOf={(id) => id} onpick={() => {}} /></section>

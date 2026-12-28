@@ -6,7 +6,7 @@
 </script>
 
 {#if route.changed(opened)}
-  <button class="pill tight" onclick={() => route.startOver()} data-tip="Everything as it was when you came here. Back undoes it">Start over</button>
+  <button class="pill tight" onclick={() => route.startOver()} data-tip="Reset this view to how it was when you opened it. Back undoes this">Start over</button>
 {/if}
 
 <style>

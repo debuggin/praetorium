@@ -5,11 +5,11 @@ type Look = { shape: Shape; colour: string; word: string }
 
 const looks: Record<string, Look> = {
   // tasks
-  claimed: { shape: 'live', colour: 'ember', word: 'in work' },
-  open: { shape: 'ring', colour: 'ink-2', word: 'can start' },
-  waiting: { shape: 'dashed', colour: 'steel', word: 'waits' },
-  fresh: { shape: 'dot', colour: 'warm', word: 'done today' },
-  completed: { shape: 'dot', colour: 'ash', word: 'done' },
+  claimed: { shape: 'live', colour: 'ember', word: 'in progress' },
+  open: { shape: 'ring', colour: 'ink-2', word: 'ready' },
+  waiting: { shape: 'dashed', colour: 'steel', word: 'waiting' },
+  fresh: { shape: 'dot', colour: 'warm', word: 'finished today' },
+  completed: { shape: 'dot', colour: 'ash', word: 'finished' },
   closed: { shape: 'bar', colour: 'ash', word: 'closed' },
   /** Nothing waits for it and it waits for nothing. */
   alone: { shape: 'ring', colour: 'ash', word: 'not linked' },

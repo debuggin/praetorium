@@ -19,7 +19,7 @@
     clearTimeout(timer)
     timer = window.setTimeout(() => (done = false), 1400)
   }
-  const title = $derived(line ? 'Copy a reference to paste to an agent (c)' : `Copy references to all ${n}, to paste to an agent`)
+  const title = $derived(line ? 'Copy reference (c), to paste to an agent' : `Copy ${n} references, to paste to an agent`)
 </script>
 
 {#if line || n}

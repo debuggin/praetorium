@@ -38,10 +38,11 @@
   const named = (path: string, line: number, name: string | null) => write.code(root.split('/').at(-1)!, file(path).slice(root.length + 1), line, name ?? path.split('/').at(-1)!)
   const every = $derived((found?.files ?? []).flatMap(({ path, parts }) => parts.map((part) => [path, part.lines.find((line) => line.hit)?.number ?? part.from, part.name] as const)))
 
+  const ghost = $derived(asked.lang ? 'Search code by pattern, as in price($A)' : 'Search code by regular expression')
   const groups = $derived.by((): Group[] => {
     const folders = data.roots.map((path) => ({ key: path, name: plain(path).split('/').at(-1)!, title: path, on: plain(asked.path) === plain(path), pick: () => route.set({ path }) }))
-    const ways = ['', 'bash', 'c', 'cpp', 'cs', 'go', 'java', 'js', 'lua', 'py', 'rust', 'ts'].map((lang) => ({ key: lang, name: lang ? `Syntax of ${lang}` : 'Text', on: asked.lang === lang, pick: () => route.set({ lang }) }))
-    return [{ name: 'Where agents worked', parts: folders }, { name: 'Search by', parts: ways }]
+    const ways = ['', 'bash', 'c', 'cpp', 'cs', 'go', 'java', 'js', 'lua', 'py', 'rust', 'ts'].map((lang) => ({ key: lang, name: lang ? `Syntax: ${lang}` : 'Text', on: asked.lang === lang, pick: () => route.set({ lang }) }))
+    return [{ name: 'Recent folders', parts: folders }, { name: 'Search by', parts: ways }]
   })
 </script>
 
@@ -49,10 +50,10 @@
   <Side name="Code" {groups} />
   <section class="card bench">
     <form class="bar" onsubmit={search}>
-      <input class="field code" placeholder={asked.lang ? 'A piece of code, as in price($A)' : 'A regular expression'} aria-label="Pattern" bind:value={form.pattern} />
-      <input class="field code" placeholder="Whole path of a folder or file" aria-label="Where" bind:value={form.path} />
-      <input class="field code glob" placeholder="*.rs !tests" aria-label="Only files like" bind:value={form.glob} />
-      {#if !asked.lang}<button type="button" class="pill" aria-pressed={asked.ignore_case} onclick={() => route.set({ ...form, case: asked.ignore_case ? '' : 'any' })}>Any case</button>{/if}
+      <input class="field code" placeholder={ghost} aria-label={ghost} bind:value={form.pattern} />
+      <input class="field code" placeholder="Folder or file" aria-label="Folder or file" bind:value={form.path} />
+      <input class="field code glob" placeholder="Only files like *.rs !tests" aria-label="Only files like *.rs !tests" bind:value={form.glob} />
+      {#if !asked.lang}<button type="button" class="pill" aria-pressed={asked.ignore_case} onclick={() => route.set({ ...form, case: asked.ignore_case ? '' : 'any' })}>Ignore case</button>{/if}
       <button class="pill on">Search</button>
     </form>
     <div class={['scroll rows', { busy }]} {@attach keep('list')}>
@@ -71,18 +72,18 @@
             </div>
           {/each}
         {/each}
-      {:else if busy}<Nothing kind="loading" says="Asking forma" />
-      {:else}<Nothing kind="empty" says="Forma searches any folder on this machine. When only a few functions are found it also knows who calls them and what they call: a click on one opens it." />{/if}
+      {:else if busy}<Nothing kind="loading" says="Searching" />
+      {:else}<Nothing kind="empty" says="Search any folder on this machine. Click a function to see its callers and what it calls." />{/if}
     </div>
   </section>
 </div>
 
 <style>
   form .field {
-    flex: 1 1 200px;
+    flex: 1 1 290px;
   }
   form .glob {
-    flex: 0 1 130px;
+    flex: 0 1 250px;
   }
   .rows > :global(*) {
     margin-inline: 8px;

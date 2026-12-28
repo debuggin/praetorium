@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { data, type Call } from '../lib/data.svelte.ts'
+  import { called, data, type Call } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { to } from '../lib/route.svelte.ts'
   import { thing } from '../lib/things.svelte.ts'
@@ -17,7 +17,7 @@
   $effect(() => {
     if (!call) return
     data.name(`call ${id}`, `${call.tool} ${call.name}`)
-    if (call.by) data.name(call.agent, call.by)
+    if (call.by) data.name(call.agent, called(call.by))
   })
   const args = $derived.by(() => {
     try {
@@ -36,17 +36,17 @@
 {#if whole.wrong}
   <Nothing kind="failed" says={whole.wrong} />
 {:else if call}
-  <Head line={() => write.call(call)} state={call.outcome === 'open' ? 'unanswered' : call.outcome} id="call {id}" title="{call.tool} {call.name}" ways={[{ name: 'Its objects', href: to('objects', { from: `call:${id}` }) }]}>
+  <Head line={() => write.call(call)} state={call.outcome === 'open' ? 'unanswered' : call.outcome} id="call {id}" title="{call.tool} {call.name}" ways={[{ name: 'Show connections', href: to('objects', { from: `call:${id}` }) }]}>
     {#snippet facts()}{time(call.at)}{call.took !== null ? `, answered after ${lasting(call.took)}` : ''}{/snippet}
   </Head>
-  <h2>Asked by</h2>
+  <h2>Called by</h2>
   <div class="rows"><AgentLink id={call.agent} note="{model(call.model)}, {account(call.app, call.account)}" /></div>
-  {#if named.tasks.length}<h2>Tasks it names</h2><div class="rows">{#each named.tasks as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
-  {#if named.memories.length}<h2>Memories it names</h2><div class="rows">{#each named.memories as id (id)}<MemoryLink {id} />{/each}</div>{/if}
-  <h2>What was asked</h2>
+  {#if named.tasks.length}<h2>Tasks mentioned</h2><div class="rows">{#each named.tasks as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
+  {#if named.memories.length}<h2>Memories mentioned</h2><div class="rows">{#each named.memories as id (id)}<MemoryLink {id} />{/each}</div>{/if}
+  <h2>Request</h2>
   <p class="said code"><Rich text={args} /></p>
-  <h2>What was answered</h2>
+  <h2>Response</h2>
   {#if call.answer}<p class="said code"><Rich text={call.answer} /></p>{:else}<p class="quiet">{call.outcome === 'open' ? 'No answer is recorded.' : 'The answer was empty.'}</p>{/if}
 {:else}
-  <Nothing kind="loading" says="Looking it up" />
+  <Nothing kind="loading" says="Loading" />
 {/if}

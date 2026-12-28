@@ -52,11 +52,11 @@
   }
 </script>
 
-<Key of={[['left', 'ember', 'line', 'left'], ['all there is', 'steel', 'line', 'all'], [since ? `before ${dayOf(since)}: not known` : 'not known', 'ash', 'hatch']]} />
+<Key of={[['remaining', 'ember', 'line', 'left'], ['total', 'steel', 'line', 'all'], [since ? `before ${dayOf(since)}: not known` : 'not known', 'ash', 'hatch']]} />
 <div class="course" bind:clientWidth={width}>
   <!-- The arrow keys go through its times as the pointer does. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <svg {width} {height} role="img" tabindex="0" aria-label="What is left, beside all there is{periods.length ? `: ${count(periods[at].left)} of ${count(periods[at].all)}, ${says(periods[at].at)}` : ''}"
+  <svg {width} {height} role="img" tabindex="0" aria-label="Remaining and total work{periods.length ? `: ${count(periods[at].left)} of ${count(periods[at].all)}, ${says(periods[at].at)}` : ''}"
     onpointermove={move} onpointerleave={() => (over = -1)} onkeydown={key} onblur={() => (over = -1)}>
     <defs>
       <linearGradient id="{id}-heat" gradientUnits="userSpaceOnUse" x1={start} x2={width - R} y1="0" y2="0">

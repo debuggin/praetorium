@@ -39,16 +39,16 @@
     const work = items.filter((item) => item.kind !== 'epic' && fits(item))
     const of = (key: string) => work.filter((item) => stage(item) === key).sort(urgent)
     const all = [
-      { key: 'claimed', name: 'In work', all: of('claimed') },
-      { key: 'open', name: 'Can start', all: of('open') },
-      { key: 'waiting', name: 'Waits', all: of('waiting') },
+      { key: 'claimed', name: 'In progress', all: of('claimed') },
+      { key: 'open', name: 'Ready', all: of('open') },
+      { key: 'waiting', name: 'Waiting', all: of('waiting') },
       { key: 'completed', name: 'Finished', all: work.filter(finished).sort((a, b) => ended(b) - ended(a)) },
     ]
     return all.filter(({ key }) => !hidden.has(key))
   })
   const states = $derived.by(() => {
     const all = Map.groupBy(items.filter((item) => item.kind !== 'epic'), columnOf)
-    return Object.entries({ claimed: 'in work', open: 'can start', waiting: 'waits', completed: 'finished' }).map(([state, name]) => ({ state, name, n: all.get(state)?.length ?? 0 }))
+    return Object.entries({ claimed: 'in progress', open: 'ready', waiting: 'waiting', completed: 'finished' }).map(([state, name]) => ({ state, name, n: all.get(state)?.length ?? 0 }))
   })
   /** Every item under the epic it stands in, one step below the top; what is in work first, what is finished last. */
   const mass = $derived.by(() => {
@@ -59,7 +59,7 @@
       return way.length > 2 ? way.at(-2)! : way.at(-1)!
     }
     const order = ['claimed', 'open', 'waiting', 'fresh', 'completed', 'closed']
-    const groups = [...Map.groupBy(work, (item) => { const place = top(item); return place === item ? 'in no epic' : place.title })].sort((a, b) => b[1].length - a[1].length)
+    const groups = [...Map.groupBy(work, (item) => { const place = top(item); return place === item ? 'without an epic' : place.title })].sort((a, b) => b[1].length - a[1].length)
     return groups.map(([name, all]) => ({
       name: `${count(all.length)} ${name}`,
       cells: all.map((item) => ({ item, at: order.indexOf(stage(item)) })).sort((a, b) => a.at - b.at || urgent(a.item, b.item)).map(({ item }) => ({
@@ -71,9 +71,9 @@
   const asked = $derived([route.ask('project'), route.ask('q'), route.ask('kind'), route.ask('p'), route.ask('hide')].join(' '))
   const lists = Object.fromEntries(['claimed', 'open', 'waiting', 'completed'].map((key) => [key, steady(() => columns.find((column) => column.key === key)?.all ?? [], (item) => item.id, () => asked)]))
   const groups = $derived.by((): Group[] => {
-    const shapes = [{ key: 'board', name: 'Board', on: as === 'board', pick: () => route.set({ as: '' }) }, { key: 'tree', name: 'Tree of epics', on: as === 'tree', pick: () => route.set({ as: 'tree' }) }]
+    const shapes = [{ key: 'board', name: 'Board', on: as === 'board', pick: () => route.set({ as: '' }) }, { key: 'tree', name: 'Tree', on: as === 'tree', pick: () => route.set({ as: 'tree' }) }]
     const kinds = [...Map.groupBy(items, (item) => item.kind)].map(([kind, all]) => ({ key: kind, name: kind, count: all.length, on: route.ask('kind') === kind, pick: () => route.set({ kind: route.ask('kind') === kind ? '' : kind }) }))
-    return [{ parts: shapes }, { name: 'Kinds', parts: kinds }]
+    return [{ parts: shapes }, { name: 'Type', parts: kinds }]
   })
 
   // The tree: epics as they stand in each other, with their work below them when they are open.
@@ -131,21 +131,21 @@
           <option value="">Any priority</option>{#each priorities as says, p (p)}<option value={String(p)}>{p}: {says}</option>{/each}
         </select>
       <Again />
-        <Copy all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that fit the filter' : ' in all'}" />
-        <input class="field" placeholder="Words in the title" aria-label="Words in the title" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
+        <Copy all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that match the filter' : ' in all'}" />
+        <input class="field" placeholder="Filter tasks by title" aria-label="Filter tasks by title" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
       </header>
       {#if !data.tasksAway}<Mass groups={mass} what="item" />{/if}
     {/if}
     {#if data.tasksAway}
       <Nothing kind="failed" says={data.tasksAway} />
     {:else if !data.has.tasks}
-      <Nothing kind="loading" says="Asking pensum" />
+      <Nothing kind="loading" says="Loading tasks" />
     {:else if as === 'tree'}
       <div class="scroll rows" {@attach keep('tree')} {@attach branches.hold}>
         <Fresh n={branches.fresh} take={branches.take} />
         {#each branches.all as { item, depth, below } (item.id)}
           <div class="branch" style:--d={depth}>
-            {#if below}<button aria-label={shut.has(item.id) ? 'Open' : 'Shut'} aria-expanded={!shut.has(item.id)} onclick={() => toggle(item.id)}></button>{:else}<i></i>{/if}
+            {#if below}<button aria-label={shut.has(item.id) ? 'Expand' : 'Collapse'} aria-expanded={!shut.has(item.id)} onclick={() => toggle(item.id)}></button>{:else}<i></i>{/if}
             <div class="grow"><TaskRow {item} /></div>
             {#if item.kind === 'epic'}
               <Copy all={() => whole(item).map(write.task)} n={whole(item).length} says="items in {item.id}, with itself" />
@@ -160,7 +160,7 @@
         {#each columns as column (column.key)}
           {const list = $derived(lists[column.key])}
           <div class="column" data-move="column {column.key}">
-            <h2><Glyph state={column.key} /><span class="cut">{column.name}</span><Copy all={() => column.all.map(write.task)} n={column.all.length} says="items, {column.name.toLowerCase()}{filtering ? ', that fit the filter' : ''}" /><span class="number"><Num of={column.all.length} /></span></h2>
+            <h2><Glyph state={column.key} /><span class="cut">{column.name}</span><Copy all={() => column.all.map(write.task)} n={column.all.length} says="items, {column.name.toLowerCase()}{filtering ? ', that match the filter' : ''}" /><span class="number"><Num of={column.all.length} /></span></h2>
             <div class="scroll rows" {@attach keep(column.key)} {@attach list.hold}>
               <Fresh n={list.fresh} take={list.take} />
               {#each list.all as item (item.id)}<TaskRow {item} glyph={false} bare />{:else}<p class="quiet small nil">{filtering ? 'Nothing fits' : 'Nothing here'}</p>{/each}

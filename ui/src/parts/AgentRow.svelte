@@ -21,7 +21,7 @@
     <span class="two">
       <span class="lines name">{titleOf(agent)}</span>
       {#if has.length}
-        <span class="lines small" data-tip={has.length < 2 ? undefined : has.map((item) => `${item.id} ${item.title}`).join('\n')}><span class="id">{has[0].id}</span> {has[0].title === titleOf(agent) ? 'is what it has claimed' : has[0].title}{has.length > 1 ? `, and ${has.length - 1} more` : ''}</span>
+        <span class="lines small" data-tip={has.length < 2 ? undefined : has.map((item) => `${item.id} ${item.title}`).join('\n')}><span class="id">{has[0].id}</span> {has[0].title === titleOf(agent) ? 'claimed' : has[0].title}{has.length > 1 ? `, and ${has.length - 1} more` : ''}</span>
       {:else}<span class="lines small quiet">{agent.state === 'running' && data.has.tasks && !data.tasksAway ? 'Nothing claimed. ' : ''}{about}</span>{/if}
     </span>
     <span class="two doing">
@@ -30,7 +30,7 @@
         <span class="lines" data-tip={doing.text}><b>{doing.tool}</b> {#if doing.note}{doing.note}{:else}<span class="code">{step(doing)}</span>{/if}</span>
         <span class="small quiet">for {lasting(now - doing.at)}{agent.doing.length > 1 ? `, with ${agent.doing.length - 1} more at once` : ''}</span>
       {:else}
-        <span class="lines small quiet" data-tip={agent.state === 'running' ? 'The model is thinking, or it waits for a message' : undefined}>{agent.state === 'running' ? 'Between two steps' : agent.why}</span>
+        <span class="lines small quiet" data-tip={agent.state === 'running' ? 'The model is thinking, or the agent is waiting for a message' : undefined}>{agent.state === 'running' ? 'Between steps' : agent.why}</span>
       {/if}
     </span>
     <span class="two home">
@@ -38,7 +38,7 @@
       <span class="small quiet app" data-tip={account(agent.app, agent.account)}><Mark name={agent.app} size={13} /><span class="cut">{agent.account === agent.app ? app(agent.app) : agent.account}</span></span>
     </span>
     <span class="two last">
-      <span class="cut" data-tip="Its last sign: {when(agent.updated, now)}">{!live ? when(agent.updated, now) : agent.updated ? `${agent.state === 'idle' ? 'idle' : 'silent'} ${lasting(now - agent.updated)}` : 'no sign yet'}</span>
+      <span class="cut" data-tip="Last activity: {when(agent.updated, now)}">{!live ? when(agent.updated, now) : agent.updated ? `${agent.state === 'idle' ? 'idle' : 'silent'} ${lasting(now - agent.updated)}` : 'no activity yet'}</span>
       <span class="cut small quiet">{live && agent.started ? `began ${lasting(now - agent.started)} ago` : `${many(agent.calls, 'call')}${agent.children ? `, started ${agent.children}` : ''}`}</span>
     </span>
   </a>

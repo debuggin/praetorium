@@ -1,6 +1,6 @@
 <script lang="ts">
   // Who loads the machine: the agents, each with all programs it started, and the rest as one.
-  import { data, titleOf } from '../lib/data.svelte.ts'
+  import { data, nameBeside, titleOf } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { steady } from '../lib/steady.svelte.ts'
   import { bytes, percent, type About, type Share } from '../lib/usage.ts'
@@ -27,16 +27,16 @@
   ]
 </script>
 
-<Card {list} title="Who loads this machine" all={() => usage.shares.map((share) => write.agent(about(share)))} n={usage.shares.length} says="agents that load this machine">
+<Card {list} title="Load by agent" all={() => usage.shares.map((share) => write.agent(about(share)))} n={usage.shares.length} says="agents that load this machine">
   {#if load && rest}
     {#each list.all as share (share.agent)}
       {const agent = $derived(about(share))}
       <ShareRow thing="agent:{share.agent}" line={() => write.agent(agent)} part={share.cpu / 100} hot={share.cpu >= 1} name={titleOf(agent)} columns={columns(share.cpu, share.memory, share.gpu)}
-        note="{many(share.programs, 'program')}{share.most ? `, most by ${share.most[0]}${share.most[1] > 1 ? ` (${share.most[1]})` : ''}` : ''}">
+        note="{nameBeside(agent)}{many(share.programs, 'program')}{share.most ? `, most by ${share.most[0]}${share.most[1] > 1 ? ` (${share.most[1]})` : ''}` : ''}">
         {#snippet lead()}<Glyph state={data.liveById.get(share.agent)?.state ?? 'ended'} />{/snippet}
       </ShareRow>
     {:else}<p class="quiet none">No program here was started by an agent.</p>{/each}
-    <ShareRow part={rest.cpu / 100} name="Everything else" note="Programs that no agent started, and those that ended before they were seen" columns={columns(rest.cpu, rest.memory, null)} />
+    <ShareRow part={rest.cpu / 100} name="Everything else" note="Programs not started by an agent, or not traced to one" columns={columns(rest.cpu, rest.memory, null)} />
     {#each load.untold as why (why)}<p class="small quiet none">{why}</p>{/each}
   {:else}<Nothing kind="loading" says="Measuring" />{/if}
 </Card>

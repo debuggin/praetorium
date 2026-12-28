@@ -21,7 +21,7 @@
 <Head line={() => write.project(id)} id="project" title={id} {ways}>
   {#snippet facts()}{count(work.filter((item) => !finished(item)).length)} left{data.since ? `, ${count(work.filter(finished).length)} finished since ${dayOf(data.since)}` : ''}{/snippet}
 </Head>
-<h2>Its epics</h2>
+<h2>Epics</h2>
 <div class="rows">{#each epics as item (item.id)}<TaskRow {item} />{:else}<p class="quiet none">None yet.</p>{/each}</div>
 
 <style>

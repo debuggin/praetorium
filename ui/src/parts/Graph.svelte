@@ -868,7 +868,7 @@
 </script>
 
 <div class="graph" bind:this={box} role="presentation" onpointerenter={() => (inside = true)} onpointerleave={() => ((inside = false), take())}>
-  <div class="fresh"><Fresh n={changed ? 1 : 0} word="change, take it in" {take} /></div>
+  <div class="fresh"><Fresh n={changed ? 1 : 0} word="update, click to show" {take} /></div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <!-- A picture that is driven by keys and pointer is an application to a screen reader. -->
   <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
@@ -894,7 +894,7 @@
     <Again opened />
   </div>
   <canvas class="map" style:visibility={whole ? 'hidden' : undefined} bind:this={map} width="400" height="240" onpointerdown={mapDown} onpointermove={mapMove} onpointerup={() => (frameGrip = null)} onwheel={mapWheel} aria-hidden="true"></canvas>
-  {#if !laid && nodes.length}<div class="wait"><Nothing kind="loading" says="Laying out {nodes.length} nodes" /></div>{/if}
+  {#if !laid && nodes.length}<div class="wait"><Nothing kind="loading" says="Drawing {nodes.length} nodes" /></div>{/if}
 </div>
 
 <style>
