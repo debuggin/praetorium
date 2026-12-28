@@ -260,7 +260,8 @@ pub fn allowances(index: &Index, homes: &[Home], asked: &limits::Asked, user: &P
             found.collect::<Result<Vec<_>>>()
         })
     };
-    let told = limits::displayed(index, homes)?.into_iter().map(|own| {
+    let told = limits::displayed(index, homes, user)?.into_iter().map(|row| {
+        let own = row.homes;
         // Of several homes one has the program that tells.
         let home = own.iter().find(|home| limits::answers(home, user)).unwrap_or(&own[0]);
         let mut known = known(home)?;

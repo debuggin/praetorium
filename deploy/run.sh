@@ -73,6 +73,17 @@ if [ "$system" = windows ]; then
   done
   # With only the WSL home, the app mounts above already contain the records.
   if [ "$ROOT" = "$HOME" ]; then ROOT=/nonexistent; fi
+  if [ -f "$ROOT/.claude.json" ] && [ ! -L "$ROOT/.claude.json" ]; then
+    set -- "$@" --mount "type=bind,src=$ROOT/.claude.json,dst=/records/.claude.json,readonly"
+  fi
+  # agy only answers for .gemini. Numbered folders supply records alone.
+  for root in "$HOME" "$ROOT"; do
+    if [ "$root" = "$HOME" ]; then dest=/apps; else dest=/records; fi
+    for dir in "$root"/.gemini[0-9]*/antigravity*; do
+      [ -d "$dir" ] && [ ! -L "$dir" ] && [ ! -L "${dir%/*}" ] || continue
+      set -- "$@" --mount "type=bind,src=$dir,dst=$dest/${dir#"$root"/},readonly"
+    done
+  done
 fi
 for dir in "$ROOT"/.claude* "$ROOT"/.config/claude "$ROOT"/.codex* "$ROOT"/.gemini/antigravity*; do
   [ -d "$dir" ] && [ ! -L "$dir" ] || continue

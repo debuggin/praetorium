@@ -162,8 +162,12 @@ fn said(text: &str) -> Option<Value> {
 /// Finds where the tools listen: what the settings say, else what an agent's own settings say, else the usual address.
 pub fn locate(user: &Path, homes: &[Home], projects: &[PathBuf], settings: &Settings) -> Result<HashMap<Tool, Seat>, String> {
     let mut known: Vec<(String, Seat)> = Vec::new();
-    let mut files = vec![user.join(".claude.json")];
-    files.extend(homes.iter().filter(|h| h.app == App::Claude).map(|h| h.path.join(".claude.json")));
+    let mut files = Vec::new();
+    // In the WSL container Claude's settings are for the account address alone.
+    if crate::homes::apps().is_none() {
+        files.push(user.join(".claude.json"));
+        files.extend(homes.iter().filter(|h| h.app == App::Claude).map(|h| h.path.join(".claude.json")));
+    }
     files.extend([user.join(".gemini/config/mcp_config.json"), user.join(".gemini/settings.json")]);
     files.extend(homes.iter().filter(|h| h.app == App::Antigravity).map(|h| h.path.join("mcp_config.json")));
     files.extend(projects.iter().map(|p| p.join(".mcp.json")));

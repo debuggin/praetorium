@@ -77,8 +77,10 @@ impl Office {
         let first = previous != index.read(version).ok();
         let named = homes::named_by(|name| std::env::var(name).ok());
         let homes = homes::find(&user, &named, &settings);
-        if settings.finds() && homes::apps().is_some() && homes.iter().any(|h| h.path.starts_with(&user)) {
-            limits::windows_names(&index, &homes, &user);
+        if settings.finds()
+            && let Some(apps) = homes::apps()
+        {
+            limits::claude_names(&index, &homes, &user, &apps).map_err(|e| e.to_string())?;
         }
         let tools = Tools::new(tools::locate(&user, &homes, &[], &settings)?);
         Ok(Arc::new(Self {

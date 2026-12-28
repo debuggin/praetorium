@@ -66,7 +66,10 @@ pub fn find(user: &Path, named: &[(App, PathBuf)], settings: &Settings) -> Vec<H
             places.extend(folders(root, ".claude").into_iter().map(|p| (App::Claude, p)));
             places.push((App::Claude, root.join(".config/claude")));
             places.extend(folders(root, ".codex").into_iter().map(|p| (App::Codex, p)));
-            places.extend(folders(&root.join(".gemini"), "antigravity").into_iter().map(|p| (App::Antigravity, p)));
+            let gemini = if apps.is_some() { folders(root, ".gemini") } else { vec![root.join(".gemini")] };
+            for dir in gemini {
+                places.extend(folders(&dir, "antigravity").into_iter().map(|p| (App::Antigravity, p)));
+            }
         }
         places.extend(named.iter().cloned());
     }

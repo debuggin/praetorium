@@ -47,13 +47,9 @@ pub fn answers(home: &Home, user: &Path) -> bool {
 /// The homes that stand for one account. Antigravity's app and its command line have a home each and are two ways into one
 /// Google account: on a desktop they share one sign-in. The app does not say as whom, so that is not checked.
 pub fn accounts(homes: &[Home]) -> Vec<Vec<&Home>> {
-    let named = |home: &Home, name: &str| home.app == App::Antigravity && home.path.file_name().is_some_and(|own| own == name);
     let mut all: Vec<Vec<&Home>> = Vec::new();
     for home in homes {
-        let with = all.iter_mut().find(|one| {
-            let both = |a: &Home, b: &Home| named(a, "antigravity") && named(b, "antigravity-cli");
-            one[0].path.parent() == home.path.parent() && (both(one[0], home) || both(home, one[0]))
-        });
+        let with = all.iter_mut().find(|one| one[0].app == home.app && folder(one[0]) == folder(home));
         match with {
             Some(one) => one.push(home),
             None => all.push(vec![home]),
@@ -62,63 +58,112 @@ pub fn accounts(homes: &[Home]) -> Vec<Vec<&Home>> {
     all
 }
 
-/// Folder names on the two systems need not agree. Only join accounts that the same app has named alike.
-pub fn displayed<'a>(index: &Index, homes: &'a [Home]) -> rusqlite::Result<Vec<Vec<&'a Home>>> {
-    let groups = accounts(homes);
-    if crate::homes::apps().is_none() {
-        return Ok(groups);
-    }
-    by_name(index, groups)
+/// The app that knows the name may have no conversations of its own.
+pub struct Account<'a> {
+    pub homes: Vec<&'a Home>,
+    pub name: Option<String>,
 }
 
-fn by_name<'a>(index: &Index, groups: Vec<Vec<&'a Home>>) -> rusqlite::Result<Vec<Vec<&'a Home>>> {
+pub fn displayed<'a>(index: &Index, homes: &'a [Home], records: &Path) -> rusqlite::Result<Vec<Account<'a>>> {
+    let groups = accounts(homes);
+    let Some(apps) = crate::homes::apps() else {
+        return Ok(groups.into_iter().map(|homes| Account { homes, name: None }).collect());
+    };
+    by_name(index, groups, records, &apps)
+}
+
+/// Antigravity's app and command line share the enclosing folder.
+fn folder(home: &Home) -> &Path {
+    if home.app == App::Antigravity
+        && matches!(home.path.file_name().and_then(|s| s.to_str()), Some("antigravity" | "antigravity-cli"))
+    {
+        return home.path.parent().unwrap_or(&home.path);
+    }
+    &home.path
+}
+
+fn by_name<'a>(index: &Index, groups: Vec<Vec<&'a Home>>, records: &Path, apps: &Path) -> rusqlite::Result<Vec<Account<'a>>> {
     index.read(|c| {
+        // Pair folders before names: two numbered folders may turn out to share one subscription.
+        let mut pairs: Vec<Account> = Vec::new();
+        let mut folders = HashMap::new();
+        for homes in groups {
+            let home = homes[0];
+            let mut name = None;
+            for own in &homes {
+                name = index::name_of(c, own.app.key(), &own.account)?.filter(|s| !s.is_empty());
+                if name.is_some() {
+                    break;
+                }
+            }
+            if home.app != App::Claude
+                && let Ok(path) = folder(home).strip_prefix(records).or_else(|_| folder(home).strip_prefix(apps))
+            {
+                let at = *folders.entry((home.app, path)).or_insert(pairs.len());
+                if let Some(pair) = pairs.get_mut(at)
+                    && (pair.name.is_none() || name.is_none())
+                {
+                    pair.homes.extend(homes);
+                    pair.name = pair.name.take().or(name);
+                    continue;
+                }
+            }
+            pairs.push(Account { homes, name });
+        }
+        let mut rows: Vec<Account> = Vec::new();
         let mut names = HashMap::new();
-        let mut rows: Vec<Vec<&Home>> = Vec::new();
-        for group in groups {
-            let home = group[0];
-            let called = index::name_of(c, home.app.key(), &home.account)?;
-            let at = match called.filter(|s| !s.is_empty()) {
-                Some(name) => *names.entry((home.app, name.to_lowercase())).or_insert(rows.len()),
+        for pair in pairs {
+            let at = match &pair.name {
+                Some(name) => *names.entry((pair.homes[0].app, name.to_lowercase())).or_insert(rows.len()),
                 None => rows.len(),
             };
             if at == rows.len() {
-                rows.push(group);
+                rows.push(pair);
             } else {
-                rows[at].extend(group);
+                rows[at].homes.extend(pair.homes);
             }
         }
         Ok(rows)
     })
 }
 
-/// During a move from Windows, take the names the native apps already reported to Officina.
-/// They stay in accounts.db. Never start an app against a read-only record home.
-pub fn windows_names(index: &Index, homes: &[Home], records: &Path) -> Option<()> {
-    let address = format!("http://127.0.0.1:{}", crate::settings::PORT);
-    let config = ureq::Agent::config_builder().proxy(None).max_redirects(0).timeout_global(Some(Duration::from_secs(2)));
-    let http: ureq::Agent = config.build().into();
-    let read = |path: &str| -> Option<Value> {
-        let mut answer = http.get(format!("{address}/api/{path}")).call().ok()?;
-        serde_json::from_slice(&answer.body_mut().read_to_vec().ok()?).ok()
-    };
-    read("hello")?["officina"].as_str()?;
-    let agents = read("agents?live=true")?;
-    let rows = agents["homes"].as_array()?;
-    index
-        .write(|c| {
-            for home in homes.iter().filter(|home| home.path.starts_with(records)) {
-                let row = rows.iter().find(|row| {
-                    row["app"] == home.app.key()
-                        && row["homes"].as_array().is_some_and(|paths| paths.iter().any(|p| p == &home.account))
-                });
-                if let Some(name) = row.and_then(|row| name_in(row, "called")) {
-                    index::put_name(c, home.app, &home.account, &name)?;
-                }
-            }
-            Ok(())
-        })
-        .ok()
+fn claude_address(folder: &Path) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Settings {
+        #[serde(rename = "oauthAccount")]
+        account: Login,
+    }
+    #[derive(serde::Deserialize)]
+    struct Login {
+        #[serde(rename = "emailAddress")]
+        address: String,
+    }
+    let path = folder.join(".claude.json");
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let file = std::fs::File::open(path).ok()?;
+    let settings: Settings = serde_json::from_reader(BufReader::new(file)).ok()?;
+    let address = settings.account.address.trim();
+    let (who, domain) = address.split_once('@')?;
+    (!who.is_empty() && !domain.is_empty() && !domain.contains('@') && !address.contains(char::is_whitespace))
+        .then(|| address.to_string())
+}
+
+/// A previous start may have seen a different account in the same folder.
+pub fn claude_names(index: &Index, homes: &[Home], records: &Path, apps: &Path) -> rusqlite::Result<()> {
+    for home in homes.iter().filter(|h| h.app == App::Claude) {
+        let Some(root) = [records, apps].into_iter().find(|root| home.path.starts_with(root)) else { continue };
+        let folder = if home.path == root.join(".claude") { root } else { &home.path };
+        let name = claude_address(folder);
+        index.write(|c| match name {
+            Some(name) => index::put_name(c, home.app, &home.account, &name),
+            None => c
+                .execute("UPDATE called SET name = NULL WHERE app = ?1 AND account = ?2", [home.app.key(), &home.account])
+                .map(drop),
+        })?;
+    }
+    Ok(())
 }
 
 /// Given to the user only. Officina itself never starts a sign-in.
@@ -565,30 +610,90 @@ mod tests {
     }
 
     #[test]
-    fn only_names_reported_for_the_same_app_join_homes() {
-        let data = std::env::temp_dir().join(format!("officina-names-{}", std::process::id()));
+    fn claude_matches_only_the_address_in_each_homes_settings() {
+        let data = std::env::temp_dir().join(format!("officina-claude-{}", std::process::id()));
+        let (records, apps) = (data.join("records"), data.join("apps"));
+        let homes = ["records/.claude", "records/.claude-pier", "apps/.claude", "apps/.claude2"].map(|path| {
+            std::fs::create_dir_all(data.join(path)).unwrap();
+            Home { app: App::Claude, path: data.join(path), account: path.into() }
+        });
+        let index = Index::open(&data).unwrap();
+        let settings = |who: &str| json!({"oauthAccount":{"emailAddress":format!("{who}@harbour.example")}}).to_string();
+        let file = |p: &Path| p.join(".claude.json");
+        std::fs::write(file(&records), settings("pilot")).unwrap();
+        std::fs::write(file(&homes[0].path), settings("crew")).unwrap();
+        std::fs::write(file(&homes[1].path), settings("mate")).unwrap();
+        std::fs::write(file(&apps), settings("MATE")).unwrap();
+        std::fs::write(file(&homes[3].path), settings("pilot")).unwrap();
+        let read = || {
+            claude_names(&index, &homes, &records, &apps).unwrap();
+            by_name(&index, accounts(&homes), &records, &apps).unwrap()
+        };
+        let rows = read();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].homes, [&homes[0], &homes[3]]);
+        assert_eq!(rows[1].homes, [&homes[1], &homes[2]]);
+        assert!(sign_in(&homes[3]).ends_with("CLAUDE_CONFIG_DIR=~/.claude2 claude auth login"));
+        for broken in [
+            "{}".into(),
+            json!({"emailAddress":"crew", "oauthAccount":{"emailAddress":" "}}).to_string(),
+            json!({"oauthAccount":{"emailAddress":7}}).to_string(),
+            json!({"oauthAccount":{"emailAddress":"unknown"}}).to_string(),
+            "not json".into(),
+            settings("pilot").trim_end_matches('}').to_string(),
+            settings("pilot") + "!",
+        ] {
+            std::fs::write(file(&records), broken).unwrap();
+            let rows = read();
+            assert_eq!(rows.len(), 3);
+            assert!(rows[0].name.is_none());
+        }
+        for dir in [&records, &homes[1].path, &apps, &homes[3].path] {
+            std::fs::remove_file(file(dir)).unwrap();
+        }
+        let rows = read();
+        assert_eq!(rows.len(), 4);
+        assert!(rows.iter().all(|row| row.name.is_none()));
+        drop(index);
+        std::fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn matching_folders_join_windows_and_wsl_unless_the_apps_disagree() {
+        let data = std::env::temp_dir().join(format!("officina-pairs-{}", std::process::id()));
         std::fs::create_dir_all(&data).unwrap();
         let index = Index::open(&data).unwrap();
         let at = |app, path: &str| Home { app, path: path.into(), account: path.into() };
         let homes = [
-            at(App::Claude, "/records/.claude"),
-            at(App::Claude, "/records/.claude2"),
-            at(App::Claude, "/apps/.claude"),
-            at(App::Claude, "/apps/.claude2"),
-            at(App::Codex, "/apps/.codex"),
+            at(App::Codex, "/records/.codex2"),
+            at(App::Codex, "/apps/.codex2"),
+            at(App::Antigravity, "/records/.gemini/antigravity"),
+            at(App::Antigravity, "/records/.gemini/antigravity-cli"),
+            at(App::Antigravity, "/apps/.gemini/antigravity-cli"),
+            at(App::Codex, "/records/.codex"),
+            at(App::Codex, "/apps/.codex3"),
+            at(App::Codex, "/other/.codex2"),
+            at(App::Antigravity, "/records/.gemini2/antigravity"),
+            at(App::Antigravity, "/apps/.gemini2/antigravity-cli"),
         ];
-        index
-            .write(|c| {
-                for n in [0, 3, 4] {
-                    index::put_name(c, homes[n].app, &homes[n].account, "mate@harbour.example")?;
-                }
-                Ok(())
-            })
-            .unwrap();
-        let rows = by_name(&index, accounts(&homes)).unwrap();
-        assert_eq!(rows.len(), 4);
-        assert_eq!(rows[0], [&homes[0], &homes[3]]);
-        assert!(sign_in(&homes[3]).ends_with("CLAUDE_CONFIG_DIR=~/.claude2 claude auth login"));
+        let rows = || by_name(&index, accounts(&homes), Path::new("/records"), Path::new("/apps")).unwrap();
+        let name = |n: usize, who: &str| index.write(|c| index::put_name(c, homes[n].app, &homes[n].account, who)).unwrap();
+        assert_eq!(rows().len(), 6);
+        name(1, "mate");
+        name(4, "mate");
+        let joined = rows();
+        assert_eq!(joined.len(), 6);
+        assert_eq!(joined[0].homes, [&homes[0], &homes[1]]);
+        assert_eq!(joined[1].homes, [&homes[2], &homes[3], &homes[4]]);
+        assert_eq!(joined[5].homes, [&homes[8], &homes[9]]);
+        let mut told = json!({"homes":[{"app":"codex","account":homes[0].account,"called":null,"agents":1}]});
+        crate::ask::joined(&mut told, &joined);
+        assert!(told["homes"][0]["called"] == "mate");
+        name(0, "pilot");
+        name(3, "pilot");
+        assert_eq!(rows().len(), 8);
+        name(5, "mate");
+        assert_eq!(rows().len(), 7);
         drop(index);
         std::fs::remove_dir_all(data).unwrap();
     }

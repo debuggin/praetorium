@@ -457,7 +457,7 @@ async fn roots(State(site): State<Site>) -> Answer {
 async fn agents(State(site): State<Site>, Query(asked): Query<ask::AgentsAsked>) -> Answer {
     aside(site, move |office| {
         let mut told = ask::agents(&office.index, &office.living.read().unwrap().clone(), &asked)?;
-        ask::joined(&mut told, &crate::limits::displayed(&office.index, &office.homes.read().unwrap())?);
+        ask::joined(&mut told, &crate::limits::displayed(&office.index, &office.homes.read().unwrap(), &office.user)?);
         Ok(told)
     })
     .await

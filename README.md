@@ -136,12 +136,13 @@ The container uses your user and group numbers. From a root shell, set `HOME` to
 
 For limits, sign in to the Linux apps in WSL first. Officina shares their folders (`~/.claude`, `~/.codex`,
 numbered accounts and `~/.gemini`) writable as your WSL user so the apps can renew their sign-ins. It reads their
-conversations too. WSL's `~/.claude.json` settings and the programs in `~/.local/bin` are mounted read-only.
+conversations too. The programs in `~/.local/bin` and the default `.claude.json` on each side are mounted read-only.
 Recreate the container after adding accounts or updating programs. No image rebuild is needed.
 
-To match Windows records to WSL subscriptions, leave the Windows copy running on 8790 for the first start and
-use another `OFFICINA_PORT` for Docker. The volume keeps the account names the apps reported. Unidentified
-accounts stay separate.
+Officina matches Claude Code accounts by the address in `.claude.json`, beside the default folder or inside
+each other account's folder. In the WSL container it reads only that address from this file. For Codex and
+Antigravity, matching folder names on Windows and WSL count as one account unless the app reports different
+names. Numbered `.gemini` folders supply records only. Unmatched accounts stay separate.
 
 On Linux and in WSL the container shares the host network. This lets the tools stay on loopback and the
 [network switch](#on-a-phone-or-tablet) work immediately. In WSL the Windows tools must be reachable from WSL,

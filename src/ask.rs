@@ -1,7 +1,7 @@
 //! What the pages ask the index: agents, calls and counts.
 
-use crate::homes::Home;
 use crate::index::{Doing, Index};
+use crate::limits::Account;
 use crate::live::{Living, State};
 use rusqlite::types::Value as Sql;
 use rusqlite::{OptionalExtension, Result, params_from_iter};
@@ -120,13 +120,19 @@ fn is(column: &str, asked: &str) -> (String, Sql) {
 }
 
 /// Puts the homes that stand for one account together, by the name of the first.
-pub fn joined(answer: &mut Value, accounts: &[Vec<&Home>]) {
+pub fn joined(answer: &mut Value, accounts: &[Account]) {
     let Some(all) = answer["homes"].as_array_mut() else { return };
     let mut found: Vec<Value> = Vec::new();
     for mut home in std::mem::take(all) {
         let own = home["account"].clone();
-        let stands = |one: &&Vec<&Home>| one.iter().any(|of| home["app"] == of.app.key() && own == of.account.as_str());
-        let account: Value = accounts.iter().find(stands).map_or(own.clone(), |one| one[0].account.as_str().into());
+        let stands = |one: &&Account| one.homes.iter().any(|of| home["app"] == of.app.key() && own == of.account.as_str());
+        let row = accounts.iter().find(stands);
+        let account: Value = row.map_or(own.clone(), |one| one.homes[0].account.as_str().into());
+        if home["called"].is_null()
+            && let Some(name) = row.and_then(|one| one.name.as_ref())
+        {
+            home["called"] = name.as_str().into();
+        }
         match found.iter_mut().find(|one| one["app"] == home["app"] && one["account"] == account) {
             Some(one) => {
                 one["agents"] = (one["agents"].as_i64().unwrap_or(0) + home["agents"].as_i64().unwrap_or(0)).into();
@@ -522,7 +528,7 @@ pub fn find_agents(index: &Index, living: &Living, q: &str) -> Result<Vec<Shown>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::homes::App;
+    use crate::homes::{App, Home};
 
     #[test]
     fn homes_of_one_account_are_told_as_one() {
@@ -533,7 +539,7 @@ mod tests {
             {"app": "antigravity", "account": "antigravity-cli", "called": "mate@harbour.example", "agents": 3},
             {"app": "codex", "account": "codex", "called": null, "agents": 1},
         ]});
-        joined(&mut told, &[own.iter().collect()]);
+        joined(&mut told, &[Account { homes: own.iter().collect(), name: None }]);
         assert_eq!(
             told["homes"],
             json!([
