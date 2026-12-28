@@ -116,8 +116,15 @@ fn limits_are_told_as_the_apps_were_told_and_nothing_is_made_up() {
 #[test]
 #[ignore = "started by another test"]
 fn keeps_busy() {
-    let until = std::time::Instant::now() + Duration::from_secs(20);
-    while std::env::var_os("BUSY").is_some() && std::time::Instant::now() < until {
+    if std::env::var_os("BUSY").is_none() {
+        return;
+    }
+    // Until the one that started it closes the line or is gone, however long its looks take.
+    std::thread::spawn(|| {
+        std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).ok();
+        std::process::exit(0);
+    });
+    loop {
         std::hint::black_box(0);
     }
 }
@@ -131,6 +138,7 @@ fn a_program_counts_to_the_agent_that_started_it() {
     let mut build = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "keeps_busy", "--ignored"])
         .env("BUSY", "yes")
+        .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
@@ -152,5 +160,6 @@ fn a_program_counts_to_the_agent_that_started_it() {
     assert!(share.cpu > one * 0.1 && share.memory > 0, "{share:?} of {} threads", load.whole.threads);
     let (in_use, all) = load.whole.memory.unwrap();
     assert!(load.whole.cpu.unwrap() > 0.0 && in_use > share.memory && in_use < all);
-    assert_eq!(load.hour.len().clamp(1, 2), load.hour.len());
+    // A point for each quarter of a minute in which it looked.
+    assert!((1..=4).contains(&load.hour.len()));
 }
