@@ -63,3 +63,18 @@ for (const [width, height] of [[390, 844], [360, 740], [844, 390]]) {
     assert.match(page.url(), /open=task/)
   })
 }
+
+test('the small map has the states that are told after the graph was laid out', async () => {
+  const map = async (late: boolean) => {
+    const { page, go, close } = await still(browser, dist, { viewport: { width: 1366, height: 900 } }, 'dark')
+    try {
+      if (late) await page.route('**/api/agents*', async (route) => (await new Promise((done) => setTimeout(done, 1200)), route.fallback()))
+      await go(STILL.objects)
+      await page.waitForTimeout(1500)
+      return await page.locator('canvas.map').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+    } finally {
+      await close()
+    }
+  }
+  assert.ok((await map(true)) === (await map(false)), 'the same picture, whichever came first')
+})

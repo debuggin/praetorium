@@ -750,16 +750,17 @@
     c.restore()
   }
 
-  let mapOf: Laid | null = null
+  /** What the kept picture of the map shows: a graph with its states, as it is laid out, in a theme. */
+  let mapOf: unknown[] = []
   let mapPicture: HTMLCanvasElement | null = null
-  let mapTheme = -1
   function drawMap(colour: (name: string) => string) {
     const c = map?.getContext('2d')
     if (!c || !laid) return
     const [w, h] = [map.width, map.height]
     const s = Math.min(w / laid.width, h / laid.height)
     const [ox, oy] = [(w - laid.width * s) / 2, (h - laid.height * s) / 2]
-    if (mapOf !== laid || mapTheme !== theme) {
+    const of = [laid, drawn, theme]
+    if (of.some((one, n) => one !== mapOf[n])) {
       mapPicture = Object.assign(document.createElement('canvas'), { width: w, height: h })
       const m = mapPicture.getContext('2d')!
       drawn.nodes.forEach((node, n) => {
@@ -768,8 +769,7 @@
         m.globalAlpha = shape === 'live' ? 1 : 0.6
         m.fillRect(ox + laid!.x[n] * s, oy + laid!.y[n] * s, Math.max(1.4, node.w * s), Math.max(1.4, node.h * s))
       })
-      mapOf = laid
-      mapTheme = theme
+      mapOf = of
     }
     c.clearRect(0, 0, w, h)
     c.drawImage(mapPicture!, 0, 0)
