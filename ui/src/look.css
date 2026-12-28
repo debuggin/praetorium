@@ -19,6 +19,14 @@
   --steel: #93abc6;
   --red: #f2554d;
   --on-ember: #1c0c02;
+  /* Tones of ember, for what stands beside each other in one chart: the first differs most from the card. lib/tones.ts
+     says which are taken for how many. */
+  --tone-1: #ffdcc7;
+  --tone-2: #ffb083;
+  --tone-3: #ff7a2f;
+  --tone-4: #d8621f;
+  --tone-5: #a94a15;
+  --tone-6: #84390f;
   --radius: 18px;
   --radius-in: 10px;
   --sans: 'Hanken Grotesk Variable', system-ui, sans-serif;
@@ -46,6 +54,12 @@
   --steel: #41658c;
   --red: #b51f2b;
   --on-ember: #ffffff;
+  --tone-1: #561d02;
+  --tone-2: #8f3204;
+  --tone-3: #cf4a08;
+  --tone-4: #d96c33;
+  --tone-5: #e2905f;
+  --tone-6: #eab08c;
 }
 
 *,

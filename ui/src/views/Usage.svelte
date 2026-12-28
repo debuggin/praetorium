@@ -13,10 +13,10 @@
 
 <div class="page scroll" {@attach keep('page')}>
   {#each ['cpu', 'memory'] as const as of (of)}<div class="low"><Meter {of} /></div>{/each}
-  <div class="low double"><Disks /></div>
+  <div class="low"><Disks /></div>
   <div class="low"><Meter of="gpu" /></div>
-  <div class="half high"><Loaded /></div>
-  <div class="half high"><Limits /></div>
+  <div class="half tall"><Loaded /></div>
+  <div class="half tall"><Limits /></div>
   <div class="wide"><Tokens /></div>
   {#each ['model', 'project', 'task', 'agent'] as const as by (by)}<div class="half high"><Spent {by} /></div>{/each}
   <div class="wide small quiet notes">
@@ -30,7 +30,7 @@
 <style>
   .page {
     display: grid;
-    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-auto-rows: max-content;
     gap: 12px;
     height: 100%;
@@ -41,17 +41,17 @@
     min-width: 0;
   }
   .low {
-    grid-column: span 2;
     height: 226px;
-  }
-  .double {
-    grid-column: span 4;
   }
   .high {
     height: 380px;
   }
+  /* As high as the accounts need, and so is the card beside it. */
+  .tall {
+    min-height: 380px;
+  }
   .half {
-    grid-column: span 5;
+    grid-column: span 2;
   }
   .wide {
     grid-column: 1 / -1;
@@ -61,9 +61,9 @@
     gap: 8px 32px;
     padding-bottom: 12px;
   }
-  @container place (max-width: 1180px) {
-    .low {
-      grid-column: span 5;
+  @container place (max-width: 1080px) {
+    .page {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
   @container place (max-width: 760px) {
@@ -74,9 +74,6 @@
   @container place (max-width: 480px) {
     .low {
       grid-column: 1 / -1;
-    }
-    .double {
-      height: 290px;
     }
   }
 </style>

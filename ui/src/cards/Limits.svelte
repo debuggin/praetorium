@@ -23,7 +23,7 @@
   }
 </script>
 
-<Card title="How much of each account is used">
+<Card title="How much of each account is used" whole>
   {#each accounts as one (one.key)}
     {const sum = $derived(used(one.key))}
     <button class="row account" aria-pressed={own === one.key} aria-current={own === one.key || undefined} data-tip="Show the tokens of this account alone" onclick={() => route.set({ account: own === one.key ? '' : one.key })}>

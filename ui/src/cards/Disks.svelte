@@ -1,69 +1,72 @@
 <script lang="ts">
-  // The disks of the machine, each with its own numbers and its own line.
+  // How busy the disks are, now and over the last hour: a line for each, and its name and number in the tone of its line.
   import { clock } from '../lib/clock.svelte.ts'
+  import { tones } from '../lib/tones.ts'
   import { bytes, linesOf, percent } from '../lib/usage.ts'
   import { usage } from '../lib/usage.svelte.ts'
-  import Hour, { DASHES } from '../parts/Hour.svelte'
+  import Hour from '../parts/Hour.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Card from './Card.svelte'
   const load = $derived(usage.load?.at ? usage.load : null)
   const now = $derived(load?.whole.disks ?? [])
-  const lines = $derived(linesOf(load?.hour ?? [], now.map(({ name }) => name)).map((line, n) => ({ ...line, dash: DASHES[n % DASHES.length] })))
+  const lines = $derived.by(() => {
+    const all = linesOf(load?.hour ?? [], now.map(({ name }) => name))
+    const own = tones(all.length)
+    return all.map((line, n) => ({ ...line, colour: `var(--${own[n]})` }))
+  })
+  const of = (name: string) => now.find((one) => one.name === name)
+  const says = (name: string) => {
+    const disk = of(name)
+    return disk ? `${name}: ${percent(disk.busy)}, ${bytes(disk.read)}/s read, ${bytes(disk.written)}/s written` : `${name}: not there now`
+  }
+  let height = $state(90)
 </script>
 
 <Card title="Disks">
-  {#if lines.length}
-    <div class="both">
-      <div class="disks">
-        {#each lines as line (line.name)}
-          {const own = $derived(now.find((one) => one.name === line.name))}
-          <svg width="22" height="12" aria-hidden="true"><path d="M0 6h22" stroke="var(--ink-3)" stroke-width="1.5" stroke-dasharray={line.dash} /></svg>
-          <span class="cut">{line.name}</span>
-          <span class="value">{own ? percent(own.busy) : '–'}</span>
-          <span class="value small quiet">{own ? `${bytes(own.read)}/s read` : ''}</span>
-          <span class="value small quiet">{own ? `${bytes(own.written)}/s written` : 'not there now'}</span>
-        {/each}
-      </div>
-      <Hour {lines} now={Math.max(clock.now, load?.at ?? 0)} says="Disks" height={74} />
-    </div>
-  {:else}<Nothing kind={load ? 'empty' : 'loading'} says={load ? 'This is not told here.' : 'Measuring'} />{/if}
+  {#snippet numbers()}
+    <p class={['disks', { many: lines.length > 3 }]} data-tip={lines.map(({ name }) => says(name)).join('\n')}>
+      {#each lines as { name, colour } (name)}
+        {const disk = $derived(of(name))}
+        <span style:color={colour}><span class="name">{name.replace(/:$/, '')}:</span> {disk ? `${Math.round(disk.busy)}%` : '–'}</span>
+      {/each}
+    </p>
+  {/snippet}
+  <div class="fill" bind:clientHeight={height}>
+    {#if lines.length}<Hour {lines} now={Math.max(clock.now, load?.at ?? 0)} says="Disks" height={Math.max(70, height)} />
+    {:else}<Nothing kind={load ? 'empty' : 'loading'} says={load ? 'This is not told here.' : 'Measuring'} />{/if}
+  </div>
 </Card>
 
 <style>
-  .both {
-    display: grid;
-    align-content: space-between;
-    gap: 8px;
-    min-height: 100%;
+  .fill {
+    height: 100%;
+    overflow: hidden;
   }
+  /* As high as the number and its words in the cards beside it. */
   .disks {
-    display: grid;
-    grid-template-columns: 22px minmax(0, 1fr) 40px 104px 112px;
-    align-items: center;
-    gap: 2px 12px;
-  }
-  .value {
-    text-align: right;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 16px;
+    min-width: 0;
+    min-height: 41px;
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 1.1;
     white-space: nowrap;
   }
-  @container list (max-width: 400px) {
-    .disks {
-      grid-template-columns: 22px minmax(0, 1fr) 1fr 40px;
-    }
-    .value.small {
-      grid-column: span 2;
-      padding-bottom: 4px;
-    }
-    .value:not(.small) {
-      grid-column: 3 / -1;
-    }
+  .disks > span {
+    display: flex;
+    gap: 0.3em;
+    min-width: 0;
+    max-width: 100%;
   }
-  @container list (min-width: 760px) {
-    .both {
-      grid-template-columns: 5fr 6fr;
-      gap: 32px;
-      align-content: center;
-      align-items: center;
-    }
+  .many {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 </style>

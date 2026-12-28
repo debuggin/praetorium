@@ -2,15 +2,17 @@
   // The tokens of the last days: output, uncached input and cached input. A click on a name in the legend hides its part.
   import { clock } from '../lib/clock.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
+  import { tones } from '../lib/tones.ts'
   import { anew, brief, large, THREE, three, type Named, type Three } from '../lib/usage.ts'
   import { chosen, DAYS, usage } from '../lib/usage.svelte.ts'
   import { app, count, dayOf } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
-  import Days, { COLOURS } from '../parts/Days.svelte'
+  import Days from '../parts/Days.svelte'
   import Icon from '../parts/Icon.svelte'
   import Key from '../parts/Key.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
+  const TONES = tones(THREE.length)
   const NAMES = { output: 'Output', uncached: 'Input, uncached', cached: 'Input, cached' }
   const used = $derived(usage.used)
   const total = $derived(large(used ? anew(used.whole) : 0))
@@ -54,7 +56,7 @@
         </dl>
       </div>
       <div>
-        <Key of={THREE.map((part) => [`${NAMES[part]} ${brief(three(used.whole)[part])}`, COLOURS[part], 'bar', part])} />
+        <Key of={THREE.map((part, n) => [`${NAMES[part]} ${brief(three(used.whole)[part])}`, TONES[n], 'bar', part])} />
         <Days {days} {since} until={end} first={used.first} pick={(day) => route.set({ day: chosen.day === day ? '' : String(day) })} />
       </div>
     </div>

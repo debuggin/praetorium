@@ -78,14 +78,6 @@ export function parts<T extends { value: number | null }>(points: T[]) {
   }
   return found.filter((part) => part.length)
 }
-/** Heights for names at the ends of lines, at least `room` apart and none beyond `end`. */
-export function apart(heights: number[], room: number, end: number) {
-  const order = heights.map((y, n) => ({ y, n })).sort((a, b) => a.y - b.y)
-  for (let k = 1; k < order.length; k++) order[k].y = Math.max(order[k].y, order[k - 1].y + room)
-  for (let k = order.length - 1, most = end; k >= 0; k--, most -= room) order[k].y = Math.min(order[k].y, most)
-  return order.sort((a, b) => a.n - b.n).map(({ y }) => y)
-}
-
 /** So long a limit counts, in words. */
 export function span(limit: Pick<Limit, 'minutes' | 'name'>) {
   const { minutes } = limit

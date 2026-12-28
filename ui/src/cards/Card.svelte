@@ -8,10 +8,14 @@
   import Copy from '../parts/Copy.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
-  let { title, number, about, all, n = 0, says, link, needs, list, children }: {
+  let { title, number, about, numbers, whole = false, all, n = 0, says, link, needs, list, children }: {
     title: string
     number?: number
     about?: Snippet
+    /** Several numbers, in the place of the one. */
+    numbers?: Snippet
+    /** It is as high as what stands in it, and does not scroll. */
+    whole?: boolean
     /** What the copy glyph gives: a line for each thing, how many, and what they are. */
     all?: () => string[] | Promise<string[]>
     n?: number
@@ -26,7 +30,7 @@
   const away = $derived(needs === 'tasks' && (data.tasksAway || !data.has.tasks))
 </script>
 
-<section class="card stand" data-move="card {title}">
+<section class={["card stand", { whole }]} data-move="card {title}">
   <header>
     <h2 class="cut">{title}</h2>
     {#if all}<Copy {all} {n} {says} />{/if}
@@ -35,8 +39,9 @@
   {#if away}
     <Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Asking pensum'} />
   {:else}
-    {#if number !== undefined}<p class="big"><span class="number"><Num of={number} /></span><span class="quiet">{@render about?.()}</span></p>{/if}
-    <div class="content scroll" {@attach keep(`card ${title}`)} {@attach list?.hold}>{#if list}<Fresh n={list.fresh} take={list.take} />{/if}{@render children()}</div>
+    {#if number !== undefined}<p class="big"><span class="number"><Num of={number} /></span><span class="quiet">{@render about?.()}</span></p>
+    {:else if numbers}<div class="big">{@render numbers()}</div>{/if}
+    <div class={["content", { scroll: !whole }]} {@attach keep(`card ${title}`)} {@attach list?.hold}>{#if list}<Fresh n={list.fresh} take={list.take} />{/if}{@render children()}</div>
   {/if}
 </section>
 
@@ -48,6 +53,9 @@
     min-height: 0;
     padding: 14px 18px;
     container: card / size;
+  }
+  .whole {
+    container-type: inline-size;
   }
   .big {
     display: flex;
