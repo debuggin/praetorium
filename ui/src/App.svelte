@@ -49,7 +49,7 @@
     { key: 'board', name: 'Boards', view: Board },
   ]
   const board = $derived(route.view === 'board' || !!boards.id)
-  const now = $derived(board ? { key: route.view, name: boards.current?.name ?? 'Board', view: Board } : views.find((view) => view.key === route.view) ?? views[0])
+  const now = $derived(board ? { key: route.view, name: boards.current?.name ?? 'Boards', view: Board } : views.find((view) => view.key === route.view) ?? views[0])
   let searching = $state(false)
   $effect(() => {
     document.title = `${now.name}, Officina`
@@ -132,7 +132,7 @@
   {/if}
 {/snippet}
 
-<div class={['shell', { phone: phone.current && !board, screen: board }]}>
+<div class={['shell', { phone: phone.current, screen: board }]}>
   {#if !phone.current && !board}
     <nav aria-label="Views">
       <a class="way brand" href="#/start" data-tip="Officina"><Mark name="officina" size={26} /></a>
@@ -155,13 +155,14 @@
   <div class="main">
     {#if board}
       <div class="line">
-        <a class="way" href="#/start" aria-label="Start"><Mark name="officina" size={26} /></a>
+        {#if !phone.current}<a class="way" href="#/start" aria-label="Start"><Mark name="officina" size={26} /></a>{/if}
         <Path view={now.name} />
-        {@render note()}
+        {#if !phone.current}{@render note()}{/if}
         <span class="push"></span>
         {#if boards.current && !route.way.length}<Arrange />{/if}
-        {#if !boards.draft}<Boards /><Light />{/if}
+        {#if !boards.draft}<Boards />{#if !phone.current}<Light />{/if}{/if}
       </div>
+      {#if phone.current}{@render note()}{/if}
     {:else if phone.current}
       <div class="line">
         <Path view={now.name} />
@@ -187,7 +188,7 @@
       {#if route.way.length && !below}<Panel />{/if}
     </main>
   </div>
-  {#if phone.current && !board}<Bar {views} now={now.key} {running}><Network /><Light /></Bar>{/if}
+  {#if phone.current}<Bar {views} now={board ? 'board' : now.key} {running}><Network /><Light /></Bar>{/if}
 </div>
 <Tip />
 {#if boards.pin}<PinTo />{/if}
@@ -349,7 +350,7 @@
   .screen :global(.path h1), .screen :global(.path button) { font-size: 18px }
   .screen :global(.path button) { min-height: 44px }
   .screen :global(.path h1), .screen :global(.path button) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  .screen :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
+  .screen:not(.phone) :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
   .screen .line { flex: none }
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
   /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */

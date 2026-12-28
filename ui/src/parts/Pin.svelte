@@ -35,13 +35,13 @@
   }
   :global(.panel:has(.tools > .pin) .inner header > .bar:first-child) { padding-right: 150px }
   @media (pointer: coarse) {
-    .pin { width: 44px; height: 44px }
+    .pin { min-width: 44px; height: 44px }
     :global(.hold) > .pin { right: 48px }
     :global(#app .hold:has(> .pin) > .row) { padding-right: 96px !important }
     :global(#app .panel:has(.tools > .pin) .inner header > .bar:first-child) { padding-right: 200px }
   }
   @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-    :global(.hold) > .pin { display: none }
+    :global(.hold) > .pin, :global(.branch) > .pin { display: none }
     :global(#app .hold:has(> .pin) > .row) { padding-right: 12px !important }
     :global(#app .panel:has(.tools > .pin) .inner header > .bar:first-child) { padding-right: 150px }
   }
