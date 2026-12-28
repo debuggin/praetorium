@@ -3,6 +3,10 @@
   import { label } from '../lib/pins.ts'
   import { titles } from '../lib/grid.ts'
   import Size from './Size.svelte'
+  const hints = { content: 'Gives each card the size its content needs', equal: 'Gives all cards the same size', nothing: 'By content and all alike are the same here' }
+  /** Looked up when somebody comes to the button, and not at each step of a card. */
+  let hint = $state(hints.content)
+  const look = () => (hint = hints[boards.nextAuto || 'content'])
   let tray = $state<HTMLDivElement>()
   const available = $derived([...Object.keys(titles), ...(boards.draft?.shelf ?? [])]
     .filter((source) => !boards.cards.some((card) => card.source === source)))
@@ -11,7 +15,8 @@
 {#if boards.draft && !outlined}
   <span class="hint cut quiet">Drag or use arrow keys to move and resize</span>
   <Size />
-  <button class="pill" data-tip="All cards take places and sizes that fill the board" disabled={!boards.cards.length} onclick={() => boards.auto()}>Auto</button>
+  <button class="pill" data-tip={hint} disabled={!boards.cards.length}
+    onpointerenter={look} onfocus={look} onclick={() => { boards.auto(); look() }}>Auto</button>
   <button class="pill" popovertarget="tray">Add card</button>
   <div class="menu card" id="tray" popover bind:this={tray}>
     {#each available as source (source)}

@@ -1,4 +1,4 @@
-import { added, auto } from './auto.ts'
+import { added, pressed } from './auto.ts'
 import { alone, land, onward, preset, same, shape, titles, unitOf, type Held, type Shape, type Unit } from './grid.ts'
 import { glide, type Box } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
@@ -111,6 +111,7 @@ class Boards {
     const { over } = this
     if (!over?.draft || !this.draft) return
     over.shape = this.shape
+    over.unit = this.unit
     over.warning = this.warning
     over.draft = { ...over.draft, cards: this.draft.cards, shelf: this.draft.shelf }
   }
@@ -195,11 +196,16 @@ class Boards {
     this.change(added(this.cards, source, this.shape, this.unit))
   }
 
-  /** The cards take places and sizes by themselves, so that they fill the board. */
+  /** What the next press of Auto gives. */
+  get nextAuto() {
+    return this.draft?.cards && pressed(this.draft.cards, this.unit)?.gives
+  }
+
+  /** The cards take places and sizes by themselves, so that they fill the board: by content, and pressed again all alike. */
   auto(): void {
     if (this.below) return this.below.auto()
-    const cards = auto(this.cards, this.unit)
-    if (cards) return this.change(cards)
+    const next = pressed(this.cards, this.unit)
+    if (next) return this.change(next.cards)
     const { screen } = (this.over ?? this).draft ?? {}
     this.warning = `These ${this.cards.length} cards cannot all be read ${screen ? 'on ' + screen.name : 'in this window'}. Take some off or choose a larger size.`
     this.#tell()

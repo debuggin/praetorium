@@ -3,7 +3,7 @@
 // reads them. Among all such cuts of the twelfths the one is taken in which the cards come nearest to the sizes their
 // content is good in. (The known name for it is a slicing layout, as in ordered treemaps and tiling windows.)
 import type { Card } from './boards.svelte.ts'
-import { add, least, legal, type Shape, type Unit } from './grid.ts'
+import { add, least, same, type Shape, type Unit } from './grid.ts'
 
 type Size = [width: number, height: number]
 // In points. Those of the five cards are the ones they have on the two boards that were found good, one wide and one tall.
@@ -34,28 +34,32 @@ export function read(cards: Card[], wide: boolean): Card[] {
   return cards.toSorted((p, q) => (wide ? p.x - q.x || p.y - q.y : p.y - q.y || p.x - q.x))
 }
 
+/** What a search for the best cut goes by: what a card costs in a room of so many twelfths, and whether so many cards may
+    have so many cells of the board together. */
+type Aim = { cost: (source: string, w: number, h: number) => number; shares?: (count: number, cells: number) => boolean }
 type Cut = { cost: number; first: number; at: number; beside: boolean }
-function cut(cards: Card[], unit: Unit): { cost: number; cards: Card[] } | null {
+function cut(cards: Card[], unit: Unit, { cost: costs, shares = () => true }: Aim): Card[] | null {
   const n = cards.length
   const [minW, minH] = least(unit)
-  const known = new Map<number, Cut>()
+  const known: Cut[] = []
+  const none: Cut = { cost: Infinity, first: 0, at: 0, beside: false }
   /** The best for the cards from `i` up to `j` in a room of so many twelfths. */
   function best(i: number, j: number, w: number, h: number): Cut {
-    const key = ((i * 64 + j) * 13 + w) * 13 + h
-    const had = known.get(key)
-    if (had) return had
-    let found: Cut = { cost: Infinity, first: 0, at: 0, beside: false }
-    if (w >= minW && h >= minH) {
-      if (j - i === 1) found.cost = off(cards[i].source, w * unit[0] - 12, h * unit[1] - 12)
-      else for (let first = i + 1; first < j; first++) for (const beside of [true, false]) for (let at = 1; at < (beside ? w : h); at++) {
+    // Room that is too small for so many is not looked into.
+    if (w < minW || h < minH || w * h < (j - i) * minW * minH || !shares(j - i, w * h)) return none
+    const key = ((i * (n + 1) + j) * 13 + w) * 13 + h
+    if (known[key]) return known[key]
+    let found = none
+    if (j - i === 1) found = { ...none, cost: costs(cards[i].source, w, h) }
+    else {
+      for (let first = i + 1; first < j; first++) for (const beside of [true, false]) for (let at = 1; at < (beside ? w : h); at++) {
         const one = best(i, first, beside ? at : w, beside ? h : at).cost
         if (one >= found.cost) continue
         const cost = one + best(first, j, beside ? w - at : w, beside ? h : h - at).cost
         if (cost < found.cost) found = { cost, first, at, beside }
       }
     }
-    known.set(key, found)
-    return found
+    return (known[key] = found)
   }
   function lay(i: number, j: number, x: number, y: number, w: number, h: number): Card[] {
     if (j - i === 1) return [{ ...cards[i], x, y, w, h }]
@@ -63,25 +67,65 @@ function cut(cards: Card[], unit: Unit): { cost: number; cards: Card[] } | null 
     return beside ? [...lay(i, first, x, y, at, h), ...lay(first, j, x + at, y, w - at, h)]
       : [...lay(i, first, x, y, w, at), ...lay(first, j, x, y + at, w, h - at)]
   }
-  const { cost } = best(0, n, 12, 12)
-  return cost === Infinity ? null : { cost, cards: lay(0, n, 0, 0, 12, 12) }
+  if (!n) return []
+  return best(0, n, 12, 12).cost === Infinity ? null : lay(0, n, 0, 0, 12, 12)
 }
 
-/** The board laid out anew, or null when so many cards cannot be read in its room. One that is as good as can be stays as it
-    is, so a second time changes nothing. */
+/** The board laid out by what the cards hold, or null when so many cannot be read in its room. Where a board can be read in
+    two ways, the other one may have a better cut still, so it is read and cut again until an order comes back. From there on
+    the cuts are all as good, and one of them is always taken: so only the order counts, and a second time changes nothing.
+    Cards that want the same size are alike for this, and take the places of their kind in the order in which they were. */
 export function auto(cards: Card[], unit: Unit): Card[] | null {
   const wide = unit[0] > unit[1]
-  const [minW, minH] = least(unit)
-  const full = legal(cards) && cards.reduce((all, { w, h }) => all + w * h, 0) === 144 && cards.every(({ w, h }) => w >= minW && h >= minH)
-  let now = full ? { cost: cards.reduce((all, { source, w, h }) => all + off(source, w * unit[0] - 12, h * unit[1] - 12), 0), cards } : null
-  while (cards.length) {
-    const next = cut(read(now?.cards ?? cards, wide), unit)
-    // Sums of the same numbers in another order differ in the last digits.
-    if (!next || (now && next.cost > now.cost - 1e-9)) break
-    // Where the new board can be read in two ways, the other one may have a better cut still.
-    now = next
+  const cost = (source: string, w: number, h: number) => off(source, w * unit[0] - 12, h * unit[1] - 12)
+  const kind = ({ source }: Card) => String(wants(source))
+  const name = (order: Card[]) => order.map(kind).join(' ')
+  const been = new Map<string, Card[]>()
+  const now = read(cards, wide)
+  let order = now
+  while (!been.has(name(order))) {
+    const found = cut(order, unit, { cost })
+    if (!found) return null
+    been.set(name(order), (order = read(found, wide)))
   }
-  return now && cards.map(({ source }) => now!.cards.find((c) => c.source === source)!)
+  const all = [...been.keys()]
+  const [first] = all.slice(all.indexOf(name(order))).sort()
+  const waiting = Map.groupBy(now, kind)
+  const laid = new Map(been.get(first)!.map((place) => [waiting.get(kind(place))!.shift()!, place]))
+  return cards.map((card) => { const { x, y, w, h } = laid.get(card)!; return { ...card, x, y, w, h } })
+}
+
+/** Every number of cells a card can have. */
+const areas = [...new Set(Array.from({ length: 144 }, (_, n) => (1 + (n % 12)) * (1 + Math.floor(n / 12))))].sort((a, b) => a - b)
+
+/** All cards the same size: the largest has as little more of the board than the smallest as the twelfths allow, and of all
+    such cuts the one is taken in which the cards are nearest to square. Null when so many cards cannot be read. */
+export function equal(cards: Card[], unit: Unit): Card[] | null {
+  const wide = unit[0] > unit[1]
+  const mean = 144 / cards.length
+  const spreads = areas.filter((low) => low <= mean).flatMap((low) => areas.filter((high) => high >= mean).map((high) => [low, high]))
+    .sort(([a, b], [c, d]) => b / a - d / c)
+  for (const [low, high] of spreads) {
+    const found = cut(cards, unit, {
+      cost: (_, w, h) => Math.log((w * unit[0] - 12) / (h * unit[1] - 12)) ** 2,
+      shares: (count, cells) => cells >= count * low && cells <= count * high,
+    })
+    if (!found) continue
+    // Any card may have any of these places, so they are read in the same order as before.
+    const places = read(found, wide)
+    const order = read(cards, wide)
+    return cards.map((card) => { const { x, y, w, h } = places[order.indexOf(card)]; return { ...card, x, y, w, h } })
+  }
+  return null
+}
+
+/** What pressing Auto gives: the layout by content, and where the board has that already, the same size for all. */
+export function pressed(cards: Card[], unit: Unit): { cards: Card[]; gives: 'content' | 'equal' | 'nothing' } | null {
+  const own = auto(cards, unit)
+  if (!own) return null
+  if (!same(own, cards)) return { cards: own, gives: 'content' }
+  const even = equal(cards, unit)!
+  return { cards: even, gives: same(even, cards) ? 'nothing' : 'equal' }
 }
 
 /** One card more: into a gap, or half of a large card, and where neither is left the board is laid out anew with it. */

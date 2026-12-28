@@ -63,8 +63,15 @@ for (const way of ['mouse', 'finger', 'key'] as const)
       await full(frame)
       const laid = await tiles(frame)
       assert.deepEqual(Object.keys(laid), sources, 'none is added or taken off')
+      const hint = () => page.getByRole('button', { name: 'Auto', exact: true }).getAttribute('data-tip')
+      assert.equal(await hint(), 'Gives all cards the same size')
       await press('Auto')
-      assert.deepEqual(await tiles(frame), laid, 'a second time changes nothing')
+      await full(frame)
+      const even = Object.values(await tiles(frame)).map(([, , w, h]) => (w + 12) * (h + 12))
+      assert.ok(Math.max(...even) / Math.min(...even) < 1.02, `eight cards alike: ${even}`)
+      assert.equal(await hint(), 'Gives each card the size its content needs')
+      await press('Auto')
+      assert.deepEqual(await tiles(frame), laid, 'back to the layout by content')
       await press('Cancel')
       await press('Arrange')
       frame = await inside(page)
@@ -91,9 +98,10 @@ for (const way of ['mouse', 'finger', 'key'] as const)
     }
   })
 
-test('all go to their places in one movement, each straight', async () => {
+for (const [presses, says] of [[1, 'by content'], [2, 'all alike']] as const) test(`all go to their places in one movement, each straight: ${says}`, async () => {
   const { page, context } = await arranging({ cards: crowd }, { width: 2560, height: 720 })
   try {
+    if (presses === 2) await page.getByRole('button', { name: 'Auto', exact: true }).click()
     await rest(page)
     await page.evaluate(() => {
       const own = window as unknown as { frames: Record<string, number[]>[] }

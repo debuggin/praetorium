@@ -68,7 +68,7 @@ export function land(cards: Card[], held: Held): Card[] {
   return (held.corner ? stretch : carry)(cards, card, held)
 }
 
-export const legal = (cards: Card[]) =>
+const legal = (cards: Card[]) =>
   cards.every((c, n) => c.x >= 0 && c.y >= 0 && c.x + c.w <= 12 && c.y + c.h <= 12 && fits(c, cards.slice(n + 1)))
 const holds = (c: Card, [x, y]: [number, number]) => c.x <= x && x < c.x + c.w && c.y <= y && y < c.y + c.h
 
