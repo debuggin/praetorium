@@ -67,13 +67,18 @@ fn shell() -> Option<PathBuf> {
 
 impl Beyond {
     pub fn open() -> Option<Self> {
-        Self::by(&shell()?)
+        Self::by(&shell()?, ASK)
     }
 
-    fn by(shell: &Path) -> Option<Self> {
-        let quiet = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", ASK];
-        let mut child =
-            Command::new(shell).args(quiet).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    fn by(shell: &Path, script: &str) -> Option<Self> {
+        let quiet = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script];
+        let mut command = Command::new(shell);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            windows_sys::Win32::System::Threading::CREATE_NO_WINDOW,
+        );
+        let mut child = command.args(quiet).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
         let (asks, said) = (child.stdin.take()?, child.stdout.take()?);
         let heard = Arc::new(Mutex::new((0, Arc::default())));
         let into = heard.clone();
@@ -175,7 +180,22 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn windows_answers_what_it_is_asked() {
-        let mut beyond = Beyond::by(Path::new("powershell.exe")).unwrap();
+        // Run the actual script and pipe, with invented answers to the system queries.
+        let fixture = r#"
+function Get-CimInstance($Query) {
+  switch -Wildcard ($Query) {
+    '*FROM Win32_Process' {
+      [pscustomobject]@{ ProcessId=7; ParentProcessId=4; Name='ferry.exe'; CreationDate=[datetime]'2026-01-01Z'; WorkingSetSize=4096; KernelModeTime=10000; UserModeTime=20000 }
+      [pscustomobject]@{ ProcessId=4; ParentProcessId=0; Name='pier.exe' }
+    }
+    '*FROM Win32_ComputerSystem' { [pscustomobject]@{ NumberOfLogicalProcessors=4 } }
+    '*FROM Win32_OperatingSystem' { [pscustomobject]@{ TotalVisibleMemorySize=1000; FreePhysicalMemory=400 } }
+    '*PerfOS_Processor*' { [pscustomobject]@{ PercentIdleTime=63 } }
+    '*PerfDisk_PhysicalDisk' { [pscustomobject]@{ Name='0 C:'; PercentIdleTime=90 } }
+  }
+}
+"#;
+        let mut beyond = Beyond::by(Path::new("powershell.exe"), &format!("{fixture}{ASK}")).unwrap();
         let begin = Instant::now();
         let seen = loop {
             let (count, seen) = beyond.look().expect("it runs on");
@@ -185,12 +205,12 @@ mod tests {
             assert!(begin.elapsed() < Duration::from_secs(60), "no answer");
             std::thread::sleep(Duration::from_millis(100));
         };
-        let own = &seen.programs[&std::process::id()];
-        assert!(own.name.starts_with("officina") && own.memory > 0 && own.started > 1_700_000_000, "{own:?}");
-        assert!(seen.programs.contains_key(&own.parent.unwrap()));
-        let (used, all) = seen.whole.memory.unwrap();
-        assert!(used > 0 && used < all);
-        assert_eq!(seen.whole.threads, std::thread::available_parallelism().unwrap().get());
-        assert!(seen.whole.cpu.is_some() && !seen.whole.disks.is_empty(), "{:?}", seen.whole);
+        assert_eq!(seen.programs.len(), 2);
+        let own = &seen.programs[&7];
+        assert_eq!((own.name.as_str(), own.memory, own.cpu, own.started), ("ferry.exe", 4096, 3, 1_767_225_600));
+        assert_eq!(seen.programs[&own.parent.unwrap()].name, "pier.exe");
+        assert_eq!(seen.whole.memory, Some((600 * 1024, 1000 * 1024)));
+        assert_eq!((seen.whole.threads, seen.whole.cpu), (4, Some(37.0)));
+        assert_eq!(seen.whole.disks[0].busy, 10.0);
     }
 }
