@@ -1,5 +1,6 @@
 <script lang="ts">
   // The last hours of calls: a line for each tool, a knot for each call, which cools towards the past. It stands above every view.
+  import { untrack } from 'svelte'
   import { data } from '../lib/data.svelte.ts'
   import { route, to } from '../lib/route.svelte.ts'
   import { many, timeOf } from '../lib/words.ts'
@@ -25,13 +26,20 @@
   const x = (at: number) => L + ((at - since) / (now - since)) * (width - L - 6)
   const path = (tool: string) => recent.filter(([, own, state]) => own === tool && state !== 2).map(([at]) => `M${x(at).toFixed(1)} 0h.01`).join('')
 
-  // A call that has just come in runs along its line once.
-  let run = $state<{ key: number; lane: number } | null>(null)
+  // A call that has just come in runs along its line once, all the way, whatever comes in behind it. Of those that are told
+  // in the same moment one is drawn on each line, since they would lie on each other.
+  let runs = $state.raw<{ key: number; lane: number; far: number }[]>([])
+  const still = matchMedia('(prefers-reduced-motion: reduce)')
+  let count = 0
   let newest = 0
   $effect(() => {
     const last = marks.at(-1)
     if (!last) return
-    if (newest && last[0] > newest) run = { key: last[0], lane: tools.indexOf(last[1]) }
+    if (newest && !still.matches && !document.hidden) {
+      const lanes = new Set(marks.filter(([at]) => at > newest).map(([, tool]) => tools.indexOf(tool)))
+      const far = untrack(() => width) - L - 6
+      if (lanes.size) runs = [...untrack(() => runs), ...[...lanes].map((lane) => ({ key: count++, lane, far }))]
+    }
     newest = last[0]
   })
 
@@ -57,14 +65,16 @@
         <path d={path(tool)} stroke="url(#{id}-heat)" stroke-width="5" stroke-linecap="round" />
         <!-- A call that failed is a cross, not only red. -->
         {#each recent.filter(([, own, state]) => own === tool && state === 2) as [at], n (n)}<path d="M{x(at) - 3} -3l6 6m0-6l-6 6" stroke="var(--red)" stroke-width="1.500" />{/each}
-        {#if run?.lane === lane}{#key run.key}<circle class="run" cx={L} r="3" fill="var(--ember)" style:--to="{width - L - 6}px" />{/key}{/if}
       </g>
     {/each}
   </svg>
+  <!-- Beside the picture and not in it, so that the browser moves the point alone and draws nothing anew. -->
+  {#each runs as { key, lane, far } (key)}<i style:left="{L - 3}px" style:top="{4 + lane * 14}px" style:--far={far} onanimationend={() => (runs = runs.filter((one) => one.key !== key))}></i>{/each}
 </button>
 
 <style>
   .loom {
+    position: relative;
     flex: 1 1 300px;
     min-width: 160px;
     height: 42px;
@@ -72,16 +82,18 @@
   text {
     font-size: 11px;
   }
-  .run {
-    animation: run calc(var(--travel) * 3) var(--ease) forwards;
+  i {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ember);
+    pointer-events: none;
+    animation: run calc(var(--far) / var(--strand) * 1s) linear forwards;
   }
   @keyframes run {
-    85% {
-      opacity: 1;
-    }
     to {
-      transform: translateX(var(--to));
-      opacity: 0;
+      transform: translateX(calc(var(--far) * 1px));
     }
   }
 </style>
