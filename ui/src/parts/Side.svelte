@@ -11,6 +11,7 @@
 <script lang="ts">
   // The second column of the menu: the parts of the view that is open, on the line that joins them.
   import type { Snippet } from 'svelte'
+  import { keep } from '../lib/route.svelte.ts'
   import { count } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
   import Mark from './Mark.svelte'
@@ -18,7 +19,7 @@
 </script>
 
 {#if side.open}
-  <aside class="scroll" aria-label="Parts of {name}">
+  <aside class="scroll" aria-label="Parts of {name}" {@attach keep(`side ${name}`)}>
     {@render first?.()}
     {#each groups as group, g (g)}
       {#if group.parts.length}

@@ -27,7 +27,7 @@
 
 <Key of={[['done', 'ash', 'bar', 'done'], ['closed without being done', 'ash', 'hollow', 'dropped'], ['opened', 'steel', 'line', 'opened'], [since ? `before ${dayOf(since)}: not known` : 'not known', 'ash', 'hatch']]} />
 <div bind:clientWidth={width}>
-  <svg {width} {height} role="img" aria-label="Opened and finished in each {by}">
+  <svg {width} {height} role="img" aria-label="Opened and finished per {by}">
     <defs><pattern id="{id}-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="var(--line-strong)" /></pattern></defs>
     <rect y={T} width={blank.length * step} height={height - B - T} fill="url(#{id}-hatch)" />
     <path d="M0 {height - B + 0.5}H{width}" stroke="var(--line)" />
