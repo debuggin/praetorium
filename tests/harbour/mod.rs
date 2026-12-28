@@ -99,7 +99,7 @@ fn readings(now: i64) -> officina::load::Load {
         };
     }
     load.agents.push(Share {
-        agent: REFUNDS.into(),
+        agent: MAIN.into(),
         cpu: 32.0,
         memory: 4_000_000_000,
         programs: 5,
@@ -139,6 +139,19 @@ fn lines(path: &Path, all: &[Value]) {
 impl Harbour {
     /// Makes the homes below `folder/home` and the project in `folder/harbour`. All times are counted from `now`.
     pub fn make(folder: &Path, now: i64, parts: &[Part]) -> Self {
+        Self::make_at(folder, now, parts, false)
+    }
+
+    pub fn example(folder: &Path, now: i64) -> Self {
+        let harbour = Self::make_at(folder, now, &ALL, true);
+        let pid = std::process::id();
+        harbour.runs(".claude", MAIN, "Spring at the ticket office", pid, "busy");
+        harbour.runs(".claude", HELPED, "Timetable review", pid, "idle");
+        harbour.runs(".claude-night", NIGHT, "Night watch", pid, "idle");
+        harbour
+    }
+
+    fn make_at(folder: &Path, now: i64, parts: &[Part], example: bool) -> Self {
         let mut harbour = Self { user: folder.join("home"), project: folder.join("harbour"), now, open: None };
         fs::create_dir_all(harbour.project.join(".git")).unwrap();
         fs::create_dir_all(&harbour.user).unwrap();
@@ -146,7 +159,7 @@ impl Harbour {
         write(&harbour.project.join("src/refunds.rs"), REFUNDS_CODE);
         for part in parts {
             match part {
-                Part::Claude => harbour.claude(),
+                Part::Claude => harbour.claude(example),
                 Part::ClaudeNight => harbour.night(),
                 Part::Codex => harbour.codex(),
                 Part::Antigravity => harbour.antigravity(),
@@ -165,7 +178,7 @@ impl Harbour {
         write(&self.user.join(home).join(format!("sessions/{pid}{}.json", &session[34..])), about.to_string());
     }
 
-    fn claude(&mut self) {
+    fn claude(&mut self, example: bool) {
         let home = self.user.join(".claude/projects/harbour");
         let now = self.now;
         let mut main = Talk::new(self, MAIN, "claude-opus-5-6", now - 3 * HOUR);
@@ -195,10 +208,14 @@ impl Harbour {
             false,
         );
         main.note(SIGNS);
+        if example {
+            main.at = now - 25 * MINUTE - 4000;
+            main.begins("Bash", json!({"command":"cargo build --release", "description":"Build the ticket office"}));
+        }
         lines(&home.join(format!("{MAIN}.jsonl")), &main.lines);
 
         let below = home.join(MAIN).join("subagents");
-        self.fares(false);
+        self.fares(example);
         write(
             &below.join(format!("agent-{FARES}.meta.json")),
             json!({"agentType": "worker", "description": "Fares for groups", "toolUseId": "toolu_fares"}).to_string(),
@@ -223,14 +240,14 @@ impl Harbour {
     }
 
     /// In the example the tests have ended and the agent has a question for the user.
-    pub fn fares(&self, ask: bool) {
+    fn fares(&self, ask: bool) {
         let mut fares = Talk::new(self, FARES, "claude-sonnet-5-6", self.now - 40 * MINUTE);
         fares.asks("Work out what a group of ten pays, by p-5tb8e.");
         fares.calls("mcp__forma__grep", json!({"pattern": "fn price", "path": ["src"]}), GREP, false);
         fares.at = self.now - 12 * MINUTE;
         let test = fares.begins("Bash", json!({"command": "cargo test fares", "description": "Run the tests of the fares"}));
         if ask {
-            fares.at = self.now - 8 * MINUTE;
+            fares.at = self.now - 8 * MINUTE - 8000;
             fares.gets(&test, "The fares pass.", false);
             fares.begins(
                 "AskUserQuestion",
@@ -239,11 +256,6 @@ impl Harbour {
         }
         let below = self.user.join(".claude/projects/harbour").join(MAIN).join("subagents");
         lines(&below.join(format!("agent-{FARES}.jsonl")), &fares.lines);
-    }
-
-    /// An open Codex conversation, as long as the example runs.
-    pub fn refunds(&self) -> fs::File {
-        fs::File::open(self.user.join(format!(".codex/sessions/2026/01/02/rollout-2026-01-02T09-00-00-{REFUNDS}.jsonl"))).unwrap()
     }
 
     fn night(&mut self) {
