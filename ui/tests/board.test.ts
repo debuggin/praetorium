@@ -102,6 +102,28 @@ test('an agent leaving while the pointer holds its row clears the question, and 
   }
 })
 
+test('a large queue gives the urgent few and opens the rest in Tasks', async () => {
+  const page = await site.browser.newPage({ viewport: { width: 2048, height: 576 }, hasTouch: true })
+  try {
+    await page.route('**/api/tasks', async (route) => {
+      const answer = await (await route.fetch()).json()
+      const original = answer.items.find((item: { id: string }) => item.id === 'p-b0ard')
+      for (let n = 0; n < 1100; n++) answer.items.push({ ...original, id: 'p-' + (10000 + n), priority: 4, title: original.title.repeat(8) })
+      await route.fulfill({ json: answer })
+    })
+    await shown(page)
+    assert.equal(await page.locator('.queue .number').first().innerText(), '1104')
+    assert.ok(await page.locator('.queue .hold').count() < 12)
+    assert.equal(await page.locator('.queue .task').first().getAttribute('data-in'), 'task:p-b0ard')
+    await page.getByRole('link', { name: 'All 1104 Ready to start in Tasks' }).tap()
+    await page.waitForURL(/#\/tasks\?project=all&hide=claimed,waiting,completed/)
+    await page.locator('.column .task').last().waitFor()
+    assert.equal(await page.locator('.column .task').count(), 1104)
+  } finally {
+    await page.close()
+  }
+})
+
 for (const theme of ['dark', 'light'] as const)
   test(`the harbour fits both screens at 100% and 125%, ${theme}, and opens in place by touch`, async () => {
     const page = await site.browser.newPage({ hasTouch: true, colorScheme: theme, reducedMotion: 'reduce' })

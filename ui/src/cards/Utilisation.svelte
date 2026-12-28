@@ -91,6 +91,7 @@
   .disks span { font-size: clamp(14px, 3.5cqi, 20px); line-height: 1.3 }
   .top {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     padding: 10px 0;
     gap: 2px;
     border-radius: var(--radius-in);
