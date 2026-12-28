@@ -4,7 +4,7 @@
   import { data, titleOf, type Agent } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
-  import { lasting, line, many, model, step, when } from '../lib/words.ts'
+  import { lasting, line, many, modelOf, step, when } from '../lib/words.ts'
   import Account from './Account.svelte'
   import Glyph from './Glyph.svelte'
   import Hold from './Hold.svelte'
@@ -34,7 +34,7 @@
       {/if}
     </span>
     <span class="two home">
-      <span class="cut">{model(agent.model)}</span>
+      <span class="cut">{modelOf(agent)}</span>
       <span class="small app"><Mark name={agent.app} size={13} /><Account of={agent.app} account={agent.account} /></span>
     </span>
     <span class="two last">

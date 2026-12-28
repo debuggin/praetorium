@@ -3,7 +3,7 @@
   import { write } from '../lib/reference.ts'
   import { to } from '../lib/route.svelte.ts'
   import { thing } from '../lib/things.svelte.ts'
-  import { lasting, many, model, whole as time } from '../lib/words.ts'
+  import { lasting, many, modelOf, whole as time } from '../lib/words.ts'
   import CallRow from '../parts/CallRow.svelte'
   import Account from '../parts/Account.svelte'
   import AgentLink from '../parts/AgentLink.svelte'
@@ -34,7 +34,7 @@
 {:else if agent}
   <Head state={agent.state} id={id.slice(0, 8)} title={titleOf(agent)} line={() => write.agent(agent)}
     ways={[{ name: many(agent.calls, 'call'), href: to('history', { agent: id }) }, { name: 'Its objects', href: to('objects', { from: `agent:${id}` }) }]}>
-    {#snippet facts()}{model(agent.model)}, <Account of={agent.app} account={agent.account} />{agent.project ? `, in ${agent.project}` : ''}<br /><span class="quiet">{agent.why}</span>{/snippet}
+    {#snippet facts()}{modelOf(agent)}, <Account of={agent.app} account={agent.account} />{agent.project ? `, in ${agent.project}` : ''}<br /><span class="quiet">{agent.why}</span>{/snippet}
   </Head>
   {#if agent.state !== 'ended'}
     <h2>Now</h2>

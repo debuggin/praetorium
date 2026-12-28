@@ -51,5 +51,8 @@ export function nameOf(homes: Home[], key: string, account: string | null) {
   return homes.some((home) => home !== own && home.app === key && home.called === own.called) ? `${own.called}, ${own.account}` : own.called
 }
 export const model = (name: string | null) => name ?? 'model unknown'
+/** The model of an agent. One that has none and made no call has had no answer from any model, which is nothing unknown. */
+export const modelOf = (agent: { model: string | null; calls: number; state: string }) =>
+  agent.model || agent.calls ? model(agent.model) : agent.state === 'ended' ? 'no answer' : 'no answer yet'
 /** Which kind of thing an id names. */
 export const isMemory = (id: string) => /^t-[a-z0-9]{4,}$/.test(id)
