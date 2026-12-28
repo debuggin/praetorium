@@ -104,7 +104,7 @@ fn another_device_needs_the_key_for_everything() {
         };
         assert_eq!(from(&request, &[("Host", &host), ("Cookie", &kept)]), status, "{path} with the key");
     }
-    assert_eq!(from("GET /?key=0123456789abcdef", &[("Host", &host)]), 403);
+    assert_eq!(from("GET /?key=0123456789abcdef", &[("Host", &host)]), 403); // gitleaks:allow, a made-up key for this test
     assert_eq!(from("GET /?key=", &[("Host", &host)]), 403);
     assert_eq!(from(&format!("GET /api/state?key={key}"), &[("Host", &host)]), 403, "the link leads to the page alone");
 

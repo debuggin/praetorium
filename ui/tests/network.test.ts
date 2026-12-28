@@ -15,7 +15,7 @@ before(async () => {
 })
 after(() => browser?.close())
 
-const links = ['192.0.2.34', '198.51.100.1'].map((address, n) => ({ address, url: `http://${address}:8790/?key=0123456789abcdef`, qr: { side: 33, path: `M${n} 0h7v7h-7z` } }))
+const links = ['192.0.2.34', '198.51.100.1'].map((address, n) => ({ address, url: `http://${address}:8790/?key=0123456789abcdef`, qr: { side: 33, path: `M${n} 0h7v7h-7z` } })) // gitleaks:allow, a made-up key for this test
 
 for (const [width, height] of [[1920, 950], [1366, 480], [1000, 400], [390, 844], [360, 740], [844, 390]])
   test(`${width} by ${height}: one address, one code in the middle, and all buttons within reach`, async () => {
