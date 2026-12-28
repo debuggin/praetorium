@@ -7,7 +7,8 @@ import { visits } from './store.ts'
 export type Card = { source: string; x: number; y: number; w: number; h: number }
 export type Board = { id: string; name: string; main: boolean; cards: Card[] | null; shelf: string[] }
 type File = { boards: Board[] }
-export const local = ['127.0.0.1', 'localhost'].includes(location.hostname)
+export const local = document.documentElement.hasAttribute('data-local') || ['127.0.0.1', 'localhost'].includes(location.hostname)
+export const widgetOrigin = document.documentElement.dataset.origin ?? location.origin
 export const address = (id: string) => to('board/' + id)
 export const fresh = (name: string): Board => ({
   id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, '0')).join(''),

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { address, boards, fresh, local, type Board } from '../lib/boards.svelte.ts'
+  import { address, boards, fresh, local, widgetOrigin, type Board } from '../lib/boards.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
   import Icon from './Icon.svelte'
 
+  const base = widgetOrigin === location.origin ? '' : widgetOrigin + '/'
   let box: HTMLDialogElement
   let field = $state<HTMLInputElement>()
   let mode = $state<'choose' | 'make' | 'rename' | 'remove'>('choose')
@@ -36,7 +37,7 @@
   {#if mode === 'choose'}
     <div class="scroll">
       {#each boards.all as board (board.id)}
-        <a class="row" href={address(board.id)} aria-current={board.id === boards.id ? 'page' : undefined} onclick={() => box.close()}>
+        <a class="row" href={base + address(board.id)} aria-current={board.id === boards.id ? 'page' : undefined} onclick={() => box.close()}>
           <Icon name="board" /><span class="cut">{board.name}</span>
         </a>
       {:else}

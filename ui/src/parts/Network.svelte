@@ -1,10 +1,6 @@
-<script lang="ts" module>
-  /** Only the machine itself can switch; another device sees no button for it. */
-  const here = ['127.0.0.1', 'localhost'].includes(location.hostname)
-</script>
-
 <script lang="ts">
   // Who can open these pages: this machine alone, or every device in the network that has the key.
+  import { local as here } from '../lib/boards.svelte.ts'
   import { api, data } from '../lib/data.svelte.ts'
   import { phone } from '../lib/phone.ts'
   import Icon from './Icon.svelte'
