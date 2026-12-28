@@ -59,7 +59,7 @@
   .page > .notes {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
     gap: 8px 32px;
-    padding: 0 20px 12px;
+    padding-bottom: 12px;
   }
   @container place (max-width: 1180px) {
     .low {

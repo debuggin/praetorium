@@ -116,6 +116,11 @@ impl Watch {
         self.held.by.iter().filter(|(file, pid)| files.contains(file) && runs(pid)).cloned().collect()
     }
 
+    /// Takes up the last hour of the machine from officina's data, and keeps it there.
+    pub fn keep_in(&mut self, data: &Path) {
+        self.meter.keep_in(&data.join("load.jsonl"), when::now());
+    }
+
     pub fn look(&mut self) {
         self.system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     }

@@ -85,7 +85,8 @@ url = "http://127.0.0.1:8770/mcp"
 token_file = "/home/you/.pensum/read-token.txt"
 ```
 
-A token that may only read is enough. The data folder holds an index that can be deleted at any time. It is
+A token that may only read is enough. The data folder holds an index that can be deleted at any time, and how loaded the machine
+was in the last hour. It is
 `%LOCALAPPDATA%\officina` on Windows, `~/.local/share/officina` on Linux and `~/Library/Application Support/officina` on
 macOS, or whatever `OFFICINA_DATA` names.
 

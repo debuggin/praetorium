@@ -3,8 +3,10 @@
 //! The system's own counters say how loaded the whole is. Which agent a program belongs to is told by the tree of
 //! programs; all that belongs to none is one sum, the whole less the agents' part.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// The state of the whole machine. What the system does not tell is None.
@@ -67,7 +69,7 @@ pub struct Share {
 }
 
 /// The mean of some seconds.
-#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub at: i64,
     pub cpu: Option<f64>,
@@ -94,6 +96,44 @@ pub struct Load {
 const STEP: i64 = 15_000;
 const HOUR: i64 = 3_600_000;
 
+/// The last hour on the disk, a line for each finished point, so that it is there again however officina ended.
+struct Kept {
+    file: PathBuf,
+    lines: usize,
+}
+
+impl Kept {
+    /// So many lines are more than enough for an hour; then those that are too old are taken out.
+    const MOST: usize = 1000;
+
+    /// What was kept, without what is older than an hour. A line that was cut off by a hard end is left out.
+    fn read(&self, now: i64) -> VecDeque<Point> {
+        let text = std::fs::read(&self.file).unwrap_or_default();
+        let points = text.split(|byte| *byte == b'\n').filter_map(|line| serde_json::from_slice::<Point>(line).ok());
+        points.filter(|point| (now - HOUR..now).contains(&point.at)).collect()
+    }
+
+    /// Writes all anew under another name first, so that there is always a whole one.
+    fn write(&mut self, points: &VecDeque<Point>) -> std::io::Result<()> {
+        let new = self.file.with_extension("new");
+        std::fs::write(&new, points.iter().map(line).collect::<String>())?;
+        std::fs::rename(&new, &self.file)?;
+        self.lines = points.len();
+        Ok(())
+    }
+
+    fn add(&mut self, point: &Point) -> std::io::Result<()> {
+        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&self.file)?;
+        file.write_all(line(point).as_bytes())?;
+        self.lines += 1;
+        Ok(())
+    }
+}
+
+fn line(point: &Point) -> String {
+    serde_json::to_string(point).unwrap_or_default() + "\n"
+}
+
 /// One of the systems whose programs are seen: this one, and beside it Windows for the one in WSL.
 pub type Side = usize;
 type Key = (Side, u32, u64);
@@ -113,10 +153,35 @@ pub struct Meter {
     /// What each had used at the last look.
     before: HashMap<Key, u64>,
     sum: (i64, Vec<Point>),
+    kept: Option<Kept>,
     pub now: Load,
 }
 
 impl Meter {
+    /// Takes up the last hour from this file, and keeps it there from now on.
+    pub fn keep_in(&mut self, file: &Path, now: i64) {
+        let mut kept = Kept { file: file.into(), lines: 0 };
+        self.now.hour = kept.read(now);
+        let done = kept.write(&self.now.hour);
+        self.kept = Some(kept);
+        self.or_say(done);
+    }
+
+    /// When the hour cannot be kept it is said, once.
+    fn or_say(&mut self, done: std::io::Result<()>) {
+        if let (Err(e), Some(kept)) = (done, &self.kept) {
+            self.now.untold.push(format!("The last hour will be gone when officina ends: {}: {e}", kept.file.display()));
+            self.kept = None;
+        }
+    }
+
+    /// Keeps the newest point of the hour, which is finished.
+    fn keep_last(&mut self) {
+        let (Some(kept), Some(last)) = (&mut self.kept, self.now.hour.back()) else { return };
+        let done = if kept.lines < Kept::MOST { kept.add(last) } else { kept.write(&self.now.hour) };
+        self.or_say(done);
+    }
+
     /// Takes in one look: the state of the whole, the programs of each system, those that are an agent themselves, and
     /// what the environment of a program that stands below none of them says about who started it.
     pub fn take(
@@ -208,6 +273,13 @@ impl Meter {
             agents: (agents.iter().map(|share| share.cpu).sum(), of(agents.iter().map(|share| share.memory).sum())),
         };
         if self.sum.0 != at / STEP {
+            if !self.sum.1.is_empty() {
+                self.keep_last();
+            } else if let Some(end) = self.now.hour.back().map(|last| last.at + STEP).filter(|end| *end < at / STEP * STEP) {
+                // Officina did not run from then on until now: a point that says nothing parts the lines.
+                self.now.hour.push_back(Point { at: end, ..Default::default() });
+                self.keep_last();
+            }
             self.sum = (at / STEP, Vec::new());
             self.now.hour.push_back(Point::default());
         }
@@ -301,6 +373,49 @@ mod tests {
         }
         assert_eq!(meter.now.hour.len(), 241);
         assert_eq!((meter.now.hour[7].cpu, meter.now.hour[7].memory), (Some(30.0), None));
+    }
+
+    #[test]
+    fn the_last_hour_is_there_again_after_a_hard_end_with_a_gap() {
+        let folder = std::env::temp_dir().join(format!("officina-hour-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("load.jsonl");
+        let none = Programs::new();
+        let begin = Instant::now();
+        let run = |from: i64, looks: i64| {
+            let mut meter = Meter::default();
+            meter.keep_in(&file, from);
+            for look in 0..looks {
+                let disks = vec![Disk { name: "C:".into(), busy: look as f64, ..Default::default() }];
+                let whole = Whole { threads: 1, cpu: Some(20.0), memory: Some((1, 2)), disks, ..Default::default() };
+                let at = begin + Duration::from_millis((look * STEP) as u64);
+                meter.take(from + look * STEP, whole, &[(at, &none)], &HashMap::new(), |_, _| None);
+            }
+            assert!(meter.now.untold.is_empty(), "{:?}", meter.now.untold);
+            // Nothing tells it that it ends.
+            meter.now.hour
+        };
+        let from = 100 * HOUR;
+        let first = run(from, 241);
+        // Its end came in the middle of a line.
+        std::fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(b"{\"at\":36").unwrap();
+
+        // Ten minutes later: what is older than an hour is gone, and so is the quarter of a minute that was not finished.
+        let again = from + HOUR + 10 * 60_000;
+        let second = run(again, 2);
+        let known: Vec<&Point> = second.iter().filter(|point| point.at < from + HOUR).collect();
+        assert_eq!(known, first.iter().filter(|p| p.at >= again + STEP - HOUR && p.at < from + HOUR).collect::<Vec<_>>());
+        assert!(known.len() > 190 && known[0].disks["C:"] > 0.0);
+        let after: Vec<_> = second.iter().skip(known.len()).map(|point| (point.at, point.cpu, point.disks.len())).collect();
+        assert_eq!(after, [(from + HOUR, None, 0), (again + STEP, Some(20.0), 1)]);
+
+        // Begun a third time it still has that gap.
+        let third = run(again + 60_000, 2);
+        assert!(third.iter().any(|point| point.at == from + HOUR && point.cpu.is_none()));
+        // After a day nothing of it is left, on the disk neither.
+        assert_eq!(run(again + 24 * HOUR, 0).len(), 0);
+        assert_eq!(std::fs::read(&file).unwrap(), b"");
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

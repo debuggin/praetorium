@@ -22,6 +22,12 @@
   const R = $derived(several ? 18 + Math.max(...lines.map(({ name }) => cut(name).length)) * 6.6 : 9)
   const within = $derived(lines.map((line) => ({ ...line, points: line.points.filter((point) => point.at >= now - HOUR) })))
   const times = $derived([...new Set(within.flatMap(({ points }) => points.filter(({ value }) => value !== null).map(({ at }) => at)))].sort((a, b) => a - b))
+  /** Where officina did not run: from a point that says nothing to the next that does. */
+  const gaps = $derived.by(() => {
+    const told = new Set(times)
+    const from = [...new Set(within.flatMap(({ points }) => points.map(({ at }) => at)))].filter((at) => !told.has(at) && at > times[0])
+    return from.flatMap((at) => times.find((time) => time > at) ?? []).map((until, n) => ({ from: from[n], until }))
+  })
   const x = (at: number) => Math.max(0, 1 - (now - at) / HOUR) * (width - R)
   const y = (value: number) => T + (1 - Math.min(100, value) / 100) * (height - B - T)
   const path = (points: Point[], of: (point: Point) => number) => points.map((point, n) => `${n ? 'L' : 'M'}${x(point.at).toFixed(1)} ${y(of(point)).toFixed(1)}`).join('')
@@ -62,6 +68,7 @@
     {#each [0, 50, 100] as tick (tick)}<path d="M0 {y(tick)}H{width - R + 9}" stroke="var(--line)" />{/each}
     {#if times.length}
       {#if x(times[0]) > 12}<rect y={T} width={x(times[0])} height={height - B - T} fill="url(#{id}-hatch)"><title>Not measured</title></rect>{/if}
+      {#each gaps as { from, until } (from)}<rect x={x(from)} y={T} width={x(until) - x(from)} height={height - B - T} fill="url(#{id}-hatch)"><title>Not measured</title></rect>{/each}
       {#if area}<path d={area} fill="var(--ash)" opacity=".34" />{/if}
       {#each within as line (line.name)}<path d={parts(line.points).map((all) => path(all, (point) => point.value ?? 0)).join('')} fill="none" stroke="url(#{id}-heat)" stroke-width={several ? 1.5 : 2} stroke-dasharray={several ? line.dash : undefined} stroke-linejoin="round" />{/each}
       {#if over >= 0}<path d="M{x(at)} {T}V{height - B}" stroke="var(--line-strong)" />{/if}

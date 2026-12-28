@@ -110,6 +110,7 @@ impl Office {
             Ok(watch) => watch,
             Err(e) => return self.wrong.write().unwrap().push(e),
         };
+        watch.keep_in(&self.data);
         let mut eyes = Eyes::new();
         self.round(&mut watch, &mut eyes, Which::All);
         self.ready.store(since.elapsed().as_millis().max(1) as usize, Ordering::Relaxed);
