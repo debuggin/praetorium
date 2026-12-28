@@ -157,13 +157,45 @@ fn limits_are_told_as_the_apps_told_them_and_nothing_is_made_up() {
 }
 
 #[test]
+fn the_reason_limits_could_not_be_read_survives_a_restart() {
+    use officina::{limits, office::Office};
+    let folder = Folder::new("restart");
+    let home = folder.0.join("home");
+    let data = folder.0.join("data");
+    std::fs::create_dir_all(home.join(".codex/sessions")).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("settings.toml"), "find = false\n").unwrap();
+    // The app cannot be started if its working folder is a file.
+    std::fs::write(data.join(limits::FOLDER), "").unwrap();
+    let open = || {
+        let mut office = Office::open(home.clone(), data.clone()).unwrap();
+        *office.homes.write().unwrap() = homes::find(&home, &[], &Settings::default());
+        std::sync::Arc::get_mut(&mut office).unwrap().settings.find = Some(true);
+        office
+    };
+    let office = open();
+    let mut news = office.news.subscribe();
+    assert_eq!(office.allowances().unwrap()[0]["why"], "being asked for now");
+    assert_eq!(news.blocking_recv().unwrap(), "limits");
+    let first = office.allowances().unwrap();
+    assert!(first[0]["why"].as_str().unwrap().contains(limits::FOLDER));
+    drop(office);
+    let second = open();
+    let again = second.allowances().unwrap();
+    assert!(again == first, "reason after restart: {}", again[0]["why"]);
+    second.index.write(|c| index::put_asked(c, App::Codex, "codex", when::now(), None, None)).unwrap();
+    drop(second);
+    assert_eq!(open().allowances().unwrap()[0]["why"], "This account has no limits, by its app.");
+}
+
+#[test]
 fn what_the_apps_told_stays_when_the_index_is_made_anew() {
     let folder = Folder::new("anew");
     let one = Allowance { name: "All models".into(), minutes: 10080, percent: 61.0, until: None, plan: None, at: 7, about: None };
     let index = Index::open(&folder.0).unwrap();
     index
         .write(|c| {
-            index::put_asked(c, App::Claude, "claude-night", 7, Some("mate@harbour.example"))?;
+            index::put_asked(c, App::Claude, "claude-night", 7, Some("mate@harbour.example"), Some("No answer"))?;
             index::put_allowances(c, App::Claude, "claude-night", &[one])?;
             c.execute_batch("PRAGMA user_version = 1")
         })
@@ -175,7 +207,8 @@ fn what_the_apps_told_stays_when_the_index_is_made_anew() {
     assert_eq!(limit.unwrap(), (61.0, 7), "with its time");
     let name = index.read(|c| index::name_of(c, "claude", "claude-night")).unwrap();
     assert_eq!(name.as_deref(), Some("mate@harbour.example"));
-    assert_eq!(index.read(|c| index::asked_at(c, App::Claude, "claude-night")).unwrap(), Some(7));
+    let last = index.read(|c| index::last_asked(c, App::Claude, "claude-night")).unwrap();
+    assert_eq!(last, Some((7, Some("No answer".into()))));
 }
 
 #[test]

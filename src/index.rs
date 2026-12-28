@@ -54,8 +54,9 @@ const ACCOUNTS: &str = "
 -- What an app last said of the limits of an account.
 CREATE TABLE IF NOT EXISTS apps.allowance(app TEXT, account TEXT, name TEXT, minutes INTEGER, used REAL NOT NULL, until INTEGER,
     plan TEXT, at INTEGER NOT NULL, about TEXT, PRIMARY KEY(app, account, name, minutes)) WITHOUT ROWID;
--- When the app of an account was asked last, and as whom one is signed in there, when it says so.
-CREATE TABLE IF NOT EXISTS apps.called(app TEXT, account TEXT, at INTEGER NOT NULL, name TEXT, PRIMARY KEY(app, account)) WITHOUT ROWID;
+-- When the app was asked, as whom one is signed in and why the limits could not be read.
+CREATE TABLE IF NOT EXISTS apps.called(app TEXT, account TEXT, at INTEGER NOT NULL, name TEXT, wrong TEXT,
+    PRIMARY KEY(app, account)) WITHOUT ROWID;
 ";
 
 /// What is known of an agent; what is not told stays as it was.
@@ -217,11 +218,15 @@ fn attach(c: &Connection, index: &Path) -> Result<()> {
 fn open_accounts(writer: &Connection, file: &Path) -> Result<()> {
     attach(writer, file)?;
     writer.execute_batch(&format!("PRAGMA apps.journal_mode=WAL; {ACCOUNTS}"))?;
-    for table in ["allowance", "called"] {
+    let has_reason = "SELECT count(*) > 0 FROM pragma_table_info('called', 'apps') WHERE name = 'wrong'";
+    if !writer.query_row(has_reason, [], |r| r.get::<_, bool>(0))? {
+        writer.execute_batch("ALTER TABLE apps.called ADD COLUMN wrong TEXT")?;
+    }
+    for (table, columns) in [("allowance", ""), ("called", "(app, account, at, name)")] {
         let there = "SELECT count(*) > 0 FROM main.sqlite_master WHERE type = 'table' AND name = ?1";
         if writer.query_row(there, [table], |r| r.get(0))? {
             writer.execute_batch(&format!(
-                "BEGIN; INSERT OR IGNORE INTO apps.{table} SELECT * FROM main.{table}; DROP TABLE main.{table}; COMMIT;"
+                "BEGIN; INSERT OR IGNORE INTO apps.{table}{columns} SELECT * FROM main.{table}; DROP TABLE main.{table}; COMMIT;"
             ))?;
         }
     }
@@ -452,16 +457,20 @@ pub fn put_allowance(c: &Connection, app: App, account: &str, one: &Allowance) -
     Ok(())
 }
 
-/// When the app of an account was asked last.
-pub fn asked_at(c: &Connection, app: App, account: &str) -> Result<Option<i64>> {
-    c.query_row("SELECT at FROM called WHERE app = ?1 AND account = ?2", [app.key(), account], |r| r.get(0)).optional()
+/// When the app was asked for limits and why it could not answer.
+pub fn last_asked(c: &Connection, app: App, account: &str) -> Result<Option<(i64, Option<String>)>> {
+    c.query_row("SELECT at, wrong FROM called WHERE app = ?1 AND account = ?2", [app.key(), account], |r| {
+        Ok((r.get(0)?, r.get(1)?))
+    })
+    .optional()
 }
 
 /// Notes that an account was asked for, and as whom one is signed in there. A name that is not told now stays as it was.
-pub fn put_asked(c: &Connection, app: App, account: &str, at: i64, name: Option<&str>) -> Result<()> {
+pub fn put_asked(c: &Connection, app: App, account: &str, at: i64, name: Option<&str>, wrong: Option<&str>) -> Result<()> {
     c.execute(
-        "INSERT INTO called VALUES(?1, ?2, ?3, ?4) ON CONFLICT(app, account) DO UPDATE SET at = excluded.at, name = coalesce(excluded.name, name)",
-        params![app.key(), account, at, name],
+        "INSERT INTO called VALUES(?1, ?2, ?3, ?4, ?5) ON CONFLICT(app, account) DO UPDATE SET
+         at = excluded.at, name = coalesce(excluded.name, name), wrong = excluded.wrong",
+        params![app.key(), account, at, name, wrong],
     )
     .map(drop)
 }
@@ -469,7 +478,7 @@ pub fn put_asked(c: &Connection, app: App, account: &str, at: i64, name: Option<
 /// Notes as whom one is signed in, when only that was asked for.
 pub fn put_name(c: &Connection, app: App, account: &str, name: &str) -> Result<()> {
     c.execute(
-        "INSERT INTO called VALUES(?1, ?2, 0, ?3) ON CONFLICT(app, account) DO UPDATE SET name = excluded.name",
+        "INSERT INTO called(app, account, at, name) VALUES(?1, ?2, 0, ?3) ON CONFLICT(app, account) DO UPDATE SET name = excluded.name",
         [app.key(), account, name],
     )
     .map(drop)

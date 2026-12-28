@@ -228,9 +228,12 @@ impl Office {
             // Also before this start of officina an account may have been asked a moment ago.
             for home in &homes {
                 if !asked.at.contains_key(&key(home))
-                    && let Some(at) = self.index.read(|c| index::asked_at(c, home.app, &home.account))?
+                    && let Some((at, wrong)) = self.index.read(|c| index::last_asked(c, home.app, &home.account))?
                 {
                     asked.at.insert(key(home), at);
+                    if let Some(wrong) = wrong {
+                        asked.wrong.insert(key(home), wrong);
+                    }
                 }
             }
             let due = |home: &&Home| limits::answers(home, &self.user) && asked.at.get(&key(home)).is_none_or(|at| *at < since);
@@ -252,7 +255,8 @@ impl Office {
             limits::ask(home, &self.user, &self.data.join(limits::FOLDER))
         };
         let put = self.index.write(|c| {
-            let put = |own: &Home| index::put_asked(c, own.app, &own.account, when::now(), told.name.as_deref());
+            let wrong = told.limits.as_ref().err().map(String::as_str);
+            let put = |own: &Home| index::put_asked(c, own.app, &own.account, when::now(), told.name.as_deref(), wrong);
             self.same(home).iter().try_for_each(put)?;
             told.limits.as_ref().map_or(Ok(()), |all| index::put_allowances(c, home.app, &home.account, all))
         });
