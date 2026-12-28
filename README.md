@@ -121,11 +121,19 @@ docker rm officina
 sh deploy/run.sh officina:NEW_TAG
 ```
 
-The script mounts the app folders it finds under your home read-only at `/records` (`.claude*`, `.config/claude`,
-`.codex*` and `.gemini/antigravity*`). To run the script in WSL against Windows records, set `OFFICINA_HOME` to
-the Windows home as WSL sees it. Rerun with a new container when you add an account. Leave discovery on for
-Officina to use the tools configured in those folders. Databases are copied to the volume before opening. There are no agent programs in the image, so Usage
-shows the last limits in Codex records and explains why Claude and Antigravity limits are unknown.
+The script mounts the app folders under your home read-only at `/records` (`.claude*`, `.config/claude`,
+`.codex*` and `.gemini/antigravity*`). Leave discovery on to use the tools configured there. Databases are
+copied to the volume before opening.
+
+On Windows, Git Bash hands the launch to WSL. From WSL itself, set `OFFICINA_HOME` to the Windows home as WSL sees it.
+For limits, sign in to the Linux apps in WSL first. Officina shares their folders (`~/.claude`, `~/.codex`,
+numbered accounts and `~/.gemini`) writable as your WSL user so the apps can renew their sign-ins. It reads their
+conversations too. Recreate the container after adding accounts or updating the programs in `~/.local/bin`.
+These are mounted read-only, so an update needs no image build.
+
+To match Windows records to WSL subscriptions, leave the Windows copy running on 8790 for the first start and
+use another `OFFICINA_PORT` for Docker. The volume keeps the account names the apps reported. Unidentified
+accounts stay separate.
 
 On Linux and in WSL the container shares the host network. This lets the tools stay on loopback and the
 [network switch](#on-a-phone-or-tablet) work immediately. In WSL the Windows tools must be reachable from WSL,
