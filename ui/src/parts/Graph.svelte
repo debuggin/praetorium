@@ -10,6 +10,8 @@
     /** Its title is one of the first to be shown from far away. */
     weight?: number
     group?: string
+    /** Its number in a row that is shown, as the longest chain. */
+    step?: number
   }
   export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; name?: string; /** Its name is read from `to` to `from`. */ back?: boolean; ends?: [string, string] }
 </script>
@@ -17,6 +19,7 @@
 <script lang="ts">
   // Draws a graph on a canvas and lets one move in it. The nodes are drawn again only when something moved or changed.
   import { onMount, untrack } from 'svelte'
+  import { around, frame, free, sees } from '../lib/frame.ts'
   import { look } from '../lib/heat.ts'
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
@@ -99,11 +102,16 @@
       })
       nodesSince = performance.now()
       run()
+      // What was brought into view stays in view, as long as it can be read as well as before.
+      if (aim) {
+        const to = aimed(aim)
+        if (to && (to.k >= WORDS || eye.k < WORDS)) lead(to)
+      }
     } else {
       from = null
       const kept = route.sight('eye') as typeof eye | undefined
       if (kept) eye = goal = kept
-      else if (n !== undefined) show(picked, 0.9, false)
+      else if (n !== undefined) show([picked], false)
       else fit(false)
     }
     ready = true
@@ -146,6 +154,7 @@
   }
   /** The eye follows the hand at once; what led it before ends. */
   function hand(to: typeof eye) {
+    aim = null
     eyeSince = 0
     eye = goal = to
     route.sight('eye', to)
@@ -188,17 +197,27 @@
   })
   const take = () => changed && layOut(changed.graph, changed.form)
 
-  export function fit(moving = true) {
-    if (!laid || !size.w) return
-    const k = Math.min(1.15, (size.w - 2 * SIDE - 8) / Math.max(1, laid.width), (size.h - 60) / Math.max(1, laid.height))
-    lead({ k, x: (laid.width - size.w / k) / 2, y: (laid.height - size.h / k) / 2 }, moving)
+  /** What was brought into view last: all, or some nodes. It is held there when the room changes, as when the panel
+      opens, until the hand takes the picture. */
+  let aim: 'all' | string[] | null = null
+  const boxOfNode = (n: number) => ({ x: laid!.x[n], y: laid!.y[n], w: drawn.nodes[n].w, h: drawn.nodes[n].h })
+  /** The eye that sees what is aimed at. */
+  function aimed(what: NonNullable<typeof aim>): typeof eye | null {
+    if (!laid || !size.w) return null
+    if (what === 'all') return frame({ x: 0, y: 0, w: laid.width, h: laid.height }, free(size, false), { x: SIDE, y: 24 }, 1.15)
+    const boxes = what.flatMap((id) => at.get(id) ?? []).map(boxOfNode)
+    if (!boxes.length) return null
+    // Beside a row of many there is room for their titles; one alone is only brought to where it can be read.
+    return boxes.length > 1 ? frame(around(boxes), free(size, true), { x: SIDE / 1.5, y: 84 }, 1.15) : frame(boxes[0], free(size, true), { x: 20, y: 20 }, Math.max(goal.k, 0.8))
   }
-  export function show(id: string, k = Math.max(eye.k, 0.8), moving = true) {
-    const n = at.get(id)
-    if (!laid || n === undefined) return
-    const node = drawn.nodes[n]
-    lead({ k, x: laid.x[n] + node.w / 2 - size.w / k / 2, y: laid.y[n] + node.h / 2 - size.h / k / 2 }, moving)
+  function bring(what: NonNullable<typeof aim>, moving = true) {
+    const to = aimed(what)
+    aim = what
+    if (to) lead(to, moving)
   }
+  export const fit = (moving = true) => bring('all', moving)
+  /** Brings these into view, all of them. */
+  export const show = (ids: string[], moving = true) => bring(ids, moving)
   function boxAt(n: number): Box {
     const [area, node, { x, y }] = [boxOf(canvas), drawn.nodes[n], spot(n)]
     return { x: area.x + (x - eye.x) * eye.k, y: area.y + (y - eye.y) * eye.k, w: node.w * eye.k, h: node.h * eye.k }
@@ -208,18 +227,27 @@
     const id = picked
     untrack(() => {
       const n = at.get(id)
-      if (!ready || n === undefined) return
-      const [box, area] = [boxAt(n), boxOf(canvas)]
-      const inside = box.x > area.x + 20 && box.y > area.y + 20 && box.x + box.w < area.x + area.w - 20 && box.y + box.h < area.y + area.h - 20
-      if (eye.k <= 0.45 || !inside) show(id)
+      if (ready && n !== undefined) keepSeen(n)
     })
   })
+  /** Brings a node into view, unless it is seen well already. */
+  function keepSeen(n: number) {
+    // Among those of a row that is shown whole, one is lit and nothing moves.
+    if (goal.k > 0.45 || (Array.isArray(aim) && aim.length > 1 && aim.includes(drawn.nodes[n].id))) {
+      if (sees(boxOfNode(n), goal, free(size, true))) return
+    }
+    show([drawn.nodes[n].id])
+  }
 
   onMount(() => {
     const watch = new ResizeObserver(() => {
       const first = !size.w
       size = { w: box.clientWidth, h: box.clientHeight }
-      if (first && laid) fit(false)
+      if (!laid) return
+      const n = at.get(picked)
+      if (first) fit(false)
+      else if (aim) bring(aim)
+      else if (n !== undefined) keepSeen(n)
     })
     watch.observe(box)
     const themes = new MutationObserver(() => theme++)
@@ -236,10 +264,10 @@
   const WORDS = 0.62
   /** Room at the sides of the whole picture, for the titles of what stands at its edge: in layers that is what comes first. */
   const SIDE = $derived(Math.min(kind === 'layers' ? 212 : 130, size.w * 0.23))
-  let frame = 0
+  let due = 0
   $effect(() => {
     void [laid, news, size.w, size.h, eye, t, hover, theme, picked, lit, picks.has]
-    untrack(() => (frame ||= requestAnimationFrame(draw)))
+    untrack(() => (due ||= requestAnimationFrame(draw)))
   })
 
   const cuts = new Map<string, string>()
@@ -281,7 +309,7 @@
   }
 
   function draw() {
-    frame = 0
+    due = 0
     const began = performance.now()
     const c = canvas?.getContext('2d')
     if (!c || !laid) return
@@ -320,7 +348,8 @@
       const way = spots ? null : ways[e]
       if (!way && (Math.max(ay, by) < top - 40 || Math.min(ay, by) > bottom + 40)) return
       const own = line.from === picked || line.to === picked
-      const bright = lit ? lit.has(line.from) && lit.has(line.to) : own
+      // Of a row that is shown only the links from step to step are lit.
+      const bright = lit ? lit.has(line.from) && lit.has(line.to) && (from.step === undefined || to.step === from.step + 1) : own
       const key = `${line.colour ?? ''}|${line.dashed ?? ''}|${bright}`
       if (!strokes.has(key)) strokes.set(key, { path: new Path2D(), colour: line.colour ?? 'line-strong', dashed: !!line.dashed, bright })
       const { path } = strokes.get(key)!
@@ -403,7 +432,7 @@
       if (node.sub !== undefined) {
         c.font = '11px "Commit Mono"'
         c.fillStyle = colour('ink-3')
-        c.fillText(cut(c, node.sub, node.w - 40), nx + 28, ny + 15)
+        c.fillText(cut(c, `${node.step ? `${node.step}.  ` : ''}${node.sub}`, node.w - 40), nx + 28, ny + 15)
       }
       c.font = '500 12.5px "Hanken Grotesk Variable"'
       c.fillStyle = colour(shape === 'dot' || shape === 'bar' ? 'ink-2' : 'ink')
@@ -527,9 +556,13 @@
           own ? own.push(area) : taken.set(i * 100_003 + j, [area])
         }
     }
-    const [most, high] = [laid!.width * k + SIDE, laid!.height * k + 24]
+    // Titles stay within what is brought into view: the whole picture, or the row that is lit.
+    const row = drawn.nodes.flatMap(({ step }, n) => (step ? [boxOfNode(n)] : []))
+    const { x: l, y: t, w, h } = row.length ? around(row) : { x: 0, y: 0, w: laid!.width, h: laid!.height }
+    const [mx, my] = row.length ? [SIDE / 1.5, 84] : [SIDE, 24]
+    const bounds = [l * k - mx, t * k - my, (l + w) * k + mx, (t + h) * k + my]
     const free = (left: number, top: number, right: number, bottom: number) => {
-      if (left < -SIDE || top < -24 || right > most || bottom > high) return false
+      if (left < bounds[0] || top < bounds[1] || right > bounds[2] || bottom > bounds[3]) return false
       for (let i = Math.floor(left / CELL); i <= right / CELL; i++)
         for (let j = Math.floor(top / CELL); j <= bottom / CELL; j++)
           for (const area of taken.get(i * 100_003 + j) ?? []) if (left < area[2] && right > area[0] && top < area[3] && bottom > area[1]) return false
@@ -539,13 +572,15 @@
     drawn.nodes.forEach((node, n) => {
       const [a, b] = [laid!.x[n] * k, laid!.y[n] * k]
       const box: Area = [a, b, a + node.w * k, b + node.h * k]
+      const faint = lit && !lit.has(node.id)
       // Round nodes are many and small: only the larger ones keep titles off.
-      if (!round || node.w * k > 5) take(box)
-      if (!lit || lit.has(node.id)) ranked.push({ n, box, rank: node.id === picked ? 1e9 : (look(node.state).shape === 'live' ? 1e6 : 0) + (node.weight ?? 0) })
+      if (!faint && (!round || node.w * k > 5)) take(box)
+      if (!faint) ranked.push({ n, box, rank: node.id === picked ? 1e9 : (look(node.state).shape === 'live' ? 1e6 : 0) + (node.weight ?? 0) })
     })
     const titles: Title[] = []
     for (const { n, box: [a, b, right, bottom] } of ranked.sort((a, b) => b.rank - a.rank)) {
-      const { title } = drawn.nodes[n]
+      const { step } = drawn.nodes[n]
+      const title = `${step ? `${step}. ` : ''}${drawn.nodes[n].title}`
       const [middle, centre] = [(b + bottom) / 2, (a + right) / 2]
       // A box that is wide enough holds its title itself.
       if (!round && right - a > 90 && bottom - b > 15) {
@@ -556,6 +591,8 @@
       for (const form of [wrapped(c, title, 200), wrapped(c, cut(c, title, 200), 220)]) {
         const [w, h] = [form.width, form.lines.length * 8 + 1]
         const spots = [[a, b - 3 - h], [right + 6, middle], [a - 6 - w, middle], [centre - w / 2, bottom + 3 + h]]
+        // A title of a row that is lit may stand further off; a fine line leads to it.
+        if (step) for (let far = 1; far < 6; far++) spots.push([a, b - 3 - h - far * 34], [a, bottom + 3 + h + far * 34])
         const spot = spots.find(([x, y]) => free(x - 3, y - h, x + w + 3, y + h))
         if (!spot) continue
         take([spot[0] - 3, spot[1] - h, spot[0] + w + 3, spot[1] + h])
@@ -578,6 +615,17 @@
       const [tx, ty] = [(x[n] - eye.x) * k + dx, (y[n] - eye.y) * k + dy]
       if (tx > size.w || tx < -220 || ty < -20 || ty > size.h + 20) continue
       const node = drawn.nodes[n]
+      if (node.step && !inside && Math.abs(dy) > 60) {
+        const [from, to] = dy < 0 ? [ty + lines.length * 8, ty - dy] : [ty - dy + node.h * k, ty - lines.length * 8]
+        c.save()
+        c.lineWidth = 1
+        c.strokeStyle = colour('ink-3')
+        c.beginPath()
+        c.moveTo(tx + 6, from)
+        c.lineTo(tx + 6, to)
+        c.stroke()
+        c.restore()
+      }
       c.fillStyle = colour(inside ? (look(node.state).shape === 'live' ? 'on-ember' : 'ink-2') : node.id === picked || (node.weight ?? 0) >= 100 ? 'ink' : 'ink-2')
       lines.forEach((line, m) => {
         const at = ty + (m - (lines.length - 1) / 2) * 15
@@ -629,7 +677,7 @@
     const py = (((event.clientY - area.top) / area.height) * map.height - (map.height - laid!.height * s) / 2) / s
     return { px, py }
   }
-  const sees = ({ px, py }: { px: number; py: number }) => px >= eye.x && py >= eye.y && px <= eye.x + size.w / eye.k && py <= eye.y + size.h / eye.k
+  const inFrame = ({ px, py }: { px: number; py: number }) => px >= eye.x && py >= eye.y && px <= eye.x + size.w / eye.k && py <= eye.y + size.h / eye.k
   const middleAt = ({ px, py }: { px: number; py: number }, k = eye.k) => ({ k, x: px - size.w / k / 2, y: py - size.h / k / 2 })
   /** Where the frame was taken hold of, from its corner. */
   let frameGrip: { x: number; y: number } | null = null
@@ -638,7 +686,7 @@
     map.setPointerCapture(event.pointerId)
     const at = under(event)
     // A click beside the frame goes there; the frame itself is dragged from where it was taken.
-    if (!sees(at)) lead(middleAt(at))
+    if (!inFrame(at)) lead(middleAt(at))
     frameGrip = { x: at.px - goal.x, y: at.py - goal.y }
   }
   function mapMove(event: PointerEvent) {
@@ -651,7 +699,7 @@
     event.preventDefault()
     if (!laid) return
     const at = under(event)
-    if (!sees(at)) hand(middleAt(at))
+    if (!inFrame(at)) hand(middleAt(at))
     zoom(wheeled(event), (at.px - eye.x) * eye.k, (at.py - eye.y) * eye.k, false)
   }
 
@@ -736,10 +784,7 @@
       if (far < least) (best = n), (least = far)
     })
     if (best < 0) return
-    const [cx, cy] = centre(best)
-    const edge = 60 / goal.k
-    const there = cx > goal.x + edge && cy > goal.y + edge && cx < goal.x + size.w / goal.k - edge && cy < goal.y + size.h / goal.k - edge
-    if (!there) hand(middleAt({ px: cx, py: cy }, goal.k))
+    if (!sees(boxOfNode(best), goal, free(size, true))) lead(frame(boxOfNode(best), free(size, true), { x: 20, y: 20 }, goal.k))
     hover = best
   }
   function key(event: KeyboardEvent) {

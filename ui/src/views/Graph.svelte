@@ -67,6 +67,7 @@
     state: stage(item),
     weight: (item.kind === 'epic' ? 100 : 0) + (data.after.get(item.id)?.length ?? 0) * 10 + (5 - (item.priority ?? 5)),
     group: item.place ?? '',
+    step: onChain && chain.includes(item.id) ? chain.indexOf(item.id) + 1 : undefined,
   })
   const nodes = $derived.by((): Dot[] => {
     if (kind === 'memory') {
@@ -130,7 +131,13 @@
   const about = $derived(graphs[by] ?? graphs.order)
   function follow() {
     route.set({ chain: onChain ? '' : 'yes' })
-    if (onChain) graph?.show(chain[chain.length >> 1], 0.5)
+    if (onChain) graph?.show(chain)
+  }
+  /** The place in the chain of the item that is chosen, from 1; none is 0. */
+  const step = $derived(onChain ? chain.indexOf(picked) + 1 : 0)
+  const walk = (by: number) => {
+    const next = chain[Math.max(0, Math.min(chain.length - 1, step ? step - 1 + by : 0))]
+    if (next && next !== picked) route.open(`task:${next}`, null, false)
   }
 </script>
 
@@ -145,6 +152,11 @@
         <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all that hangs on ${picked}` : ''}" />
                 <div class="bar push">
           {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest open chain, {chain.length} steps</button>{/if}
+          {#if onChain}
+            <button class="pill tight" disabled={step < 2} onclick={() => walk(-1)}>Step before</button>
+            <span class="small steps">{step ? `step ${step} of ${chain.length}` : 'step by step'}</span>
+            <button class="pill tight" disabled={step === chain.length} onclick={() => walk(1)}>{step ? 'Next step' : 'First step'}</button>
+          {/if}
           {#if picked}<button class="pill tight" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only what hangs on the chosen one</button>{/if}
         </div>
         <div class="legend">
@@ -182,6 +194,10 @@
     gap: 6px 16px;
     padding: 12px 20px;
     border-bottom: 1px solid var(--line);
+  }
+  .steps {
+    min-width: 84px;
+    text-align: center;
   }
   .legend {
     display: flex;

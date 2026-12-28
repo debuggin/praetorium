@@ -189,6 +189,10 @@ a {
   border-color: var(--line-strong);
   color: var(--ink);
 }
+.pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .pill[aria-pressed='true'],
 .pill.on {
   background: var(--raised);
