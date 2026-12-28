@@ -53,7 +53,7 @@ const reports: [string, [string, ...string[]][]][] = [
     `The projects harbour (7) and boats-2 are open; the harbour itself is shut. See C:\\h\\notes\\log.txt and work/p-5tb8e/report.md, not work/p-8wq2r/none.md.`,
     [['harbour', 'project:harbour'], ['boats-2', 'project:boats-2'], ['C:\\h\\notes\\log.txt', 'file:C:/h/notes/log.txt'], ['work/p-5tb8e/report.md', 'file:/h/work/p-5tb8e/report.md'], ['p-8wq2r', 'task:p-8wq2r']],
   ],
-  [`pensum:harbour, 2 items:\npensum:harbour/p-5tb8e "It waits for p-8wq2r"\npensum:harbour/p-8wq2r "Refund"`, [['pensum:harbour/p-5tb8e', 'task:p-5tb8e'], ['p-8wq2r', 'task:p-8wq2r']]],
+  [`pensum:harbour, 2 items:\npensum:harbour/p-5tb8e "It waits for p-8wq2r"\npensum:harbour/p-8wq2r "Refund"`, [['pensum:harbour/p-5tb8e', 'task:p-5tb8e'], ['pensum:harbour/p-8wq2r', 'task:p-8wq2r']]],
 ]
 
 test('all that a report speaks of is found, and nothing else', () => {
@@ -97,8 +97,8 @@ test('a short name counts only beside its file', () => {
 
 test('a copied reference is told from any other text', () => {
   const agent = `codex:harbour/${session} "Paint the boat", agent, began 2026-01-01 10:00Z, written in /h/boat.jsonl`
-  for (const text of [reports[4][0], 'p-5tb8e', 'pensum:harbour/p-5tb8e "Sell"\n', agent]) assert.ok(isReference(text), text)
-  for (const text of [reports[0][0], 'It is done.\nAll of it.', 'see p-5tb8e and t-x2k9d', 'pensum:harbour/p-5tb8e "Sell" waits']) assert.ok(!isReference(text), text)
+  for (const text of [reports[4][0], 'pensum:harbour/p-5tb8e "Sell"\n', agent]) assert.ok(isReference(text), text)
+  for (const text of [reports[0][0], 'p-5tb8e', 'It is done.\nAll of it.', 'see p-5tb8e and t-x2k9d', 'pensum:harbour/p-5tb8e "Sell" waits']) assert.ok(!isReference(text), text)
 })
 
 test('ten thousand signs are read at once', () => {

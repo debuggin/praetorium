@@ -50,6 +50,8 @@ export function tokens(text: string, { projects, names }: Known): Token[] {
   const add = (from: number, length: number, ask: Ask, sure = false) => void found.push({ ...ask, from, to: from + length, text: text.slice(from, from + length), sure })
   const own = spans(text)
   for (const { from, to, named } of own) add(from, to - from, { what: 'named', named }, true)
+  // The titles and files beside them say more of the same things.
+  if (isReference(text)) return found
   // Within an address and a reference nothing is looked for again; a blank for each sign keeps all places.
   const blank = (all: { from: number; to: number }[], text: string) => all.reduce((rest, { from, to }) => rest.slice(0, from) + ' '.repeat(to - from) + rest.slice(to), text)
   const rest = blank([...own, ...[...text.matchAll(ADDRESS)].map((hit) => ({ from: hit.index, to: hit.index + hit[0].length }))], text)
@@ -129,9 +131,8 @@ export function certain<P extends { path: string; is_type: boolean }>(name: stri
   return places.filter(({ path, is_type }) => (is_type && partsOf(name) > 1) || [...(files.get(path) ?? [])].some((other) => other !== name))
 }
 
-/** Whether a text is nothing but what was copied in praetorium, one reference or a group, or an id alone. */
+/** Whether a text is nothing but what was copied in praetorium, one reference or a group. */
 export function isReference(text: string) {
-  if (/^[\w/-]+$/.test(text)) return true
   const ends = new Map(spans(text).map(({ from, to }) => [from, to]))
   let at = 0
   return ends.size > 0 && text.split('\n').every((line, n) => {

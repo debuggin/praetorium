@@ -21,6 +21,8 @@
 
   let q = $state('')
   let at = $state(0)
+  // What a pasted text names is listed, each thing once, in the order of the text.
+  let pasted = $state('')
   let parts = $state<Record<string, Part>>({})
   let dialog: HTMLDialogElement
   $effect(() => dialog.showModal())
@@ -36,6 +38,7 @@
   $effect(() => {
     const asked = q.trim()
     at = 0
+    missing = false
     if (asked.length < 2 || isLong) return void (parts = {})
     const stop = new AbortController()
     const timer = setTimeout(() => {
@@ -50,7 +53,7 @@
     return () => (clearTimeout(timer), stop.abort())
   })
   // What was copied in praetorium, or a sentence that names things, leads to them.
-  const all = $derived(named(q))
+  const all = $derived(named(pasted || q))
   const names = $derived(all.filter((one) => one.kind !== 'missing'))
   const lost = $derived(all.flatMap((one) => (one.kind === 'missing' ? [one.id] : [])))
   async function goTo(all: ReturnType<typeof named>) {
@@ -62,17 +65,12 @@
   let missing = $state(false)
   function paste(event: ClipboardEvent) {
     const text = (event.clipboardData?.getData('text') ?? '').replaceAll('\r\n', '\n').trim()
-    const all = named(text)
-    // What is not known is said first, so it stays here to be read.
-    if (isReference(text) && all.length && all.every((one) => one.kind !== 'missing')) return void goTo(all)
     // The box has one line: it shows the text in one, and the text itself is read as it is.
     event.preventDefault()
     document.execCommand('insertText', false, line(text))
     if (line(text) === q) pasted = text
   }
 
-  // What a pasted text names is listed, each thing once, in the order of the text.
-  let pasted = $state('')
   /** A whole text is only read for what it names; it is nothing to search for. */
   const isLong = $derived(!!pasted && (pasted.includes('\n') || pasted.length > 200))
   let spoken = $state.raw<Spoken[]>([])
@@ -115,11 +113,20 @@
       return { ...row, key, id: token.what === 'commit' ? token.text : row.id }
     }).sort((a, b) => (held.indexOf(a.key) + 1 || Infinity) - (held.indexOf(b.key) + 1 || Infinity) || 0),
   )
+  /** What opens all that is named: of a pasted text only when it is a copied group, or as long as its one thing is looked up. */
+  const together = $derived.by((): Row | null => {
+    const n = pasted && failed ? told.length : names.length
+    if (pasted ? !(n > 1 && isReference(pasted)) && !(n === 1 && !told.length) : !n) return null
+    return { key: 'named', id: n > 1 ? 'together' : 'id' in names[0] ? names[0].id.slice(0, 13) : names[0].kind, title: n > 1 ? `Open the ${n} things this names` : 'Open what this names', note: '' }
+  })
   const missed = $derived(pasted ? spoken.flatMap(({ token, answer }) => (answer.lost ? [token.text] : [])) : lost)
 
-  const shown = $derived(Object.keys(kinds).map((kind) => parts[kind]).filter(Boolean))
+  // What the text names stands above already.
+  const listed = $derived(new Set(pasted ? told.map((row) => row.thing) : []))
+  const shown = $derived(Object.keys(kinds).map((kind) => parts[kind]).filter(Boolean).map((part) => ({ ...part, rows: part.rows.filter((row) => !listed.has(row.thing)) })))
   const rows = $derived([
-    ...(pasted ? told : names.length ? [{ key: 'named', id: names.length === 1 ? 'id' in names[0] ? names[0].id.slice(0, 13) : names[0].kind : 'together', title: names.length === 1 ? 'Open what this names' : `Open the ${names.length} things this names`, note: '' } as Row] : []),
+    ...(together ? [together] : []),
+    ...(pasted ? told : []),
     ...shown.flatMap((part) => part.rows),
     ...(q.trim().length > 1 && !isLong ? [{ key: 'code', href: to('code', { pattern: q.trim() }), id: 'code', title: `Search the code for "${q.trim()}"`, note: '' }] : []),
   ])
@@ -159,7 +166,8 @@
     <div class="ask"><Icon name="search" /><input bind:value={q} oninput={() => (pasted = '')} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" />{#if q.trim().length >= 2 && !isLong}<Pin source={'search:' + q.trim()} />{/if}</div>
     {#if project}<h2 class="small lines">{project}</h2>{/if}
     <div class="scroll" role="listbox" aria-label="Found">
-      {#if pasted}{#each told as row (row.key)}{@render found(row)}{/each}{:else if names.length}{@render found(rows[0])}{/if}
+      {#if together}{@render found(together)}{/if}
+      {#if pasted}{#each told as row (row.key)}{@render found(row)}{/each}{/if}
       {#if missed.length}<p class="small wrong" role="alert">Not known here: {missed.join(', ')}</p>{/if}
       {#each failed as why (why)}<p class="quiet small wrong">{why}</p>{/each}
       {#if missing}<p class="quiet small wrong" role="alert">This names something that is not known on this machine.</p>{/if}
@@ -170,7 +178,7 @@
           {#each part.rows as row (row.key)}{@render found(row)}{/each}
         {/if}
       {:else}
-        {#if !pasted}<p class="tell">Tasks and memories are found by what they mean as well as by their words. A copied reference, one or a whole group, goes straight to what it names.{touch ? '' : ' Arrow keys choose, Enter opens. Outside this box the keys 1 to 9 change the view, j and k go through a list, and c copies a reference to what is chosen; Ctrl and Shift with a click choose several.'}</p>{/if}
+        {#if !pasted}<p class="tell">Tasks and memories are found by what they mean as well as by their words. Paste a copied reference, an id or a text from a chat, and all that it names is listed.{touch ? '' : ' Arrow keys choose, Enter opens. Outside this box the keys 1 to 9 change the view, j and k go through a list, and c copies a reference to what is chosen; Ctrl and Shift with a click choose several.'}</p>{/if}
       {/each}
       {#if rows.at(-1)?.key === 'code'}{@render found(rows.at(-1)!)}{/if}
     </div>
