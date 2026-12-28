@@ -140,9 +140,9 @@ class Data {
   nameOf(key: string, account: string | null) {
     return nameOf(this.homes, key, account)
   }
-  /** The app and the account. */
+  /** The app and the account as a text; parts/Account.svelte draws both. */
   accountOf(key: string, account: string | null) {
-    return `${app(key)}, ${this.nameOf(key, account)}`
+    return `${app(key)} (${this.nameOf(key, account)})`
   }
   /** The tone of an agent; none when it has ended. */
   toneOf(id: string) {

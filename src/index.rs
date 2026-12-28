@@ -48,8 +48,8 @@ CREATE TABLE used(at INTEGER, agent TEXT, model TEXT, fresh INTEGER NOT NULL, ca
 -- What an app last said of the limits of an account.
 CREATE TABLE allowance(app TEXT, account TEXT, name TEXT, minutes INTEGER, used REAL NOT NULL, until INTEGER, plan TEXT,
     at INTEGER NOT NULL, about TEXT, PRIMARY KEY(app, account, name, minutes)) WITHOUT ROWID;
--- As whom each account is signed in, as its app says.
-CREATE TABLE called(app TEXT, account TEXT, name TEXT NOT NULL, PRIMARY KEY(app, account)) WITHOUT ROWID;
+-- When the app of an account was asked last, and as whom one is signed in there, when it says so.
+CREATE TABLE called(app TEXT, account TEXT, at INTEGER NOT NULL, name TEXT, PRIMARY KEY(app, account)) WITHOUT ROWID;
 CREATE TABLE linked(id TEXT PRIMARY KEY, stamp TEXT NOT NULL, links TEXT NOT NULL) WITHOUT ROWID;
 ";
 
@@ -422,13 +422,18 @@ pub fn put_allowance(c: &Connection, app: App, account: &str, one: &Allowance) -
     Ok(())
 }
 
-/// When an app last told of the limits of an account.
-pub fn told_at(c: &Connection, app: App, account: &str) -> Result<Option<i64>> {
-    c.query_row("SELECT max(at) FROM allowance WHERE app = ?1 AND account = ?2", [app.key(), account], |r| r.get(0))
+/// When the app of an account was asked last.
+pub fn asked_at(c: &Connection, app: App, account: &str) -> Result<Option<i64>> {
+    c.query_row("SELECT at FROM called WHERE app = ?1 AND account = ?2", [app.key(), account], |r| r.get(0)).optional()
 }
 
-pub fn put_name(c: &Connection, app: App, account: &str, name: &str) -> Result<()> {
-    c.execute("INSERT OR REPLACE INTO called VALUES(?1, ?2, ?3)", [app.key(), account, name]).map(drop)
+/// Notes that an account was asked for, and as whom one is signed in there. A name that is not told now stays as it was.
+pub fn put_asked(c: &Connection, app: App, account: &str, at: i64, name: Option<&str>) -> Result<()> {
+    c.execute(
+        "INSERT INTO called VALUES(?1, ?2, ?3, ?4) ON CONFLICT(app, account) DO UPDATE SET at = excluded.at, name = coalesce(excluded.name, name)",
+        params![app.key(), account, at, name],
+    )
+    .map(drop)
 }
 
 /// As whom an account is signed in, when its app has said so.
@@ -436,6 +441,7 @@ pub fn name_of(c: &Connection, app: &str, account: &str) -> Result<Option<String
     c.prepare_cached("SELECT name FROM called WHERE app = ?1 AND account = ?2")?
         .query_row([app, account], |r| r.get(0))
         .optional()
+        .map(Option::flatten)
 }
 
 /// Puts what an app has just told of all limits of an account in the place of what was known of them.

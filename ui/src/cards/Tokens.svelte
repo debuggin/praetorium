@@ -79,13 +79,13 @@
     padding: 16px 20px;
   }
   .days input {
-    width: 2.6em;
+    width: 2em;
     padding: 0;
     border: 0;
     background: none;
     color: inherit;
     font: inherit;
-    text-align: right;
+    text-align: center;
   }
   .days:focus-within {
     border-color: var(--ink-3);

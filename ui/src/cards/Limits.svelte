@@ -53,7 +53,7 @@
       {#each accounts as one (one.key)}
         {const sum = $derived(spent(one.key))}
         <div class="account" aria-current={own === one.key || undefined}>
-          <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span>{app(one.app)}</span><span class="cut small quiet">{called(one) ?? data.nameOf(one.app, one.account)}</span></button>
+          <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span>{app(one.app).replace(/ Code$/, '')}</span><span class="cut small quiet">{called(one) ?? data.nameOf(one.app, one.account)}</span></button>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <span class="tokens" role="note" tabindex="0" data-tip={sum ? `${sum.told}\n${many(sum.answers, 'answer')}` : 'no answer recorded'}>{sum ? brief(sum.tokens) : usage.used ? '0' : ''}</span>
           {#each one.limits as limit (`${limit.name} ${limit.minutes}`)}
@@ -73,7 +73,7 @@
       {/each}
     </div>
   {:else}
-    <Nothing kind={usage.limits ? 'empty' : 'loading'} says={usage.limits && data.state ? 'No home folder of Claude, Codex or Antigravity was found on this machine.' : 'Looking which accounts there are'} />
+    <Nothing kind={usage.limits ? 'empty' : 'loading'} says={usage.limits && data.state ? 'No home folder of Claude Code, Codex or Antigravity was found on this machine.' : 'Looking which accounts there are'} />
   {/if}
 </Card>
 

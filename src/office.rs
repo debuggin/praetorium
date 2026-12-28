@@ -221,7 +221,7 @@ impl Office {
             // Also before this start of officina an account may have been asked a moment ago.
             for home in &homes {
                 if !asked.at.contains_key(&key(home))
-                    && let Some(at) = self.index.read(|c| index::told_at(c, home.app, &home.account))?
+                    && let Some(at) = self.index.read(|c| index::asked_at(c, home.app, &home.account))?
                 {
                     asked.at.insert(key(home), at);
                 }
@@ -233,15 +233,14 @@ impl Office {
                 let office = self.clone();
                 std::thread::spawn(move || {
                     let told = limits::ask(&home, &office.user, &office.data.join(limits::FOLDER));
-                    if let Some(name) = &told.name {
-                        // It is that of all homes that stand for this account.
-                        let homes = office.homes.read().unwrap().clone();
-                        let of = limits::accounts(&homes).into_iter().find(|one| one.iter().any(|own| own.path == home.path));
-                        for own in of.unwrap_or_default() {
-                            let _ = office.index.write(|c| index::put_name(c, own.app, &own.account, name));
-                        }
-                    }
-                    let told = told.limits.and_then(|all| {
+                    // The name is that of all homes that stand for this account.
+                    let homes = office.homes.read().unwrap().clone();
+                    let of = limits::accounts(&homes).into_iter().find(|one| one.iter().any(|own| own.path == home.path));
+                    let noted = office.index.write(|c| {
+                        let put = |own: &&Home| index::put_asked(c, own.app, &own.account, when::now(), told.name.as_deref());
+                        of.unwrap_or_default().iter().try_for_each(put)
+                    });
+                    let told = noted.map_err(|e| e.to_string()).and(told.limits).and_then(|all| {
                         let put = office.index.write(|c| index::put_allowances(c, home.app, &home.account, &all));
                         put.map_err(|e| e.to_string())
                     });

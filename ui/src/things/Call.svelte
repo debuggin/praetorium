@@ -40,7 +40,7 @@
     {#snippet facts()}{time(call.at)}{call.took !== null ? `, answered after ${lasting(call.took)}` : ''}{/snippet}
   </Head>
   <h2>Asked by</h2>
-  <div class="rows"><AgentLink id={call.agent} note="{model(call.model)}, {data.accountOf(call.app, call.account)}" /></div>
+  <div class="rows"><AgentLink id={call.agent} note={model(call.model)} account={{ app: call.app, account: call.account }} /></div>
   {#if named.tasks.length}<h2>Tasks it names</h2><div class="rows">{#each named.tasks as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
   {#if named.memories.length}<h2>Memories it names</h2><div class="rows">{#each named.memories as id (id)}<MemoryLink {id} />{/each}</div>{/if}
   <h2>What was asked</h2>

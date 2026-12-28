@@ -5,6 +5,7 @@
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
   import { lasting, line, many, model, step, when } from '../lib/words.ts'
+  import Account from './Account.svelte'
   import Glyph from './Glyph.svelte'
   import Hold from './Hold.svelte'
   import Mark from './Mark.svelte'
@@ -34,7 +35,7 @@
     </span>
     <span class="two home">
       <span class="cut">{model(agent.model)}</span>
-      <span class="small quiet app"><Mark name={agent.app} size={13} /><span class="cut">{data.accountOf(agent.app, agent.account)}</span></span>
+      <span class="small app"><Mark name={agent.app} size={13} /><Account of={agent.app} account={agent.account} /></span>
     </span>
     <span class="two last">
       <span class="cut" data-tip="Its last sign: {when(agent.updated, now)}">{!live ? when(agent.updated, now) : agent.updated ? `${agent.state === 'idle' ? 'idle' : 'silent'} ${lasting(now - agent.updated)}` : 'no sign yet'}</span>
@@ -71,6 +72,7 @@
     color: var(--ink-2);
   }
   .app {
+    color: var(--ink-2);
     display: flex;
     align-items: center;
     gap: 6px;
