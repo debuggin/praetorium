@@ -7,8 +7,8 @@ comes next and what holds it up, and how much of your subscriptions is left. If 
 or [Forma](https://github.com/debuggin/forma) to search your code, you also see every question they ask these three and every
 answer they get.
 
-It reads what the apps and tools already write down and changes none of it. It runs on your own machine and sends nothing
-anywhere; only to learn how much of your limits is left does it ask the apps, and they ask their makers. If you only ever run
+It runs on your own machine, reads what the apps and tools write down anyway, and changes none of it. It doesn't send any of
+that anywhere. To find out how much of your limits is left, it asks the apps, and they ask their makers. If you only ever run
 one agent and watch it work, you don't need Praetorium, because you're already looking at it.
 
 A *praetorium* was the commander's tent in a Roman camp, where the reports came in.
@@ -37,6 +37,16 @@ of this more slowly.
 
 ## What it shows
 
+**Agents.** You see who is at work, in which command, and how long each has been silent, with the longest silence at the top.
+Click an agent and you see its prompt and what it is doing right now. None of this needs the three tools.
+
+<!-- picture: agents -->
+
+**Usage.** You see how busy your machine is and which agents keep it busy, how much of each subscription is used, and where
+the tokens went. This doesn't need them either.
+
+<!-- picture: usage -->
+
 **Calls.** Every question an agent asks one of the three tools appears the moment it's asked. A point runs along the line of
 that tool at the top of the page, and the call lands in the list with who asked and what the answer was.
 
@@ -60,16 +70,17 @@ which tasks rest on it.
 You don't need all three. Without one of the tools, or without one of the apps, everything else works in full. Only its own
 view is empty, and says in one line what is missing and where to add it.
 
-There is more in [Using Praetorium](docs/using-it.md), such as the load of your machine and which agent causes it, the
-history of all calls, and [boards](docs/boards.md) for a second screen. It also works [on your phone](docs/other-devices.md).
+There is more in [Using Praetorium](docs/using-it.md), such as how fast the work is going, what an agent was told in reply to
+a question last week, and [boards](docs/boards.md) for a second screen. It also works [on your phone](docs/other-devices.md).
 
 ## Why Praetorium exists
 
 I run a lot of AI agents, and for the longest time the hard part was getting them to use anything I gave them. They forgot
 what I had decided, so we built Tabula. They lost track of their own work, so we built Pensum. They changed functions without
 asking who calls them, so we built Forma. Each of those was a fight, and each has a readme of its own with the casualties in
-it. Then, rather to my surprise, it worked. The agents looked things up, claimed their tasks and searched before they cut,
-and I sat in front of a humming machine without the faintest idea what any of them were doing.
+it. Then, rather to my surprise, it worked. The agents looked things up, claimed their tasks and searched before they cut. By
+then there were more than a dozen of them at work at once, each deep in a conversation of its own, and I sat in front of a
+humming machine without the faintest idea what any of them were doing.
 
 So I did what every manager does who can't see the work, and asked for status updates. I asked what everybody was on, and
 whether that was still the most important thing, and then I asked again, because by the time an agent had put down its work,
@@ -77,39 +88,39 @@ looked into it and written me a tidy report, the report was about the past. I co
 or a slow one. Worst of all, I couldn't tell when something had got stuck, because an agent that is stuck doesn't complain.
 From where I sat, it looked exactly like one that was thinking hard.
 
-What really annoyed me is that nobody had been hiding anything. Every one of these apps writes down everything its agents do,
-line by line, on my own disk. Pensum knows who has claimed what, and what waits for it. I had been interrupting my agents all
-day to ask them for things that were lying in a folder.
+What really annoyed me is that nobody had been hiding anything. My agents run in Claude Code, Codex and Antigravity, and all
+three write down everything an agent does, line by line, on my own disk. Pensum knows who has claimed what, and what waits
+for it. I had been interrupting my agents all day to ask them for things that were lying in a folder.
 
-Fine, then somebody just had to read that folder out to me. We built a page that did, and for the first time I could see all
-of them at once. I could also see that the page couldn't add. It gave me an enormous number of tokens, with its parts listed
-neatly underneath, and the parts came to many times the whole. My review was "that math aint mathing". There was an
-explanation, of course, because there always is: the big number left out whatever had come from the cache. I didn't want an
-explanation, I wanted a sum.
+Fine, then somebody just had to read that folder out to me. I had my agents build a page that did, and for the first time I
+could see all of them at once. I could also see that the page couldn't add. It gave me an enormous number of tokens, with its
+parts listed neatly underneath, and the parts came to many times the whole. My review was "that math aint mathing". There was
+an explanation, of course, because there always is: the big number left out whatever had come from the cache. I didn't want
+an explanation, I wanted a sum.
 
 We fixed the sum, and then my agents started to help. All I wanted was to paste something from a chat into the normal search
 box, and what I got was an entire new page for pasted messages. I asked for my name to be hidden in screenshots, and they
 went on a rampage of disguising things, as if I were going into witness protection, until the pages were a hell of a mess. I
-wanted the thing on the little second screen on my desk, and it refused to be shown inside any other program, for my own
-safety, which nobody had asked for and which ruled out precisely that screen. Then one day I opened the home page and found a
-different one, with everything I used to see at a glance now several clicks deep. I was having a window built so that I could
-see what my agents were up to, and the one thing I couldn't see was what they were up to with the window.
+wanted the thing on the little second screen on my desk, which shows web pages inside a program of its own, and Praetorium
+refused to be shown inside any other program. That was for my own safety, which nobody had asked for, and it ruled out
+precisely that screen. Then one day I opened the home page and found a different one, with everything I used to see at a
+glance now several clicks deep. I was having a window built so that I could see what my agents were up to, and the one thing
+I couldn't see was what they were up to with the window.
 
 So we started taking things away. The page for messages went, and the search box takes a paste. The disguise became a plain
-search and replace, because it's for screenshots, dude. The protection went as well, since my little screen had never been
-the enemy. My agents may still have ideas about Praetorium, and some of them are good, but I hear about them before anything
-changes underneath me.
+search and replace, because it's for screenshots, dude. The ban on being shown inside other programs went as well, since my
+little screen had never been the enemy. I also got my home page back. My agents may still have ideas about Praetorium, and
+some of them are good, but I hear about them before anything changes underneath me.
 
 What is left is a window, and a window doesn't have opinions. Praetorium won't tell you that an agent is stuck, because it
 can't know that. It tells you that this one has been silent for fourteen minutes, in this command, and puts whoever has been
 silent longest at the top. Whether that's a hard problem or a hung build is for you to find out, but at least you know which
 door to knock on.
 
-And then the work took off. On 27 December my agents finished 40 tasks, and on the 28th it was 87 by half past eight in the
-evening. That's two days and not a trend, and the first of them is missing its small hours, because the records only begin
-that morning. Tabula, Pensum and Forma also got better on that second day, so the window can't have all the credit. But I
-didn't have to ask anybody for those numbers. Whether we're having a fast day or a slow one is now a graph I can look at, and
-nobody has to put down their work to tell me about the past.
+And then the work took off. On 27 December, the first day we have records of and not quite a whole one, my agents finished 40
+tasks. On the 28th, with all four tools at work, it was 87 by half past eight in the evening. I didn't have to ask anybody
+for those numbers. Whether we're having a fast day or a slow one is now a graph I can look at, and nobody has to put down
+their work to tell me about the past.
 
 What we took away from all this:
 
@@ -132,15 +143,16 @@ What we took away from all this:
 
 ## Build and test
 
-`cargo test` runs the tests of the program, and `npm run check && npm test` in `ui` those of the pages. The tests of the
-pages in a browser need Google Chrome and the two programs that the first line builds:
+`cargo test` tests the program, and `npm run check && npm test` in the folder `ui` tests the code of the pages. Another set
+of tests clicks through the pages in a real browser. It needs Google Chrome, and you have to build Praetorium and its example
+first:
 
 ```sh
 cargo build --bin praetorium --example harbour
 cd ui && npm run test:browser
 ```
 
-All tests use an invented harbour that sells ferry tickets. You can walk around in it too, without any agents or tools of
+All tests run on an invented harbour that sells ferry tickets. You can walk around in it too, without any agents or tools of
 your own: `cargo run --example harbour -- demo` builds it in the folder `demo` and tells you how to start Praetorium on it.
 
 ## Origin and licence
