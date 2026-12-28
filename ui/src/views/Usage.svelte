@@ -19,11 +19,12 @@
   <div class="half high"><Limits /></div>
   <div class="wide"><Tokens /></div>
   {#each ['model', 'project', 'task', 'agent'] as const as by (by)}<div class="half high"><Spent {by} /></div>{/each}
-  <p class="wide small quiet note">
-    A program counts to the agent that started it, directly or through others. Subagents of Claude Code run inside their main agent, and what they start counts there.
-    Tokens are those that the apps recorded with each answer. An answer that stands in several records counts once. A task has those of the agent that had claimed it, and of the agents that one started, to within five minutes.
-    Limits are what the apps themselves tell when officina asks them; none is worked out from tokens, since the makers do not publish how.
-  </p>
+  <div class="wide small quiet notes">
+    <p>A program counts to the agent that started it, directly or through others. Subagents of Claude Code run inside their main agent, and what they start counts there.</p>
+    <p>Tokens are those that the apps recorded with each answer. An answer that stands in several records counts once.</p>
+    <p>A task has those of the agent that had claimed it, and of the agents that one started, to within five minutes.</p>
+    <p>Limits are what the apps themselves tell when officina asks them; none is worked out from tokens, since the makers do not publish how.</p>
+  </div>
 </div>
 
 <style>
@@ -55,9 +56,10 @@
   .wide {
     grid-column: 1 / -1;
   }
-  .note {
-    max-width: 90ch;
-    padding: 0 4px 12px;
+  .page > .notes {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    gap: 8px 32px;
+    padding: 0 20px 12px;
   }
   @container place (max-width: 1180px) {
     .low {
