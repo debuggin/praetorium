@@ -474,11 +474,19 @@ fn a_running_an_idle_and_an_ended_agent() {
     // The command that printed its id comes after what the running program itself says about who started it.
     assert_eq!(seen.agent(REFUNDS)["agent"]["parent"], NIGHT);
 
+    drop(seen);
     drop(holder.stdin.take());
     holder.wait().unwrap();
     let seen = look(&folder, &harbour, Some(&mut watch));
     assert_eq!(seen.agent(REFUNDS)["agent"]["state"], "ended");
     assert_eq!(seen.agent(REFUNDS)["agent"]["doing"], json!([]));
+    assert_eq!(seen.agent(REFUNDS)["agent"]["parent"], NIGHT);
+
+    // Only the program that ended could tell us this. Read all the files again without it.
+    seen.index.write(|c| c.execute_batch("PRAGMA user_version = 6")).unwrap();
+    drop(seen);
+    let rebuilt = look(&folder, &harbour, None);
+    assert_eq!(rebuilt.agent(REFUNDS)["agent"]["parent"], NIGHT);
 }
 
 #[test]
