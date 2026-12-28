@@ -49,7 +49,7 @@
 <Card title="How much of each account is used" whole>
   {#if accounts.length}
     <div class="accounts">
-      {#each accounts as one (one.key)}
+      {#each accounts as one, i (i)}
         {const sum = $derived(spent(one.key))}
         <div class="account" aria-current={own === one.key || undefined}>
           <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span>{app(one.app).replace(/ Code$/, '')}</span><span class="cut small quiet">{data.nameOf(one.app, one.account)}</span></button>

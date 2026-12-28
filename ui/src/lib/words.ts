@@ -48,7 +48,7 @@ export function nameOf(homes: Home[], key: string, account: string | null) {
   if (!account || account === '?') return 'account unknown'
   const own = homes.find((home) => home.app === key && home.homes.includes(account))
   if (!own?.called) return own?.account ?? account
-  return homes.some((home) => home !== own && home.app === key && home.called === own.called) ? `${own.called}, ${own.account}` : own.called
+  return homes.some((home) => home.account !== own.account && home.app === key && home.called === own.called) ? `${own.called}, ${own.account}` : own.called
 }
 export const model = (name: string | null) => name ?? 'model unknown'
 /** The model of an agent. One that has none and made no call has had no answer from any model, which is nothing unknown. */

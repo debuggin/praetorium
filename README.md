@@ -54,8 +54,11 @@ with that tab as you move between views. Other tabs can show the original names 
 Officina substitutes invented names before it sends the data, including text in commands, paths, search results and
 copied references. It looks for mail addresses, the home folder's last name, the system login, the name and mail address
 Git reports, the computer name, app accounts and their folders, and local network addresses. It matches names as whole
-words, ignoring case, so a login of `ed` leaves `editor` alone. An alias stays the same while Officina runs. The network
-menu shows example links and a matching QR code. Pair a device in an ordinary tab first.
+words, ignoring case, so a login of `ed` leaves `editor` alone. All accounts share the same stand-ins. Use an ordinary
+tab to filter by account or pair a device. The network menu in pictures shows example links and a matching QR code.
+
+To hide other names, add a `[private]` table to `settings.toml` with one replacement per line, for example
+`"pier.harbour.example" = "machine"` and `"localhost.harbour.example" = "localhost"`. It starts empty.
 
 Check the picture before sharing it. Private mode leaves project names, unrelated people's names, secrets it doesn't
 know about and anything you type into a box or the address bar in view. It can miss fragments and unusual spellings.

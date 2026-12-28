@@ -177,17 +177,7 @@ async fn only_who_may(
 }
 
 /// All answers that can contain the user's data pass here, including errors from the request extractors.
-async fn picture(site: Site, pictures: Pictures, mut request: Request, next: Next) -> Result<Response, ()> {
-    let uri = request.uri();
-    // Only requests with filters can carry names back. In particular the live stream keeps its query.
-    if uri.query().is_some_and(|query| query.contains('&')) {
-        let names = pictures.lock().await;
-        let mut query = form_urlencoded::Serializer::new(String::new());
-        for (key, value) in form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes()) {
-            query.append_pair(&key, &names.original(&value));
-        }
-        *request.uri_mut() = format!("{}?{}", uri.path(), query.finish()).parse().map_err(|_| ())?;
-    }
+async fn picture(site: Site, pictures: Pictures, request: Request, next: Next) -> Result<Response, ()> {
     let response = next.run(request).await;
     let (mut parts, body) = response.into_parts();
     let Some(kind) = parts.headers.get(header::CONTENT_TYPE) else { return Ok(Response::from_parts(parts, body)) };

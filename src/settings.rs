@@ -21,6 +21,8 @@ pub struct Settings {
     pub claude: Vec<PathBuf>,
     pub codex: Vec<PathBuf>,
     pub antigravity: Vec<PathBuf>,
+    /// Extra names and their stand-ins for pictures.
+    pub private: std::collections::HashMap<String, String>,
     /// Where a tool listens and with which token, when no agent's settings say so.
     pub pensum: Option<Place>,
     pub tabula: Option<Place>,

@@ -681,7 +681,6 @@ version = "0.1.0"
 dependencies = [
  "aho-corasick",
  "axum",
- "form_urlencoded",
  "getrandom 0.3.4",
  "memchr",
  "notify",

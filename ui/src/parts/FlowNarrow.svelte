@@ -171,7 +171,7 @@
   <!-- The names in it answer to the keyboard. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
   <svg {width} height={H} role="group" aria-label="Calls by account, model and tool" onclick={tap}>
-    {#each bands as band (band.id)}
+    {#each bands as band, i (i)}
       <g data-band={band.id} class={{ out: lit && !fits(band.way, lit), lit: lit && fits(band.way, lit) }}><path d={band.path} />{#if band.fire}<path d={band.fire} class="fresh" />{/if}</g>
     {/each}
     <!-- All bars first: a long name can cross the bar of another column. -->

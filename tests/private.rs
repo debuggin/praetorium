@@ -16,7 +16,8 @@ use std::time::Duration;
 const PERSONAL: &str = r#"Ed emailed the editor from /home/WREN72 and C:\Users\wReN72\.CLAUDE-NIGHT.
 {"command":"cd C:\\Users\\Wren72\\.claude-night"} At DOCK-PC, MáRIN Tide uses Mate+Fares@jetty.example,
 boatman@pier.example and SKIPPER39, 192.168.57.25:8000, 10.15.5.32, 172.29.1.49, [fd01:af::1].
-Version 10.2.3 on p-5tb8e. In /home/Wren72/.codex/ and C:\Users\Wren72\.claude\."#;
+Version 10.2.3 on p-5tb8e. In /home/Wren72/.codex/ and C:\Users\Wren72\.claude\.
+Visit PIER.berth.example and localhost.berth.example."#;
 const NEEDLES: &[&str] = &[
     "wren72",
     "claude-night",
@@ -25,6 +26,7 @@ const NEEDLES: &[&str] = &[
     "mate+fares",
     "boatman",
     "skipper39",
+    "berth.example",
     "192.168.57.25",
     "10.15.5.32",
     "172.29.1.49",
@@ -70,7 +72,8 @@ fn every_answer() {
     let tools = desk(harbour.now, &harbour.project);
     let home = |name: &str| format!("'{}'", harbour.user.join(name).display());
     let settings = format!(
-        "claude = [{}, {}]\ncodex = [{}]\n{}",
+        "claude = [{}, {}]\ncodex = [{}]\n{}\
+         [private]\n'pier.berth.example' = 'machine'\n'localhost.berth.example' = 'localhost'\n",
         home(".claude"),
         home(".claude-night"),
         home(".codex"),
@@ -206,9 +209,12 @@ fn every_answer() {
     assert_eq!(hits(&get(&agent, false).1), NEEDLES.len());
     let hidden = json(&agent, true);
     let prompt = hidden["agent"]["prompt"].as_str().unwrap();
-    let example = prompt.split(" uses ").nth(1).unwrap().split(',').next().unwrap();
-    let found = json(&format!("/api/search/agents?q={example}"), true);
-    assert!(found.as_array().is_some_and(|all| all.iter().any(|one| one["id"] == MAIN)), "search by displayed mail");
+    assert!(prompt.starts_with(r"username emailed the editor from /home/username and C:\Users\username\.account."));
+    assert!(prompt.contains("At MACHINE, User uses username@localhost,\nusername@localhost and username, "));
+    assert!(prompt.ends_with("Visit machine and localhost."));
+    assert_eq!(json("/api/search/agents?q=username@localhost", true), json!([]));
+    let found = json("/api/search/agents?q=Mate%2BFares@jetty.example", false);
+    assert!(found.as_array().is_some_and(|all| all.iter().any(|one| one["id"] == MAIN)), "search by mail");
     assert!(prompt.contains("Version 10.2.3"), "three numbers are not a network address");
     assert!(prompt.contains("p-5tb8e"), "a task id is not a name");
     assert!(!prompt.contains(".codex/") && !prompt.contains(".claude\\"), "account directories");
@@ -221,19 +227,26 @@ fn every_answer() {
         assert!(status >= 400 && hits(&plain) > 0);
         assert_eq!(get(path, true).0, status);
     }
-    // An account choice, and the app/account choice from the usage chart, are sent back as displayed.
+    // Private names are for display only. In ordinary mode each folder still filters its own agents and usage.
     let homes = json("/api/agents", true)["homes"].clone();
     let original = json("/api/agents", false);
-    assert_ne!(homes[0]["account"], homes[1]["account"]);
+    assert_eq!(homes.as_array().unwrap().len(), 3);
+    assert_eq!(homes[0]["called"], "username@localhost");
+    assert_eq!(homes[1]["called"], "username");
+    assert_eq!(json("/api/agents?account=account", true)["total"], 0);
+    assert_eq!(json("/api/used?account=claude/account", true)["whole"]["answers"], 0);
+    let usage = json("/api/used", false);
     for (index, home) in homes.as_array().unwrap().iter().enumerate() {
-        let account = home["account"].as_str().unwrap();
+        assert_eq!(home["account"], "account");
+        assert_eq!(home["homes"], json!(["account"]));
         let real = original["homes"][index]["account"].as_str().unwrap();
-        assert_ne!(real, account);
-        let count = json(&format!("/api/agents?account={account}"), true)["total"].clone();
+        assert_ne!(real, "account");
+        let count = json(&format!("/api/agents?account={real}"), false)["total"].clone();
         assert_eq!(count, home["agents"]);
         let app = home["app"].as_str().unwrap();
-        let used = |folder: &str, private| json(&format!("/api/used?account={app}/{folder}"), private);
-        assert_eq!(used(account, true)["whole"], used(real, false)["whole"]);
+        let key = format!("{app}/{real}");
+        let row = usage["account"]["all"].as_array().unwrap().iter().find(|one| one["name"] == key).unwrap();
+        assert_eq!(json(&format!("/api/used?account={key}"), false)["whole"], row["sum"]);
     }
     for private in [false, true] {
         let mut response = http.get(url(&address("/api/news", private))).call().unwrap();

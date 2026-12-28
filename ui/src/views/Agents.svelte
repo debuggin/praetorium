@@ -76,7 +76,7 @@
     const parts: Part[] = [{ key: '', name: 'All homes', count: sum(data.homes), on: !filter.app, pick: () => choose() }]
     for (const [key, homes] of Map.groupBy(data.homes, (home) => home.app)) {
       parts.push({ key, name: app(key), mark: key, count: sum(homes), on: filter.app === key && !filter.account, pick: () => choose(key) })
-      for (const home of homes) parts.push({ key: `${key}/${home.account}`, name: data.nameOf(key, home.account), short: true, depth: 2, count: home.agents, on: filter.app === key && filter.account === home.homes.join('|'), pick: () => choose(key, home.homes.join('|')) })
+      for (const [i, home] of homes.entries()) parts.push({ key: `${key}/${i}`, name: data.nameOf(key, home.account), short: true, depth: 2, count: home.agents, on: filter.app === key && filter.account === home.homes.join('|'), pick: () => choose(key, home.homes.join('|')) })
     }
     return [{ name: 'Homes', parts }]
   })

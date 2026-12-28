@@ -1,4 +1,4 @@
-//! Names for pictures. Only private requests use this table. An alias can come back in a filter or a path.
+//! One-way substitutions for pictures, only on private requests.
 use crate::homes::App;
 use crate::network::{self, Network};
 use crate::office::Office;
@@ -23,51 +23,46 @@ static LAN: LazyLock<Regex> = LazyLock::new(|| {
 
 #[derive(Default)]
 pub struct Names {
-    // A spelling as found on the machine, and its replacement. Keys are folded so the same name always looks the same.
-    known: HashMap<String, (String, String)>,
+    known: HashMap<String, String>,
     words: Option<Regex>,
-    addresses: HashMap<String, (String, String)>,
-}
-
-fn app(name: &str) -> bool {
-    App::ALL.iter().any(|one| one.key() == name)
+    addresses: HashMap<String, String>,
 }
 
 impl Names {
-    fn add(&mut self, name: &str, kind: &str) {
+    fn add(&mut self, name: &str, stand_in: &str) {
         let name = name.trim();
-        if name.is_empty() {
-            return;
-        }
-        let key = name.to_lowercase();
-        let n = self.known.len() + 1;
-        if let std::collections::hash_map::Entry::Vacant(place) = self.known.entry(key) {
-            place.insert((name.to_owned(), format!("{kind}{n:02}")));
+        if !name.is_empty()
+            && let std::collections::hash_map::Entry::Vacant(place) = self.known.entry(name.to_lowercase())
+        {
+            place.insert(stand_in.into());
             self.words = None;
         }
     }
 
     fn login(&mut self, name: &str) {
-        self.add(name.split_once('@').map_or(name, |(login, _)| login), "river");
+        self.add(name.split_once('@').map_or(name, |(login, _)| login), "username");
     }
 
     /// The name and address in effect here, including settings that Git includes from other files.
     fn machine(&mut self, office: &Office) -> rusqlite::Result<()> {
+        for (name, stand_in) in &office.settings.private {
+            self.add(name, stand_in);
+        }
         if let Some(user) = office.user.file_name() {
-            self.add(&user.to_string_lossy(), "river");
+            self.add(&user.to_string_lossy(), "username");
         }
         for key in ["USER", "USERNAME", "LOGNAME"] {
             if let Ok(user) = std::env::var(key) {
-                self.add(&user, "river");
+                self.add(&user, "username");
             }
         }
         for host in [sysinfo::System::host_name().ok(), std::env::var("COMPUTERNAME").ok(), std::env::var("HOSTNAME").ok()]
             .into_iter()
             .flatten()
         {
-            self.add(&host, "studio");
+            self.add(&host, "MACHINE");
             if let Some((short, _)) = host.split_once('.') {
-                self.add(short, "studio");
+                self.add(short, "MACHINE");
             }
         }
         let mut git = Command::new("git");
@@ -75,8 +70,10 @@ impl Names {
         std::os::windows::process::CommandExt::creation_flags(&mut git, windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
         if let Ok(out) = git.args(["config", "--null", "--get-regexp", r"^user\.(name|email)$"]).output() {
             for pair in String::from_utf8_lossy(&out.stdout).split('\0') {
-                if let Some((_, name)) = pair.split_once('\n') {
-                    self.login(name);
+                match pair.split_once('\n') {
+                    Some(("user.name", name)) => self.add(name, "User"),
+                    Some(("user.email", mail)) => self.login(mail),
+                    _ => {}
                 }
             }
         }
@@ -85,15 +82,15 @@ impl Names {
                 if !ip.is_loopback() && !ip.is_unspecified() {
                     let address = ip.to_string();
                     let alias = self.address(&address);
-                    self.known.insert(address.clone(), (address, alias));
+                    self.known.insert(address, alias);
                 }
             }
         }
         // A home that has gone may still be named in the history.
         office.index.read(|c| {
-            let mut old = c.prepare("SELECT DISTINCT account FROM agent ORDER BY account")?;
+            let mut old = c.prepare("SELECT DISTINCT account FROM agent")?;
             for name in old.query_map([], |row| row.get::<_, String>(0))? {
-                self.add(&name?, "harbour");
+                self.add(&name?, "account");
             }
             Ok(())
         })
@@ -107,12 +104,12 @@ impl Names {
             *self = machine;
         }
         for home in office.homes.read().unwrap().iter() {
-            self.add(&home.account, "harbour");
+            self.add(&home.account, "account");
             if let Some(folder) = home.path.file_name() {
-                self.add(folder.to_string_lossy().trim_start_matches('.'), "harbour");
+                self.add(folder.to_string_lossy().trim_start_matches('.'), "account");
             }
             if let Some((_, parent)) = home.account.split_once(" in ") {
-                self.add(parent, "harbour");
+                self.add(parent, "account");
             }
         }
         office
@@ -121,7 +118,7 @@ impl Names {
                 let mut called = c.prepare_cached("SELECT account, name FROM called")?;
                 let mut rows = called.query([])?;
                 while let Some(row) = rows.next()? {
-                    self.add(row.get_ref(0)?.as_str()?, "harbour");
+                    self.add(row.get_ref(0)?.as_str()?, "account");
                     if let Some(name) = row.get::<_, Option<String>>(1)? {
                         self.login(&name);
                     }
@@ -146,23 +143,13 @@ impl Names {
         let n = self.addresses.len() + 1;
         self.addresses
             .entry(real.to_lowercase())
-            .or_insert_with(|| {
-                let alias = if real.contains('@') {
-                    format!("sailor{n:02}@example.org")
-                } else if real.contains(':') {
-                    format!("2001:db8::{n:x}")
-                } else {
-                    format!("192.0.2.{n}")
-                };
-                (real.to_string(), alias)
-            })
-            .1
+            .or_insert_with(|| if real.contains(':') { format!("2001:db8::{n:x}") } else { format!("192.0.2.{n}") })
             .clone()
     }
 
     fn text(&mut self, text: &mut String, field: &str) {
         if text.contains('@')
-            && let Cow::Owned(changed) = MAIL.replace_all(text, |m: &Captures| self.address(&m[0]))
+            && let Cow::Owned(changed) = MAIL.replace_all(text, "username@localhost")
         {
             *text = changed;
         }
@@ -175,13 +162,13 @@ impl Names {
         if let Cow::Owned(changed) = words.replace_all(text, |m: &Captures| {
             let key = m[0].to_lowercase();
             // An app's public name is also its default account. Keep the app, hide the folder and the account.
-            if app(&key) && !matches!(field, "account" | "homes" | "called") {
+            if App::ALL.iter().any(|one| one.key() == key) && !matches!(field, "account" | "homes" | "called") {
                 let before = &text[..m.get(0).unwrap().start()];
                 if !before.ends_with(['.', '/', '\\']) {
                     return m[0].to_string();
                 }
             }
-            self.known.get(&key).map_or_else(|| m[0].to_string(), |(_, alias)| alias.clone())
+            self.known.get(&key).cloned().unwrap_or_else(|| m[0].to_string())
         }) {
             *text = changed;
         }
@@ -204,16 +191,5 @@ impl Names {
             Value::String(text) => self.text(text, field),
             _ => {}
         }
-    }
-
-    /// The browser can send a displayed folder back alone, among several accounts, or inside a path.
-    pub fn original(&self, value: &str) -> String {
-        let mut original = value.to_owned();
-        for (name, alias) in self.known.values().chain(self.addresses.values()) {
-            if !alias.starts_with("samplelink") && original.contains(alias) {
-                original = original.replace(alias, name);
-            }
-        }
-        original
     }
 }
