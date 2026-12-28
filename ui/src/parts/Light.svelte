@@ -7,7 +7,12 @@
     { key: 'light', name: 'Light' },
     { key: 'dark', name: 'Dark' },
   ]
-  let set = $state(localStorage.getItem('theme') ?? 'system')
+  // What was chosen is remembered under this name. Under `theme` the first version wrote light or dark by itself, which nobody
+  // had chosen.
+  const KEPT = 'light-or-dark'
+  localStorage.removeItem('theme')
+  const kept = localStorage.getItem(KEPT)
+  let set = $state(ways.some(({ key }) => key === kept) ? kept! : 'system')
   const machine = matchMedia('(prefers-color-scheme: light)')
   let light = $state(machine.matches)
   $effect(() => {
@@ -21,8 +26,7 @@
   let menu: HTMLDivElement
   function choose(key: string) {
     set = key
-    if (key === 'system') localStorage.removeItem('theme')
-    else localStorage.setItem('theme', key)
+    localStorage.setItem(KEPT, key)
     menu.hidePopover()
   }
   const name = $derived(ways.find(({ key }) => key === set)!.name)
