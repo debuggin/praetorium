@@ -19,6 +19,9 @@ pub struct Whole {
     pub source: Option<String>,
     pub links: Vec<Memory>,
     pub history: Vec<Event>,
+    /// Why it holds no more, when it was replaced or forgotten, and by which it was replaced.
+    pub gone: Option<String>,
+    pub newer: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -102,6 +105,8 @@ pub fn whole(answer: &str) -> Option<Whole> {
         return None;
     }
     let (place, rest) = rest.split_once('\n')?;
+    // `harbour gone since then`
+    let (place, is_gone) = place.split_once(" gone since ").map_or((place, false), |(place, _)| (place, true));
     let (created, mut rest) = rest.split_once('\n').unwrap_or((rest, ""));
     let mut source = None;
     if let Some(after) = rest.strip_prefix("source: ") {
@@ -130,7 +135,12 @@ pub fn whole(answer: &str) -> Option<Whole> {
             (None, _) => {}
         }
     }
+    let gone = events.iter().rev().filter(|_| is_gone).map(|event| event.what.as_str());
+    let gone = gone.clone().find(|what| what.starts_with("replaced by ") || what.starts_with("forgotten"));
+    let newer = gone.and_then(|what| what.strip_prefix("replaced by ")?.split_whitespace().next()).map(str::to_string);
     Some(Whole {
+        gone: gone.map(str::to_string),
+        newer,
         memory: Memory { id: id.into(), place: place.into(), text: text.into(), near: None },
         created: created.trim_start_matches("created ").into(),
         source,
@@ -167,5 +177,20 @@ mod tests {
         assert_eq!((whole.memory.text.as_str(), whole.source.as_deref()), ("Paint it.\nTwice.", Some("a talk")));
         assert_eq!(whole.links[0].id, "t-bbbbb");
         assert_eq!(whole.history[0].old_text.as_deref(), Some("Paint\nit once."));
+        assert_eq!((whole.gone, whole.newer), (None, None));
+    }
+
+    #[test]
+    fn a_memory_that_holds_no_more_says_which_one_does() {
+        let gone = |what: &str| {
+            let text = format!(
+                "{FENCED}t-aaaaa harbour gone since 2026-01-03T10:00:00+00:00\ncreated 2026-01-01T10:00:00+00:00\nPaint it.\n\nHistory:\n2026-01-03T10:00:00+00:00 {what}\n</tabula-stored-data>"
+            );
+            whole(&text).unwrap()
+        };
+        let replaced = gone("replaced by t-bbbbb | he said so");
+        assert_eq!((replaced.memory.place.as_str(), replaced.newer.as_deref()), ("harbour", Some("t-bbbbb")));
+        let forgotten = gone("forgotten | no pier any more");
+        assert_eq!((forgotten.gone.as_deref(), forgotten.newer), (Some("forgotten | no pier any more"), None));
     }
 }

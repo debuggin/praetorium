@@ -6,13 +6,14 @@
   import { many, when } from '../lib/words.ts'
   import CallRow from '../parts/CallRow.svelte'
   import Copy from '../parts/Copy.svelte'
+  import Glyph from '../parts/Glyph.svelte'
   import Head from '../parts/Head.svelte'
   import MemoryLink from '../parts/MemoryLink.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Rich from '../parts/Rich.svelte'
   import TaskRow from '../parts/TaskRow.svelte'
 
-  type Whole = { memory: Memory; created: string; source: string | null; links: Memory[]; history: { at: string; what: string; old_text: string | null }[] }
+  type Whole = { memory: Memory; created: string; source: string | null; links: Memory[]; gone: string | null; newer: string | null; history: { at: string; what: string; old_text: string | null }[] }
   let { id }: { id: string } = $props()
   const known = $derived(data.memoryById.get(id))
   const whole = thing<Whole>(() => `memory/${encodeURIComponent(id)}`, () => ({}), () => known)
@@ -33,6 +34,10 @@
   <Nothing kind="failed" says={whole.wrong} />
 {:else}
   <Head line={() => write.memory({ id, place, text })} {id} title={place === 'global' ? 'Memory for all projects' : `Memory of ${place}`} {ways} />
+  {#if whole.is?.gone}
+    <p class="bar gone"><Glyph state="closed" /><span>It holds no more: <Rich text={whole.is.gone} /></span></p>
+    {#if whole.is.newer}<h2>What holds instead</h2><div class="rows newer"><MemoryLink id={whole.is.newer} /></div>{/if}
+  {/if}
   <p class="says"><Rich {text} /></p>
   <p class="small quiet">{#if whole.is}Saved {when(Date.parse(whole.is.created))}{whole.is.source ? `, from: ${whole.is.source}` : ''}{:else}&nbsp;{/if}</p>
   {#if resting.length}<h2 class="copies">{many(resting.length, 'item')} {resting.length === 1 ? 'rests' : 'rest'} on it<Copy all={() => resting.map(write.task)} n={resting.length} says="items resting on {id}" /></h2><div class="rows">{#each resting as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
@@ -48,6 +53,10 @@
 {/if}
 
 <style>
+  .gone,
+  .newer {
+    margin-bottom: 14px;
+  }
   .says {
     margin-bottom: 12px;
     font-size: 16px;
