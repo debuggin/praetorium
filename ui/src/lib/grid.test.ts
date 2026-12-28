@@ -37,7 +37,7 @@ for (const [w, h] of [[2560, 720], [1080, 1920], [1366, 768], [390, 844]])
       assert.ok(same(by(cards, c.source, [0, 0], size, corner), cards), 'where it was taken up everything is as it was')
     }
     let more = add(cards, 'task:p-abcde', size, units[size])
-    // On a phone two halves of a row would be too narrow to read, and all rows are taken.
+    // On a phone two halves of a row would be too narrow to read, and all rows are taken: there Auto finds the room.
     assert.equal(!!more, size !== 'narrow')
     for (let n = 0; more && n <= 144; n++) {
       check(more)

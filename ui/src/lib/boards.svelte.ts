@@ -1,4 +1,5 @@
-import { add, alone, land, onward, preset, same, shape, titles, unitOf, type Held, type Shape, type Unit } from './grid.ts'
+import { added, auto } from './auto.ts'
+import { alone, land, onward, preset, same, shape, titles, unitOf, type Held, type Shape, type Unit } from './grid.ts'
 import { glide, type Box } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
 import { roomOn, type Screen } from './screens.ts'
@@ -53,7 +54,7 @@ class Boards {
 
   async put(board: Board, make = false) {
     const size = shapeFor(board)
-    const cards = add(board.cards ?? preset(size), this.pin, size, unitFor(board))
+    const cards = added(board.cards ?? preset(size), this.pin, size, unitFor(board))
     if (!cards) throw new Error('No room on this board. Make a card smaller or take one off.')
     await this.save(make ? null : board, { ...board, cards, shelf: board.shelf.filter((s) => s !== this.pin) })
     this.pin = ''
@@ -78,6 +79,9 @@ class Boards {
 
   /** Chooses the screen to lay the board out for; null is this window. */
   lay(screen: Screen | null) {
+    // What was said of the size before is said in the outline as well.
+    this.warning = ''
+    if (this.below) this.below.warning = ''
     if (this.draft) this.draft = { ...this.draft, screen }
   }
 
@@ -188,7 +192,17 @@ class Boards {
 
   add(source: string): void {
     if (this.below) return this.below.add(source)
-    this.change(add(this.cards, source, this.shape, this.unit))
+    this.change(added(this.cards, source, this.shape, this.unit))
+  }
+
+  /** The cards take places and sizes by themselves, so that they fill the board. */
+  auto(): void {
+    if (this.below) return this.below.auto()
+    const cards = auto(this.cards, this.unit)
+    if (cards) return this.change(cards)
+    const { screen } = (this.over ?? this).draft ?? {}
+    this.warning = `These ${this.cards.length} cards cannot all be read ${screen ? 'on ' + screen.name : 'in this window'}. Take some off or choose a larger size.`
+    this.#tell()
   }
   ready = $state(false)
   error = $state('')

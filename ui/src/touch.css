@@ -182,8 +182,8 @@
     white-space: normal;
   }
   /* A card is as high as what it says, and a long list scrolls within it: its last rows fade, so that one sees it goes on.
-     Its name is whole. */
-  #app .stand:has(> .scroll > :is(.hold, .row)) {
+     Its name is whole. On a board it is as high as the board has it. */
+  #app .stand:not(.tile .stand):has(> .scroll > :is(.hold, .row)) {
     height: auto;
     min-height: 0;
     max-height: 480px;

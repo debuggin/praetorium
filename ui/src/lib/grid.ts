@@ -32,7 +32,7 @@ export const unitOf = (width: number, height: number): Unit => [(width + 12) / 1
 /** The least size of a card, in points and so on every screen the same: below it the names in a list are cut after a word or
     two, and a number and its graph no longer stand beside each other. */
 export const LEAST = [250, 160]
-const least = (unit: Unit) => LEAST.map((points, n) => Math.min(12, Math.ceil((points + 12) / unit[n])))
+export const least = (unit: Unit) => LEAST.map((points, n) => Math.min(12, Math.ceil((points + 12) / unit[n])))
 
 /** Try the original size first, then smaller rectangles. Among equal areas, move the shortest distance. */
 function nearest(card: Card, taken: Card[], unit: Unit) {
@@ -68,7 +68,7 @@ export function land(cards: Card[], held: Held): Card[] {
   return (held.corner ? stretch : carry)(cards, card, held)
 }
 
-const legal = (cards: Card[]) =>
+export const legal = (cards: Card[]) =>
   cards.every((c, n) => c.x >= 0 && c.y >= 0 && c.x + c.w <= 12 && c.y + c.h <= 12 && fits(c, cards.slice(n + 1)))
 const holds = (c: Card, [x, y]: [number, number]) => c.x <= x && x < c.x + c.w && c.y <= y && y < c.y + c.h
 

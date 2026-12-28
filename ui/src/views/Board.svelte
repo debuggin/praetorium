@@ -103,6 +103,7 @@
   /* Where it will lie when it is let go. */
   .landing { z-index: -1 }
   .landing .sheet { border: 1px solid var(--line-strong); background: var(--well) }
+  .body { overflow: clip; border-radius: inherit }
   .body[inert] :global(.stand > header) { visibility: hidden }
   .body[inert] :global(.content) { opacity: 0.7 }
   .warning {

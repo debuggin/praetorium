@@ -11,6 +11,7 @@
 {#if boards.draft && !outlined}
   <span class="hint cut quiet">Drag or use arrow keys to move and resize</span>
   <Size />
+  <button class="pill" data-tip="All cards take places and sizes that fill the board" disabled={!boards.cards.length} onclick={() => boards.auto()}>Auto</button>
   <button class="pill" popovertarget="tray">Add card</button>
   <div class="menu card" id="tray" popover bind:this={tray}>
     {#each available as source (source)}
