@@ -138,7 +138,7 @@ for (const device of ['mouse', 'touch', 'keyboard']) {
       assert.equal(await button('Move Agents').count(), 0)
       await use('Arrange')
       await use('Take off Agents')
-      assert.equal(await rectangle(), null)
+      assert.equal(await page.locator('.tile.crew').count(), 0)
       await use('Add card')
       await use('Agents')
       assert.ok(await rectangle())
