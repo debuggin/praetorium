@@ -47,10 +47,15 @@ fn identities(homes: &[String], users: &[String], hosts: &[String]) -> AhoCorasi
         #[cfg(windows)]
         patterns.push(ansi(s));
     };
-    for home in homes.iter().filter(|s| !s.is_empty()) {
-        add(home);
-        add(&home.replace('\\', "/"));
-        add(&home.replace('\\', r"\\"));
+    // The home may be /root, which is also the start of the /roots route.
+    for home in homes {
+        let home = home.trim_end_matches(['/', '\\']);
+        if !home.is_empty() {
+            add(&format!("{home}\0"));
+            add(&format!("{home}\\"));
+            add(&format!("{}/", home.replace('\\', "/")));
+            add(&format!("{}\\\\", home.replace('\\', r"\\")));
+        }
     }
     // Common words such as "root" and "build" are evidence only in an identity field or path.
     for name in users.iter().chain(hosts) {
@@ -83,6 +88,7 @@ fn names(keys: &[&str]) -> Vec<String> {
     keys.iter().filter_map(|key| env::var(key).ok()).filter(|name| !name.is_empty()).collect()
 }
 
+/// Look in the executable for this profile, leaving the local debugger files alone.
 #[test]
 fn program_keeps_no_builder_identity() {
     let home = officina::settings::home().unwrap();
@@ -100,17 +106,19 @@ fn program_keeps_no_builder_identity() {
     }
 }
 
+/// A match must survive a different encoding, alignment or spelling of the same path.
 #[test]
 fn recognises_native_and_rust_paths_and_distinguishes_names_from_words() {
-    let home = r"C:\Users\Été ici";
     let check = identities(
-        &[home.into(), r"C:\Users\ETEICI~1".into()],
+        &["/root".into(), r"C:\Users\Été ici".into(), r"C:\Users\ETEICI~1".into()],
         &["root".into(), "marin47".into()],
         &["build".into(), "jetty-72".into()],
     );
-    assert!(!check.is_match(b"root of the build tree"));
+    assert!(!check.is_match(b"root of the build tree, /api/roots"));
     for sample in [
-        home,
+        "/root/.cargo",
+        "/root\0",
+        r"C:\Users\Été ici\.cargo",
         "C:/Users/Été ici/.cargo",
         r"c:\USERS\ETEICI~1\src",
         "marin47",
