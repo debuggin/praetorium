@@ -105,7 +105,8 @@ impl Tools {
         }
         let name = tool.name();
         let seat = self.seats.read().unwrap().get(&tool).cloned();
-        let seat = seat.ok_or_else(|| Refusal::Away(format!("No address of {name} is known. The file settings.toml can name one.")))?;
+        let seat =
+            seat.ok_or_else(|| Refusal::Away(format!("No address of {name} is known. The file settings.toml can name one.")))?;
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": call, "arguments": arguments}});
         let mut request = self
             .http

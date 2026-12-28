@@ -36,6 +36,11 @@ pub struct Office {
 impl Office {
     pub fn open(user: PathBuf, data: PathBuf) -> Result<Arc<Self>, String> {
         std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
+        // It holds what agents were asked, so no other user of the machine may look into it. On Windows the usual place
+        // is closed to others already.
+        #[cfg(unix)]
+        std::fs::set_permissions(&data, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .map_err(|e| format!("{}: {e}", data.display()))?;
         let settings = Settings::read(&data)?;
         let index = Index::open(&data).map_err(|e| format!("{}: {e}", data.join("index.db").display()))?;
         let named = homes::named_by(|name| std::env::var(name).ok());
