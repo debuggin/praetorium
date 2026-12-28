@@ -42,7 +42,12 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
       const differ: string[] = []
       try {
         for (const [name, address] of Object.entries(STILL)) {
-          const [was, is] = await Promise.all(both.map(async ({ page, go }) => (await go(address), page.screenshot())))
+          await Promise.all(both.map(({ go }) => go(address)))
+          // Landing predates the Boards entry. Compare everything else in the same places.
+          const link = 'nav a.way[href="#/board"]'
+          if (!(await both[0].page.locator(link).count()) && await both[1].page.locator(link).count())
+            await both[1].page.addStyleTag({ content: link + ' { display: none }' })
+          const [was, is] = await Promise.all(both.map(({ page }) => page.screenshot()))
           const count = was.equals(is) ? 0 : await points(both[0].page, was, is)
           if (!count) continue
           const at = join(kept, `${name.replace(/\W+/g, '-')}-${width}-${theme}`)
