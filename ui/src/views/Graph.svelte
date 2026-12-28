@@ -9,6 +9,7 @@
   import { write } from '../lib/reference.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
   import { many } from '../lib/words.ts'
+  import { visits } from '../lib/store.ts'
   import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
   import Graph, { type Dot, type Line } from '../parts/Graph.svelte'
@@ -22,10 +23,10 @@
   let graph = $state<Graph>()
   const by = $derived(route.ask('by') || 'order')
   const ROOT = 'graph-root'
-  let rootLast = $state(localStorage.getItem(ROOT) === 'last')
+  let rootLast = $state(visits.getItem(ROOT) === 'last')
   function placeRoot(last: boolean) {
     rootLast = last
-    localStorage.setItem(ROOT, last ? 'last' : 'first')
+    visits.setItem(ROOT, last ? 'last' : 'first')
   }
   const kind = $derived(by === 'memories' ? 'memory' : 'task')
   const project = $derived(route.ask('project'))
