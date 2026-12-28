@@ -61,7 +61,7 @@ test('a longer strand takes longer, at the same even pace, and the eye can follo
       await page.locator('.loom i').waitFor()
       await page.locator('.loom i').waitFor({ state: 'detached' })
       const [one] = await seen()
-      assert.deepEqual(one, { far: strand, long: (strand / 300) * 1000, even: true, ended: true })
+      assert.deepEqual(one, { far: strand, long: (strand / 360) * 1000, even: true, ended: true })
       long.push(one.long)
     } finally {
       await context.close()
@@ -73,12 +73,16 @@ test('a longer strand takes longer, at the same even pace, and the eye can follo
 test('calls that come in behind each other all run their whole way, beside each other', async () => {
   const { page, context, come, seen, strand } = await strands(1200)
   try {
+    // Each is held on its way until all have come, or on a slow machine the first would have ended before the last begins.
+    await page.evaluate(() => addEventListener('animationstart', ({ target }) => (target as Element).matches('.loom i') && (target as Element).getAnimations()[0].pause()))
+    const held = (count: number) => page.waitForFunction((count) => [...document.querySelectorAll('.loom i')].filter((one) => one.getAnimations()[0]?.playState === 'paused').length === count, count)
     await come('pensum')
-    await page.waitForTimeout(400)
+    await held(1)
     await come('pensum', 'tabula')
-    await page.waitForTimeout(400)
+    await held(3)
     await come('forma')
-    assert.equal(await page.locator('.loom i').count(), 4)
+    await held(4)
+    await page.evaluate(() => { for (const one of document.querySelectorAll('.loom i')) one.getAnimations()[0].play() })
     await page.waitForFunction(() => !document.querySelector('.loom i'))
     const all = await seen()
     assert.equal(all.length, 4)

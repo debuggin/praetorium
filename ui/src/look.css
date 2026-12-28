@@ -52,7 +52,7 @@
   --travel: 320ms;
   --ease: cubic-bezier(0.25, 0.8, 0.2, 1);
   /* So many pixels a second a point runs along a strand, evenly, so that the eye can go with it: a longer one takes longer. */
-  --strand: 300;
+  --strand: 360;
 }
 [data-theme='light'] {
   color-scheme: light;
