@@ -196,14 +196,15 @@ function one(
   const next = new Map<number, number[]>(part.map((n) => [n, []]))
   for (const e of edges) next.get(pairs[e][0])!.push(pairs[e][1])
   // Walk out from the root in either picture. The work itself always runs to the right.
-  const first = how === 'order', last = how === 'last'
+  const first = how === 'order', rootLast = how === 'last'
   const into = new Set(edges.map((e) => pairs[e][1]))
-  const walk = last ? new Map<number, number[]>(part.map((n) => [n, []])) : next
-  if (last) for (const e of edges) walk.get(pairs[e][1])!.push(pairs[e][0])
+  const walk = rootLast ? new Map<number, number[]>(part.map((n) => [n, []])) : next
+  if (rootLast) for (const e of edges) walk.get(pairs[e][1])!.push(pairs[e][0])
+  const roots = rootLast ? part.filter((n) => !next.get(n)!.length) : first ? part.filter((n) => !into.has(n)) : []
   const column = new Map<number, number>()
   const seen = new Map<number, 1 | 2>()
   const order: number[] = []
-  for (const root of first || last ? [...part.filter((n) => last ? !next.get(n)!.length : !into.has(n)), ...part] : part) {
+  for (const root of roots.length ? [...roots, ...part] : part) {
     if (seen.has(root)) continue
     const path: [number, number][] = [[root, 0]]
     seen.set(root, 1)
@@ -220,13 +221,13 @@ function one(
       }
     }
   }
-  if (!last) order.reverse()
+  if (!rootLast) order.reverse()
   const rank = new Map(order.map((n, k) => [n, k]))
   const limit = Math.ceil(Math.sqrt(part.length))
   const rows: number[] = []
   for (const n of order) {
     let own = column.get(n) ?? 0
-    if (last) {
+    if (rootLast) {
       while (rows[own] >= limit) own++
       rows[own] = (rows[own] ?? 0) + 1
     }
@@ -270,10 +271,14 @@ function one(
     const through: Spot[] = []
     let last = spots.get(a)!
     for (let c = column.get(a)! + 1; c < column.get(b)!; c++) {
-      const between = spot(-1, first ? 0 : 6)
-      columns[c].push(between)
+      // Links from the same item can share the way through a long step until they part.
+      let between = first ? last.after.find((s) => s.n < 0) : undefined
+      if (!between) {
+        between = spot(-1, first ? 0 : 6)
+        columns[c].push(between)
+        join(last, between)
+      }
       through.push(between)
-      join(last, between)
       last = between
     }
     if (column.get(a) !== column.get(b)) join(last, spots.get(b)!)
@@ -290,8 +295,7 @@ function one(
   const number = (spots: Spot[]) => spots.forEach((spot, k) => (spot.place = k))
   columns.forEach(number)
   for (let sweep = 0; sweep < 10; sweep++) {
-    // In the order graph, sort from the work towards the root first. Many chains share that one neighbour.
-    const down = sweep % 2 === (first ? 1 : 0)
+    const down = sweep % 2 === 0
     for (const spots of down ? columns : columns.toReversed()) {
       // Neighbours are in the next column, so this column can hold its own sort keys.
       for (const spot of spots) {
@@ -333,7 +337,8 @@ function one(
   }
   const widths = columns.map((spots) => Math.max(0, ...spots.map((spot) => (spot.n < 0 ? 0 : nodes[spot.n].w))))
   const lefts: number[] = []
-  widths.reduce((left, width, c) => (lefts.push(left), left + width + (within.has(c + 1) ? 24 : gap)), 0)
+  // Even within one step the curve needs 18 at either end.
+  widths.reduce((left, width, c) => (lefts.push(left), left + width + (within.has(c + 1) ? 36 : gap)), 0)
   const top = Math.min(...columns.flat().map((spot) => spot.y))
   let bottom = 0
   columns.forEach((spots, c) => {
@@ -350,7 +355,8 @@ function one(
   for (const [e, through] of passing) {
     if (!through.length) continue
     // Cross a column between cards. The curves on either side stay in the gaps.
-    ways[e] = Float64Array.from(through.flatMap((spot) => first ? [spot.x - nodes[part[0]].w / 2, spot.y, spot.x + nodes[part[0]].w / 2, spot.y] : [spot.x, spot.y + spot.h / 2]))
+    const half = nodes[part[0]].w / 2
+    ways[e] = Float64Array.from(through.flatMap((spot) => first ? [spot.x - half, spot.y, spot.x + half, spot.y] : [spot.x, spot.y + spot.h / 2]))
     if (column.get(pairs[e][0])! > column.get(pairs[e][1])!) ways[e] = turned(ways[e]!)
   }
   return { width: right, height: bottom }

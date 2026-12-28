@@ -37,12 +37,18 @@ test('many short chains use the width of the picture, one block for each step', 
     nodes.push(box(`a${i}`), box(`b${i}`))
     edges.push({ from: 'root', to: `a${i}` }, { from: `a${i}`, to: `b${i}` })
   }
-  const { x, y, width, height } = lay({ kind: 'order', nodes, edges })
+  const { x, y, width, height, ways } = lay({ kind: 'order', nodes, edges })
   assert.ok(width > height, `${width} by ${height}`)
   const first = [...new Set(x.filter((_, n) => n % 2 === 1))].sort((a, b) => a - b)
   const next = Math.min(...x.filter((_, n) => n > 0 && n % 2 === 0))
   assert.ok(first.length > 1)
   assert.ok(next - first.at(-1)! > first[1] - first[0], 'more space between steps than inside one')
+  // Every intervening column is crossed horizontally in a gap between cards.
+  for (const way of ways) for (let k = 0; way && k < way.length; k += 4) {
+    assert.equal(way[k + 2] - way[k], 100)
+    assert.equal(way[k + 1], way[k + 3])
+    for (let n = 0; n < nodes.length; n++) if (x[n] === way[k]) assert.ok(way[k + 1] < y[n] || way[k + 1] > y[n] + 30)
+  }
   for (let n = 1; n < nodes.length; n += 2) assert.ok(x[0] + 100 < x[n] && x[n] + 100 < x[n + 1])
   for (let a = 0; a < nodes.length; a++)
     for (let b = 0; b < a; b++) assert.ok(Math.abs(x[a] - x[b]) >= 100 || Math.abs(y[a] - y[b]) >= 30)
