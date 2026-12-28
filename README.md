@@ -128,8 +128,8 @@ copied to the volume before opening.
 On Windows, Git Bash hands the launch to WSL. From WSL itself, set `OFFICINA_HOME` to the Windows home as WSL sees it.
 For limits, sign in to the Linux apps in WSL first. Officina shares their folders (`~/.claude`, `~/.codex`,
 numbered accounts and `~/.gemini`) writable as your WSL user so the apps can renew their sign-ins. It reads their
-conversations too. Recreate the container after adding accounts or updating the programs in `~/.local/bin`.
-These are mounted read-only, so an update needs no image build.
+conversations too. WSL's `~/.claude.json` settings and the programs in `~/.local/bin` are mounted read-only.
+Recreate the container after adding accounts or updating programs. No image rebuild is needed.
 
 To match Windows records to WSL subscriptions, leave the Windows copy running on 8790 for the first start and
 use another `OFFICINA_PORT` for Docker. The volume keeps the account names the apps reported. Unidentified

@@ -51,6 +51,10 @@ if [ "$system" = windows ]; then
     [ -d "$dir" ] && [ ! -L "$dir" ] || continue
     set -- "$@" --mount "type=bind,src=$dir,dst=/apps/${dir##*/}"
   done
+  # The default Claude account keeps the settings used by auth status beside its folder.
+  if [ -f "$HOME/.claude.json" ] && [ ! -L "$HOME/.claude.json" ]; then
+    set -- "$@" --mount "type=bind,src=$HOME/.claude.json,dst=/apps/.claude.json,readonly"
+  fi
   for app in claude codex agy; do
     file=$HOME/.local/bin/$app
     [ -x "$file" ] || continue
