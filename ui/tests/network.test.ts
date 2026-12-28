@@ -21,7 +21,8 @@ for (const [width, height] of [[1920, 950], [1366, 480], [1000, 400], [390, 844]
   test(`${width} by ${height}: one address, one code in the middle, and all buttons within reach`, async () => {
     const phone = Math.min(width, height) < 400 && width < 900
     // Only the machine itself sees the box.
-    const { page, wrong, go, close } = await still(browser, dist, { viewport: { width, height }, isMobile: phone, hasTouch: phone }, 'dark', 'http://127.0.0.1/')
+    const host = phone ? '[::1]' : '127.0.0.1'
+    const { page, wrong, go, close } = await still(browser, dist, { viewport: { width, height }, isMobile: phone, hasTouch: phone }, 'dark', `http://${host}/`)
     try {
       await page.route('**/api/network', (route) => route.fulfill({ json: { listen: 'all', wrong: null, links } }))
       await go('#/start')

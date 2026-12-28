@@ -18,6 +18,7 @@ rusqlite = { version = "0.44", features = ["blob", "bundled"] }
 rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+socket2 = "0.6"
 sysinfo = { version = "0.40", default-features = false, features = ["network", "system"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }

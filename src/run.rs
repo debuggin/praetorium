@@ -5,7 +5,7 @@ use crate::office::Office;
 use crate::settings;
 use crate::web::{self, Site};
 use serde::{Deserialize, Serialize};
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,8 +16,20 @@ use tokio::sync::Notify;
 struct Running {
     port: u16,
     #[serde(default)]
+    ipv6: bool,
+    #[serde(default)]
     url: Option<String>,
     secret: String,
+}
+
+impl Running {
+    fn local(&self) -> SocketAddr {
+        if self.ipv6 { (Ipv6Addr::LOCALHOST, self.port).into() } else { (Ipv4Addr::LOCALHOST, self.port).into() }
+    }
+
+    fn address(&self) -> String {
+        self.url.clone().unwrap_or_else(|| format!("http://{}", self.local()))
+    }
 }
 
 fn places() -> Result<(PathBuf, PathBuf), String> {
@@ -34,7 +46,7 @@ fn http() -> ureq::Agent {
 /// The one that runs, if one does. What a crashed one left behind answers to nobody.
 fn running(data: &Path) -> Option<Running> {
     let running: Running = serde_json::from_slice(&std::fs::read(data.join("running.json")).ok()?).ok()?;
-    let mut answer = http().get(format!("http://127.0.0.1:{}/api/hello", running.port)).call().ok()?;
+    let mut answer = http().get(format!("http://{}/api/hello", running.local())).call().ok()?;
     answer.body_mut().read_to_string().ok()?.contains("\"officina\"").then_some(running)
 }
 
@@ -65,7 +77,7 @@ pub fn start(mut open: Open) -> Result<(), String> {
         open = Open::Board(board.id);
     }
     if let Some(running) = running(&data) {
-        let url = running.url.unwrap_or_else(|| format!("http://127.0.0.1:{}", running.port));
+        let url = running.address();
         println!("Officina runs already at {url}");
         open.show(&data, &url);
         return Ok(());
@@ -107,12 +119,12 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Resu
             None
         }
     });
-    let running = Running { port, url, secret: secret.clone() };
+    let running = Running { port, ipv6: network.local.is_ipv6(), url, secret: secret.clone() };
     keep(&file, &serde_json::to_vec(&running).unwrap_or_default()).map_err(|e| format!("{}: {e}", file.display()))?;
-    let url = running.url.unwrap_or_else(|| format!("http://127.0.0.1:{port}"));
+    let url = running.address();
     println!("Officina is at {url}\nCtrl+C or `officina stop` ends it.");
     if let Some(wrong) = network.wrong() {
-        println!("Only this machine can reach it. {wrong}");
+        println!("{wrong}");
     }
     office.start(only);
     open.show(&office.data, &url);
@@ -133,10 +145,10 @@ pub fn stop() -> Result<(), String> {
         println!("Officina does not run.");
         return Ok(());
     };
-    let url = format!("http://127.0.0.1:{}/api/stop", running.port);
+    let url = format!("http://{}/api/stop", running.local());
     http().post(url).header("officina-secret", &running.secret).send_empty().map_err(|e| format!("it does not stop: {e}"))?;
     for _ in 0..50 {
-        if std::net::TcpStream::connect((Ipv4Addr::LOCALHOST, running.port)).is_err() {
+        if std::net::TcpStream::connect(running.local()).is_err() {
             println!("Officina has ended.");
             return Ok(());
         }

@@ -106,7 +106,7 @@ async fn only_who_may(
     } else if ends.tls {
         vec![https.as_ref().unwrap().authority(port)]
     } else if ends.here() {
-        vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")]
+        vec![format!("127.0.0.1:{port}"), format!("[::1]:{port}"), format!("localhost:{port}")]
     } else {
         let name = sysinfo::System::host_name().unwrap_or_default().to_lowercase();
         let mut names = vec![ends.at.to_string(), format!("{name}:{port}"), format!("{name}.local:{port}")];

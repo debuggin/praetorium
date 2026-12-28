@@ -8,7 +8,7 @@ use officina::office::Office;
 use officina::settings::Listen;
 use officina::web::{Site, site};
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -25,13 +25,17 @@ pub struct Served {
 impl Served {
     /// Starts on what the folder holds. With port 0 the system chooses one.
     pub fn new(folder: &Path, port: u16) -> Self {
+        Self::on(folder, port, OUTSIDE)
+    }
+
+    pub fn on(folder: &Path, port: u16, all: Ipv4Addr) -> Self {
         std::fs::create_dir_all(folder).unwrap();
         if !folder.join("settings.toml").exists() {
             std::fs::write(folder.join("settings.toml"), "find = false\n").unwrap();
         }
         let office = Office::open(folder.into(), folder.into()).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let (door, network) = runtime.block_on(network::open(folder, Some(port), &office.settings, OUTSIDE)).unwrap();
+        let (door, network) = runtime.block_on(network::open(folder, Some(port), &office.settings, all)).unwrap();
         let stop = Arc::new(tokio::sync::Notify::new());
         let site = site(Site { office: office.clone(), network: network.clone(), secret: "known".into(), stop });
         runtime.spawn(async move { axum::serve(door, site).await });
@@ -56,8 +60,8 @@ pub fn ask(port: u16, request: &str, headers: &[(&str, &str)]) -> (u16, String) 
     ask_at(HERE, port, request, headers)
 }
 
-pub fn ask_at(address: Ipv4Addr, port: u16, request: &str, headers: &[(&str, &str)]) -> (u16, String) {
-    let mut stream = TcpStream::connect((address, port)).unwrap();
+pub fn ask_at(address: impl Into<IpAddr>, port: u16, request: &str, headers: &[(&str, &str)]) -> (u16, String) {
+    let mut stream = TcpStream::connect((address.into(), port)).unwrap();
     let headers: String = headers.iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
     write!(stream, "{request} HTTP/1.1\r\n{headers}Content-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
     // One that streams is asked only for how it begins.

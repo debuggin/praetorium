@@ -1,6 +1,6 @@
 //! Where officina listens: on this machine alone, or on all its addresses, for the devices that have the key.
 //!
-//! What comes to 127.0.0.1 can only come from the machine itself. Every other connection counts as another device: it
+//! What comes to 127.0.0.1 or ::1 on loopback comes from the machine itself. Every other connection counts as another device: it
 //! needs the key, and it is cut when the key changes or when only Loopback is left.
 
 use crate::https::Https;
@@ -10,13 +10,13 @@ use axum::extract::connect_info::Connected;
 use axum::serve::{IncomingStream, Listener};
 use serde_json::{Value, json};
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
@@ -28,6 +28,7 @@ const KEY: usize = 16;
 /// The setting as it stands, and the key.
 pub struct Network {
     pub port: u16,
+    pub(crate) local: IpAddr,
     pub(crate) https: Option<Arc<Https>>,
     pub(crate) lan_https: Option<Arc<Https>>,
     pub(crate) published: Vec<Ipv4Addr>,
@@ -42,18 +43,26 @@ pub struct Network {
 struct Now {
     listen: Listen,
     key: Option<String>,
+    opened: Opened,
+}
+
+struct Opened {
+    v4: bool,
+    v6: bool,
     wrong: Option<String>,
 }
 
-type Order = (Listen, oneshot::Sender<io::Result<()>>);
+type Order = (Listen, oneshot::Sender<Result<Opened, String>>);
 
 /// Takes in the connections, wherever it listens at the moment.
 pub struct Door {
     port: u16,
     all: Ipv4Addr,
     gateway: Option<IpAddr>,
-    here: Option<TcpListener>,
-    everywhere: Option<TcpListener>,
+    // Docker's forwarded loopback port (or the separate address used by tests) stays open across switches.
+    separate: Option<TcpListener>,
+    v4: Option<TcpListener>,
+    v6: Option<TcpListener>,
     https: Option<Arc<Https>>,
     lan_https: Option<Arc<Https>>,
     handshakes: JoinSet<Option<(Line, Ends)>>,
@@ -61,8 +70,7 @@ pub struct Door {
     orders: mpsc::Receiver<Order>,
 }
 
-/// Opens the door on 127.0.0.1, and on `all` as well when that is the setting. That it cannot be opened there is said
-/// and ends nothing.
+/// In the program, `all` is the wildcard and we listen on both families. Tests may restrict it to one IPv4 address.
 pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4Addr) -> Result<(Door, Arc<Network>), String> {
     // Docker forwards the host's 127.0.0.1 to a separate port. Even the gateway needs a key on the LAN port.
     let published = std::env::var("OFFICINA_PUBLISH").ok();
@@ -85,21 +93,23 @@ pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4
         .map(str::parse)
         .collect::<Result<Vec<Ipv4Addr>, _>>()
         .map_err(|e| e.to_string())?;
-    let here = match port {
-        Some(port) if gateway.is_some() => {
-            let local = port.checked_add(1).ok_or("No port left for Docker loopback")?;
-            TcpListener::bind((all, local)).await.map_err(|e| e.to_string())?
-        }
-        Some(port) => {
-            TcpListener::bind((HERE, port)).await.map_err(|e| format!("port {port}, which settings.toml names: {e}"))?
-        }
-        // Another program may have the usual one.
-        None => match TcpListener::bind((HERE, settings::PORT)).await {
+    let mut port_number = port.unwrap_or(settings::PORT);
+    let mut here = if gateway.is_some() {
+        let local = port_number.checked_add(1).ok_or("No port left for Docker loopback")?;
+        Some(TcpListener::bind((all, local)).await.map_err(|e| e.to_string())?)
+    } else if port.is_none() || port_number == 0 || !all.is_unspecified() {
+        let listener = match TcpListener::bind((HERE, port_number)).await {
             Ok(listener) => listener,
-            Err(_) => TcpListener::bind((HERE, 0)).await.map_err(|e| e.to_string())?,
-        },
+            Err(_) if port.is_none() => TcpListener::bind((HERE, 0)).await.map_err(|e| e.to_string())?,
+            Err(e) => return Err(e.to_string()),
+        };
+        port_number = listener.local_addr().map_err(|e| e.to_string())?.port();
+        Some(listener)
+    } else {
+        None
     };
-    let port = if gateway.is_some() { port.unwrap() } else { here.local_addr().map_err(|e| e.to_string())?.port() };
+    let port = port_number;
+    let separate = if gateway.is_some() || !all.is_unspecified() { here.take() } else { None };
     let (ordering, orders) = mpsc::channel(1);
     let cut = watch::Sender::new(());
     let listen = settings.network;
@@ -114,30 +124,34 @@ pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4
         port,
         all,
         gateway,
-        here: Some(here),
-        everywhere: None,
+        separate,
+        v4: here,
+        v6: None,
         https: https.clone(),
         lan_https: lan_https.clone(),
         handshakes: JoinSet::new(),
         cut: cut.clone(),
         orders,
     };
+    let opened = door.turn(Listen::Loopback).map_err(|why| format!("port {port}: {why}"))?;
+    let local = if opened.v4 { IpAddr::V4(HERE) } else { IpAddr::V6(Ipv6Addr::LOCALHOST) };
     let key =
         std::fs::read_to_string(key_file(data)).ok().filter(|key| key.len() == KEY && key.bytes().all(|b| SIGNS.contains(&b)));
     let network = Network {
         port,
+        local,
         https,
         lan_https,
         published,
         data: data.into(),
-        now: Mutex::new(Now { listen: Listen::Loopback, key, wrong: None }),
+        now: Mutex::new(Now { listen: Listen::Loopback, key, opened }),
         changing: Mutex::new(()),
         cut,
         orders: ordering,
     };
     if listen == Listen::All {
         let opened = match network.need_key() {
-            Ok(()) => door.turn(listen).await.map_err(|e| e.to_string()),
+            Ok(()) => door.turn(listen),
             Err(why) => Err(why),
         };
         network.became(listen, opened);
@@ -158,29 +172,32 @@ impl Network {
         let opened = turned.is_ok();
         self.became(listen, turned);
         if opened && let Err(why) = settings::keep_listen(&self.data, listen) {
-            self.now.lock().unwrap().wrong = Some(format!("This is not saved for the next start. {why}"));
+            self.now.lock().unwrap().opened.wrong = Some(format!("This is not saved for the next start. {why}"));
         }
     }
 
-    fn turn(&self, listen: Listen) -> Result<(), String> {
+    fn turn(&self, listen: Listen) -> Result<Opened, String> {
         if listen == Listen::All {
             self.need_key()?;
         }
         let (done, heard) = oneshot::channel();
         self.orders.blocking_send((listen, done)).map_err(|e| e.to_string())?;
-        heard.blocking_recv().map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+        heard.blocking_recv().map_err(|e| e.to_string())?
     }
 
-    fn became(&self, listen: Listen, turned: Result<(), String>) {
+    fn became(&self, listen: Listen, turned: Result<Opened, String>) {
         let mut now = self.now.lock().unwrap();
-        now.wrong = turned.err().map(|why| format!("{listen:?} could not be opened: {why}"));
-        if now.wrong.is_none() {
-            now.listen = listen;
+        match turned {
+            Ok(opened) => {
+                now.listen = listen;
+                now.opened = opened;
+            }
+            Err(why) => now.opened.wrong = Some(format!("{listen:?} could not be opened: {why}")),
         }
     }
 
     pub fn wrong(&self) -> Option<String> {
-        self.now.lock().unwrap().wrong.clone()
+        self.now.lock().unwrap().opened.wrong.clone()
     }
 
     pub(crate) fn key(&self) -> Option<String> {
@@ -218,9 +235,9 @@ impl Network {
 
     /// What the page at the machine itself shows. It holds the key, so nobody else is told.
     pub fn told(&self) -> Value {
-        let (listen, mut wrong, key) = {
+        let (listen, mut wrong, key, v4, v6) = {
             let now = self.now.lock().unwrap();
-            (now.listen, now.wrong.clone(), now.key.clone())
+            (now.listen, now.opened.wrong.clone(), now.key.clone(), now.opened.v4, now.opened.v6)
         };
         let mut report = |why: String| {
             wrong = Some(match wrong.take() {
@@ -247,14 +264,18 @@ impl Network {
         let Some(key) = key else {
             return json!({"listen": listen, "wrong": wrong, "links": []});
         };
-        let places = if self.published.is_empty() { addresses() } else { Ok(self.published.clone()) };
+        let places = if self.published.is_empty() {
+            addresses(v4, v6)
+        } else {
+            Ok(self.published.iter().copied().map(IpAddr::V4).collect())
+        };
         let (addresses, none) = match places {
             Ok(found) if found.is_empty() => (found, Some("This machine is in no network.".to_string())),
             Ok(found) => (found, None),
             Err(why) => (Vec::new(), Some(why)),
         };
-        let link = |address: &Ipv4Addr| {
-            let url = format!("http://{address}:{}/?key={key}", self.port);
+        let link = |address: &IpAddr| {
+            let url = format!("http://{}/?key={key}", SocketAddr::new(*address, self.port));
             json!({"address": address, "qr": drawn(&url), "url": url})
         };
         json!({"listen": listen, "wrong": wrong.or(none), "links": addresses.iter().map(link).collect::<Vec<_>>()})
@@ -262,32 +283,65 @@ impl Network {
 }
 
 impl Door {
-    async fn turn(&mut self, listen: Listen) -> io::Result<()> {
-        match listen {
-            Listen::Loopback => {
-                self.everywhere = None;
-                self.cut.send_replace(());
-                if self.here.is_none() {
-                    self.here = Some(TcpListener::bind((HERE, self.port)).await?);
-                }
-            }
-            Listen::All if self.everywhere.is_none() => {
-                // Linux gives nobody a port on all addresses while somebody listens on it on one of them. The
-                // connections that are open stay so.
-                let alone = self.gateway.is_none() && cfg!(target_os = "linux") && self.all.is_unspecified();
-                if alone {
-                    self.here = None;
-                }
-                let opened = TcpListener::bind((self.all, self.port)).await;
-                if alone && opened.is_err() {
-                    self.here = Some(TcpListener::bind((HERE, self.port)).await?);
-                }
-                self.everywhere = Some(opened?);
-            }
-            Listen::All => {}
+    fn turn(&mut self, listen: Listen) -> Result<Opened, String> {
+        let all = listen == Listen::All;
+        if !all {
+            self.cut.send_replace(());
         }
-        Ok(())
+        if self.separate.is_some() {
+            if all {
+                switch(&mut self.v4, (self.all, self.port).into()).map_err(|e| e.to_string())?;
+            } else {
+                self.v4 = None;
+            }
+            return Ok(Opened { v4: true, v6: false, wrong: None });
+        }
+        let v4 = switch(&mut self.v4, (if all { self.all } else { HERE }, self.port).into());
+        let v6 = switch(&mut self.v6, (if all { Ipv6Addr::UNSPECIFIED } else { Ipv6Addr::LOCALHOST }, self.port).into());
+        let wrong = match (&v4, &v6) {
+            (Ok(()), Ok(())) => None,
+            (Err(e), Ok(())) => Some(format!("IPv4 {listen:?} is unavailable. {e}")),
+            (Ok(()), Err(e)) => Some(format!("IPv6 {listen:?} is unavailable. {e}")),
+            (Err(a), Err(b)) => return Err(format!("IPv4: {a}. IPv6: {b}")),
+        };
+        Ok(Opened { v4: v4.is_ok(), v6: v6.is_ok(), wrong })
     }
+}
+
+// A wildcard may not share its port with the loopback listener. Existing connections survive the switch.
+fn switch(slot: &mut Option<TcpListener>, target: SocketAddr) -> io::Result<()> {
+    let before = slot.as_ref().and_then(|listener| listener.local_addr().ok());
+    if before == Some(target) {
+        return Ok(());
+    }
+    *slot = None;
+    match bind(target) {
+        Ok(listener) => {
+            *slot = Some(listener);
+            Ok(())
+        }
+        Err(e) => {
+            // Never reopen the wildcard when the user chose Loopback.
+            if let Some(local) = before.filter(|a| a.ip().is_loopback()) {
+                *slot = Some(bind(local)?);
+            }
+            Err(e)
+        }
+    }
+}
+
+fn bind(address: SocketAddr) -> io::Result<TcpListener> {
+    let socket = if address.is_ipv6() {
+        let socket = TcpSocket::new_v6()?;
+        socket2::SockRef::from(&socket).set_only_v6(true)?;
+        socket
+    } else {
+        TcpSocket::new_v4()?
+    };
+    #[cfg(not(windows))]
+    socket.set_reuseaddr(true)?;
+    socket.bind(address)?;
+    socket.listen(1024)
 }
 
 async fn next(listener: &mut Option<TcpListener>) -> (TcpStream, SocketAddr) {
@@ -305,7 +359,7 @@ impl Listener for Door {
         loop {
             let (stream, peer) = tokio::select! {
                 Some((listen, done)) = self.orders.recv() => {
-                    let _ = done.send(self.turn(listen).await);
+                    let _ = done.send(self.turn(listen));
                     continue;
                 }
                 ready = self.handshakes.join_next(), if !self.handshakes.is_empty() => {
@@ -314,8 +368,9 @@ impl Listener for Door {
                     }
                     continue;
                 }
-                came = next(&mut self.here) => came,
-                came = next(&mut self.everywhere) => came,
+                came = next(&mut self.separate) => came,
+                came = next(&mut self.v4) => came,
+                came = next(&mut self.v6) => came,
             };
             // One that is gone already has no address any more.
             let Ok(at) = stream.local_addr() else { continue };
@@ -327,7 +382,7 @@ impl Listener for Door {
                     true
                 }
                 Some(_) => false,
-                None => at.ip() == HERE && peer.ip().is_loopback(),
+                None => (at.ip() == HERE || at.ip() == Ipv6Addr::LOCALHOST) && peer.ip().is_loopback(),
             };
             let mut ends = Ends { here, at, tls: false };
             let cut: Option<Cut> = (!ends.here()).then(|| {
@@ -362,7 +417,13 @@ impl Listener for Door {
     }
 
     fn local_addr(&self) -> io::Result<Ends> {
-        let at = SocketAddr::from((HERE, self.port));
+        let at = self
+            .separate
+            .as_ref()
+            .or(self.v4.as_ref())
+            .or(self.v6.as_ref())
+            .ok_or(io::ErrorKind::AddrNotAvailable)?
+            .local_addr()?;
         Ok(Ends { here: true, at, tls: false })
     }
 }
@@ -431,16 +492,31 @@ impl AsyncWrite for Line {
 }
 
 /// The addresses at which other devices may find this machine, first the one that is most likely right.
-fn addresses() -> Result<Vec<Ipv4Addr>, String> {
+fn addresses(v4: bool, v6: bool) -> Result<Vec<IpAddr>, String> {
     let networks = sysinfo::Networks::new_with_refreshed_list().map_err(|e| format!("No network address could be read: {e}"))?;
-    let all = networks.values().flat_map(|network| {
-        let mac = network.mac_address().0;
-        network.ip_networks().iter().filter_map(move |ip| match ip.addr {
-            std::net::IpAddr::V4(address) => Some((address, mac)),
-            std::net::IpAddr::V6(_) => None,
-        })
-    });
-    Ok(in_order(all.collect(), outward()))
+    let mut four = Vec::new();
+    let mut six = Vec::new();
+    for network in networks.values() {
+        for ip in network.ip_networks() {
+            match ip.addr {
+                IpAddr::V4(address) if v4 => four.push((address, network.mac_address().0)),
+                IpAddr::V6(address)
+                    if v6
+                        && !address.is_loopback()
+                        && !address.is_unspecified()
+                        && !address.is_unicast_link_local()
+                        && !address.is_multicast() =>
+                {
+                    six.push(address)
+                }
+                _ => {}
+            }
+        }
+    }
+    // Keep the usual IPv4 QR first. An IPv6 link-local address would need the other device's interface name.
+    six.sort_by_key(|a| (!a.is_unique_local(), *a));
+    six.dedup();
+    Ok(in_order(four, outward()).into_iter().map(IpAddr::V4).chain(six.into_iter().map(IpAddr::V6)).collect())
 }
 
 /// First those of a real network card: a virtual switch, a container network or a VPN has a hardware address that was

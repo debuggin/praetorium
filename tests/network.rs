@@ -231,10 +231,61 @@ fn all_addresses_are_really_open() {
         assert_eq!(network.told()["listen"], "all", "{:?}", network.wrong());
         assert!(reached(HERE) && reached(OUTSIDE));
         network.set(Listen::Loopback);
-        assert_eq!(network.wrong(), None);
+        if let Some(wrong) = network.wrong() {
+            assert!(wrong.contains("IPv6"), "{wrong}");
+        }
         assert!(reached(HERE) && !reached(OUTSIDE));
     }
     let _taken = TcpListener::bind((OUTSIDE, network.port)).unwrap();
     network.set(Listen::All);
     assert!(network.wrong().is_some() && reached(HERE), "when that fails, Loopback is open again");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn both_loopbacks_keep_local_access_and_either_can_run_alone() {
+    use std::net::Ipv6Addr;
+    let six = Ipv6Addr::LOCALHOST;
+    let folder = Folder::new("families");
+    let all = Ipv4Addr::UNSPECIFIED;
+    let server = Served::on(&folder.0, 0, all);
+    let port = server.port;
+    let panel = |port| {
+        let host = format!("[::1]:{port}");
+        ask_at(six, port, "GET /api/network", &[("Host", &host), ("Origin", &format!("http://{host}"))])
+    };
+    if TcpListener::bind((six, 0)).is_err() {
+        assert!(server.network.told()["wrong"].as_str().unwrap().contains("IPv6"));
+        return;
+    }
+    for listen in [Listen::Loopback, Listen::All, Listen::Loopback] {
+        let told = server.set(listen);
+        assert!(told["wrong"].is_null(), "{told}");
+        assert_eq!(panel(port).0, 200);
+        assert_eq!(ask_at(six, port, "GET /", &[("Host", &format!("localhost:{port}"))]).0, 200);
+        assert_eq!(ask_at(six, port, "GET /", &[("Host", &format!("other.example.net:{port}"))]).0, 403);
+        assert_eq!(ask(port, "GET /api/network", &[("Host", &format!("{HERE}:{port}"))]).0, 200);
+    }
+    drop(server);
+    let busy = TcpListener::bind((six, 0)).unwrap();
+    let port = busy.local_addr().unwrap().port();
+    let server = Served::on(&folder.0, port, all);
+    assert!(server.network.told()["wrong"].as_str().unwrap().contains("IPv6"));
+    let told = server.set(Listen::All);
+    assert_eq!(told["listen"], "all");
+    assert!(told["wrong"].as_str().unwrap().contains("IPv6"));
+    assert_eq!(ask_at(OUTSIDE, port, "GET /", &[("Host", &format!("{OUTSIDE}:{port}"))]).0, 403);
+    drop(busy);
+    assert!(server.set(Listen::Loopback)["wrong"].is_null());
+    assert_eq!(panel(port).0, 200);
+    drop(server);
+    let busy = TcpListener::bind((HERE, 0)).unwrap();
+    let port = busy.local_addr().unwrap().port();
+    let server = Served::on(&folder.0, port, all);
+    let (status, body) = panel(port);
+    assert_eq!(status, 200);
+    assert!(body.contains("IPv4"));
+    server.network.set(Listen::All);
+    assert_eq!(server.network.told()["listen"], "all");
+    assert_eq!(panel(port).0, 200);
 }

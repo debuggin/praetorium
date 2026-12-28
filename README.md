@@ -8,7 +8,7 @@ memory ([tabula](https://github.com/debuggin/tabula)) and a code search
 ([forma](https://github.com/debuggin/forma)). At last the agents used them, all day, and nobody could see what they did
 with them. Officina reads what is already on your disk and makes it visible.
 
-It runs on your own machine and only for you: it listens on 127.0.0.1 unless you
+It runs on your own machine and only for you. It listens on 127.0.0.1 and ::1 unless you
 [let your other devices in](#on-a-phone-or-tablet), refuses the pages of other sites, sends nothing anywhere, and changes
 nothing. (Only your limits are not on your disk: for those it asks the apps themselves, and they ask
 their makers; see [Settings](#settings).) Of the three tools it calls only what reads, and the files of your agents' apps are
@@ -197,9 +197,9 @@ until officina learns to read it again.
 ## On a phone or tablet
 
 The network button at the lower left has two settings. With **Loopback**, the default, only this machine opens officina.
-With **All** it listens on all addresses of the machine and shows a QR code: scan it, and that device is let in and stays
-so. **Forget all devices** makes a new key and shuts out all that have the old one. Only the machine itself can switch, and
-the setting is kept in `settings.toml` as `network`.
+With **All** it listens on every IPv4 and IPv6 address, including public IPv6 addresses. Docker still decides which it publishes.
+Other devices need the key. Scan the QR code once to sign in. **Forget all devices** makes a new key and shuts out
+all that have the old one. Only the machine itself can switch, and the setting is kept in `settings.toml` as `network`.
 
 Without the key nobody sees anything. By default the connection is unencrypted, so choose All only in a network that you
 trust. On Windows the firewall asks the first time whether others may reach officina: allow it for the kind of network that

@@ -33,7 +33,7 @@ pub struct Settings {
     pub forma: Option<Place>,
 }
 
-/// Where it listens: on 127.0.0.1, or on all addresses of the machine.
+/// Where it listens: on loopback, or on all addresses of the machine.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Listen {

@@ -6,8 +6,8 @@
   import Icon from './Icon.svelte'
   type Told = { listen: 'loopback' | 'all'; wrong: string | null; links: { address: string; url: string; qr: { side: number; path: string } | null }[] }
   const ways = [
-    { key: 'loopback', name: 'Loopback', address: '127.0.0.1' },
-    { key: 'all', name: 'All', address: '0.0.0.0' },
+    { key: 'loopback', name: 'Loopback', address: '127.0.0.1 · ::1' },
+    { key: 'all', name: 'All', address: '0.0.0.0 · ::' },
   ] as const
   let told = $state.raw<Told | null>(null)
   let failed = $state('')

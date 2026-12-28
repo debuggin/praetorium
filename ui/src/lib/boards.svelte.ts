@@ -8,7 +8,7 @@ import { visits } from './store.ts'
 export type Card = { source: string; x: number; y: number; w: number; h: number }
 export type Board = { id: string; name: string; main: boolean; cards: Card[] | null; shelf: string[]; screen?: Screen | null }
 type File = { boards: Board[] }
-export const local = document.documentElement.hasAttribute('data-local') || ['127.0.0.1', 'localhost'].includes(location.hostname)
+export const local = document.documentElement.hasAttribute('data-local') || ['127.0.0.1', '[::1]', 'localhost'].includes(location.hostname)
 export const widgetOrigin = document.documentElement.dataset.origin ?? location.origin
 /** While a board is arranged for a screen, it lies in a frame of officina that has the size of that screen (parts/Outline).
     The page in that frame knows itself by the frame's name. */
