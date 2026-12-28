@@ -101,11 +101,13 @@ fn code(line: &str) -> Option<Line> {
     matches!(mark, b':' | b'-').then(|| Line { number, hit: mark == b':', text: line[digits + 1..].into() })
 }
 
-/// `name 12-30`
+/// `name 12-30`, or `name 12-30, called by 2: line 40 sell, src/a.rs:7 back`
 fn part(rest: &str) -> Option<Part> {
+    let (rest, callers) = rest.split_once(", called by ").map_or((rest, None), |(rest, who)| (rest, Some(who)));
     let (name, range) = rest.rsplit_once(' ')?;
     let (from, to) = range.split_once('-')?;
-    Some(Part { name: Some(name.into()), from: from.parse().ok()?, to: to.parse().ok()?, ..Default::default() })
+    let notes = callers.map(|who| format!("called by {who}")).into_iter().collect();
+    Some(Part { name: Some(name.into()), from: from.parse().ok()?, to: to.parse().ok()?, notes, ..Default::default() })
 }
 
 /// A line without a blank before it names a file when a function or a line of code comes next.
@@ -145,6 +147,14 @@ mod tests {
         assert_eq!(price.calls[0].name, "fares::adult");
         assert_eq!(price.notes, ["a change reaches 3 functions: src 3"]);
         assert!(found.files[1].parts[0].lines[0].hit);
+    }
+
+    #[test]
+    fn a_function_has_its_name_also_when_its_callers_stand_beside_it() {
+        let text = "1 hit in 1 file, from C:/harbour\nsrc/tickets.rs\n in Fare::price 2-4, called by 3: line 9 sell, src/a.rs:5 back and 1 more\n2:fn price() {";
+        let part = &found(text).files[0].parts[0];
+        assert_eq!((part.name.as_deref(), part.from, part.to, part.lines.len()), (Some("Fare::price"), 2, 4, 1));
+        assert_eq!(part.notes, ["called by 3: line 9 sell, src/a.rs:5 back and 1 more"]);
     }
 
     #[test]
