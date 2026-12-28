@@ -16,7 +16,8 @@
 <select class="field choice" aria-label="Project" value={own} onchange={(event) => route.set({ [name]: event.currentTarget.value, epic: '' })}>
   <option value={all}>{every}</option>
   {#if own !== all && !of.some(({ key }) => key === own)}<option value={own}>{own}</option>{/if}
-  {#each of as { key, n } (key)}<option value={key}>{key} ({count(n)})</option>{/each}
+  <!-- On private pages several may have the same name. -->
+  {#each of as { key, n }, at (at)}<option value={key}>{key} ({count(n)})</option>{/each}
 </select>
 
 <style>

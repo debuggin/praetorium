@@ -56,7 +56,7 @@
     {#if touch && accounts.length > 1}
       <select class={['field small', { set: route.ask('account') }]} aria-label="Tokens of which account" value={route.ask('account')} onchange={(event) => route.set({ account: event.currentTarget.value })}>
         <option value="">Tokens of all accounts</option>
-        {#each accounts as { key, name } (key)}<option value={key}>{name}</option>{/each}
+        {#each accounts as { key, name }, n (n)}<option value={key}>{name}</option>{/each}
       </select>
     {/if}
     {#each chosen.filters.filter(({ name, value }) => !touch || name !== 'account' || accounts.length < 2 || !accounts.some(({ key }) => key === value)) as { name, value } (name)}<button class="pill tight on" aria-label="Show all again, not {value} alone" onclick={() => route.set({ [name]: '' })}><span class="cut">{value === '?' ? `${name} unknown` : label[name](value)}</span><Icon name="close" size={12} /></button>{/each}

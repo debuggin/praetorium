@@ -18,7 +18,16 @@
   const used = $derived(usage.used?.[by])
   // What is not known stands last and beside the scale, or it would make all the others small.
   const found = $derived(used && { ...used, all: [...used.all.filter((one) => one.name !== '?'), ...used.all.filter((one) => one.name === '?')] })
-  const list = steady(() => found?.all ?? [], (one) => one.name, () => JSON.stringify([chosen.filters, chosen.range, chosen.day]))
+  /** On private pages several may have the same name, and each is a row of its own. */
+  const rows = $derived.by(() => {
+    const seen = new Map<string, number>()
+    return (found?.all ?? []).map((one) => {
+      const n = seen.get(one.name) ?? 0
+      seen.set(one.name, n + 1)
+      return { ...one, key: n ? `${one.name} ${n}` : one.name }
+    })
+  })
+  const list = steady(() => rows, (one) => one.key, () => JSON.stringify([chosen.filters, chosen.range, chosen.day]))
   const of = (one: Named) => total(one.sum)
   const most = $derived(Math.max(1, ...(found?.all ?? []).filter((one) => one.name !== '?').map(of)))
   // Beside the one that is chosen the list still has the others, so the whole is that of the list.
@@ -50,7 +59,7 @@
 </script>
 
 <Card {list} {link} title={titles[by]} all={by === 'task' || by === 'agent' ? () => lines.map(line) : undefined} n={lines.length} says="{by}s by the tokens they used, the most first">
-  {#each list.all as one (one.name)}
+  {#each list.all as one (one.key)}
     <ShareRow thing={thing(one)} line={() => line(one)} pick={pick(one)} on={own === one.name} part={one.name === '?' ? null : of(one) / most} hot={by === 'agent' && data.liveById.get(one.name)?.state === 'running'} name={title(one)} note={note(one)}
       columns={columns(one, one.name)}>
       {#snippet lead()}

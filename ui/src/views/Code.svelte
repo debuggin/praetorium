@@ -76,7 +76,7 @@
       {#if wrong}<Nothing kind="failed" says={wrong} />
       {:else if found}
         <p class="quiet small lead">{found.notes.join('. ')}{found.files.length ? `, below ${root}` : ''}<Copy pin={filtered('code', { path: asked.path })} all={() => every.map((one) => named(...one))} n={every.length} says="places in code for {asked.pattern}" /></p>
-        {#each found.files as { path, parts } (path)}
+        {#each found.files as { path, parts }, f (f)}
           <h2 class="code">{path}</h2>
           {#each parts as part, n (n)}
             <div class="part">

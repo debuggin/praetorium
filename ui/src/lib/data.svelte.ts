@@ -241,7 +241,8 @@ class Data {
       get<{ ready: boolean; away: string | null; since: number | null; projects: string[]; held_by_all: Record<string, string[]>; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
         this.tasksAway = tasks.items.length ? null : tasks.away
         this.#away('pensum', tasks)
-        this.projects = tasks.projects
+        // On private pages two may have the same name, and all that is told of them stands under it.
+        this.projects = [...new Set(tasks.projects)]
         this.heldByAll = tasks.held_by_all
         this.tasks = tasks.items
         this.unread = tasks.unread
