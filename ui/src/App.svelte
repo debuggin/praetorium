@@ -14,7 +14,7 @@
   import Path from './parts/Path.svelte'
   import Search from './parts/Search.svelte'
   import Tip from './parts/Tip.svelte'
-  import { turn } from './parts/Side.svelte'
+  import { side, turn, turns } from './parts/Side.svelte'
   import Agents from './views/Agents.svelte'
   import Code from './views/Code.svelte'
   import Graph from './views/Graph.svelte'
@@ -90,11 +90,16 @@
   <nav aria-label="Views">
     <a class="way brand" href="#/start" data-tip="Officina"><Mark name="officina" size={26} /></a>
     {#each views as { key, name }, n (key)}
-      <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-label={name} data-tip="{name}, key {(n + 1) % 10}"
-        onclick={(event) => now.key === key && !route.way.length && (event.preventDefault(), turn())}>
+      <!-- Another click on the view that is open shows or hides its side bar, and the arrow says so. -->
+      {const again = $derived(now.key === key && !route.way.length)}
+      {const bar = $derived(again && turns())}
+      <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-expanded={bar ? side.open : undefined} aria-label={name}
+        data-tip="{name}, key {(n + 1) % 10}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}"
+        onclick={(event) => again && (event.preventDefault(), bar && turn())}>
         {#if now.key === key}<i data-move="view"></i>{/if}
         <Icon name={key} size={20} />
         {#if key === 'agents' && running}<b data-tip="{running} running">{running}</b>{/if}
+        {#if bar}<svg class="arrow" width="5" height="8" viewBox="0 0 5 8" aria-hidden="true"><path d={side.open ? 'M4.200 .8 1 4l3.200 3.200' : 'M.8 .8 4 4 .8 7.200'} /></svg>{/if}
       </a>
     {/each}
     <div class="end"><Light /></div>
@@ -188,6 +193,17 @@
     font-weight: 600;
     line-height: 16px;
     text-align: center;
+  }
+  /* Between the icon and the edge, below the count. */
+  .arrow {
+    position: absolute;
+    top: 20px;
+    right: 3px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .end {
     margin-top: auto;

@@ -1,7 +1,12 @@
 <script lang="ts" module>
+  import { MediaQuery } from 'svelte/reactivity'
   export type Part = { key: string; name: string; count?: number; on?: boolean; depth?: number; state?: string; mark?: string; pick: () => void; title?: string }
   export type Group = { name?: string; parts: Part[] }
-  export const side = $state({ open: localStorage.getItem('side') !== 'shut' })
+  const narrow = new MediaQuery('max-width: 760px')
+  /** Whether the menu's second column is open, and whether the view that is there has one. */
+  export const side = $state({ open: localStorage.getItem('side') !== 'shut', there: 0 })
+  /** Whether it can be shown or hidden now: the view has one, and the window has room for it. */
+  export const turns = () => side.there > 0 && !narrow.current
   export function turn() {
     side.open = !side.open
     localStorage.setItem('side', side.open ? 'open' : 'shut')
@@ -10,15 +15,20 @@
 
 <script lang="ts">
   // The second column of the menu: the parts of the view that is open, on the line that joins them.
-  import type { Snippet } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
   import { keep } from '../lib/route.svelte.ts'
   import { count } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
   import Mark from './Mark.svelte'
   let { name, groups, first, children }: { name: string; groups: Group[]; /** What stands above the groups. */ first?: Snippet; children?: Snippet } = $props()
+  // Each view that has one tells so by having it.
+  $effect(() => {
+    untrack(() => side.there++)
+    return () => side.there--
+  })
 </script>
 
-{#if side.open}
+{#if side.open && !narrow.current}
   <aside class="scroll" aria-label="Parts of {name}" {@attach keep(`side ${name}`)}>
     {@render first?.()}
     {#each groups as group, g (g)}
@@ -93,11 +103,6 @@
   @media (max-width: 1000px) {
     aside {
       flex-basis: 170px;
-    }
-  }
-  @media (max-width: 760px) {
-    aside {
-      display: none;
     }
   }
 </style>
