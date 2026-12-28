@@ -84,14 +84,20 @@ fn every_answer() {
     office.mirror.sync_memories(&office.tools, &office.index, &|| {});
     office.mirror.tasks.write().unwrap().items[0].item.title = PERSONAL.into();
     office.mirror.memories.write().unwrap().all[0].text = PERSONAL.into();
-    // A working folder outside any repository, including the checkout that holds the test binaries.
-    let plain = std::env::temp_dir().join(format!("notes-Wren72-{}", std::process::id()));
-    std::fs::create_dir(&plain).unwrap();
+    // Use a plain working folder. If even the temporary directory is inside a checkout,
+    // give the fixture its own root so that the enclosing checkout never enters the answer.
+    let temp = std::env::temp_dir();
+    let notes = temp.join(format!("notes-Wren72-{}", std::process::id()));
+    std::fs::create_dir(&notes).unwrap();
+    let nested = scan::root_of(&temp).is_some();
+    if nested {
+        std::fs::create_dir(notes.join(".git")).unwrap();
+    }
     let reason = "Limits unavailable for Skipper39 at Mate+Fares@jetty.example";
     office
         .index
         .write(|c| {
-            c.execute("UPDATE agent SET cwd=?1 WHERE id=?2", [plain.to_str().unwrap(), MAIN])?;
+            c.execute("UPDATE agent SET cwd=?1 WHERE id=?2", [notes.to_str().unwrap(), MAIN])?;
             c.execute("UPDATE agent SET prompt=?1,name=?1 WHERE id=?2", [PERSONAL, MAIN])?;
             c.execute("UPDATE call SET args=?1,answer=?2 WHERE n=1", [&json!({"command": PERSONAL}).to_string(), PERSONAL])?;
             // All three checks are recent, so the server restores their answers without starting any app.
@@ -173,10 +179,13 @@ fn every_answer() {
         }
     }
     let roots = json("/api/roots", false);
-    let at = roots.as_array().unwrap().iter().position(|root| *root == json!(plain)).expect("plain working folder");
+    let at = roots.as_array().unwrap().iter().position(|root| *root == json!(notes)).expect("working folder");
     let hidden = json("/api/roots", true);
     assert!(hidden[at].as_str().unwrap().contains("notes-"));
-    std::fs::remove_dir(&plain).unwrap();
+    if nested {
+        std::fs::remove_dir(notes.join(".git")).unwrap();
+    }
+    std::fs::remove_dir(&notes).unwrap();
     // A damaged record and unavailable tools can appear together.
     office.wrong.write().unwrap().push("Unreadable /home/Wren72/.claude-night/broken.db".into());
     office.mirror.tasks.write().unwrap().away = Some("Cannot reach pensum on DOCK-PC".into());
