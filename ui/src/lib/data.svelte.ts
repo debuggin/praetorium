@@ -79,6 +79,8 @@ export type State = {
   reading: { first: boolean; done: number; total: number }
   ready: number
   wrong: string[]
+  /** Why it isn't known which programs run. */
+  unseen: string | null
   data: string
 }
 export type Mark = [at: number, tool: string, state: number]

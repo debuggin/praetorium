@@ -1,25 +1,59 @@
 #!/bin/sh
-# sh run.sh praetorium:TAG [VOLUME] on the Docker host
+# sh run.sh praetorium:TAG [VOLUME] on the Docker host; sh run.sh remove takes it away again, but for its data
 set -eu
-IMAGE=${1:?give the image as build.sh named it}
+IMAGE=${1:?give the image as build.sh named it, or remove}
 VOLUME=${2:-praetorium-data}
 PORT=${PRAETORIUM_PORT:-8790}
 NAME=${PRAETORIUM_NAME:-praetorium}
 case $VOLUME in *[!a-zA-Z0-9_.-]*) echo "Give a named volume" >&2; exit 2 ;; esac
 case $PORT in *[!0-9]*|0*) exit 2 ;; esac
 os=$(uname -s)
-# Run the same script as the WSL user whose Linux apps will answer. Pass only the Windows record root as a path.
+# Run the same script as the WSL user whose Linux apps will answer. The Windows record root and the filter go as paths.
 case $os in
   MINGW*|MSYS*)
-    PRAETORIUM_HOME=$(cygpath -w "${PRAETORIUM_HOME:-$HOME}") WSLENV=PRAETORIUM_HOME/p \
+    PRAETORIUM_HOME=$(cygpath -w "${PRAETORIUM_HOME:-$HOME}") PRAETORIUM_FILTER=$(cygpath -aw "$(dirname "$0")/seccomp.json") \
+      WSLENV=PRAETORIUM_HOME/p:PRAETORIUM_FILTER/p \
       exec wsl.exe -e env "PRAETORIUM_NAME=$NAME" "PRAETORIUM_PORT=$PORT" \
       ${PRAETORIUM_PUBLISH+"PRAETORIUM_PUBLISH=$PRAETORIUM_PUBLISH"} sh -s -- "$IMAGE" "$VOLUME" < "$0" ;;
 esac
+# On a Mac no container sees the programs. There launchd starts a script of ours for this user every ten seconds, the
+# shortest time it allows; the script answers in this folder when praetorium has asked, and else ends at once.
+LABEL=local.$NAME
+ANSWERS="$HOME/Library/Application Support/$NAME"
+ENTRY=$HOME/Library/LaunchAgents/$LABEL.plist
+if [ "$IMAGE" = remove ]; then
+  docker rm -f "$NAME"
+  if [ "$os" = Darwin ]; then
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+    rm -f -- "$ENTRY" "$ANSWERS/programs.sh" "$ANSWERS/programs.json" "$ANSWERS/new.json" "$ANSWERS/asked"
+    rmdir -- "$ANSWERS" 2>/dev/null || true
+    echo "The launchd entry $LABEL is gone, and what it wrote."
+  fi
+  echo "The container $NAME is gone. Its data stays in the volume $VOLUME."
+  exit
+fi
 docker image inspect "$IMAGE" >/dev/null
 set -- -d --name "$NAME" --restart unless-stopped -v "$VOLUME:/data" -e "PRAETORIUM_PORT=$PORT"
 case $os in
   Darwin)
     system=macos
+    mkdir -p "$ANSWERS" "${ENTRY%/*}"
+    cp "$(dirname "$0")/../src/programs/macos.sh" "$ANSWERS/programs.sh"
+    chmod 755 "$ANSWERS/programs.sh"
+    cat > "$ENTRY" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>$ANSWERS/programs.sh</string><string>$ANSWERS</string></array>
+  <key>StartInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Background</string>
+</dict></plist>
+EOF
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$ENTRY"
+    echo "launchd starts $ANSWERS/programs.sh every ten seconds. sh deploy/run.sh remove takes it out again."
+    set -- "$@" --mount "type=bind,src=$ANSWERS,dst=/programs"
     : "${PRAETORIUM_PUBLISH=$(ifconfig | awk '$1 == "inet" && $2 !~ /^127\./ {print $2}')}"
     ;;
   Linux)
@@ -37,7 +71,10 @@ case $os in
     set -- "$@" --user "$user"
     case $(uname -r) in
       *microsoft*) system=windows ;;
-      *) system=linux; set -- "$@" --pid=host ;;
+      *)
+        system=linux
+        # The programs beside a container of Docker Desktop are those of its own machine. Without them the page says so.
+        case $(docker info --format '{{.OperatingSystem}}') in "Docker Desktop"*) ;; *) set -- "$@" --pid=host ;; esac ;;
     esac ;;
   *) exit 2 ;;
 esac
@@ -80,6 +117,17 @@ fi
 
 ROOT=${PRAETORIUM_HOME:-$HOME}
 if [ "$system" = windows ]; then
+  # Who runs on Windows is asked by Windows' own PowerShell. WSL starts it from the container when that has the folder of the
+  # programs, WSL's sockets, and leave to open one of their kind. What is missing here is said in the log and on the page.
+  while read -r _ place _; do
+    [ -f "$place/Windows/System32/WindowsPowerShell/v1.0/powershell.exe" ] || continue
+    set -- "$@" --mount "type=bind,src=$place/Windows/System32,dst=/windows/System32,readonly"
+    break
+  done < /proc/mounts
+  # The folder and not one socket: after a restart of WSL there is another.
+  if [ -d /run/WSL ]; then set -- "$@" -v /run/WSL:/run/WSL:ro; fi
+  FILTER=${PRAETORIUM_FILTER:-$(dirname "$0")/seccomp.json}
+  if [ -f "$FILTER" ]; then set -- "$@" --security-opt "seccomp=$FILTER"; fi
   set -- "$@" -e PRAETORIUM_APPS=/apps
   for dir in "$HOME"/.claude "$HOME"/.claude[0-9]* "$HOME"/.codex "$HOME"/.codex[0-9]* "$HOME"/.gemini; do
     [ -d "$dir" ] && [ ! -L "$dir" ] || continue

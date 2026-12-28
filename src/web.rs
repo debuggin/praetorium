@@ -381,6 +381,7 @@ async fn state(State(site): State<Site>) -> Answer {
             },
             "ready": office.ready.load(Ordering::Relaxed),
             "wrong": *office.wrong.read().unwrap(),
+            "unseen": *office.unseen.read().unwrap(),
             "data": office.data,
         }))
     })

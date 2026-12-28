@@ -1,7 +1,7 @@
 //! Which agents are alive, and which of them work. Told only by what can be seen: the programs that run, what each app
 //! writes about itself, and which program holds a conversation's file open.
 
-use crate::beyond::{Beyond, Seen};
+use crate::beyond::Beyond;
 use crate::counters::Counters;
 use crate::homes::{App, Home};
 use crate::index::Index;
@@ -11,7 +11,6 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
@@ -46,18 +45,28 @@ pub struct Watch {
     /// What the environment of each program said, so that it is read once.
     marks: HashMap<(u32, u64), HashMap<String, String>>,
     held: Held,
-    records_only: bool,
+    /// Whether it runs in a container that has none of the machine's programs beside it.
+    shut_in: bool,
+    /// Why it isn't known which programs run, or what they have open.
+    pub unseen: Option<String>,
+    /// Whether it runs in a container, beside the machine's programs or not.
+    contained: bool,
     /// Claude leaves empty session files behind. Opening each over a Windows mount costs a round trip.
     empty_sessions: Option<(Instant, HashSet<PathBuf>)>,
     counters: Option<Counters>,
     /// The Windows around this Linux, when it is that of WSL; and what that said last.
     beyond: Option<Beyond>,
-    seen: (u64, Arc<Seen>),
+    /// Its last answer is not measured yet.
+    is_new: bool,
+    /// The records name an agent that began after the last answer.
+    is_missed: bool,
     /// The programs that are an agent themselves.
     agents: HashMap<(Side, u32), String>,
     measured: Option<Instant>,
     meter: Meter,
 }
+
+const BARRED: &str = "Whether some agents of Codex or Antigravity work is not known: the system does not let this container see which conversations their programs have open.";
 
 const HERE: Side = 0;
 const BEYOND: Side = 1;
@@ -75,36 +84,33 @@ impl Watch {
     pub fn new(only: Option<&[u32]>) -> Result<Self, String> {
         let system = System::new().map_err(|e| format!("the programs that run cannot be listed: {e}"))?;
         let machine = only.is_none();
-        let in_wsl = machine && crate::beyond::in_wsl();
-        let beyond = if in_wsl { Beyond::open() } else { None };
+        let beyond = if machine { Beyond::open() } else { None };
         let mut meter = Meter::default();
-        if machine && std::env::var("PRAETORIUM_CONTAINER").as_deref() == Ok("macos") {
-            meter.now.untold.push("Only Docker's Linux machine is seen. The Mac's load is unknown.".into());
-        } else if in_wsl && beyond.is_none() {
-            meter
-                .now
-                .untold
-                .push("Only the Linux part of this PC is seen: no program of Windows can be started from here.".into());
-        } else if machine && beyond.is_none() {
+        if machine && beyond.is_none() {
             meter.now.untold.extend(Counters::untold().map(str::to_string));
         }
-        let records_only = machine && shut_in();
-        if records_only {
-            meter.now.untold.push(
-                "Praetorium cannot see the host's programs. Only the agents' own records and last activity are known.".into(),
-            );
-        }
+        let shut_in = machine && shut_in();
+        let unseen = match &beyond {
+            Some(beyond) => beyond.seen.as_ref().err().cloned(),
+            None => shut_in.then(|| {
+                "Which programs run is not known: Docker keeps this container apart from them. Docker Desktop always does; Docker Engine shows them when the container is started with deploy/run.sh.".into()
+            }),
+        };
+        meter.now.untold.extend(unseen.clone());
         Ok(Self {
             system,
             only: only.map(|pids| pids.iter().copied().map(Pid::from_u32).collect()),
             marks: HashMap::new(),
             held: Held::default(),
-            records_only,
-            empty_sessions: (records_only && std::env::var("PRAETORIUM_CONTAINER").as_deref() == Ok("windows"))
+            shut_in,
+            contained: machine && contained(),
+            unseen,
+            empty_sessions: (shut_in && std::env::var("PRAETORIUM_CONTAINER").as_deref() == Ok("windows"))
                 .then(|| (Instant::now(), HashSet::new())),
             counters: machine.then(Counters::new),
             beyond,
-            seen: Default::default(),
+            is_new: false,
+            is_missed: false,
             agents: HashMap::new(),
             measured: None,
             meter,
@@ -138,6 +144,28 @@ impl Watch {
         self.refresh(ProcessRefreshKind::nothing());
     }
 
+    /// Takes in what the system beyond has answered, and asks it again when it is time. Says whether an answer came.
+    pub fn ask(&mut self, watched: bool) -> bool {
+        let Some(beyond) = &mut self.beyond else { return false };
+        if !beyond.look(watched, self.is_missed) {
+            return false;
+        }
+        let why = beyond.seen.as_ref().err().cloned();
+        if why != self.unseen {
+            let untold = &mut self.meter.now.untold;
+            untold.retain(|line| Some(line) != self.unseen.as_ref());
+            untold.extend(why.clone());
+            self.unseen = why;
+        }
+        (self.is_new, self.is_missed) = (true, false);
+        true
+    }
+
+    /// Whether a system beyond was asked and has never answered yet.
+    pub fn waits(&self) -> bool {
+        self.beyond.as_ref().is_some_and(Beyond::waits)
+    }
+
     fn refresh(&mut self, kind: ProcessRefreshKind) {
         let programs = self.only.as_deref().map_or(ProcessesToUpdate::All, ProcessesToUpdate::Some);
         self.system.refresh_processes_specifics(programs, true, kind);
@@ -149,19 +177,8 @@ impl Watch {
         if self.measured.is_some_and(|at| at.elapsed() < every) {
             return None;
         }
-        if let Some(beyond) = &mut self.beyond {
-            match beyond.look() {
-                // Nothing new was heard yet.
-                Some(seen) if seen.0 == self.seen.0 => return None,
-                Some(seen) => self.seen = seen,
-                None => {
-                    self.beyond = None;
-                    self.meter
-                        .now
-                        .untold
-                        .push("Windows does not tell any more how loaded this PC is; what is seen is its Linux part.".into());
-                }
-            }
+        if self.beyond.is_some() && !std::mem::take(&mut self.is_new) {
+            return None;
         }
         self.measured = Some(Instant::now());
         let kind = ProcessRefreshKind::nothing().with_cpu().with_memory();
@@ -176,10 +193,10 @@ impl Watch {
         let said: HashMap<u32, String> = alone.iter().filter_map(|pid| Some((*pid, self.starter(index, *pid, "")?))).collect();
 
         let mut sides = vec![(looked, &here)];
-        let seen = self.seen.1.clone();
-        let whole = match (seen.at.filter(|_| self.beyond.is_some()), &mut self.counters) {
-            (Some(at), _) => {
-                sides.push((at, &seen.programs));
+        let seen = self.beyond.as_ref().and_then(|beyond| beyond.seen.clone().ok());
+        let whole = match (&seen, &mut self.counters) {
+            (Some(seen), _) => {
+                sides.push((seen.looked, &seen.programs));
                 seen.whole.clone()
             }
             (None, Some(counters)) => {
@@ -268,18 +285,26 @@ impl Watch {
 
     /// Whether the program that wrote its number at `at` still runs, and is not another that got the number later.
     fn lives(&self, side: Side, pid: u32, at: i64) -> bool {
-        let started = match side {
-            HERE => self.system.process(Pid::from_u32(pid)).map(|program| program.start_time()),
-            _ => self.seen.1.programs.get(&pid).map(|program| program.started),
-        };
-        started.is_some_and(|started| started as i64 * 1000 <= at + 2000)
+        self.about(side, pid).is_some_and(|(started, _)| started as i64 * 1000 <= at + 2000)
+    }
+
+    /// When a program started, and the number of the one that started it.
+    fn about(&self, side: Side, pid: u32) -> Option<(u64, Option<u32>)> {
+        if side == HERE {
+            let program = self.system.process(Pid::from_u32(pid))?;
+            return Some((program.start_time(), program.parent().map(Pid::as_u32)));
+        }
+        let program = self.beyond.as_ref()?.seen.as_ref().ok()?.programs.get(&pid)?;
+        Some((program.started, program.parent))
     }
 
     /// All agents that live, by their ids. Keep who started them while their programs can still tell us.
     pub fn living(&mut self, index: &Index, homes: &[Home]) -> Result<Living, String> {
         let mut living = Living::new();
-        let mut programs: Vec<(u32, String)> = Vec::new();
-        let mut agents = HashMap::new();
+        let mut runs: Vec<((Side, u32), String)> = Vec::new();
+        // When the system beyond was asked last. Who began later is not known to it.
+        let asked = self.beyond.as_ref().and_then(|beyond| Some(beyond.seen.as_ref().ok()?.at));
+        let mut is_missed = false;
         if let Some((since, empty)) = &mut self.empty_sessions
             && since.elapsed() >= Duration::from_secs(300)
         {
@@ -290,17 +315,21 @@ impl Watch {
             for session in sessions(&home.path, self.empty_sessions.as_mut().map(|(_, files)| files)) {
                 let (Some(id), Some(pid)) = (session["sessionId"].as_str(), session["pid"].as_u64()) else { continue };
                 let started = session["startedAt"].as_i64().unwrap_or(i64::MAX - 2000);
-                let beyond = elsewhere(&session);
-                let side = if beyond { BEYOND } else { HERE };
-                if self.records_only || beyond && !(self.beyond.is_some() && self.seen.0 > 0 && domain(&session) == Some("win32"))
-                {
-                    living.insert(
-                        id.into(),
-                        Told { state: State::Unknown, why: "It runs in another system, where praetorium cannot look".into() },
-                    );
+                let side = match (domain(&session), &self.beyond) {
+                    (Some(system), Some(beyond)) if system == beyond.domain() => Some(BEYOND),
+                    (None, Some(_)) if self.shut_in => Some(BEYOND),
+                    _ => (!self.shut_in && !elsewhere(&session)).then_some(HERE),
+                };
+                let unseen = match side {
+                    None => Some("It runs in another system, where praetorium cannot look".to_string()),
+                    Some(side) => self.unseen.clone().filter(|_| side == BEYOND),
+                };
+                let (Some(side), None) = (side, &unseen) else {
+                    living.insert(id.into(), Told { state: State::Unknown, why: unseen.unwrap_or_default() });
                     continue;
-                }
+                };
                 if !self.lives(side, pid as u32, started) {
+                    is_missed |= side == BEYOND && asked.is_some_and(|at| started < i64::MAX - 2000 && started > at);
                     continue;
                 }
                 let (state, why) = match session["status"].as_str() {
@@ -310,27 +339,12 @@ impl Watch {
                     None => (State::Unknown, "Its program runs, but does not say what it does".to_string()),
                 };
                 living.insert(id.into(), Told { state, why });
-                agents.insert((side, pid as u32), id.to_string());
-                if side == HERE {
-                    programs.push((pid as u32, id.into()));
-                }
+                runs.push(((side, pid as u32), id.to_string()));
                 note_new(index, home, id, &session)?;
             }
         }
         let recent = recent(index).map_err(|e| e.to_string())?;
-        if self.records_only {
-            for agent in recent.into_iter().filter(|a| a.turn.as_deref() == Some("open")) {
-                living.insert(
-                    agent.id,
-                    Told {
-                        state: State::Unknown,
-                        why: "Its last turn is open. The container cannot see whether its program still runs.".into(),
-                    },
-                );
-            }
-            return Ok(living);
-        }
-        let main: Vec<String> = living.keys().cloned().collect();
+        let main: Vec<String> = runs.iter().map(|(_, id)| id.clone()).collect();
         for sub in subagents(index, &main).map_err(|e| e.to_string())? {
             living.insert(
                 sub,
@@ -342,17 +356,29 @@ impl Watch {
         let mut owner: HashMap<PathBuf, &Recent> = HashMap::new();
         for agent in &recent {
             let file = PathBuf::from(&agent.file);
-            let mut held = vec![file.clone()];
-            if let (App::Antigravity, Some(home)) = (agent.app, file.parent().and_then(Path::parent)) {
-                held.push(home.join("presence").join(format!("{}.lock", agent.id)));
-            }
+            let held = match (lock(agent), file.parent().and_then(Path::parent)) {
+                (Some(lock), _) => vec![lock],
+                (None, Some(home)) if agent.app == App::Antigravity => {
+                    vec![file.clone(), home.join("presence").join(format!("{}.lock", agent.id))]
+                }
+                _ => vec![file],
+            };
             for file in held.into_iter().filter(|file| file.exists()) {
                 files.push(file.clone());
                 owner.insert(file, agent);
             }
         }
-        for (file, pid) in self.holders(&files) {
-            let Some(agent) = owner.get(&file) else { continue };
+        let mut open: Vec<(&Recent, Side, u32)> = Vec::new();
+        // Alone in a container it would only find itself.
+        if !self.shut_in {
+            open.extend(self.holders(&files).into_iter().filter_map(|(file, pid)| Some((*owner.get(&file)?, HERE, pid))));
+        }
+        if let Some(Ok(seen)) = self.beyond.as_ref().map(|beyond| &beyond.seen) {
+            // The same file has another path there, but its name has the id of the conversation.
+            let whose = |name: &str| recent.iter().find(|agent| name.contains(&agent.id));
+            open.extend(seen.open.iter().filter_map(|(name, pid)| Some((whose(name)?, BEYOND, *pid))));
+        }
+        for (agent, side, pid) in open {
             let (state, why) = match agent.turn.as_deref() {
                 Some("open") => (State::Running, "Its program holds the conversation open, and a turn is not over"),
                 Some("done") => (State::Idle, "Its program holds the conversation open, and its last turn is over"),
@@ -360,31 +386,45 @@ impl Watch {
                 _ => (State::Unknown, "Its program holds the conversation open, but whether it works is not recorded"),
             };
             living.insert(agent.id.clone(), Told { state, why: why.into() });
-            agents.insert((HERE, pid), agent.id.clone());
-            programs.push((pid, agent.id.clone()));
+            runs.push(((side, pid), agent.id.clone()));
         }
-        self.agents = agents;
-        self.note_starters(index, &programs)?;
+        let missing: Vec<&Recent> =
+            recent.iter().filter(|a| a.turn.as_deref() == Some("open") && !living.contains_key(&a.id)).collect();
+        if self.contained && !self.shut_in {
+            let is_barred = missing.iter().any(|agent| lock(agent).is_none()) && crate::held::barred();
+            self.unseen = is_barred.then(|| BARRED.into());
+        }
+        for agent in missing {
+            is_missed |= asked.is_some_and(|at| agent.started > Some(at));
+            if let Some(why) = self.unseen.as_ref().filter(|_| self.shut_in || self.beyond.is_some() || lock(agent).is_none()) {
+                living.insert(agent.id.clone(), Told { state: State::Unknown, why: why.clone() });
+            }
+        }
+        self.agents = runs.iter().cloned().collect();
+        self.is_missed = is_missed;
+        self.note_starters(index, &runs)?;
         Ok(living)
     }
 
     /// Each agent whose program was started from the command line of another one.
-    fn note_starters(&mut self, index: &Index, programs: &[(u32, String)]) -> Result<(), String> {
-        let by_pid: HashMap<u32, &String> = programs.iter().map(|(pid, id)| (*pid, id)).collect();
-        for (pid, id) in programs {
+    fn note_starters(&mut self, index: &Index, runs: &[((Side, u32), String)]) -> Result<(), String> {
+        for ((side, pid), id) in runs {
             // The nearest agent among the programs above it; when that is gone, the one its environment names.
-            let mut above = self.system.process(Pid::from_u32(*pid)).and_then(|p| p.parent());
+            let above_of = |pid: u32| self.about(*side, pid).and_then(|(_, up)| up);
+            let mut above = above_of(*pid);
             let mut nearest = None;
             for _ in 0..32 {
                 let Some(up) = above else { break };
-                if let Some(found) = by_pid.get(&up.as_u32()).filter(|found| **found != id) {
-                    nearest = Some((*found).clone());
+                if let Some(found) = self.agents.get(&(*side, up)).filter(|found| *found != id) {
+                    nearest = Some(found.clone());
                     break;
                 }
-                above = self.system.process(up).and_then(|p| p.parent());
+                above = above_of(up);
             }
-            self.learn(&[*pid]);
-            let parent = nearest.or_else(|| self.starter(index, *pid, id));
+            if *side == HERE {
+                self.learn(&[*pid]);
+            }
+            let parent = nearest.or_else(|| self.starter(index, *pid, id).filter(|_| *side == HERE));
             if let Some(parent) = parent {
                 index
                     .write(|c| c.execute("INSERT OR IGNORE INTO started_by SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM started_by WHERE child = ?1)", [id, &parent]))
@@ -393,6 +433,18 @@ impl Watch {
         }
         Ok(())
     }
+}
+
+/// The file on which an app keeps a lock for as long as it has the conversation open, and which it takes away with the end.
+/// None where it has no such file, as with a Codex from before the summer of 2026.
+fn lock(agent: &Recent) -> Option<PathBuf> {
+    let file = Path::new(&agent.file);
+    if agent.app == App::Antigravity {
+        // Whoever has a database open in this way holds a lock on the memory that all its readers share.
+        return file.extension().is_some_and(|end| end == "db").then(|| file.with_extension("db-shm"));
+    }
+    let folder = file.ancestors().find(|folder| folder.ends_with("sessions"))?.with_file_name("thread-writer-locks");
+    folder.is_dir().then(|| folder.join(format!("{}.lock", agent.id)))
 }
 
 /// What Claude Code writes about each of its running programs. A file it has emptied belongs to none, and one that praetorium
@@ -430,8 +482,11 @@ fn program((pid, program): (&Pid, &sysinfo::Process)) -> (u32, Program) {
 /// Whether praetorium runs in a container that does not see the programs of the machine: the kernel's own first helper has
 /// this number wherever all are seen.
 fn shut_in() -> bool {
-    let contained = ["/.dockerenv", "/run/.containerenv"].iter().any(|mark| Path::new(mark).exists());
-    contained && std::fs::read_to_string("/proc/2/comm").map_or(true, |name| name.trim() != "kthreadd")
+    contained() && std::fs::read_to_string("/proc/2/comm").map_or(true, |name| name.trim() != "kthreadd")
+}
+
+fn contained() -> bool {
+    ["/.dockerenv", "/run/.containerenv"].iter().any(|mark| Path::new(mark).exists())
 }
 
 /// The system that the number of a session's program belongs to.
@@ -476,6 +531,7 @@ struct Recent {
     app: App,
     turn: Option<String>,
     file: String,
+    started: Option<i64>,
 }
 
 /// The conversations of the apps that do not say what runs, the last written first.
@@ -484,11 +540,11 @@ fn recent(index: &Index) -> rusqlite::Result<Vec<Recent>> {
     for app in [App::Codex, App::Antigravity] {
         found.extend(index.read(|c| {
             let mut all = c.prepare_cached(
-                "SELECT id, turn, file FROM agent WHERE app = ?1 AND file IS NOT NULL AND updated > ?2 ORDER BY updated DESC LIMIT ?3",
+                "SELECT id, turn, file, started FROM agent WHERE app = ?1 AND file IS NOT NULL AND updated > ?2 ORDER BY updated DESC LIMIT ?3",
             )?;
             let since = when::now() - DAYS * 86_400_000;
             all.query_map(rusqlite::params![app.key(), since, LOOKED_AT as i64], |r| {
-                Ok(Recent { id: r.get(0)?, app, turn: r.get(1)?, file: r.get(2)? })
+                Ok(Recent { id: r.get(0)?, app, turn: r.get(1)?, file: r.get(2)?, started: r.get(3)? })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()
         })?);

@@ -86,7 +86,81 @@ pub fn holders(files: &[PathBuf], only: Option<&[Pid]>) -> Vec<(PathBuf, u32)> {
             }
         }
     }
+    // In a container Docker's profile for AppArmor hides what others have open, but not who holds a lock on it.
+    let locks = std::fs::read_to_string("/proc/locks").unwrap_or_default();
+    for (file, pid) in locked(files, &locks) {
+        let is_asked = only.is_none_or(|only| only.contains(&Pid::from_u32(pid)));
+        if is_asked && pid != std::process::id() && !found.contains(&(file.clone(), pid)) {
+            found.push((file, pid));
+        }
+    }
     found
+}
+
+/// Who holds a lock on these files, by the kernel's list: "1: FLOCK  ADVISORY  WRITE 700 103:02:262243 0 EOF". It names a
+/// file by its device and its number there. Some file systems, such as btrfs, give a device without a number of its own;
+/// it is another one in that list, so there the file's number has to do.
+#[cfg(target_os = "linux")]
+fn locked(files: &[PathBuf], locks: &str) -> Vec<(PathBuf, u32)> {
+    use std::os::unix::fs::MetadataExt;
+    let numbers: Vec<_> = files
+        .iter()
+        .filter_map(|file| {
+            let about = file.metadata().ok()?;
+            let device = about.dev();
+            // As the C library takes it apart.
+            let major = (device >> 8 & 0xfff) | (device >> 32 & !0xfff);
+            let minor = (device & 0xff) | (device >> 12 & !0xff);
+            Some((file, (major, minor as u32 as u64), about.ino()))
+        })
+        .collect();
+    let mut found = Vec::new();
+    for line in locks.lines() {
+        // Who waits for a lock has an arrow before its kind.
+        let mut parts = line.split_whitespace().skip(4);
+        let (Some(pid), Some(place), false) = (parts.next(), parts.next(), line.contains("->")) else { continue };
+        let mut place = place.split(':');
+        let mut hex = || u64::from_str_radix(place.next()?, 16).ok();
+        let (Some(major), Some(minor)) = (hex(), hex()) else { continue };
+        let (Ok(pid), Some(Ok(number))) = (pid.parse(), place.next().map(str::parse::<u64>)) else { continue };
+        let is_it = |device: (u64, u64), own: u64| own == number && (device == (major, minor) || device.0 == 0 && major == 0);
+        found.extend(numbers.iter().filter(|(_, device, own)| is_it(*device, *own)).map(|(file, ..)| ((*file).clone(), pid)));
+    }
+    found
+}
+
+/// Whether this container may not see what the machine's programs have open: Docker's profile for AppArmor and a Docker
+/// without root rights refuse it, though the programs themselves are seen.
+#[cfg(target_os = "linux")]
+pub fn barred() -> bool {
+    // Containers under the same profile see each other, which says nothing of the others.
+    let label = |program: &str| std::fs::read_to_string(format!("/proc/{program}/attr/current")).unwrap_or_default();
+    let own = label("self");
+    let is_confined = !own.is_empty() && !own.starts_with("unconfined");
+    let mut is_refused = false;
+    for program in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let name = program.file_name();
+        let Some(pid) = name.to_str().filter(|name| name.parse::<u32>().is_ok_and(|pid| pid != std::process::id())) else {
+            continue;
+        };
+        if is_confined && label(pid) == own {
+            continue;
+        }
+        match std::fs::read_dir(program.path().join("fd")) {
+            Ok(mut open) => match open.next().map(|one| one.and_then(|one| std::fs::read_link(one.path()))) {
+                Some(Ok(_)) => return false,
+                Some(Err(e)) => is_refused |= e.kind() == std::io::ErrorKind::PermissionDenied,
+                None => {}
+            },
+            Err(e) => is_refused |= e.kind() == std::io::ErrorKind::PermissionDenied,
+        }
+    }
+    is_refused
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn barred() -> bool {
+    false
 }
 
 /// macOS has no other public way than its own `lsof`. Nobody has tried this yet.
@@ -110,4 +184,22 @@ pub fn holders(files: &[PathBuf], only: Option<&[Pid]>) -> Vec<(PathBuf, u32)> {
         }
     }
     found
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_kernels_list_of_locks_is_read() {
+        let name = std::env::temp_dir().join(format!("praetorium-locked-{}", std::process::id()));
+        let file = std::fs::File::create(&name).unwrap();
+        let now = || locked(std::slice::from_ref(&name), &std::fs::read_to_string("/proc/locks").unwrap());
+        assert!(now().is_empty());
+        file.lock().unwrap();
+        assert_eq!(now(), [(name.clone(), std::process::id())]);
+        drop(file);
+        assert!(now().is_empty());
+        std::fs::remove_file(&name).unwrap();
+    }
 }

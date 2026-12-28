@@ -96,6 +96,13 @@ test('an agent leaving while the pointer holds its row clears the question, and 
     })
     await page.evaluate(() => window.dispatchEvent(new Event('change-agents')))
     await page.getByText('No open question recorded.').waitFor()
+    // When it isn't known which programs run, nothing says that nobody works.
+    const unseen = 'Which programs run on Windows is not known: no way there.'
+    await page.route('**/api/state', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), unseen } }))
+    await page.evaluate(() => window.dispatchEvent(new Event('change-agents')))
+    await page.getByText(unseen).nth(1).waitFor()
+    assert.doesNotMatch(await page.locator('main').innerText(), /No live agents|No open question/)
+    await page.unroute('**/api/state')
 
     await page.route('**/api/load', (route) => route.fulfill({ json: {
       at: Date.now(), whole: { threads: 1, cpu: null, memory: null, disks: [], gpu: null }, agents: [], hour: [], untold: [],

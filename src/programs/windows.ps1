@@ -1,0 +1,97 @@
+# Prints one JSON: the programs that run, who holds the conversations of Codex and Antigravity open, and what the machine
+# does. It is started for one answer and ends. It takes nothing in and only asks, by names that are the same in every
+# language of Windows. When it cannot tell who runs, it says why instead; what a machine does not have is left out.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+function Ask($what) { Get-CimInstance -Query $what -ErrorAction SilentlyContinue }
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Files {
+  [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Unique { public int Id; public long Started; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Info {
+    public Unique Process;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string Name;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service;
+    public int Type; public uint Status; public uint Session; public int Restartable;
+  }
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint session, int flags, StringBuilder key);
+  [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint session);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint session, uint files, string[] names, uint programs, IntPtr of, uint services, IntPtr called);
+  [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] Info[] all, ref uint reasons);
+
+  // Windows' own Restart Manager tells it. A file that nobody holds takes it a tenth of the time of one that is held, so
+  // each is asked for by itself.
+  public static int[] Holders(string file) {
+    uint session;
+    var found = new List<int>();
+    if (RmStartSession(out session, 0, new StringBuilder(33)) != 0) throw new Exception("the Restart Manager does not begin");
+    try {
+      uint needed = 8, count = 0, reasons = 0;
+      int answer = RmRegisterResources(session, 1, new[] { file }, 0, IntPtr.Zero, 0, IntPtr.Zero);
+      Info[] all = null;
+      // When more have it than there is room for, it says how many.
+      if (answer == 0) do { all = new Info[count = needed]; answer = RmGetList(session, out needed, ref count, all, ref reasons); } while (answer == 234);
+      if (answer != 0 && File.Exists(file)) throw new Exception("the Restart Manager says " + answer);
+      if (answer == 0) for (int n = 0; n < count; n++) found.Add(all[n].Process.Id);
+    } finally { RmEndSession(session); }
+    return found.ToArray();
+  }
+}
+'@
+
+$zero = [DateTime]'1970-01-01'
+$at = [long]([DateTime]::UtcNow - $zero).TotalMilliseconds
+$programs = @(foreach ($p in Get-CimInstance -Query 'SELECT ProcessId, ParentProcessId, CreationDate, KernelModeTime, UserModeTime, WorkingSetSize, Name FROM Win32_Process') {
+  [ordered]@{
+    id = $p.ProcessId; parent = $p.ParentProcessId
+    started = $(if ($p.CreationDate) { [long][Math]::Floor(($p.CreationDate.ToUniversalTime() - $zero).TotalSeconds) } else { 0 })
+    command = $p.Name; cpu = [long](($p.KernelModeTime + $p.UserModeTime) / 10000); memory = $p.WorkingSetSize
+  }
+})
+
+function Folders($home_, $folder) {
+  Get-ChildItem -Path "$env:USERPROFILE\$home_" -Directory -Force -ErrorAction SilentlyContinue |
+    ForEach-Object { Join-Path $_.FullName $folder } | Where-Object { [IO.Directory]::Exists($_) }
+}
+$since = [DateTime]::UtcNow.AddDays(-3)
+$files = @(foreach ($folder in Folders '.codex*' '') {
+  # Codex has a lock for each conversation it writes, and takes it away with the end.
+  if ([IO.Directory]::Exists("$folder\thread-writer-locks")) {
+    [IO.Directory]::EnumerateFiles("$folder\thread-writer-locks", '*-*.lock')
+  } elseif ([IO.Directory]::Exists("$folder\sessions")) {
+    # Before the summer of 2026 there was only the conversation itself. The time in a folder's list is late for a file that
+    # is open, so each file is asked for its own.
+    [IO.Directory]::EnumerateFiles("$folder\sessions", '*.jsonl', 'AllDirectories') |
+      ForEach-Object { [pscustomobject]@{ file = $_; at = [IO.File]::GetLastWriteTimeUtc($_) } } | Where-Object { $_.at -gt $since } |
+      Sort-Object at -Descending | Select-Object -First 40 | ForEach-Object { $_.file }
+  }
+})
+# A database of Antigravity that a program has open has its log beside it.
+$files += @(Folders '.gemini\antigravity*' 'conversations' | ForEach-Object { [IO.Directory]::EnumerateFiles($_, '*.db-wal') } |
+  ForEach-Object { $_.Substring(0, $_.Length - 4) })
+$open = @(foreach ($file in $files) {
+  foreach ($id in [Files]::Holders($file)) { [ordered]@{ file = [IO.Path]::GetFileName($file); id = $id } }
+})
+
+$processor = Ask 'SELECT PercentIdleTime FROM Win32_PerfFormattedData_PerfOS_Processor WHERE Name="_Total"'
+$memory = Ask 'SELECT TotalVisibleMemorySize, FreePhysicalMemory FROM Win32_OperatingSystem'
+$machine = [ordered]@{
+  threads = (Ask 'SELECT NumberOfLogicalProcessors FROM Win32_ComputerSystem').NumberOfLogicalProcessors
+  busy = $(if ($processor) { 100 - $processor.PercentIdleTime })
+  memory = $(if ($memory) { ($memory.TotalVisibleMemorySize - $memory.FreePhysicalMemory) * 1024; $memory.TotalVisibleMemorySize * 1024 })
+  disks = @(Ask 'SELECT Name, PercentIdleTime, DiskReadBytesPersec, DiskWriteBytesPersec FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk' |
+    ForEach-Object { [ordered]@{ name = $_.Name; idle = $_.PercentIdleTime; read = $_.DiskReadBytesPersec; written = $_.DiskWriteBytesPersec } })
+  cards = @(Ask 'SELECT DedicatedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory' | ForEach-Object { $_.DedicatedUsage })
+  engines = @(Ask 'SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine WHERE UtilizationPercentage > 0' |
+    ForEach-Object { [ordered]@{ name = $_.Name; busy = $_.UtilizationPercentage } })
+}
+
+$said = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress -Depth 4 ([ordered]@{ at = $at; programs = $programs; open = $open; machine = $machine })))
+$out = [Console]::OpenStandardOutput()
+$out.Write($said, 0, $said.Length)
+$out.Flush()

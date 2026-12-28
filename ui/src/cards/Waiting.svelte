@@ -43,7 +43,7 @@
     {/if}
   {/each}
   {#if !pending.length && !ended.length}
-    <Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? 'No open question recorded.' : 'Looking for questions'} />
+    <Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? (data.state?.unseen ?? 'No open question recorded.') : 'Looking for questions'} />
   {/if}
 </Card>
 

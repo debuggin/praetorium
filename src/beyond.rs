@@ -1,216 +1,396 @@
-//! Praetorium in WSL, or in a container there, sees only the Linux part of the PC. A program of Windows, started from there,
-//! sees all of it. One runs as long as praetorium does and answers a look for each line it is given; it only asks.
+//! Praetorium in a container on Windows or on a Mac, or in WSL, does not see the programs of the PC. A script of the system
+//! that the PC runs tells them: it prints one JSON and ends. Every script says the same, so nothing here depends on which
+//! one it was. In WSL a program of Windows can be started from here. On a Mac nothing can be started from a container; there
+//! launchd starts the script, which looks whether it was asked.
 
 use crate::counters::{gpu, physical};
 use crate::load::{Program, Programs, Whole};
-use std::io::{BufRead, BufReader, Write};
+use serde::Deserialize;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
-/// What it is asked, by names that are the same in every language of Windows. A look costs Windows about 0.4 s of one
-/// processor, nearly all of it for the list of programs.
-const ASK: &str = r#"
-$ErrorActionPreference = 'SilentlyContinue'
-function Ask($what) { Get-CimInstance -Query $what }
-function Say($line) { [Console]::Out.WriteLine($line) }
-$zero = [DateTime]'1970-01-01'
-while ($null -ne [Console]::In.ReadLine()) {
-  Ask 'SELECT PercentIdleTime FROM Win32_PerfFormattedData_PerfOS_Processor WHERE Name="_Total"' | % { Say "cpu|$(100 - $_.PercentIdleTime)" }
-  Ask 'SELECT NumberOfLogicalProcessors FROM Win32_ComputerSystem' | % { Say "threads|$($_.NumberOfLogicalProcessors)" }
-  Ask 'SELECT TotalVisibleMemorySize, FreePhysicalMemory FROM Win32_OperatingSystem' | % { Say "memory|$($_.TotalVisibleMemorySize)|$($_.FreePhysicalMemory)" }
-  Ask 'SELECT Name, PercentIdleTime, DiskReadBytesPersec, DiskWriteBytesPersec FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk' | % { Say "disk|$($_.Name)|$($_.PercentIdleTime)|$($_.DiskReadBytesPersec)|$($_.DiskWriteBytesPersec)" }
-  Ask 'SELECT DedicatedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory' | % { Say "card|$($_.DedicatedUsage)" }
-  Ask 'SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine WHERE UtilizationPercentage > 0' | % { Say "engine|$($_.Name)|$($_.UtilizationPercentage)" }
-  foreach ($p in Ask 'SELECT ProcessId, ParentProcessId, CreationDate, KernelModeTime, UserModeTime, WorkingSetSize, Name FROM Win32_Process') {
-    $began = if ($p.CreationDate) { [long](($p.CreationDate.ToUniversalTime() - $zero).TotalSeconds) } else { 0 }
-    Say "program|$($p.ProcessId)|$($p.ParentProcessId)|$began|$([long](($p.KernelModeTime + $p.UserModeTime) / 10000))|$($p.WorkingSetSize)|$($p.Name)"
-  }
-  Say 'end'
-}
-"#;
+const WINDOWS: &str = include_str!("programs/windows.ps1");
+/// The folder on a Mac in which the script answers, as deploy/run.sh mounts it.
+const FOLDER: &str = "/programs";
 
-#[derive(Debug, Default, Clone)]
+/// While somebody looks, it is asked again after so long: the curve of the last hour has one point for that time. That an
+/// agent has begun shows in the records, and then it is asked at once.
+const EVERY: Duration = Duration::from_secs(15);
+/// An answer that takes longer does not come any more.
+const LONGEST: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone)]
 pub struct Seen {
-    pub at: Option<Instant>,
+    pub looked: Instant,
+    /// When it was asked, by the clock of the system that answered.
+    pub at: i64,
     pub whole: Whole,
     pub programs: Programs,
+    /// The names of the conversations' files that are open, and who has them.
+    pub open: Vec<(String, u32)>,
 }
 
 pub struct Beyond {
-    child: Child,
-    asks: ChildStdin,
-    asked: Instant,
-    count: u64,
-    /// How many answers there were, and the last.
-    heard: Arc<Mutex<(u64, Arc<Seen>)>>,
+    way: Way,
+    asked: Option<Instant>,
+    has_answered: bool,
+    /// The last answer, or why there is none.
+    pub seen: Result<Arc<Seen>, String>,
+    coming: Arc<Mutex<Option<Answer>>>,
 }
 
-/// So long lies at least between two looks.
-const REST: Duration = Duration::from_secs(5);
+type Answer = Result<Seen, String>;
+
+#[derive(Clone)]
+enum Way {
+    Windows,
+    Folder(PathBuf),
+}
 
 /// Whether this is the Linux of WSL.
-pub fn in_wsl() -> bool {
+fn in_wsl() -> bool {
     cfg!(target_os = "linux")
         && std::fs::read_to_string("/proc/sys/kernel/osrelease").is_ok_and(|name| name.to_lowercase().contains("microsoft"))
 }
 
-/// Windows' own PowerShell, wherever the disk of Windows is mounted.
+/// Windows' own PowerShell, wherever the disk of Windows or its folder System32 is mounted.
 fn shell() -> Option<PathBuf> {
     let mounts = std::fs::read_to_string("/proc/mounts").ok()?;
-    let places = mounts.lines().filter_map(|line| line.split(' ').nth(1));
+    let places = mounts.lines().filter_map(|line| line.split(' ').nth(1)).map(Path::new);
+    let ways = ["Windows/System32", ""];
     places
-        .map(|place| PathBuf::from(place).join("Windows/System32/WindowsPowerShell/v1.0/powershell.exe"))
+        .flat_map(|place| ways.map(|way| place.join(way).join("WindowsPowerShell/v1.0/powershell.exe")))
         .find(|file| file.is_file())
 }
 
 impl Beyond {
+    /// None where the programs of the PC are seen without help.
     pub fn open() -> Option<Self> {
-        Self::by(&shell()?, ASK)
+        let way = match std::env::var("PRAETORIUM_CONTAINER").as_deref() {
+            Ok("macos") => Way::Folder(FOLDER.into()),
+            _ if in_wsl() => Way::Windows,
+            _ => return None,
+        };
+        Some(Self::by(way))
     }
 
-    fn by(shell: &Path, script: &str) -> Option<Self> {
-        let quiet = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script];
-        let mut command = Command::new(shell);
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(
-            &mut command,
-            windows_sys::Win32::System::Threading::CREATE_NO_WINDOW,
-        );
-        let mut child = command.args(quiet).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
-        let (asks, said) = (child.stdin.take()?, child.stdout.take()?);
-        let heard = Arc::new(Mutex::new((0, Arc::default())));
-        let into = heard.clone();
-        std::thread::spawn(move || {
-            let mut lines = Vec::new();
-            for line in BufReader::new(said).lines().map_while(Result::ok) {
-                if line.trim_end() == "end" {
-                    let seen = read(lines.iter().map(String::as_str));
-                    let seen = Arc::new(Seen { at: Some(Instant::now()), ..seen });
-                    let mut heard = into.lock().unwrap();
-                    *heard = (heard.0 + 1, seen);
-                    lines.clear();
-                } else {
-                    lines.push(line);
-                }
+    fn by(way: Way) -> Self {
+        Self {
+            way,
+            asked: None,
+            has_answered: false,
+            seen: Err("The computer is being asked which programs run.".into()),
+            coming: Arc::default(),
+        }
+    }
+
+    /// How the apps name the system it tells of.
+    pub fn domain(&self) -> &'static str {
+        if matches!(self.way, Way::Windows) { "win32" } else { "darwin" }
+    }
+
+    /// Whether not one answer has come yet.
+    pub fn waits(&self) -> bool {
+        !self.has_answered
+    }
+
+    /// Takes in an answer that has come, and says whether one has. Asks for the next one when somebody looks and it is time,
+    /// or when the records name somebody who began after the last one.
+    pub fn look(&mut self, watched: bool, is_new: bool) -> bool {
+        let came = self.coming.lock().unwrap().take();
+        let is_here = came.is_some();
+        self.has_answered |= is_here;
+        if let Some(answer) = came {
+            if let Err(why) = &answer
+                && self.seen.as_ref().err() != Some(why)
+            {
+                println!("{why}");
             }
-        });
-        let mut new = Self { child, asks, asked: Instant::now(), count: 0, heard };
-        new.ask();
-        Some(new)
-    }
-
-    fn ask(&mut self) {
-        (self.asked, self.count) = (Instant::now(), self.count + 1);
-        // When it has ended, `look` finds that out.
-        let _ = self.asks.write_all(b"\n").and_then(|()| self.asks.flush());
-    }
-
-    /// The last answer with its number, 0 while there is none; and asks for the next one when it is time. None when the
-    /// program has ended.
-    pub fn look(&mut self) -> Option<(u64, Arc<Seen>)> {
-        if !matches!(self.child.try_wait(), Ok(None)) {
-            return None;
+            self.seen = answer.map(Arc::new);
         }
-        let heard = self.heard.lock().unwrap().clone();
-        if heard.0 == self.count && self.asked.elapsed() >= REST {
-            self.ask();
+        // Whoever is still being asked holds the place of the answer too.
+        let rests = Arc::strong_count(&self.coming) == 1;
+        let due = self.asked.is_none_or(|at| watched && (is_new || at.elapsed() >= EVERY));
+        if rests && due {
+            self.asked = Some(Instant::now());
+            let (way, coming) = (self.way.clone(), self.coming.clone());
+            std::thread::spawn(move || {
+                let answer = way.ask();
+                *coming.lock().unwrap() = Some(answer);
+            });
         }
-        Some(heard)
+        is_here
     }
 }
 
-impl Drop for Beyond {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+impl Way {
+    fn ask(&self) -> Answer {
+        let looked = Instant::now();
+        let said = match self {
+            Way::Windows => {
+                let shell = shell().ok_or(
+                    "Which programs run on Windows is not known: its folder System32 is not here. Start the container again with deploy/run.sh.",
+                )?;
+                run(&shell, WINDOWS).map_err(|why| {
+                    format!(
+                        "Which programs run on Windows is not known: {why}. It is tried again by itself; if this stays, start the container again with deploy/run.sh."
+                    )
+                })?
+            }
+            Way::Folder(folder) => answered(folder).map_err(|why| {
+                format!("Which programs run on the Mac is not known: {why}. Run deploy/run.sh again, which sets up who answers.")
+            })?,
+        };
+        let seen =
+            read(&said, looked).map_err(|e| format!("Which programs run is not known: the answer cannot be read, {e}."))?;
+        // At least the one that answers runs.
+        if seen.programs.is_empty() { Err("Which programs run is not known: the answer names none.".into()) } else { Ok(seen) }
     }
 }
 
-fn read<'a>(lines: impl Iterator<Item = &'a str>) -> Seen {
-    let mut seen = Seen::default();
-    let (mut disks, mut engines, mut card) = (Vec::new(), Vec::new(), None);
-    for line in lines {
-        let parts: Vec<&str> = line.trim_end().split('|').collect();
-        let number = |at: usize| parts.get(at).and_then(|text| text.parse::<f64>().ok());
-        let whole = &mut seen.whole;
-        match (parts[0], number(1), number(2)) {
-            ("cpu", Some(busy), _) => whole.cpu = Some(busy),
-            ("threads", Some(threads), _) => whole.threads = threads as usize,
-            ("memory", Some(all), Some(free)) => whole.memory = Some((((all - free) * 1024.0) as u64, (all * 1024.0) as u64)),
-            ("disk", _, Some(idle)) => {
-                disks.push((parts[1].to_string(), idle, number(3).unwrap_or(0.0), number(4).unwrap_or(0.0)));
-            }
-            ("card", Some(used), _) => *card.get_or_insert(0) += used as u64,
-            ("engine", _, Some(busy)) => engines.push((parts[1].to_string(), busy)),
-            ("program", Some(pid), parent) => {
-                let whole = |at: usize| number(at).unwrap_or(0.0) as u64;
-                let name = parts.get(6..).unwrap_or_default().join("|");
-                let parent = parent.map(|pid| pid as u32);
-                seen.programs.insert(pid as u32, Program { parent, started: whole(3), cpu: whole(4), memory: whole(5), name });
-            }
-            _ => {}
-        }
+/// Runs a script of Windows to its end. Nothing but the script is given to it.
+fn run(shell: &Path, script: &str) -> Result<Vec<u8>, String> {
+    let mut command = Command::new(shell);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    // It has to begin in a folder that Windows knows.
+    if let Some(folder) = shell.parent().filter(|folder| folder.is_absolute()) {
+        command.current_dir(folder);
     }
-    seen.whole.disks = physical(disks);
-    seen.whole.gpu = card.map(|used| gpu(engines, Some(used)));
-    seen
+    command.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]);
+    let started = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let mut child = started.map_err(|e| format!("its PowerShell does not start, {e}"))?;
+    let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let (tell, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut said = Vec::new();
+        let done = out.read_to_end(&mut said).map(|_| said);
+        let mut wrong = String::new();
+        let _ = err.read_to_string(&mut wrong);
+        let _ = tell.send((done, wrong));
+    });
+    let answer = heard.recv_timeout(LONGEST);
+    if answer.is_err() {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    let (said, wrong) = answer.map_err(|_| format!("it has not answered in {} seconds", LONGEST.as_secs()))?;
+    let said = said.map_err(|e| e.to_string())?;
+    if said.is_empty() {
+        let why = wrong.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("it ended without a word");
+        return Err(why.trim_end_matches('.').into());
+    }
+    Ok(said)
+}
+
+/// Asks by a file, and waits for the answer beside it.
+fn answered(folder: &Path) -> Result<Vec<u8>, String> {
+    let file = folder.join("programs.json");
+    let written = || std::fs::metadata(&file).and_then(|about| about.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+    let before = written();
+    std::fs::write(folder.join("asked"), "").map_err(|e| format!("it cannot be asked, {e}"))?;
+    let begin = Instant::now();
+    while written() == before {
+        if begin.elapsed() >= LONGEST {
+            return Err(format!("it has not answered in {} seconds", LONGEST.as_secs()));
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    std::fs::read(&file).map_err(|e| e.to_string())
+}
+
+fn read(said: &[u8], looked: Instant) -> Result<Seen, serde_json::Error> {
+    #[derive(Deserialize)]
+    struct Said {
+        at: i64,
+        programs: Vec<One>,
+        open: Vec<Open>,
+        machine: Machine,
+    }
+    #[derive(Deserialize)]
+    struct One {
+        id: u32,
+        parent: Option<u32>,
+        started: u64,
+        command: String,
+        cpu: u64,
+        memory: u64,
+    }
+    #[derive(Deserialize)]
+    struct Open {
+        file: String,
+        id: u32,
+    }
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
+    struct Machine {
+        threads: Option<usize>,
+        busy: Option<f64>,
+        memory: Option<(u64, u64)>,
+        disks: Vec<Disk>,
+        cards: Vec<u64>,
+        engines: Vec<Engine>,
+    }
+    #[derive(Deserialize)]
+    struct Disk {
+        name: String,
+        idle: f64,
+        read: f64,
+        written: f64,
+    }
+    #[derive(Deserialize)]
+    struct Engine {
+        name: String,
+        busy: f64,
+    }
+    let Said { at, programs, open, machine } = serde_json::from_slice(said)?;
+    let engines: Vec<_> = machine.engines.into_iter().map(|one| (one.name, one.busy)).collect();
+    Ok(Seen {
+        looked,
+        at,
+        whole: Whole {
+            threads: machine.threads.unwrap_or(1).max(1),
+            cpu: machine.busy,
+            memory: machine.memory,
+            disks: physical(machine.disks.into_iter().map(|one| (one.name, one.idle, one.read, one.written))),
+            gpu: (!machine.cards.is_empty()).then(|| gpu(engines, Some(machine.cards.iter().sum()))),
+        },
+        programs: programs
+            .into_iter()
+            .map(|one| {
+                let One { id, parent, started, command, cpu, memory } = one;
+                (id, Program { parent, started, cpu, memory, name: command })
+            })
+            .collect(),
+        open: open.into_iter().map(|one| (one.file, one.id)).collect(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn an_answer_of_windows_is_read() {
-        let said = "cpu|37\r\nmemory|1000|400\r\ndisk|0 C:|90|0|0\r\ndisk|1 D: E:|20|1024|2048\r\ndisk|_Total|55|1024|2048\r\ncard|5000\r\nengine|pid_7_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D|30\r\nengine|pid_9_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D|20\r\nengine|pid_9_luid_0x00000000_0x00000001_phys_0_eng_5_engtype_Copy|40\r\nprogram|7|4|1700000000|1500|4096|ferry.exe\r\nprogram|4|0||0|0|System";
-        let seen = read(said.lines());
-        assert_eq!((seen.whole.cpu, seen.whole.memory), (Some(37.0), Some((600 * 1024, 1000 * 1024))));
-        let disks: Vec<_> = seen.whole.disks.iter().map(|disk| (disk.name.as_str(), disk.busy, disk.written)).collect();
-        assert_eq!(disks, [("C:", 10.0, 0.0), ("D: E:", 80.0, 2048.0)]);
-        let gpu = seen.whole.gpu.unwrap();
-        assert_eq!((gpu.busy, gpu.memory, gpu.by[&9]), (50.0, Some(5000), 40.0));
-        assert_eq!(
-            seen.programs[&7],
-            Program { parent: Some(4), started: 1_700_000_000, cpu: 1500, memory: 4096, name: "ferry.exe".into() }
-        );
-    }
-    /// The program that Windows is asked by runs on Windows itself as well.
+    /// The script itself is run, with invented answers of the system.
     #[test]
     #[cfg(windows)]
     fn windows_answers_what_it_is_asked() {
-        // Run the actual script and pipe, with invented answers to the system queries.
         let fixture = r#"
 function Get-CimInstance($Query) {
   switch -Wildcard ($Query) {
     '*FROM Win32_Process' {
-      [pscustomobject]@{ ProcessId=7; ParentProcessId=4; Name='ferry.exe'; CreationDate=[datetime]'2026-01-01Z'; WorkingSetSize=4096; KernelModeTime=10000; UserModeTime=20000 }
-      [pscustomobject]@{ ProcessId=4; ParentProcessId=0; Name='pier.exe' }
+      [pscustomobject]@{ ProcessId=7; ParentProcessId=4; Name='ferry "2".exe'; CreationDate=[datetime]'2026-01-01Z'; WorkingSetSize=4096; KernelModeTime=10000; UserModeTime=20000 }
+      [pscustomobject]@{ ProcessId=4; ParentProcessId=0; Name='pier.exe'; WorkingSetSize=0; KernelModeTime=0; UserModeTime=0 }
     }
     '*FROM Win32_ComputerSystem' { [pscustomobject]@{ NumberOfLogicalProcessors=4 } }
     '*FROM Win32_OperatingSystem' { [pscustomobject]@{ TotalVisibleMemorySize=1000; FreePhysicalMemory=400 } }
     '*PerfOS_Processor*' { [pscustomobject]@{ PercentIdleTime=63 } }
-    '*PerfDisk_PhysicalDisk' { [pscustomobject]@{ Name='0 C:'; PercentIdleTime=90 } }
+    '*PerfDisk_PhysicalDisk' {
+      [pscustomobject]@{ Name='0 C:'; PercentIdleTime=90; DiskReadBytesPersec=1024; DiskWriteBytesPersec=2048 }
+      [pscustomobject]@{ Name='_Total'; PercentIdleTime=90; DiskReadBytesPersec=1024; DiskWriteBytesPersec=2048 }
+    }
+    '*GPUAdapterMemory' { [pscustomobject]@{ DedicatedUsage=5000 } }
+    '*GPUEngine*' { [pscustomobject]@{ Name='pid_7_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D'; UtilizationPercentage=30 } }
   }
 }
 "#;
-        let mut beyond = Beyond::by(Path::new("powershell.exe"), &format!("{fixture}{ASK}")).unwrap();
-        let begin = Instant::now();
-        let seen = loop {
-            let (count, seen) = beyond.look().expect("it runs on");
-            if count > 0 {
-                break seen;
-            }
-            assert!(begin.elapsed() < Duration::from_secs(60), "no answer");
-            std::thread::sleep(Duration::from_millis(100));
-        };
+        // Two conversations in an invented home, one of them open here.
+        let home = std::env::temp_dir().join(format!("praetorium-beyond-{}", std::process::id()));
+        let folder = home.join(".codex/sessions/2026/01");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("over.jsonl"), "").unwrap();
+        let open = std::fs::File::create(folder.join("open.jsonl")).unwrap();
+        let script = format!("$env:USERPROFILE = '{}'\n{fixture}{WINDOWS}", home.display());
+        let said = run(Path::new("powershell.exe"), &script).unwrap();
+        drop(open);
+        std::fs::remove_dir_all(&home).unwrap();
+        let seen = read(&said, Instant::now()).unwrap();
         assert_eq!(seen.programs.len(), 2);
-        let own = &seen.programs[&7];
-        assert_eq!((own.name.as_str(), own.memory, own.cpu, own.started), ("ferry.exe", 4096, 3, 1_767_225_600));
-        assert_eq!(seen.programs[&own.parent.unwrap()].name, "pier.exe");
-        assert_eq!(seen.whole.memory, Some((600 * 1024, 1000 * 1024)));
-        assert_eq!((seen.whole.threads, seen.whole.cpu), (4, Some(37.0)));
-        assert_eq!(seen.whole.disks[0].busy, 10.0);
+        let ferry = Program { parent: Some(4), started: 1_767_225_600, cpu: 3, memory: 4096, name: "ferry \"2\".exe".into() };
+        assert_eq!((&seen.programs[&7], seen.programs[&4].started), (&ferry, 0));
+        assert_eq!(seen.open, [("open.jsonl".to_string(), std::process::id())]);
+        assert_eq!((seen.whole.threads, seen.whole.cpu, seen.whole.memory), (4, Some(37.0), Some((600 * 1024, 1000 * 1024))));
+        let disks: Vec<_> = seen.whole.disks.iter().map(|disk| (disk.name.as_str(), disk.busy, disk.written)).collect();
+        assert_eq!(disks, [("C:", 10.0, 2048.0)]);
+        let gpu = seen.whole.gpu.unwrap();
+        assert_eq!((gpu.busy, gpu.memory, gpu.by[&7]), (30.0, Some(5000), 30.0));
+        assert!((crate::when::now() - seen.at).abs() < 60_000);
+
+        let why = run(Path::new("powershell.exe"), "[Console]::Error.WriteLine('no way across.'); exit 1").unwrap_err();
+        assert_eq!(why, "no way across");
+    }
+
+    /// The script for a Mac, between a ps and an lsof that answer as Apple describes them, starts when it is asked, and only
+    /// then.
+    #[test]
+    #[cfg(unix)]
+    fn a_mac_answers_when_it_is_asked() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("praetorium-beyond-{}", std::process::id()));
+        let (bin, folder, sessions) = (root.join("bin"), root.join("Application Support"), root.join(".codex/sessions"));
+        [&bin, &folder, &sessions].map(|folder| std::fs::create_dir_all(folder).unwrap());
+        std::fs::write(sessions.join("open.jsonl"), "").unwrap();
+        let program = |name: &Path, text: &str| {
+            std::fs::write(name, text).unwrap();
+            std::fs::set_permissions(name, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        program(
+            &bin.join("ps"),
+            "#!/bin/sh\necho '    1     0 Thu Feb 29 23:59:58 2024     1:02.50   4 /sbin/launchd'\necho '  700     1 Thu Jan  1 00:00:00 2026     1-02:03:04 2048 /Applications/Old \"Pier\".app/Contents/Mac OS/ferry'\n",
+        );
+        program(
+            &bin.join("lsof"),
+            "#!/bin/sh\nfor f; do :; done\nprintf 'p700\\nn%s\\nn/a/b.db-wal\\nn/a/b.db\\n' \"$f\"\nexit 1\n",
+        );
+        let script = folder.join("programs.sh");
+        program(&script, include_str!("programs/macos.sh"));
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        let start = || {
+            assert!(Command::new(&script).arg(&folder).env("PATH", &path).env("HOME", &root).status().unwrap().success());
+            folder.join("programs.json").exists()
+        };
+        assert!(!start(), "nobody has asked");
+        let asks = {
+            let folder = folder.clone();
+            std::thread::spawn(move || Way::Folder(folder).ask())
+        };
+        while !folder.join("asked").exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(start());
+        let seen = asks.join().unwrap().unwrap();
+        let first = std::fs::metadata(folder.join("programs.json")).unwrap().modified().unwrap();
+        start();
+        assert_eq!(std::fs::metadata(folder.join("programs.json")).unwrap().modified().unwrap(), first, "nobody has asked again");
+        std::fs::remove_dir_all(&root).unwrap();
+        let (one, ferry) = (&seen.programs[&1], &seen.programs[&700]);
+        assert_eq!((one.name.as_str(), one.started, one.cpu, one.memory), ("launchd", 1_709_251_198, 62_500, 4096));
+        assert_eq!((ferry.name.as_str(), ferry.parent, ferry.started, ferry.cpu), ("ferry", Some(1), 1_767_225_600, 93_784_000));
+        assert_eq!(seen.open, [("open.jsonl".to_string(), 700), ("b.db".to_string(), 700)]);
+        assert!(seen.whole.threads > 0 && seen.whole.cpu.is_none());
+    }
+
+    #[test]
+    fn a_look_is_asked_for_only_while_somebody_looks() {
+        let folder = std::env::temp_dir().join(format!("praetorium-asked-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut beyond = Beyond::by(Way::Folder(folder.join("gone")));
+        assert!(!beyond.look(false, false), "the first is asked for at once");
+        let begin = Instant::now();
+        while !beyond.look(false, true) {
+            assert!(begin.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(beyond.seen.as_ref().unwrap_err().contains("deploy/run.sh"));
+        let asked = beyond.asked;
+        beyond.look(false, true);
+        assert_eq!(beyond.asked, asked, "nobody looks");
+        beyond.look(true, false);
+        assert_eq!(beyond.asked, asked, "it was a moment ago");
+        beyond.look(true, true);
+        assert_ne!(beyond.asked, asked, "somebody new is in the records");
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

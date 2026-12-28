@@ -52,7 +52,7 @@
     <button class="pill" aria-expanded={!folded} onclick={() => route.set({ idle: folded ? 'show' : '' })}>{folded ? 'Show' : 'Hide'} {idle.length} idle agents</button>
   {/if}
   {#if !agents.length}
-    <Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? 'No live agents.' : 'Looking for agents'} />
+    <Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? (data.state?.unseen ?? 'No live agents.') : 'Looking for agents'} />
   {/if}
 </Card>
 

@@ -27,6 +27,8 @@ pub struct Office {
     pub mirror: Mirror,
     pub homes: RwLock<Vec<Home>>,
     pub living: RwLock<Living>,
+    /// Why it isn't known which programs run.
+    pub unseen: RwLock<Option<String>>,
     pub load: RwLock<Load>,
     pub progress: Progress,
     /// What could not be read or found, for people.
@@ -92,6 +94,7 @@ impl Office {
             mirror: Mirror::default(),
             homes: RwLock::new(homes),
             living: RwLock::default(),
+            unseen: RwLock::default(),
             load: RwLock::default(),
             progress: Progress { first: first.into(), ..Progress::default() },
             wrong: RwLock::default(),
@@ -186,7 +189,11 @@ impl Office {
             } else {
                 !files.is_empty() && self.read(&homes, Which::These(&files))
             };
-            let due = if windows {
+            // Those of a system beyond are asked for only while somebody looks.
+            let is_answered = watch.ask(self.watched());
+            let due = if is_answered {
+                0
+            } else if windows {
                 7
             } else if changed || !files.is_empty() {
                 1
@@ -215,6 +222,10 @@ impl Office {
 
     /// One look at everything: which homes there are, who lives, and what was added to the files.
     fn round(self: &Arc<Self>, watch: &mut Watch, eyes: &mut Eyes, share: Option<&mut Share>) {
+        // The first answer of a system beyond is worth its few seconds: reading all records can take minutes after it.
+        while !watch.ask(self.watched()) && watch.waits() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
         watch.look();
         let homes = self.find_homes(watch, eyes);
         // Who lives is known at once; what they said takes longer the first time.
@@ -373,9 +384,10 @@ impl Office {
     }
 
     fn see_living(&self, watch: &mut Watch, homes: &[Home]) {
+        let was = std::mem::replace(&mut *self.unseen.write().unwrap(), watch.unseen.clone());
         match watch.living(&self.index, homes) {
             Ok(living) => {
-                let is_new = *self.living.read().unwrap() != living;
+                let is_new = was != watch.unseen || *self.living.read().unwrap() != living;
                 *self.living.write().unwrap() = living;
                 if is_new {
                     self.tell("agents");
