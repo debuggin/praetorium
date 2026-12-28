@@ -117,6 +117,10 @@ fn all_apps_together_and_who_started_whom() {
     }
     // All together with the most first: those that live are among them.
     let most = |by: &str| {
+        let of = |account: &str| {
+            ask::agents(&seen.index, &seen.living, &AgentsAsked { account: account.into(), ..Default::default() }).unwrap()["total"].as_i64().unwrap()
+        };
+        assert_eq!(of("codex|claude-night"), of("codex") + of("claude-night"));
         let all = ask::agents(&seen.index, &seen.living, &AgentsAsked { most: by.into(), ..Default::default() }).unwrap();
         let each = |agent: &Value| {
             (agent["id"].as_str().unwrap().to_string(), agent["children"].as_u64().unwrap(), agent["calls"].as_u64().unwrap())

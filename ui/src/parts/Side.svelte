@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import { MediaQuery } from 'svelte/reactivity'
-  export type Part = { key: string; name: string; count?: number; on?: boolean; depth?: number; /** Cut on one line and not after some. */ short?: boolean; state?: string; mark?: string; pick: () => void; title?: string }
+  export type Part = { key: string; name: string; count?: number; on?: boolean; depth?: number; /** A quiet name on one line: whose the part above it is. */ short?: boolean; state?: string; mark?: string; pick: () => void; title?: string }
   export type Group = { name?: string; parts: Part[] }
   const narrow = new MediaQuery('max-width: 760px')
   /** Whether the menu's second column is open, and whether the view that is there has one. */
@@ -40,7 +40,7 @@
               {#if part.on}<i data-move="side {g}"></i>{/if}
               {#if part.mark}<Mark name={part.mark} size={15} />{/if}
               {#if part.state}<Glyph state={part.state} />{/if}
-              <span class={part.short ? 'cut' : 'lines'}>{part.name}</span>
+              <span class={part.short ? 'cut small quiet' : 'lines'}>{part.name}</span>
               {#if part.count !== undefined}<span class="small quiet push">{count(part.count)}</span>{/if}
             </button>
           {/each}

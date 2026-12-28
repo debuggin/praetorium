@@ -37,8 +37,6 @@
       limit.about,
     ].filter(Boolean).join('\n')
   }
-  /** The name of an account with several folders: here it stands once, so no folder has to tell them apart. */
-  const called = (one: Allowance) => (one.homes.length > 1 ? data.homes.find((home) => home.app === one.app && home.account === one.account)?.called : undefined)
   const whose = (one: Allowance) =>
     [
       one.limits[0]?.plan && `Plan ${one.limits[0].plan}`,
@@ -54,7 +52,7 @@
       {#each accounts as one (one.key)}
         {const sum = $derived(spent(one.key))}
         <div class="account" aria-current={own === one.key || undefined}>
-          <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span>{app(one.app).replace(/ Code$/, '')}</span><span class="cut small quiet">{called(one) ?? data.nameOf(one.app, one.account)}</span></button>
+          <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span>{app(one.app).replace(/ Code$/, '')}</span><span class="cut small quiet">{data.nameOf(one.app, one.account)}</span></button>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <span class="tokens" role="note" tabindex="0" data-tip={sum ? `${sum.told}\n${many(sum.answers, 'answer')}` : 'no answer recorded'}>{sum ? brief(sum.tokens) : usage.used ? '0' : ''}</span>
           {#each one.limits as limit (`${limit.name} ${limit.minutes}`)}

@@ -11,7 +11,7 @@
   const GAP = 8
   const LEAST = 26
   let width = $state(600)
-  const keys: ((way: Way) => string)[] = [(way) => `${way.app}|${way.account ?? ''}`, (way) => way.model ?? '?', (way) => way.tool]
+  const keys: ((way: Way) => string)[] = [(way) => `${way.app}|${data.ownerOf(way.app, way.account) ?? ''}`, (way) => way.model ?? '?', (way) => way.tool]
   // Each box is high enough for its words, however little it stands for.
   const H = $derived(Math.max(height, ...keys.map((key) => new Set(ways.map(key)).size * (LEAST + GAP))))
   const columns = $derived.by(() => {
@@ -81,7 +81,7 @@
   }
   const link = (column: number, name: string) => {
     const [key, own] = name.split('|')
-    const filter: Record<string, string>[] = [{ app: key, account: own }, { model: name }, { tool: name }]
+    const filter: Record<string, string>[] = [{ app: key, account: data.foldersOf(key, own || null) }, { model: name }, { tool: name }]
     return to('history', { ...filter[column], since: String(since) })
   }
 </script>

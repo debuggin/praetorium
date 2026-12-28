@@ -108,7 +108,7 @@ class Data {
   live = $state.raw<Agent[]>([])
   /** The tone of ember that each agent has. The browser remembers it, so that it is the same after a reload. */
   tones = $state.raw(new Map<string, string>(JSON.parse(localStorage.getItem('tones') ?? '[]')))
-  homes = $state.raw<{ app: string; account: string; /** As whom its app says one is signed in. */ called: string | null; agents: number }[]>([])
+  homes = $state.raw<{ app: string; account: string; /** The folders that stand for it. */ homes: string[]; /** As whom its app says one is signed in. */ called: string | null; agents: number }[]>([])
   marks = $state.raw<Mark[]>([])
   /** Since when the program does not answer, and since when a tool does not. What was known stays. */
   gone = $state<number | null>(null)
@@ -139,6 +139,14 @@ class Data {
   /** The name of an account, the same wherever it is shown. */
   nameOf(key: string, account: string | null) {
     return nameOf(this.homes, key, account)
+  }
+  /** The account that a folder stands for, by the name of its first folder. */
+  ownerOf(key: string, account: string | null) {
+    return this.homes.find((home) => home.app === key && home.homes.includes(account ?? ''))?.account ?? account
+  }
+  /** An account as a filter: all its folders. */
+  foldersOf(key: string, account: string | null) {
+    return this.homes.find((home) => home.app === key && home.homes.includes(account ?? ''))?.homes.join('|') ?? account ?? '?'
   }
   /** The app and the account as a text; parts/Account.svelte draws both. */
   accountOf(key: string, account: string | null) {

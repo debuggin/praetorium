@@ -84,10 +84,20 @@
   }
 
   const pickers: [string, string, (value: string) => string][] = [
-    ['app', 'Any app', app], ['account', 'Any account', (v) => data.homes.filter(({ account }) => account === v).map((home) => data.accountOf(home.app, v))[0] ?? v], ['model', 'Any model', (v) => v],
+    ['app', 'Any app', app], ['account', 'Any account', (v) => data.homes.filter(({ homes }) => homes.includes(v.split('|')[0])).map((home) => data.accountOf(home.app, home.account))[0] ?? v], ['model', 'Any model', (v) => v],
   ]
   const spans: [string, number][] = [['Last hour', 1], ['24 hours', 24], ['7 days', 168]]
   const facet = (name: string) => page?.facets[name] ?? []
+  /** What can be chosen for a filter. The folders of one account are one choice. */
+  const choices = (name: string) => {
+    if (name !== 'account') return facet(name)
+    const sums = new Map<string | null, number>()
+    for (const [value, n] of facet(name)) {
+      const all = (value && data.homes.find(({ homes }) => homes.includes(value))?.homes.join('|')) || value
+      sums.set(all, (sums.get(all) ?? 0) + n)
+    }
+    return [...sums]
+  }
   const outcomes = $derived(['answered', 'failed', 'unanswered'].map((state) => ({ state, n: facet('outcome').find(([value]) => value === state)?.[1] ?? 0 })))
   const groups = $derived.by((): Group[] => {
     const all = facet('tool').reduce((sum, [, n]) => sum + n, 0)
@@ -117,8 +127,8 @@
       {#each pickers as [name, any, say] (name)}
         <select class={['field small', { set: asked[name] }]} aria-label={any} value={asked[name]} onchange={(event) => route.set({ [name]: event.currentTarget.value })}>
           <option value="">{any}</option>
-          {#if asked[name] && !facet(name).some(([value]) => (value ?? '?') === asked[name])}<option value={asked[name]}>{say(asked[name])}</option>{/if}
-          {#each facet(name) as [value, n] (value)}<option value={value ?? '?'}>{value === null ? 'unknown' : say(value)} ({count(n)})</option>{/each}
+          {#if asked[name] && !choices(name).some(([value]) => (value ?? '?') === asked[name])}<option value={asked[name]}>{say(asked[name])}</option>{/if}
+          {#each choices(name) as [value, n] (value)}<option value={value ?? '?'}>{value === null ? 'unknown' : say(value)} ({count(n)})</option>{/each}
         </select>
       {/each}
       {#if asked.since || asked.until}

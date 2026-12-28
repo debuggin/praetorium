@@ -22,7 +22,9 @@
     (used?.days ?? []).map(({ at, of }) => {
       const sum = (part: (one: Named) => number) => of.reduce((sum, one) => sum + part(one), 0)
       const all: Three = { output: sum((one) => three(one.sum).output), uncached: sum((one) => three(one.sum).uncached), cached: sum((one) => three(one.sum).cached) }
-      const each = of.map((one) => `${name(one)}: ${THREE.map((part) => brief(three(one.sum)[part])).join(', ')}`)
+      // The folders of one account are one line.
+      const own = Map.groupBy(of, name)
+      const each = [...own].map(([name, all]) => `${name}: ${THREE.map((part) => brief(all.reduce((sum, one) => sum + three(one.sum)[part], 0))).join(', ')}`)
       const input = `(input ${brief(sum((one) => one.sum.fresh))}, cache writes ${brief(sum((one) => one.sum.written))})`
       const says = [...THREE.map((part) => `${NAMES[part]}: ${brief(all[part])}${part === 'uncached' ? ` ${input}` : ''}`), ...each].join('\n')
       return { at, of: all, says: all.output + all.uncached + all.cached ? `\n${says}` : 'nothing recorded' }

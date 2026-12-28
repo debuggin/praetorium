@@ -1,5 +1,6 @@
 //! What the pages ask the index: agents, calls and counts.
 
+use crate::homes::Home;
 use crate::index::{Doing, Index};
 use crate::live::{Living, State};
 use rusqlite::types::Value as Sql;
@@ -100,6 +101,41 @@ fn page(asked: Option<usize>, usual: usize) -> usize {
     asked.unwrap_or(usual).clamp(1, 2000)
 }
 
+/// The condition that a column has what is asked for. An account that has several homes is named by all of them, with `|`
+/// between.
+fn is(column: &str, asked: &str) -> (String, Sql) {
+    if column == "a.account" && asked.contains('|') {
+        let homes = json!(asked.split('|').collect::<Vec<_>>()).to_string();
+        return (format!(" AND {column} IN (SELECT value FROM json_each(?))"), homes.into());
+    }
+    (format!(" AND {column} = ?"), asked.to_string().into())
+}
+
+/// Puts the homes that stand for one account together, by the name of the first.
+pub fn joined(answer: &mut Value, accounts: &[Vec<&Home>]) {
+    let Some(all) = answer["homes"].as_array_mut() else { return };
+    let mut found: Vec<Value> = Vec::new();
+    for mut home in std::mem::take(all) {
+        let own = home["account"].clone();
+        let stands = |one: &&Vec<&Home>| one.iter().any(|of| home["app"] == of.app.key() && own == of.account.as_str());
+        let account: Value = accounts.iter().find(stands).map_or(own.clone(), |one| one[0].account.as_str().into());
+        match found.iter_mut().find(|one| one["app"] == home["app"] && one["account"] == account) {
+            Some(one) => {
+                one["agents"] = (one["agents"].as_i64().unwrap_or(0) + home["agents"].as_i64().unwrap_or(0)).into();
+                one["homes"].as_array_mut().into_iter().for_each(|homes| homes.push(own.clone()));
+                if one["called"].is_null() {
+                    one["called"] = home["called"].take();
+                }
+            }
+            None => {
+                (home["account"], home["homes"]) = (account, json!([own]));
+                found.push(home);
+            }
+        }
+    }
+    *all = found;
+}
+
 /// The agents that live, with those above them, and a page of those that have ended.
 pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Value> {
     let page = page(asked.limit, 100);
@@ -126,8 +162,9 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
     let mut values: Vec<Sql> = vec![serde_json::to_string(&alive).unwrap_or_default().into()];
     for (column, value) in [("a.app", &asked.app), ("a.account", &asked.account), ("a.project", &asked.project)] {
         if !value.is_empty() {
-            filter.push_str(&format!(" AND {column} = ?"));
-            values.push(value.clone().into());
+            let (sql, value) = is(column, value);
+            filter.push_str(&sql);
+            values.push(value);
         }
     }
     for word in asked.q.split_whitespace() {
@@ -278,9 +315,10 @@ impl CallsAsked {
             ("project", "coalesce(a.project, '')", &self.project),
         ] {
             if !value.is_empty() && name != but {
-                sql.push_str(&format!(" AND {column} = ?"));
                 // What is not known can be asked for as well.
-                values.push(if value == "?" { String::new() } else { value.clone() }.into());
+                let (condition, value) = is(column, if value == "?" { "" } else { value });
+                sql.push_str(&condition);
+                values.push(value);
             }
         }
         for (state, name) in OUTCOMES.iter().enumerate().filter(|_| but != "outcome") {
@@ -471,4 +509,29 @@ pub fn find_agents(index: &Index, living: &Living, q: &str) -> Result<Vec<Shown>
         let sql = format!("SELECT {COLUMNS}, {cut} FROM agent a WHERE {filter} ORDER BY a.updated DESC LIMIT 6");
         c.prepare(&sql)?.query_map(params_from_iter(&words), |r| shown(r, living))?.collect()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::homes::App;
+
+    #[test]
+    fn homes_of_one_account_are_told_as_one() {
+        let home = |app, account: &str| Home { app, path: account.into(), account: account.into() };
+        let own = [home(App::Antigravity, "antigravity"), home(App::Antigravity, "antigravity-cli")];
+        let mut told = json!({"homes": [
+            {"app": "antigravity", "account": "antigravity", "called": null, "agents": 2},
+            {"app": "antigravity", "account": "antigravity-cli", "called": "mate@harbour.example", "agents": 3},
+            {"app": "codex", "account": "codex", "called": null, "agents": 1},
+        ]});
+        joined(&mut told, &[own.iter().collect()]);
+        assert_eq!(
+            told["homes"],
+            json!([
+                {"app": "antigravity", "account": "antigravity", "called": "mate@harbour.example", "agents": 5, "homes": ["antigravity", "antigravity-cli"]},
+                {"app": "codex", "account": "codex", "called": null, "agents": 1, "homes": ["codex"]},
+            ])
+        );
+    }
 }
