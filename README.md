@@ -92,6 +92,52 @@ The first start reads all conversations once, which takes seconds to minutes; af
 
 It is built and tested on Windows and Linux. Nobody has tried it on macOS yet.
 
+## Run with Docker
+
+Use Git, a shell and Docker Engine on Linux or in WSL, or Docker Desktop on a Mac. On Windows run these commands in
+Git Bash with Docker pointed at the engine in WSL. Stop any other copy on the same port first or set
+`OFFICINA_PORT` to a free port for this container.
+
+```sh
+commit=$(git rev-parse HEAD)
+sh deploy/build.sh "$commit"
+sh deploy/run.sh "officina:$(printf '%s' "$commit" | cut -c1-12)"
+```
+
+The build fetches the full commit id from GitHub, runs the Rust and page tests on Linux, then builds the release.
+The wide pages are compared with those of the first parent. A tag that exists is refused. To build from another
+repository, set `OFFICINA_REMOTE` to its URL or absolute path. No working files or Git login go into the image.
+
+Open `http://127.0.0.1:8790`. Docker restarts `officina` unless you stop it. The volume `officina-data` keeps
+`/data/officina`, including the index, the last hour of load, `settings.toml` and the pairing key. To upgrade,
+stop and remove the container, then run the new image with the same volume.
+
+```sh
+docker stop officina
+docker start officina
+# To replace it after building another commit
+docker stop officina
+docker rm officina
+sh deploy/run.sh officina:NEW_TAG
+```
+
+The script mounts the app folders it finds under your home read-only at `/records` (`.claude*`, `.config/claude`,
+`.codex*` and `.gemini/antigravity*`). To run the script in WSL against Windows records, set `OFFICINA_HOME` to
+the Windows home as WSL sees it. Rerun with a new container when you add an account. Only records and tool settings
+are needed. Databases are copied to the volume before opening. There are no agent programs in the image, so Usage
+shows the last limits in Codex records and explains why Claude and Antigravity limits are unknown.
+
+On Linux and in WSL the container shares the host network. This lets the tools stay on loopback and the
+[network switch](#on-a-phone-or-tablet) work immediately. In WSL the Windows tools must be reachable from WSL,
+as with mirrored networking. On native Linux `--pid=host` lets Officina see the running programs. In WSL and on a Mac
+the load is that of Linux alone. Officina relies on the agents' records for activity and checks growing files on
+Windows shares while a page is open.
+
+On a Mac the script publishes the same port separately on loopback and on the Mac's other IPv4 addresses. It uses
+`host.docker.internal` for tools on the host. To choose these addresses yourself, set `OFFICINA_PUBLISH` to their
+space-separated list before starting. Only loopback leads to the controls. The other addresses lead to a listener
+that opens only on **All** and requires pairing. Recreate the container if the host addresses change.
+
 ## Settings
 
 Usually none are needed. Officina finds the home folders of the three apps, any number of accounts, also where
