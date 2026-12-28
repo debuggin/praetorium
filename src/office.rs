@@ -37,8 +37,11 @@ pub struct Office {
     rung: Mutex<Vec<&'static str>>,
     bell: Condvar,
     /// The files of the code that the pages asked for last, and when each was changed.
-    shown: Mutex<VecDeque<Vec<(PathBuf, Option<SystemTime>)>>>,
+    shown: Mutex<VecDeque<Shown>>,
 }
+
+/// The files of one answer about code, each with the time of its last change.
+type Shown = Vec<(PathBuf, Option<SystemTime>)>;
 
 /// So long nothing is asked while somebody looks, when no agent is seen to change anything. Changes by a script or an app
 /// that is not known here are found then.
