@@ -1,6 +1,6 @@
 <script lang="ts">
   // Who loads the machine: the agents, each with all programs it started, and the rest as one.
-  import { data, nameBeside, titleOf } from '../lib/data.svelte.ts'
+  import { data, titleOf } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { steady } from '../lib/steady.svelte.ts'
   import { bytes, percent, type About, type Share } from '../lib/usage.ts'
@@ -32,7 +32,7 @@
     {#each list.all as share (share.agent)}
       {const agent = $derived(about(share))}
       <ShareRow thing="agent:{share.agent}" line={() => write.agent(agent)} part={share.cpu / 100} hot={share.cpu >= 1} name={titleOf(agent)} columns={columns(share.cpu, share.memory, share.gpu)}
-        note="{nameBeside(agent)}{many(share.programs, 'program')}{share.most ? `, most by ${share.most[0]}${share.most[1] > 1 ? ` (${share.most[1]})` : ''}` : ''}">
+        note="{many(share.programs, 'program')}{share.most ? `, most by ${share.most[0]}${share.most[1] > 1 ? ` (${share.most[1]})` : ''}` : ''}">
         {#snippet lead()}<Glyph state={data.liveById.get(share.agent)?.state ?? 'ended'} />{/snippet}
       </ShareRow>
     {:else}<p class="quiet none">No program here was started by an agent.</p>{/each}

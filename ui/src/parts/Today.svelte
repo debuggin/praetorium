@@ -20,7 +20,7 @@
 </script>
 
 <div class="today" bind:clientHeight={room}>
-<Key of={[['today', 'ember', 'line', 'today'], ...(days ? [[days === 1 ? 'the day before' : `mean of the last ${days} days`, 'ash', 'line', 'usual'] as [string, string, 'line', string]] : [])]} />
+<Key of={[['today', 'ember', 'line', 'today'], [days ? `mean of the last ${days === 1 ? 'day' : `${days} days`}` : 'no day before it', 'ash', 'line', 'usual']]} />
 <div bind:clientWidth={width}>
   <svg {width} {height} role="img" aria-label="Finished today by the hour, beside the days before">
     {#each [0, Math.round(most)] as tick (tick)}<path d="M{L} {y(tick)}H{width}" stroke="var(--line)" /><text x={L - 8} y={y(tick) + 4} text-anchor="end">{tick}</text>{/each}

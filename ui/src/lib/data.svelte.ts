@@ -236,17 +236,8 @@ function gather<T extends { id: string }>(all: T[], to: (one: T) => string | str
 
 export const data = new Data()
 
-/** A name that is only the id of an item, perhaps with an ending as in `p-7kd2m-64`, says nothing: the item's title does. */
-export const called = (name: string) => data.byId.get(name.match(/^([a-z]{1,8}-[a-z0-9]{4,6})(?:-[a-z0-9]{1,4})?$/)?.[1] ?? '')?.title ?? name
-/** The name of such an agent, to stand quietly beside its title. */
-export const nameBeside = (agent: Pick<Agent, 'name'>) => (agent.name && called(agent.name) !== agent.name ? `${agent.name}, ` : '')
-/** What an agent is called: by its name, unless that is only the id of an item, perhaps with an ending; then, and when it
-    has none, by the title of the item, since orders often begin alike; else by its kind or by the beginning of the order. */
-export function titleOf(agent: Pick<Agent, 'id' | 'name' | 'role' | 'prompt'>) {
-  if (agent.name) return called(agent.name)
-  const item = agent.prompt?.match(/\b[a-z]{1,8}-[a-z0-9]{4,6}\b/g)?.map((id) => data.byId.get(id)).find((item) => item)
-  return item?.title ?? agent.role ?? ((agent.prompt ?? '').replace(/\s+/g, ' ').slice(0, 80) || agent.id.slice(0, 8))
-}
+/** What an agent is called: by its name, or by the beginning of what it was asked. */
+export const titleOf = (agent: Pick<Agent, 'id' | 'name' | 'role' | 'prompt'>) => agent.name ?? agent.role ?? ((agent.prompt ?? '').replace(/\s+/g, ' ').slice(0, 80) || agent.id.slice(0, 8))
 
 /** What an item rests on through what it stands in, the nearest first, each memory once. */
 export function inherited(item: Item) {

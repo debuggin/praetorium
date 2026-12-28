@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { data, nameBeside, titleOf, type Agent, type Call } from '../lib/data.svelte.ts'
+  import { data, titleOf, type Agent, type Call } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { to } from '../lib/route.svelte.ts'
   import { thing } from '../lib/things.svelte.ts'
@@ -58,7 +58,6 @@
     <dt>Folder</dt><dd class="code">{agent.cwd ?? 'unknown'}</dd>
     <dt>Started</dt><dd>{agent.started ? time(agent.started) : 'unknown'}</dd>
     <dt>Last activity</dt><dd>{agent.updated ? time(agent.updated) : 'unknown'}{agent.started && agent.updated ? `, ${lasting(agent.updated - agent.started)} after it began` : ''}</dd>
-    {#if nameBeside(agent)}<dt>Name</dt><dd>{agent.name}</dd>{/if}
     {#if agent.role}<dt>Type</dt><dd>{agent.role}</dd>{/if}
     <dt>Id</dt><dd class="code">{id}</dd>
     {#if agent.file}<dt>File</dt><dd class="code">{agent.file}</dd>{/if}

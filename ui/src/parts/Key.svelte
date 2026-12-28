@@ -33,8 +33,7 @@
   button {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: 24px;
+    gap: 7px;
   }
   button:hover {
     color: var(--ink);

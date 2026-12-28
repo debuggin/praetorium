@@ -13,10 +13,10 @@
   const idle = $derived(here.filter((agent) => agent.state === 'idle').length)
 </script>
 
-<Card {list} title="Running now, longest silent first" number={running.length} all={() => running.map(write.agent)} n={running.length} says="running agents" link={{ name: 'All agents', href: '#/agents' }}>
+<Card {list} title="At work now, the longest silence first" number={running.length} all={() => running.map(write.agent)} n={running.length} says="agents at work" link={{ name: 'All agents', href: '#/agents' }}>
   {#snippet about()}{running.length === 1 ? 'agent runs' : 'agents run'}{idle ? `, ${idle} idle` : ''}{/snippet}
   {#each list.all as agent (agent.id)}<AgentRow {agent} now={clock.now} />
   {:else}
-    <Nothing kind={data.has.agents ? 'empty' : 'loading'} says={!data.has.agents ? 'Loading agents' : data.state?.homes.length ? 'No agent is running.' : 'No home folder of Claude Code, Codex or Antigravity was found on this machine. The file settings.toml can name one.'} />
+    <Nothing kind={data.has.agents ? 'empty' : 'loading'} says={!data.has.agents ? 'Looking who is at work' : data.state?.homes.length ? 'No agent is at work.' : 'No home folder of Claude Code, Codex or Antigravity was found on this machine. The file settings.toml can name one.'} />
   {/each}
 </Card>

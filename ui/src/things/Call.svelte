@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { called, data, type Call } from '../lib/data.svelte.ts'
+  import { data, type Call } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { to } from '../lib/route.svelte.ts'
   import { thing } from '../lib/things.svelte.ts'
@@ -17,7 +17,7 @@
   $effect(() => {
     if (!call) return
     data.name(`call ${id}`, `${call.tool} ${call.name}`)
-    if (call.by) data.name(call.agent, called(call.by))
+    if (call.by) data.name(call.agent, call.by)
   })
   const args = $derived.by(() => {
     try {

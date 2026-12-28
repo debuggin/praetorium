@@ -39,8 +39,7 @@
       return { key, spots }
     })
   })
-  /** As wide as the longest name needs, while the bands between keep their room. */
-  const W = $derived(Math.max(150, Math.min(width * 0.24, 60 + 6.6 * Math.max(0, ...columns.flatMap(({ spots }, column) => [...spots.keys()].map((name) => label(column, name).length))))))
+  const W = 158
   const x = (column: number) => (column * (width - W)) / 2
   const bands = $derived.by(() => {
     const ends = columns.map(({ spots }) => new Map([...spots].map(([name, spot]) => [name, { left: spot.y, right: spot.y }])))
@@ -125,7 +124,7 @@
     justify-content: space-between;
     gap: 8px;
     height: 100%;
-    padding: 0 12px;
+    padding: 0 10px;
     font-size: 12.5px;
   }
   .label b {

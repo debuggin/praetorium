@@ -111,9 +111,9 @@
       {#if copied.text || copied.wrong}
         <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'claimed'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
       {:else if picks.all.length}
-        <p class="note">{picks.all.length} selected<Copy all={lines} n={picks.all.length} />
-          <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open as a group</button>
-          <button class="pill tight" onclick={() => picks.clear()}>Clear selection</button></p>
+        <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} />
+          <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open together</button>
+          <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
       {:else if data.gone}
         <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: officina has stopped. What you see is as it was.</p>
       {:else if data.away.length}
@@ -147,7 +147,7 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    padding: 16px 0;
+    padding: 14px 0;
     overflow: auto;
     scrollbar-width: none;
   }
@@ -158,7 +158,7 @@
     flex: none;
     width: 40px;
     height: 40px;
-    border-radius: var(--radius-in);
+    border-radius: 12px;
     color: var(--ink-3);
   }
   .way:hover,
@@ -169,7 +169,7 @@
     position: absolute;
     z-index: -1;
     inset: 0;
-    border-radius: var(--radius-in);
+    border-radius: 12px;
     background: var(--raised);
   }
   .brand {
@@ -184,7 +184,7 @@
     border-radius: 99px;
     background: var(--ember);
     color: var(--on-ember);
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
     line-height: 16px;
     text-align: center;
@@ -195,10 +195,10 @@
   .main {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     min-width: 0;
     min-height: 0;
-    padding: 12px 16px 16px 0;
+    padding: 12px 14px 14px 0;
   }
   header {
     display: flex;
@@ -208,11 +208,11 @@
   .command {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     flex: 0 1 420px;
     min-width: 0;
     height: 40px;
-    padding: 0 8px 0 16px;
+    padding: 0 7px 0 15px;
     border: 1px solid var(--line);
     border-top-color: var(--lamp);
     border-radius: 99px;
@@ -224,7 +224,7 @@
   }
   kbd {
     margin-left: auto;
-    padding: 4px 12px;
+    padding: 3px 10px;
     border: 1px solid var(--line);
     border-radius: 99px;
     font: 11.5px var(--mono);
@@ -241,7 +241,7 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
     color: var(--ink-2);
     white-space: nowrap;
   }
@@ -251,7 +251,7 @@
     top: 26px;
     right: 0;
     width: 420px;
-    padding: 12px 16px;
+    padding: 12px 14px;
     white-space: normal;
     overflow-wrap: anywhere;
   }

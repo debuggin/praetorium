@@ -30,10 +30,10 @@
   .task {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
     min-height: 32px;
-    padding: 4px 12px;
-    border-radius: var(--radius-in);
+    padding: 0 10px;
+    border-radius: 9px;
     content-visibility: auto;
     contain-intrinsic-height: auto 32px;
   }
@@ -43,7 +43,7 @@
   i {
     flex: 0 0 9px;
     font-style: normal;
-    font-size: 12.5px;
+    font-size: 12px;
     text-align: center;
     color: var(--ink-3);
   }
@@ -55,19 +55,16 @@
     white-space: nowrap;
   }
   /* The glyph and the number stand at the first line of a title that takes several. */
-  .task > :global(svg) {
-    align-self: flex-start;
-    margin-top: 4px;
-  }
+  .task > :global(svg),
   i {
     align-self: flex-start;
-    line-height: 19px;
+    margin-top: 6px;
   }
   /* In a narrow place a title takes the lines it needs, and what it waits for stands below it. */
   @container list (max-width: 300px) {
     .task {
       flex-wrap: wrap;
-      gap: 0 8px;
+      gap: 0 9px;
       padding-block: 6px;
       contain-intrinsic-height: auto 50px;
     }
@@ -77,7 +74,7 @@
     }
     .small {
       flex-basis: 100%;
-      padding-left: 17px;
+      padding-left: 18px;
     }
   }
 </style>

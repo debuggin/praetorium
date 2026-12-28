@@ -21,16 +21,16 @@
   const ago = (at: number) => `${lasting(clock.now - at)} ago`
   function why({ holder, seen, named }: Claim) {
     const agent = holder && data.liveById.get(holder)
-    const who = agent ? titleOf(agent) : ((holder && data.names.get(holder)) ?? holder ?? 'an unknown agent')
-    return `Claimed by ${who}${seen ? `, last active ${ago(seen)}` : ''}. ${named ? `Last mentioned in a call ${ago(named)}.` : 'Never mentioned in a call.'}`
+    const who = agent ? titleOf(agent) : ((holder && data.names.get(holder)) ?? holder ?? 'An agent that is not known here')
+    return `${who} holds it${seen ? `; its last sign was ${ago(seen)}` : ''}. ${named ? `The last call that named the item was ${ago(named)}.` : 'No call has named the item.'}`
   }
 </script>
 
-<Card {list} title="Claimed, longest untouched first" number={claims.length} needs="tasks" all={() => claims.map(({ item }) => write.task(item))} n={claims.length} says="claimed items{within(project)}, longest untouched first">
-  {#snippet about()}in progress{left ? `, ${left} by agents that have ended` : ''}{/snippet}
+<Card {list} title="Claimed, the longest untouched first" number={claims.length} needs="tasks" all={() => claims.map(({ item }) => write.task(item))} n={claims.length} says="claimed items{within(project)}, the longest untouched first">
+  {#snippet about()}in work{left ? `, ${left} by agents that have ended` : ''}{/snippet}
   {#each list.all as { claim, item } (item.id)}
     <TaskRow {item} glyph={false} bare>
-      {#snippet more()}<span class="small quiet" data-tip={why(claim)}>{claim.state === 'ended' ? 'agent ended, ' : ''}{claim.named ? lasting(clock.now - claim.named) : 'never mentioned'}</span>{/snippet}
+      {#snippet more()}<span class="small quiet" data-tip={why(claim)}>{claim.state === 'ended' ? 'agent ended, ' : ''}{claim.named ? lasting(clock.now - claim.named) : 'never named'}</span>{/snippet}
     </TaskRow>
   {:else}<Nothing kind="empty" says="Nothing is claimed." />{/each}
 </Card>

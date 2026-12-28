@@ -33,12 +33,10 @@
     {#if link}<a class="pill tight push" href={link.href}>{link.name}</a>{/if}
   </header>
   {#if away}
-    <Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Loading tasks'} />
+    <Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Asking pensum'} />
   {:else}
-    <div class="body">
-      {#if number !== undefined}<p class="big"><span class="number"><Num of={number} /></span><span class="quiet">{@render about?.()}</span></p>{/if}
-      <div class="content scroll" {@attach keep(`card ${title}`)} {@attach list?.hold}>{#if list}<Fresh n={list.fresh} take={list.take} />{/if}{@render children()}</div>
-    </div>
+    {#if number !== undefined}<p class="big"><span class="number"><Num of={number} /></span><span class="quiet">{@render about?.()}</span></p>{/if}
+    <div class="content scroll" {@attach keep(`card ${title}`)} {@attach list?.hold}>{#if list}<Fresh n={list.fresh} take={list.take} />{/if}{@render children()}</div>
   {/if}
 </section>
 
@@ -48,26 +46,19 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    padding: 16px 20px;
+    padding: 14px 18px;
     container: card / size;
-  }
-  .body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
   }
   .big {
     display: flex;
-    flex: none;
     align-items: center;
-    gap: 16px;
-    margin-bottom: 12px;
+    gap: 14px;
+    margin-bottom: 10px;
   }
   .content {
     flex: 1;
-    margin: 0 -12px;
-    padding: 0 12px;
+    margin: 0 -10px;
+    padding: 0 10px;
     container: list / inline-size;
   }
   /* A number has room for one digit more, so that nothing beside it moves when it grows. */
@@ -75,20 +66,7 @@
     min-width: 1.35em;
   }
   .content > :global(.hold) {
-    margin-inline: -12px;
-  }
-  /* A wide card has its number beside what stands in it, so that more of that is seen. */
-  @container card (min-width: 860px) {
-    .body {
-      flex-direction: row;
-      gap: 24px;
-    }
-    .big {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 4px;
-      width: 132px;
-    }
+    margin-inline: -10px;
   }
   /* A low card gives its room to the content, a narrow one its numbers less. */
   @container card (max-height: 250px) {
@@ -101,7 +79,7 @@
   }
   @container card (max-width: 300px) {
     .big .number {
-      font-size: 32px;
+      font-size: 38px;
     }
     header :global(.pill) {
       display: none;

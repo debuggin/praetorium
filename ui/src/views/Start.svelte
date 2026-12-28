@@ -43,6 +43,26 @@
     min-width: 0;
     min-height: 0;
   }
+  /* Each entry keeps to one line, so that many are seen; the tooltip has the whole. Only the title of an item
+     in a narrow card takes two. */
+  .start :global(.row .lines) {
+    display: block;
+    line-height: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .start :global(.task > :is(i, svg)) {
+    align-self: center;
+    margin-top: 0;
+  }
+  @container list (max-width: 300px) {
+    .start :global(.task .title) {
+      --n: 2;
+      display: -webkit-box;
+      line-height: 1.35;
+      white-space: normal;
+    }
+  }
   @container room (max-width: 1080px) {
     .start {
       grid-template-columns: repeat(2, minmax(0, 1fr));

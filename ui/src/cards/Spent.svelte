@@ -1,6 +1,6 @@
 <script lang="ts">
   // What the tokens of the chosen days went to, by one of its sides, the most first.
-  import { data, nameBeside, stage, titleOf } from '../lib/data.svelte.ts'
+  import { data, stage, titleOf } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { route } from '../lib/route.svelte.ts'
   import { steady } from '../lib/steady.svelte.ts'
@@ -34,7 +34,7 @@
   }
   const pick = (one: Named) => (by === 'model' || by === 'project' ? () => route.set({ [by]: own === one.name ? '' : one.name }) : undefined)
   const note = (one: Named) => {
-    if (by === 'agent' && one.about) return `${nameBeside(one.about)}${one.about.model ?? 'model unknown'}${one.about.project ? `, ${one.about.project}` : ''}`
+    if (by === 'agent' && one.about) return `${one.about.model ?? 'model unknown'}${one.about.project ? `, ${one.about.project}` : ''}`
     return `${by === 'task' && one.name !== '?' ? `${one.name}, ` : ''}${many(one.sum.answers, 'response')}`
   }
   const lines = $derived((found?.all ?? []).filter((one) => thing(one)))

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { called, data, get, type Call } from '../lib/data.svelte.ts'
+  import { data, get, type Call } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
   import { keep, keeps, route } from '../lib/route.svelte.ts'
@@ -102,7 +102,7 @@
     const ever = { key: 'all', name: 'Any time', on: !asked.since && !asked.until, pick: () => route.set({ since: '', until: '' }) }
     return [{ name: 'Tool', parts }, { name: 'Time', parts: [ever, ...times] }]
   })
-  const by = $derived(asked.agent ? (data.names.get(asked.agent) ?? (calls[0]?.by ? called(calls[0].by) : asked.agent.slice(0, 8))) : '')
+  const by = $derived(asked.agent ? (data.names.get(asked.agent) ?? calls[0]?.by ?? asked.agent.slice(0, 8)) : '')
 
   const now = $derived((void calls, Date.now()))
 </script>

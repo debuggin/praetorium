@@ -39,7 +39,7 @@
   --line-strong: #b9b3a5;
   --ink: #23211d;
   --ink-2: #55514a;
-  --ink-3: #666157;
+  --ink-3: #6f6a61;
   --ember: #cf4a08;
   --warm: #a8694a;
   --ash: #98928a;
@@ -122,9 +122,9 @@ a {
 .card > header {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-height: 30px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .push {
   margin-left: auto;
@@ -181,9 +181,9 @@ a {
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   height: 32px;
-  padding: 0 16px;
+  padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 99px;
   color: var(--ink-2);
@@ -205,19 +205,16 @@ a {
 }
 .pill.tight {
   height: 26px;
-  padding: 0 12px;
+  padding: 0 11px;
   font-size: 12.5px;
 }
 .field {
   height: 32px;
   min-width: 0;
-  padding: 0 12px;
+  padding: 0 13px;
   border: 1px solid var(--line);
   border-radius: 99px;
   background: var(--well);
-}
-.field:focus {
-  border-color: var(--ink-3);
 }
 .field::placeholder {
   color: var(--ink-3);
@@ -260,14 +257,14 @@ select.field option {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   flex: none;
   min-width: 30px;
   height: 26px;
   padding: 0 6px;
-  border-radius: var(--radius-in);
+  border-radius: 8px;
   color: var(--ink-3);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 400;
 }
 .copy:hover {
@@ -286,17 +283,6 @@ select.field option {
 }
 .hold > .copy:hover {
   background: var(--line);
-}
-/* A narrow list gives the words that room; the glyph then lies over the end of the last line. */
-@container list (max-width: 300px) {
-  .hold > .row {
-    padding-right: 12px !important;
-  }
-  .hold > .copy {
-    top: auto;
-    bottom: 4px;
-    translate: none;
-  }
 }
 /* Beside the name of a list it is quiet until one looks there. */
 :is(header, h2, .bar) > .copy:not(:hover, :focus-visible, .done) {
@@ -325,24 +311,6 @@ select.field option {
   overflow: auto;
   scrollbar-gutter: stable;
   min-height: 0;
-  /* What goes on below fades out at the lower edge, so that a cut row is not taken for the last; at the end nothing
-     fades. The bar beside it stays whole. */
-  mask:
-    linear-gradient(#000 calc(100% - var(--more)), transparent) left / calc(100% - 12px) 100% no-repeat,
-    linear-gradient(#000 0 0) right / 12px 100% no-repeat;
-  animation: ends linear both;
-  animation-timeline: scroll(self);
-  animation-range: calc(100% - 40px) 100%;
-}
-@property --more {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes ends {
-  from {
-    --more: 40px;
-  }
 }
 /* A view stands on benches. The panel beside it belongs to all views. */
 .view {
@@ -361,7 +329,7 @@ select.field option {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 12px 12px 0;
+  padding: 12px 10px 0;
 }
 .bench > .bar {
   flex: none;
@@ -379,7 +347,7 @@ select.field option {
   color: var(--ink-3);
 }
 .inner .rows {
-  margin-inline: -12px;
+  margin-inline: -10px;
 }
 .text {
   max-width: 76ch;
@@ -387,10 +355,10 @@ select.field option {
 .who {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-height: 32px;
-  padding: 4px 12px;
-  border-radius: var(--radius-in);
+  padding: 4px 10px;
+  border-radius: 9px;
 }
 .ghost {
   position: fixed;
@@ -400,7 +368,7 @@ select.field option {
 }
 /* Text that was written elsewhere stands in a well. */
 .said {
-  padding: 12px 16px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-in);
   background: var(--well);
@@ -410,7 +378,7 @@ svg text {
   font-size: 11.5px;
 }
 @media (prefers-reduced-motion: reduce) {
-  *:not(.scroll),
+  *,
   *::before {
     animation: none !important;
     transition: none !important;

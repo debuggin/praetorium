@@ -1,6 +1,6 @@
 <script lang="ts">
   // What is left beside all there is. The line of what is left cools towards the past; where it stands today it glows.
-  // The time before it is hatched: of that nothing is told. The scale begins where the lines are, so that they part.
+  // The time before it is hatched: of that nothing is told.
   import type { Period } from '../lib/progress.ts'
   import { route } from '../lib/route.svelte.ts'
   import { count, dayOf } from '../lib/words.ts'
@@ -14,18 +14,9 @@
   const HATCH = $derived(Math.min(90, width * 0.12))
   const start = $derived(L + HATCH)
   const top = $derived(Math.max(1, ...periods.map((period) => period.all)))
-  /** Steps of 1, 2 or 5 and their tens, so that the scale has round numbers. */
-  const scale = $derived.by(() => {
-    const low = Math.min(...periods.map((period) => period.left))
-    const from = low > top / 2 ? low - (top - low) * 0.25 : 0
-    const rough = Math.max(1, (top - from) / Math.max(2, Math.floor((height - B - T) / 60)))
-    const ten = 10 ** Math.floor(Math.log10(rough))
-    const step = [1, 2, 5, 10].map((n) => n * ten).find((n) => n >= rough)!
-    const [first, last] = [Math.floor(from / step) * step, Math.ceil(top / step) * step]
-    return { first, last, ticks: Array.from({ length: Math.round((last - first) / step) + 1 }, (_, n) => first + n * step) }
-  })
+  const ticks = $derived([...new Set([0, 0.5, 1].map((part) => Math.round(top * part)))])
   const x = (n: number) => start + (periods.length > 1 ? n / (periods.length - 1) : 1) * (width - start - R)
-  const y = (value: number) => T + (1 - (value - scale.first) / (scale.last - scale.first)) * (height - B - T)
+  const y = (value: number) => T + (1 - value / top) * (height - B - T)
   const line = (key: 'left' | 'all') => periods.map((period, n) => `${n ? 'L' : 'M'}${x(n).toFixed(1)} ${y(period[key]).toFixed(1)}`).join('')
   /** Under a line of hours each midnight is named, or some of the hours when there are few. */
   const named = $derived.by(() => {
@@ -52,11 +43,11 @@
   }
 </script>
 
-<Key of={[['remaining', 'ember', 'line', 'left'], ['total', 'steel', 'line', 'all'], [since ? `before ${dayOf(since)}: not known` : 'not known', 'ash', 'hatch']]} />
+<Key of={[['left', 'ember', 'line', 'left'], ['all there is', 'steel', 'line', 'all'], [since ? `before ${dayOf(since)}: not known` : 'not known', 'ash', 'hatch']]} />
 <div class="course" bind:clientWidth={width}>
   <!-- The arrow keys go through its times as the pointer does. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <svg {width} {height} role="img" tabindex="0" aria-label="Remaining and total work{periods.length ? `: ${count(periods[at].left)} of ${count(periods[at].all)}, ${says(periods[at].at)}` : ''}"
+  <svg {width} {height} role="img" tabindex="0" aria-label="What is left, beside all there is{periods.length ? `: ${count(periods[at].left)} of ${count(periods[at].all)}, ${says(periods[at].at)}` : ''}"
     onpointermove={move} onpointerleave={() => (over = -1)} onkeydown={key} onblur={() => (over = -1)}>
     <defs>
       <linearGradient id="{id}-heat" gradientUnits="userSpaceOnUse" x1={start} x2={width - R} y1="0" y2="0">
@@ -64,16 +55,16 @@
       </linearGradient>
       <pattern id="{id}-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="var(--line-strong)" /></pattern>
     </defs>
-    {#each scale.ticks as tick (tick)}
+    {#each ticks as tick (tick)}
       <path d="M{L} {y(tick)}H{width}" stroke="var(--line)" />
-      <text x={L - 8} y={y(tick) + 4} text-anchor="end">{count(tick)}</text>
+      <text x={L - 9} y={y(tick) + 4} text-anchor="end">{count(tick)}</text>
     {/each}
     <rect x={L} y={T} width={HATCH} height={height - B - T} fill="url(#{id}-hatch)" />
     {#each named as { n, says } (n)}<text x={x(n)} y={height - 4} text-anchor={!hours && n === periods.length - 1 ? 'end' : 'middle'}>{says}</text>{/each}
-    {#if shows('all')}<path d={line('all')} class="line" stroke="var(--steel)" />{/if}
+    {#if shows('all')}<path d={line('all')} class="line" stroke="var(--steel)" opacity=".75" />{/if}
     {#if shows('left')}<path d={line('left')} class="line" stroke="url(#{id}-heat)" stroke-width="2" />{/if}
     {#if periods.length}
-      <path d="M{x(at)} {T}V{height - B}" stroke="var(--line-strong)" />
+      <path d="M{x(at)} {y(periods[at].all)}V{height - B}" stroke="var(--line-strong)" />
       {#if shows('all')}<circle cx={x(at)} cy={y(periods[at].all)} r="3" fill="var(--steel)" />{/if}
       {#if shows('left')}<circle cx={x(at)} cy={y(periods[at].left)} r="8" fill="var(--ember)" opacity=".24" /><circle cx={x(at)} cy={y(periods[at].left)} r="4" fill="var(--ember)" />{/if}
     {/if}
