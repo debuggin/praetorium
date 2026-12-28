@@ -19,10 +19,10 @@
   const LINE = 17
   const FONT = `${touch ? 14 : 11.5}px "Hanken Grotesk Variable"`
   const total = $derived(groups.reduce((sum, group) => sum + group.cells.length, 0))
-  /** On a phone many groups would be fine lines without names. There each has room for its name, on two lines, and the
-      picture is pushed to the side. */
-  const long = $derived(phone.current && groups.length > 6)
   const NAMED = 132
+  /** Where a finger can't point at a group to read its name, many of them would be fine lines without names. There each has
+      room for its name, on two lines, and the picture is pushed to the side. */
+  const long = $derived((phone.current || touch) && groups.length > (phone.current ? 6 : Math.max(6, width / (NAMED + GAP))))
   const LABEL = $derived(long ? 2 * LINE + 4 : touch ? 19 : 16)
   /** The largest cells with which all groups fit beside each other. */
   const form = $derived.by(() => {

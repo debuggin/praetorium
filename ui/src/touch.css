@@ -235,22 +235,6 @@
   #app .key:not(#side .key) > * {
     gap: 5px;
   }
-  /* A long line of code goes on in the next one, so that nothing is out of sight at the right. */
-  #app pre {
-    overflow: hidden;
-  }
-  #app pre .line {
-    min-width: 0;
-    padding-left: 48px;
-    text-indent: -48px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  #app pre i {
-    width: 30px;
-    padding-right: 10px;
-    text-indent: 0;
-  }
   #app .part > .lines {
     padding: 6px 10px 12px;
   }
@@ -377,6 +361,87 @@
     padding: 12px 14px;
   }
 
+}
+/* A tablet, upright or on its side: it has the room of a window, and no tooltip that would tell what is cut. */
+@media (pointer: coarse) and (min-width: 641px) and (min-height: 501px) {
+  #app .start .row .lines {
+    display: -webkit-box;
+    line-height: 1.35;
+    white-space: normal;
+  }
+  /* What it waits for, or since when nobody named it, stands below a title, which has the whole width so. */
+  #app .start .task {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0 10px;
+    padding-block: 12px;
+  }
+  #app .start .task .title {
+    --n: 4;
+    flex: 1 0 calc(100% - 44px);
+  }
+  #app .start .task .title ~ * {
+    flex: none;
+    margin-left: 19px;
+    padding: 0;
+  }
+  #app .start .task > svg ~ .title ~ * {
+    margin-left: 41px;
+  }
+  #app .start .task > :is(i, svg) {
+    align-self: flex-start;
+    margin-top: 0;
+    line-height: 1.35;
+  }
+  #app .start .task > svg {
+    margin-top: 4px;
+  }
+  /* Three in a row, the cards are high enough for some entries of several lines. */
+  @container room (min-width: 1081px) {
+    #app .start {
+      --second: 320px;
+      grid-template-rows: max(320px, var(--rest) - var(--second)) var(--second) var(--last);
+    }
+  }
+  #app .agent {
+    grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 190px) 152px;
+    padding-block: 8px;
+  }
+  @container list (max-width: 860px) {
+    #app .agent {
+      grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1fr) 152px;
+    }
+  }
+  @container list (max-width: 560px) {
+    #app .agent {
+      grid-template-columns: 12px minmax(0, 1fr) 152px;
+    }
+  }
+  #app .agent .last .cut {
+    white-space: normal;
+  }
+  /* The names of the links stand beside the kinds. */
+  #app aside:not(.over):has(.kinds) {
+    flex-basis: 264px;
+  }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  /* A long line of code goes on in the next one, so that nothing is out of sight at the right. */
+  #app pre {
+    overflow: hidden;
+  }
+  #app pre .line {
+    min-width: 0;
+    padding-left: 48px;
+    text-indent: -48px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #app pre i {
+    width: 30px;
+    padding-right: 10px;
+    text-indent: 0;
+  }
 }
 /* Upright a row has its name on the first lines and all else below it. */
 @media (max-width: 640px) {
