@@ -1,0 +1,94 @@
+# Officina
+
+Officina is a workbench for watching AI agents work. It shows, in one window of your browser, which agents run and what
+each is doing at this moment, what they have to do, what they know, and every question they asked their tools.
+
+It began with a gap. Three small tools gave agents a list of tasks ([pensum](https://github.com/debuggin/pensum)), a
+memory ([tabula](https://github.com/debuggin/tabula)) and a code search
+([forma](https://github.com/debuggin/forma)). At last the agents used them, all day, and nobody could see what they did
+with them. Officina reads what is already on your disk and makes it visible.
+
+It runs on your own machine and only for you: it listens on 127.0.0.1, refuses the pages of other sites, sends nothing
+anywhere, and changes nothing. Of the three tools it calls only what reads, and the files of your agents' apps are
+opened so that not a trace is left beside them.
+
+The name is Latin for workshop. What is being worked on glows, and it cools when it is done.
+
+## What you see
+
+- **Start:** who is at work, in which command and for how long, the longest silence first; whether today is faster or
+  slower than usual; what comes next and what it waits for; which claimed tasks nobody has touched.
+- **Agents** of Claude Code, Codex and Antigravity, each below the one that started it, whichever app that was.
+- **History:** every call to the three tools, with its question, its answer and who asked.
+- **Tasks** as a board and as a tree, and as a **graph** of what waits for what, with the longest open chain.
+- **Progress:** what was finished and opened, day by day, and what is left.
+- **Objects:** start from anything and open what hangs on it.
+- **Memories** and **code**, by meaning, by words or by syntax.
+
+Everything that stands for something can be opened, one step at a time; the browser's back and forward, also on the
+mouse, go the same way. The small glyph on every row copies a line such as
+`pensum:harbour/p-5tb8e "Sell a ticket in one step"` that you can paste to an agent, and the search box finds the thing
+again from such a line, or from an id in the middle of a sentence.
+
+None of it is required: without one of the tools, or without one of the apps, only its own view is empty, and says why.
+
+## Build and start it
+
+You need Rust 1.90 or newer, Node 22.18 or newer with npm for the pages, and the C compiler that Rust uses on your system.
+Node is needed for building only.
+
+```sh
+git clone https://github.com/debuggin/officina.git && cd officina
+cd ui && npm ci && npm run build && cd ..
+cargo build --release
+```
+
+On Windows, build in PowerShell or a command prompt: in Git Bash another program named `link` stands in front of the
+linker. The one program, `target/release/officina`, has everything in it and can be put anywhere.
+
+```sh
+officina              # starts it and opens it in the browser; if it runs already, only opens it
+officina --no-open    # starts it without a browser
+officina stop         # ends it, as Ctrl+C does
+```
+
+The first start reads all conversations once, which takes seconds to minutes; after that only what is new.
+
+It is built and tested on Windows and Linux. Nobody has tried it on macOS yet.
+
+## Settings
+
+Usually none are needed. Officina finds the home folders of the three apps, any number of accounts, also where
+`CLAUDE_CONFIG_DIR` and `CODEX_HOME` point, and learns from their settings where the tools listen. What it cannot find you
+write into `settings.toml` in its data folder:
+
+```toml
+port = 8790
+claude = ["/work/claude-home"]          # more home folders; also codex and antigravity
+find = false                            # look only at what is named here
+
+[pensum]                                # also tabula and forma
+url = "http://127.0.0.1:8770/mcp"
+token_file = "/home/you/.pensum/read-token.txt"
+```
+
+A token that may only read is enough. The data folder holds an index that can be deleted at any time. It is
+`%LOCALAPPDATA%\officina` on Windows, `~/.local/share/officina` on Linux and `~/Library/Application Support/officina` on
+macOS, or whatever `OFFICINA_DATA` names.
+
+What cannot be known is shown as unknown. Antigravity's format is not published, so an update of it may hide something
+until officina learns to read it again.
+
+## Look at it without data of your own
+
+```sh
+cargo run --example harbour -- demo
+```
+
+makes an invented harbour with its agents, tasks and memories in the folder `demo`, and tells you how to start officina
+on it. The tests use the same harbour:
+
+```sh
+cargo test
+cd ui && npm run check && npm test
+```
