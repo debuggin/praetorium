@@ -88,7 +88,7 @@ pub fn summaries(home: &Path, copies: &Path) -> std::result::Result<Vec<Agent>, 
     look(&home.join("conversation_summaries.db"), copies, |c| {
         // Older versions have fewer columns; `*` and a look at the names cope with both.
         let mut all = c.prepare("SELECT * FROM conversation_summaries")?;
-        let names: Vec<String> = all.column_names().iter().map(|name| name.to_string()).collect();
+        let names: Vec<String> = all.column_names().map(str::to_string).collect();
         let at = |name: &str| names.iter().position(|known| known == name);
         let columns =
             ["conversation_id", "title", "preview", "workspace_uris", "status", "agent_name", "parent_conversation_id"].map(at);
