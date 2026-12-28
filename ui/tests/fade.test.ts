@@ -8,8 +8,15 @@ before(async () => (site = await officina()))
 after(() => site?.stop())
 
 test('a line goes from ash to the colour that its newest point has', async () => {
-  const page = await site.open('#/usage')
+  const page = await site.open('#/agents')
   try {
+    // The harbour sees no machine counters. Give each disk a line of its own.
+    const at = Date.now()
+    const disks = ['Pier', 'Quay'].map((name, i) => ({ name, busy: 20 + 30 * i, read: 0, written: 0 }))
+    const whole = { threads: 4, cpu: 25, memory: [1024, 4096], disks, gpu: null }
+    const hour = [15_000, 0].map((ago) => ({ at: at - ago, cpu: 25, memory: 25, disks: { Pier: 20, Quay: 50 }, gpu: null, agents: [0, 0] }))
+    await page.route('**/api/load', (route) => route.fulfill({ json: { at, whole, hour, agents: [], untold: [] } }))
+    await page.goto(site.url + '#/usage')
     await page.locator('section', { has: page.getByRole('heading', { name: 'Disks' }) }).locator('.hour circle').first().waitFor()
     const found = await page.evaluate(() => {
       const ash = document.createElement('i')
@@ -26,7 +33,7 @@ test('a line goes from ash to the colour that its newest point has', async () =>
       const strip = [...document.querySelectorAll('.loom path[stroke-linecap]')].map(stopsOf)
       return { ash: getComputedStyle(ash).color, hours, strip }
     })
-    assert.ok(found.hours.length >= 3, 'processors, memory and at least one disk')
+    assert.equal(found.hours.length, 4, 'processors, memory and both disks')
     for (const { stops, newest } of found.hours) {
       assert.deepEqual(stops.map(([offset]) => offset), ['0', '.7', '1'])
       assert.equal(stops[0][1], found.ash)
