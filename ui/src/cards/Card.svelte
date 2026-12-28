@@ -22,7 +22,7 @@
   const away = $derived(needs === 'tasks' && (data.tasksAway || !data.has.tasks))
 </script>
 
-<section class="card stand">
+<section class="card stand" data-move="card {title}">
   <header>
     <h2 class="cut">{title}</h2>
     {#if all}<Copy {all} {n} {says} />{/if}

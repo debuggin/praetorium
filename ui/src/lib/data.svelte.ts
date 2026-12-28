@@ -126,26 +126,40 @@ class Data {
   }
   roots = $state.raw<string[]>([])
 
+  /** Listens for news while the page is in sight. A browser has only six lines to one address, so a page that nobody
+      looks at gives its own back, and catches up when it is seen again. */
   follow() {
-    this.refresh('all')
-    const news = new EventSource('/api/news')
+    let news: EventSource | null = null
     const due = new Set<string>()
     let timer = 0
-    news.onmessage = (message) => {
-      due.add(message.data)
-      // Several pieces of news within a moment are one refresh.
-      timer ||= window.setTimeout(() => {
-        timer = 0
-        for (const what of due) this.refresh(what)
-        due.clear()
-      }, 250)
+    const listen = () => {
+      if (document.hidden || news) return
+      this.refresh('all')
+      news = new EventSource('/api/news')
+      news.onmessage = (message) => {
+        due.add(message.data)
+        // Several pieces of news within a moment are one refresh.
+        timer ||= window.setTimeout(() => {
+          timer = 0
+          for (const what of due) this.refresh(what)
+          due.clear()
+        }, 250)
+      }
+      news.onopen = () => {
+        if (this.gone) this.refresh('all')
+        this.gone = false
+      }
+      news.onerror = () => (this.gone = true)
     }
-    news.onopen = () => {
-      if (this.gone) this.refresh('all')
-      this.gone = false
+    const rest = () => {
+      news?.close()
+      news = null
     }
-    news.onerror = () => (this.gone = true)
-    setInterval(() => this.state?.reading.total && this.refresh('state'), 1000)
+    listen()
+    document.addEventListener('visibilitychange', () => (document.hidden ? rest() : listen()))
+    addEventListener('pagehide', rest)
+    addEventListener('pageshow', listen)
+    setInterval(() => !document.hidden && this.state?.reading.total && this.refresh('state'), 1000)
   }
 
   async refresh(what: string) {

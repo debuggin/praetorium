@@ -36,7 +36,8 @@ const running = new WeakMap<Element, Animation>()
 const places = new WeakMap<Element, number>()
 let placed = 0
 function nameOf(element: HTMLElement) {
-  const place = element.closest('.card, .panel') ?? document.body
+  // A card itself moves within the page that holds it.
+  const place = element.parentElement?.closest('.card, .panel') ?? document.body
   if (!places.has(place)) places.set(place, ++placed)
   return `${places.get(place)} ${element.dataset.move}`
 }
@@ -58,13 +59,19 @@ export function travel(change: () => void) {
   try {
     const before = standing()
     flushSync(change)
-    for (const element of document.querySelectorAll<HTMLElement>('[data-move]')) {
-      const old = before.get(nameOf(element))
-      if (!old) continue
-      running.get(element)?.cancel()
-      const now = boxOf(element)
-      const [dx, dy] = [old.x - now.x, old.y - now.y]
-      if ((Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) || !onScreen(now)) continue
+    const all = [...document.querySelectorAll<HTMLElement>('[data-move]')]
+    for (const element of all) running.get(element)?.cancel()
+    // How far each has to go; what lies in another that moves is carried by it and goes only the rest of the way.
+    const far = new Map(
+      all.flatMap((element) => {
+        const [old, now] = [before.get(nameOf(element)), boxOf(element)]
+        return old && onScreen(now) ? [[element, [old.x - now.x, old.y - now.y]] as const] : []
+      }),
+    )
+    for (const [element, [x, y]] of far) {
+      const [cx, cy] = far.get(element.parentElement?.closest<HTMLElement>('[data-move]') as HTMLElement) ?? [0, 0]
+      const [dx, dy] = [x - cx, y - cy]
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue
       running.set(element, element.animate({ transform: [`translate(${dx}px, ${dy}px)`, 'none'] }, timing('travel')))
     }
   } finally {
