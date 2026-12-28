@@ -1,8 +1,15 @@
 <script lang="ts">
   // The shape of a state, on a grid of 12: a joint of the one line.
   import { look } from '../lib/heat.ts'
-  let { state, size = 12 }: { state: string; size?: number } = $props()
-  const { shape, colour } = $derived(look(state))
+  let { state: of, size = 12 }: { state: string; size?: number } = $props()
+  const { shape, colour } = $derived(look(of))
+  // What was hot a moment ago cools: the old heat gives way over the new shape.
+  let was = ''
+  let cooling = $state(0)
+  $effect.pre(() => {
+    if (was && was !== of && look(was).shape === 'live') cooling++
+    was = of
+  })
 </script>
 
 <svg width={size} height={size} viewBox="0 0 12 12" style:color="var(--{colour})" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
@@ -21,10 +28,19 @@
   {:else}
     <path d="M3 3l6 6M9 3 3 9" />
   {/if}
+  {#key cooling}{#if cooling}<circle class="cools" cx="6" cy="6" r="5" fill="var(--ember)" stroke="none" />{/if}{/key}
 </svg>
 
 <style>
   svg {
     flex: none;
+  }
+  .cools {
+    animation: cool calc(var(--travel) * 3) var(--ease) forwards;
+  }
+  @keyframes cool {
+    to {
+      opacity: 0;
+    }
   }
 </style>

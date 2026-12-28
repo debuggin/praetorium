@@ -21,7 +21,7 @@
   {#each days as day, d (day)}
     <span class="small quiet">{day}</span>
     {#each cells[d] as n, hour (hour)}
-      <i class:now={isNow(d, hour)} style:--a="{n ? 14 + 86 * Math.sqrt(n / most) : 0}%" title="{day} {hour}:00, {many(n, 'call')}"></i>
+      <i class={{ now: isNow(d, hour) }} style:--a="{n ? 14 + 86 * Math.sqrt(n / most) : 0}%" title="{day} {hour}:00, {many(n, 'call')}"></i>
     {/each}
   {/each}
   <span></span>
@@ -33,10 +33,13 @@
     display: grid;
     grid-template-columns: 34px repeat(24, minmax(0, 1fr));
     gap: 3px;
+    grid-template-rows: repeat(7, minmax(16px, 1fr)) auto;
     align-items: center;
+    flex: 1;
+    min-height: 0;
   }
   i {
-    height: 18px;
+    align-self: stretch;
     border-radius: 4px;
     background: color-mix(in srgb, var(--ash) var(--a), var(--raised));
   }

@@ -1,0 +1,34 @@
+<script lang="ts">
+  // The top of every thing in the panel: its state and id, its name, and where else it can be seen.
+  import type { Snippet } from 'svelte'
+  import Chip from './Chip.svelte'
+  let { state, id, title, facts, ways }: { state?: string; id: string; title: string; facts?: Snippet; ways?: { name: string; href: string }[] } = $props()
+</script>
+
+<header>
+  <div class="bar">{#if state}<Chip {state} />{/if}<span class="id cut">{id}</span></div>
+  <h1>{title}</h1>
+  {#if facts}<p class="facts">{@render facts()}</p>{/if}
+  {#if ways?.length}<div class="bar">{#each ways as way (way.name)}<a class="pill tight" href={way.href}>{way.name}</a>{/each}</div>{/if}
+</header>
+
+<style>
+  header {
+    display: grid;
+    gap: 9px;
+    margin-bottom: 18px;
+  }
+  .bar:first-child {
+    flex-wrap: nowrap;
+    min-height: 26px;
+    padding-right: 76px;
+  }
+  h1 {
+    max-width: 44ch;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  .facts {
+    color: var(--ink-2);
+  }
+</style>

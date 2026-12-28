@@ -1,68 +1,58 @@
 <script lang="ts">
   import type { Agent } from '../lib/data.svelte.ts'
-  import { to } from '../lib/route.svelte.ts'
-  import { account, lasting, model, when } from '../lib/words.ts'
-  import Chip from './Chip.svelte'
-  let { agent, depth = 0, on = false, now }: { agent: Agent; depth?: number; on?: boolean; now: number } = $props()
+  import { into } from '../lib/route.svelte.ts'
+  import { account, lasting, many, model, when } from '../lib/words.ts'
+  import Glyph from './Glyph.svelte'
+  import Mark from './Mark.svelte'
+  let { agent, depth = 0, now }: { agent: Agent; depth?: number; now: number } = $props()
   const line = (text: string | null) => (text ?? '').replace(/\s+/g, ' ')
-  const said = $derived(line(agent.latest ?? agent.prompt))
 </script>
 
-<a class="row" href={to('agents', agent.id)} aria-current={on || undefined} style:--d={depth} data-row>
-  <span title={agent.why}><Chip state={agent.state} /></span>
-  <span class="who">
+<a class="row agent" {...into(`agent:${agent.id}`)} data-move="agent:{agent.id}" style:--d={depth} title={agent.why}>
+  <Glyph state={agent.state} />
+  <span class="two">
     <span class="cut name">{agent.name ?? agent.role ?? (line(agent.prompt).slice(0, 80) || agent.id.slice(0, 8))}</span>
-    <span class="cut small quiet">{said || 'no prompt recorded'}</span>
+    <span class="cut small quiet">{line(agent.latest ?? agent.prompt) || 'No prompt was recorded'}</span>
   </span>
-  <span class="made">
+  <span class="two">
     <span class="cut">{model(agent.model)}</span>
-    <span class="cut small quiet">{account(agent.app, agent.account)}</span>
+    <span class="small quiet home"><Mark name={agent.app} size={13} /><span class="cut">{account(agent.app, agent.account)}</span></span>
   </span>
-  <span class="made">
-    <span class="cut">{agent.project ?? 'no project'}</span>
-    <span class="cut small quiet">{agent.calls} calls{agent.children ? `, started ${agent.children}` : ''}</span>
-  </span>
-  <span class="time small quiet">
-    {agent.state === 'ended' ? when(agent.updated, now) : agent.started ? `for ${lasting(now - agent.started)}` : ''}
+  <span class="two last">
+    <span class="cut">{agent.state === 'ended' ? when(agent.updated, now) : agent.started ? lasting(now - agent.started) : ''}</span>
+    <span class="cut small quiet">{many(agent.calls, 'call')}{agent.children ? `, started ${agent.children}` : ''}</span>
   </span>
 </a>
 
 <style>
-  .row {
+  .agent {
+    position: relative;
     display: grid;
-    grid-template-columns: 88px minmax(0, 1fr) 190px 150px 96px;
+    grid-template-columns: 12px minmax(0, 1fr) 190px 142px;
     align-items: center;
     gap: 14px;
     height: 50px;
-    padding: 0 14px 0 calc(12px + var(--d) * 26px);
-    border-radius: 12px;
+    margin-left: calc(var(--d) * 28px);
+    padding: 0 14px;
+    border-radius: 10px;
     content-visibility: auto;
     contain-intrinsic-height: 50px;
   }
-  .row:hover {
-    background: var(--raised);
-  }
-  .row[aria-current] {
-    background: color-mix(in srgb, var(--wool) 22%, transparent);
-  }
-  .who,
-  .made {
+  .two {
     display: grid;
     min-width: 0;
-    line-height: 1.32;
+    line-height: 1.35;
   }
   .name {
     font-weight: 500;
   }
-  .time {
-    text-align: right;
+  .home {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
-  @media (max-width: 1250px) {
-    .row {
-      grid-template-columns: 88px minmax(0, 1fr) 160px 96px;
-    }
-    .made:nth-of-type(4) {
-      display: none;
-    }
+  .last {
+    text-align: right;
   }
 </style>

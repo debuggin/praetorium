@@ -4,27 +4,33 @@
   import { to } from '../lib/route.svelte.ts'
   import { account, app, count } from '../lib/words.ts'
   type Way = { app: string; account: string | null; model: string | null; tool: string; count: number; fresh: number }
-  let { ways, since }: { ways: Way[]; since: number } = $props()
+  let { ways, since, height = 236 }: { ways: Way[]; since: number; height?: number } = $props()
 
-  const H = 236
-  const GAP = 10
+  const GAP = 8
+  const LEAST = 26
   let width = $state(600)
+  const keys: ((way: Way) => string)[] = [(way) => `${way.app}|${way.account ?? ''}`, (way) => way.model ?? '?', (way) => way.tool]
+  // Each box is high enough for its words, however little it stands for.
+  const H = $derived(Math.max(height, ...keys.map((key) => new Set(ways.map(key)).size * (LEAST + GAP) + 40)))
   const columns = $derived.by(() => {
-    const total = ways.reduce((sum, way) => sum + way.count, 0) || 1
-    const keys: ((way: Way) => string)[] = [(way) => `${way.app}|${way.account ?? ''}`, (way) => way.model ?? '?', (way) => way.tool]
     return keys.map((key) => {
       const sums = new Map<string, number>()
       for (const way of ways) sums.set(key(way), (sums.get(key(way)) ?? 0) + way.count)
       const sorted = [...sums].sort((a, b) => b[1] - a[1])
       const free = H - GAP * (sorted.length - 1)
-      // The least gets a height that can still be seen and read; the rest share what is left.
-      const least = 18
-      const small = sorted.filter(([, n]) => (n / total) * free < least).length
-      const large = sorted.filter(([, n]) => (n / total) * free >= least).reduce((sum, [, n]) => sum + n, 0) || 1
+      // What would be too low gets the least height; the rest share what is left. Taking from them can make another too low.
+      const low = new Set<string>()
+      let share = 0
+      for (let before = -1; before !== low.size; ) {
+        before = low.size
+        const rest = sorted.filter(([name]) => !low.has(name)).reduce((sum, [, n]) => sum + n, 0) || 1
+        share = (free - low.size * LEAST) / rest
+        for (const [name, n] of sorted) if (n * share < LEAST) low.add(name)
+      }
       let y = 0
       const spots = new Map(
         sorted.map(([name, n]) => {
-          const h = (n / total) * free < least ? least : (n / large) * (free - small * least)
+          const h = low.has(name) ? LEAST : n * share
           const spot = { name, n, y, h, left: y, right: y }
           y += h + GAP
           return [name, spot] as const
@@ -74,7 +80,7 @@
   const link = (column: number, name: string) => {
     const [key, own] = name.split('|')
     const filter: Record<string, string>[] = [{ app: key, account: own }, { model: name }, { tool: name }]
-    return to('history', '', { ...filter[column], since: String(since) })
+    return to('history', { ...filter[column], since: String(since) })
   }
 </script>
 

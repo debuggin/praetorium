@@ -1,0 +1,89 @@
+// All movement of the pages. A thing moves only to show where it came from, where it went or what changed; it starts
+// from where it stands at that moment, so that any movement can be cut short by the next. Durations and the one easing
+// stand in look.css. Only transform and opacity are moved.
+import { flushSync } from 'svelte'
+
+export type Box = { x: number; y: number; w: number; h: number }
+export const boxOf = (element: Element): Box => {
+  const { x, y, width: w, height: h } = element.getBoundingClientRect()
+  return { x, y, w, h }
+}
+
+const setting = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+/** Milliseconds of a duration in look.css; none when the system asks for less movement. */
+export function lasts(name: 'quick' | 'travel') {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 0
+  const value = setting(`--${name}`)
+  return Number.parseFloat(value) * (value.endsWith('ms') ? 1 : 1000) || 0
+}
+let bends: number[] | null = null
+/** The easing of look.css, for what is drawn on a canvas or counted. */
+export function eased(t: number) {
+  bends ??= setting('--ease').match(/[\d.]+/g)?.map(Number) ?? [0.25, 0.8, 0.2, 1]
+  if (t <= 0 || t >= 1) return t <= 0 ? 0 : 1
+  const [x1, y1, x2, y2] = bends
+  const at = (a: number, b: number, u: number) => 3 * a * u * (1 - u) ** 2 + 3 * b * u * u * (1 - u) + u ** 3
+  let [low, high] = [0, 1]
+  for (let n = 0; n < 24; n++) at(x1, x2, (low + high) / 2) < t ? (low = (low + high) / 2) : (high = (low + high) / 2)
+  return at(y1, y2, low)
+}
+const timing = (name: 'quick' | 'travel'): KeyframeAnimationOptions => ({ duration: lasts(name), easing: setting('--ease') })
+
+const onScreen = ({ x, y, w, h }: Box) => w > 0 && h > 0 && x < innerWidth && y < innerHeight && x + w > 0 && y + h > 0
+const running = new WeakMap<Element, Animation>()
+
+/** Where the things that can move stand now, by their name in `data-move`. */
+function standing() {
+  const found = new Map<string, Box>()
+  for (const element of document.querySelectorAll<HTMLElement>('[data-move]')) {
+    const box = boxOf(element)
+    if (onScreen(box)) found.set(element.dataset.move!, box)
+  }
+  return found
+}
+
+let within = false
+/** Makes a change to the page, and lets what is there before and after it go from its old place to the new one. */
+export function travel(change: () => void) {
+  if (within || document.hidden || !lasts('travel')) return change()
+  within = true
+  try {
+    const before = standing()
+    flushSync(change)
+    for (const element of document.querySelectorAll<HTMLElement>('[data-move]')) {
+      const old = before.get(element.dataset.move!)
+      if (!old) continue
+      running.get(element)?.cancel()
+      const now = boxOf(element)
+      const [dx, dy] = [old.x - now.x, old.y - now.y]
+      if ((Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) || !onScreen(now)) continue
+      running.set(element, element.animate({ transform: [`translate(${dx}px, ${dy}px)`, 'none'] }, timing('travel')))
+    }
+  } finally {
+    within = false
+  }
+}
+
+const between = (from: Box, to: Box) =>
+  `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${Math.max(from.w, 1) / to.w}, ${Math.max(from.h, 1) / to.h})`
+
+/** What was clicked becomes the panel: its surface grows out of there, and the words come with it. */
+export function become(panel: HTMLElement, from: Box) {
+  if (!lasts('travel')) return
+  const surface = panel.querySelector<HTMLElement>('.surface')!
+  running.get(surface)?.cancel()
+  running.set(surface, surface.animate({ transform: [between(from, boxOf(panel)), 'none'] }, timing('travel')))
+  panel.querySelector('.words')!.animate({ opacity: [0, 0, 1] }, timing('travel'))
+}
+
+/** The panel goes back into what it came from; when that is not to be seen, it only gives way. */
+export function giveBack(from: Box, to: Box | null) {
+  if (!lasts('travel')) return
+  const ghost = document.createElement('div')
+  ghost.className = 'card ghost'
+  Object.assign(ghost.style, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.w}px`, height: `${from.h}px` })
+  document.body.append(ghost)
+  const home = to && onScreen(to)
+  const frames = home ? { transform: ['none', between(to, from)], opacity: [1, 0.9, 0] } : { opacity: [1, 0] }
+  ghost.animate(frames, timing(home ? 'travel' : 'quick')).finished.finally(() => ghost.remove())
+}

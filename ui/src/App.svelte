@@ -1,14 +1,19 @@
 <script lang="ts">
   import { data } from './lib/data.svelte.ts'
-  import { go, route, to } from './lib/route.svelte.ts'
+  import { follow, route, to } from './lib/route.svelte.ts'
   import { count } from './lib/words.ts'
+  import Glyph from './parts/Glyph.svelte'
   import Icon from './parts/Icon.svelte'
   import Loom from './parts/Loom.svelte'
+  import Mark from './parts/Mark.svelte'
+  import Panel from './parts/Panel.svelte'
+  import Path from './parts/Path.svelte'
   import Search from './parts/Search.svelte'
+  import { turn } from './parts/Side.svelte'
   import Agents from './views/Agents.svelte'
   import Code from './views/Code.svelte'
+  import Graph from './views/Graph.svelte'
   import History from './views/History.svelte'
-  import Links from './views/Links.svelte'
   import Memories from './views/Memories.svelte'
   import Objects from './views/Objects.svelte'
   import Progress from './views/Progress.svelte'
@@ -20,7 +25,7 @@
     { key: 'agents', name: 'Agents', view: Agents },
     { key: 'history', name: 'History', view: History },
     { key: 'tasks', name: 'Tasks', view: Tasks },
-    { key: 'graph', name: 'Graph', view: Links },
+    { key: 'graph', name: 'Graph', view: Graph },
     { key: 'progress', name: 'Progress', view: Progress },
     { key: 'objects', name: 'Objects', view: Objects },
     { key: 'memories', name: 'Memories', view: Memories },
@@ -31,67 +36,82 @@
   let theme = $state(localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
   $effect(() => {
     document.documentElement.dataset.theme = theme
-    localStorage.setItem('theme', theme)
   })
   $effect(() => {
     document.title = `${now.name}, Officina`
   })
+  function repaint() {
+    theme = theme === 'dark' ? 'light' : 'dark'
+    localStorage.setItem('theme', theme)
+  }
   data.follow()
 
   const running = $derived(data.live.filter((agent) => agent.state === 'running').length)
-  const reading = $derived(data.state?.reading.total ? data.state.reading : null)
+  const reading = $derived(data.state?.reading)
+  const whole = $derived(route.ask('whole') === 'yes' && route.way.length > 0)
 
+  /** The next or the one before in the list that the chosen thing stands in. */
+  function step(by: number) {
+    const rows = [...document.querySelectorAll<HTMLAnchorElement>('.view .bench a.row[data-in]')]
+    const at = rows.findIndex((row) => row.dataset.in === route.way[0])
+    const row = rows[at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + by))]
+    row?.click()
+    row?.scrollIntoView({ block: 'nearest' })
+  }
   function key(event: KeyboardEvent) {
     const typing = event.target instanceof HTMLElement && event.target.matches('input, select, textarea')
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey
     if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing)) {
       event.preventDefault()
       searching = true
-    } else if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && views[Number(event.key) - 1]) {
-      go(to(views[Number(event.key) - 1].key))
-    }
+    } else if (event.key === 'Escape' && !searching) {
+      if (typing) (event.target as HTMLElement).blur()
+      else route.back(route.way.length - 1)
+    } else if (!typing && plain && views[Number(event.key) - 1]) route.go(to(views[Number(event.key) - 1].key))
+    else if (!typing && plain && (event.key === 'j' || event.key === 'k')) step(event.key === 'j' ? 1 : -1)
   }
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onclick={follow} />
 
 <div class="shell">
-  <nav class="card" aria-label="Views">
-    <a class="brand" href="#/start">
-      <img src="/icon.svg" alt="" width="28" height="28" />
-      <span>Officina</span>
-    </a>
+  <nav aria-label="Views">
+    <a class="way brand" href="#/start" title="Officina"><Mark name="officina" size={26} /></a>
     {#each views as { key, name }, n (key)}
-      <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} title="{name}, key {n + 1}">
-        <Icon name={key} /><span>{name}</span>
-        {#if key === 'agents' && running}<b class="now">{running}</b>{/if}
+      <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-label={name} title="{name}, key {n + 1}"
+        onclick={(event) => now.key === key && !route.way.length && (event.preventDefault(), turn())}>
+        {#if now.key === key}<i data-move="view"></i>{/if}
+        <Icon name={key} size={20} />
+        {#if key === 'agents' && running}<b title="{running} running">{running}</b>{/if}
       </a>
     {/each}
-    <div class="foot small quiet">
-      {#if reading}
-        <p>Reading what agents wrote: {count(reading.done)} of {count(reading.total)} files</p>
-        <progress max={reading.total} value={reading.done}></progress>
-      {/if}
-      {#if data.state?.wrong.length}
-        <details>
-          <summary>{data.state.wrong.length} could not be read</summary>
-          {#each data.state.wrong.slice(0, 5) as wrong (wrong)}<p class="wrong">{wrong}</p>{/each}
-        </details>
-      {/if}
-      <button class="way" onclick={() => (theme = theme === 'dark' ? 'light' : 'dark')}>
-        <Icon name={theme === 'dark' ? 'light' : 'dark'} /><span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-      </button>
-    </div>
+    <button class="way end" onclick={repaint} title="Show it {theme === 'dark' ? 'light' : 'dark'}" aria-label="Show it {theme === 'dark' ? 'light' : 'dark'}">
+      <Icon name={theme === 'dark' ? 'light' : 'dark'} size={20} />
+    </button>
   </nav>
   <div class="main">
     <header>
       <button class="command" onclick={() => (searching = true)}>
-        <Icon name="search" size={16} /><span>Search tasks, memories, agents and calls</span><kbd>Ctrl K</kbd>
+        <Icon name="search" size={16} /><span class="cut">Search tasks, memories, agents and calls</span><kbd>Ctrl K</kbd>
       </button>
       <Loom />
     </header>
-    {#if data.gone}<p class="gone">Officina has stopped or cannot be reached. What you see is as it was; it goes on by itself once it runs again.</p>{/if}
-    <main>
-      {#key now.key}<now.view />{/key}
+    <div class="line">
+      <Path view={now.name} />
+      {#if data.gone}
+        <p class="note"><Glyph state="failed" />Officina has stopped. What you see is as it was.</p>
+      {:else if reading && reading.total > 50}
+        <p class="note"><Glyph state="running" />Reading what agents wrote, {count(reading.done)} of {count(reading.total)}</p>
+      {:else if data.state?.wrong.length}
+        <details class="note">
+          <summary>{data.state.wrong.length} could not be read</summary>
+          <div class="card small">{#each data.state.wrong.slice(0, 8) as wrong (wrong)}<p>{wrong}</p>{/each}</div>
+        </details>
+      {/if}
+    </div>
+    <main class={{ chosen: route.way.length > 0 }}>
+      <div class={["place", whole && "away"]}>{#key now.key}<now.view />{/key}</div>
+      {#if route.way.length}<Panel />{/if}
     </main>
   </div>
 </div>
@@ -100,102 +120,84 @@
 <style>
   .shell {
     display: grid;
-    grid-template-columns: 188px minmax(0, 1fr);
-    gap: 14px;
+    grid-template-columns: 58px minmax(0, 1fr);
     height: 100%;
-    padding: 14px;
   }
   nav {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 14px 10px 10px;
-    min-height: 0;
-    overflow: auto;
-  }
-  .brand {
-    display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 2px 8px 16px;
-    font-size: 19px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
+    gap: 4px;
+    padding: 14px 0;
+    overflow: auto;
+    scrollbar-width: none;
   }
   .way {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    width: 100%;
-    height: 36px;
-    padding: 0 11px;
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
     border-radius: 12px;
-    border: 1px solid transparent;
-    color: var(--ink-2);
+    color: var(--ink-3);
   }
-  .way:hover {
-    color: var(--ink);
-    background: var(--raised);
-  }
+  .way:hover,
   .way[aria-current] {
     color: var(--ink);
-    border-color: var(--line-strong);
-    background: linear-gradient(100deg, color-mix(in srgb, var(--wool) 30%, transparent), transparent 85%);
   }
-  .now {
-    margin-left: auto;
-    min-width: 22px;
-    padding: 1px 6px;
+  .way i {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: 12px;
+    background: var(--raised);
+  }
+  .brand {
+    margin-bottom: 12px;
+  }
+  .way b {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 17px;
+    padding: 0 4px;
     border-radius: 99px;
     background: var(--ember);
-    color: #1a0b05;
-    font-size: 12px;
+    color: var(--on-ember);
+    font-size: 11px;
     font-weight: 600;
+    line-height: 16px;
     text-align: center;
   }
-  :root[data-theme='light'] .now {
-    color: #fff;
-  }
-  .foot {
+  .end {
     margin-top: auto;
-    padding-top: 12px;
-  }
-  .foot p,
-  .foot details {
-    padding: 0 10px 8px;
-  }
-  .wrong {
-    overflow-wrap: anywhere;
-  }
-  progress {
-    display: block;
-    width: calc(100% - 20px);
-    height: 4px;
-    margin: 0 10px 10px;
-    accent-color: var(--ember);
   }
   .main {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
     min-width: 0;
     min-height: 0;
+    padding: 12px 14px 14px 0;
   }
   header {
     display: flex;
     align-items: center;
-    gap: 22px;
+    gap: 24px;
   }
   .command {
     display: flex;
     align-items: center;
     gap: 10px;
-    flex: 0 1 440px;
-    height: 42px;
-    padding: 0 8px 0 16px;
+    flex: 0 1 420px;
+    min-width: 0;
+    height: 40px;
+    padding: 0 7px 0 15px;
     border: 1px solid var(--line);
+    border-top-color: var(--lamp);
     border-radius: 99px;
-    background: linear-gradient(180deg, var(--raised), var(--card));
+    background: var(--card);
     color: var(--ink-3);
   }
   .command:hover {
@@ -206,35 +208,57 @@
     padding: 3px 10px;
     border: 1px solid var(--line);
     border-radius: 99px;
-    background: var(--well);
     font: 11.5px var(--mono);
     white-space: nowrap;
   }
-  .gone {
-    padding: 9px 16px;
-    border: 1px solid var(--ember);
-    border-radius: 14px;
+  .line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    height: 24px;
+  }
+  .note {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .note .card {
+    position: absolute;
+    z-index: 5;
+    top: 26px;
+    right: 0;
+    width: 420px;
+    padding: 12px 14px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   main {
+    display: flex;
     flex: 1;
+    gap: 12px;
     min-height: 0;
   }
-  @media (max-width: 900px) {
-    .shell {
-      grid-template-columns: 58px minmax(0, 1fr);
-    }
-    .way span,
-    .brand span,
-    .now,
-    .foot p,
-    .foot details {
+  .place {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+  .away {
+    display: none;
+  }
+  @media (max-width: 1000px) {
+    .chosen .place {
       display: none;
     }
-    .way {
-      padding: 0 9px;
-    }
-    .brand {
-      padding: 2px 4px 14px;
+  }
+  @media (max-width: 760px) {
+    header :global(.loom),
+    kbd {
+      display: none;
     }
   }
 </style>

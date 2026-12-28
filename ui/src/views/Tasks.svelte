@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { settleProject } from '../lib/chosen.svelte.ts'
+  import { projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
-  import { route, to } from '../lib/route.svelte.ts'
-  import { count, many } from '../lib/words.ts'
-  import Brief from '../parts/Brief.svelte'
-  import Chip from '../parts/Chip.svelte'
-  import Pick from '../parts/Pick.svelte'
+  import { travel } from '../lib/move.ts'
+  import { keep, route } from '../lib/route.svelte.ts'
+  import { count, many, priorities } from '../lib/words.ts'
+  import Glyph from '../parts/Glyph.svelte'
+  import Nothing from '../parts/Nothing.svelte'
+  import Num from '../parts/Num.svelte'
+  import Side, { type Group } from '../parts/Side.svelte'
   import TaskRow from '../parts/TaskRow.svelte'
 
   settleProject()
@@ -17,6 +19,7 @@
     (!route.ask('kind') || item.kind === route.ask('kind')) &&
     (!route.ask('p') || String(item.priority) === route.ask('p')) &&
     words.every((word) => `${item.id} ${item.title}`.toLowerCase().includes(word))
+  const filtering = $derived(words.length > 0 || !!route.ask('kind') || !!route.ask('p'))
   const urgent = (a: Item, b: Item) => (a.priority ?? 9) - (b.priority ?? 9) || (a.created ?? 0) - (b.created ?? 0)
   const ended = (item: Item) => item.states.at(-1)?.[0] ?? 0
   const columns = $derived.by(() => {
@@ -29,17 +32,17 @@
       { key: 'completed', name: 'Finished', all: work.filter(finished).sort((a, b) => ended(b) - ended(a)) },
     ]
   })
-  const kinds = $derived([...new Set(items.map((item) => item.kind))])
-  const link = (item: Item) => to('tasks', item.id, { project: route.ask('project'), as: route.ask('as'), q: route.ask('q'), kind: route.ask('kind'), p: route.ask('p') })
+  const groups = $derived.by((): Group[] => {
+    const shapes = [{ key: 'board', name: 'Board', on: as === 'board', pick: () => route.set({ as: '' }) }, { key: 'tree', name: 'Tree of epics', on: as === 'tree', pick: () => route.set({ as: 'tree' }) }]
+    const kinds = [...Map.groupBy(items, (item) => item.kind)].map(([kind, all]) => ({ key: kind, name: kind, count: all.length, on: route.ask('kind') === kind, pick: () => route.set({ kind: route.ask('kind') === kind ? '' : kind }) }))
+    return [{ parts: shapes }, projects(), { name: 'Kinds', parts: kinds }]
+  })
 
   // The tree: epics as they stand in each other, with their work below them when they are open.
-  let shut = $state(new Set<string>())
+  let shut = $state.raw(new Set((route.sight('shut') as string[]) ?? []))
   const rows = $derived.by(() => {
-    const filtering = words.length > 0 || !!route.ask('kind') || !!route.ask('p')
     const wanted = new Set<string>()
-    if (filtering) {
-      for (const item of items.filter(fits)) for (let at: Item | undefined = item; at && !wanted.has(at.id); at = at.place ? data.byId.get(at.place) : undefined) wanted.add(at.id)
-    }
+    if (filtering) for (const item of items.filter(fits)) for (let at: Item | undefined = item; at && !wanted.has(at.id); at = at.place ? data.byId.get(at.place) : undefined) wanted.add(at.id)
     const found: { item: Item; depth: number; below: number }[] = []
     const add = (item: Item, depth: number) => {
       if (filtering && !wanted.has(item.id)) return
@@ -53,56 +56,52 @@
   function toggle(id: string) {
     const next = new Set(shut)
     if (!next.delete(id)) next.add(id)
-    shut = next
+    travel(() => (shut = next))
+    route.sight('shut', [...next])
   }
-  const leaves = (id: string): [number, number] =>
-    (data.held.get(id) ?? []).reduce(([done, all], item) => {
-      const [d, a] = item.kind === 'epic' ? leaves(item.id) : [Number(finished(item)), 1]
-      return [done + d, all + a]
-    }, [0, 0])
-
-  function key(event: KeyboardEvent) {
-    if (event.target instanceof HTMLElement && event.target.matches('input, select')) return
-    const by = { j: 1, k: -1 }[event.key]
-    if (!by) return
-    const links = [...document.querySelectorAll<HTMLAnchorElement>('.view .list [data-row]')]
-    const at = links.findIndex((link) => link.ariaCurrent)
-    links[Math.max(0, Math.min(links.length - 1, at + by))]?.click()
-    links[at + by]?.scrollIntoView({ block: 'nearest' })
-  }
+  const shares = $derived.by(() => {
+    const shares = new Map<string, [number, number]>()
+    const of = (id: string): [number, number] => {
+      const known = shares.get(id)
+      if (known) return known
+      const sum: [number, number] = [0, 0]
+      for (const item of data.held.get(id) ?? []) {
+        const [done, all] = item.kind === 'epic' ? of(item.id) : [Number(finished(item)), 1]
+        sum[0] += done
+        sum[1] += all
+      }
+      shares.set(id, sum)
+      return sum
+    }
+    for (const item of items) if (item.kind === 'epic') of(item.id)
+    return shares
+  })
 </script>
 
-<svelte:window onkeydown={key} />
-
-<div class="view" class:two={route.id}>
-  <section class="card list">
+<div class="view">
+  <Side name="Tasks" {groups} />
+  <section class="card bench">
     <header class="bar">
-      <h1>Tasks</h1>
-      <Pick />
-      <div class="bar" role="group" aria-label="Show as">
-        <button class="pill tight" aria-pressed={as === 'board'} onclick={() => route.set({ as: '' })}>Board</button>
-        <button class="pill tight" aria-pressed={as === 'tree'} onclick={() => route.set({ as: 'tree' })}>Tree</button>
-      </div>
+      <span>{data.has.tasks ? many(items.length, 'item') : ''}</span>
       {#if data.unread}<span class="small quiet">reading the links of {count(data.unread)} more</span>{/if}
-      <select class="field small push" aria-label="Kind" value={route.ask('kind')} onchange={(event) => route.set({ kind: event.currentTarget.value })}>
-        <option value="">Any kind</option>{#each kinds as kind (kind)}<option>{kind}</option>{/each}
-      </select>
-      <select class="field small" aria-label="Priority" value={route.ask('p')} onchange={(event) => route.set({ p: event.currentTarget.value })}>
-        <option value="">Any priority</option>{#each [0, 1, 2, 3, 4] as p (p)}<option value={String(p)}>P{p}</option>{/each}
+      <select class="field small push" aria-label="Priority" value={route.ask('p')} onchange={(event) => route.set({ p: event.currentTarget.value })}>
+        <option value="">Any priority</option>{#each priorities as says, p (p)}<option value={String(p)}>{p}: {says}</option>{/each}
       </select>
       <input class="field" placeholder="Words in the title" aria-label="Words in the title" bind:value={q} oninput={() => route.set({ q })} />
     </header>
     {#if data.tasksAway}
-      <p class="empty">{data.tasksAway}</p>
+      <Nothing kind="failed" says={data.tasksAway} />
+    {:else if !data.has.tasks}
+      <Nothing kind="loading" says="Asking pensum" />
     {:else if as === 'tree'}
-      <div class="scroll tree">
+      <div class="scroll rows" {@attach keep('tree')}>
         {#each rows as { item, depth, below } (item.id)}
           <div class="branch" style:--d={depth}>
             {#if below}<button aria-label={shut.has(item.id) ? 'Open' : 'Shut'} aria-expanded={!shut.has(item.id)} onclick={() => toggle(item.id)}></button>{:else}<i></i>{/if}
-            <div class="grow"><TaskRow {item} href={link(item)} on={item.id === route.id} chip /></div>
-            {#if below}
-              {@const [done, all] = leaves(item.id)}
-              <span class="share" title="{done} of {many(all, 'item')} finished"><b style:width="{all ? (done / all) * 100 : 0}%"></b></span>
+            <div class="grow"><TaskRow {item} /></div>
+            {#if item.kind === 'epic'}
+              {const [done, all] = $derived(shares.get(item.id) ?? [0, 0])}
+              <span class="share" title="{done} of {many(all, 'item')} finished"><b style:transform="scaleX({all ? done / all : 0})"></b></span>
             {:else}<span class="share none"></span>{/if}
           </div>
         {/each}
@@ -111,72 +110,57 @@
       <div class="board">
         {#each columns as column (column.key)}
           <div class="column">
-            <h2><Chip state={column.key} />{column.name === 'Finished' ? column.name : ''}<span class="number">{count(column.all.length)}</span></h2>
-            <div class="scroll">
-              {#each column.all as item (item.id)}<TaskRow {item} href={link(item)} on={item.id === route.id} />{:else}<p class="quiet small none">Nothing {words.length ? 'fits' : 'here'}</p>{/each}
+            <h2><Glyph state={column.key} />{column.name}<span class="number"><Num of={column.all.length} /></span></h2>
+            <div class="scroll" {@attach keep(column.key)}>
+              {#each column.all as item (item.id)}<TaskRow {item} glyph={false} bare />{:else}<p class="quiet small nil">{filtering ? 'Nothing fits' : 'Nothing here'}</p>{/each}
             </div>
           </div>
         {/each}
       </div>
     {/if}
   </section>
-  {#if route.id}<Brief id={route.id} />{/if}
 </div>
 
 <style>
-  .two {
-    grid-template-columns: minmax(0, 1fr) minmax(400px, 36vw);
-  }
-  .list {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    min-width: 0;
-    padding: 16px 16px 8px;
-  }
-  header select.small {
+  select {
     height: 28px;
+    max-width: 190px;
   }
   .board {
     display: grid;
-    grid-template-columns: repeat(4, minmax(230px, 1fr));
+    grid-template-columns: repeat(4, minmax(210px, 1fr));
     gap: 10px;
     flex: 1;
     min-height: 0;
+    padding: 0 6px 12px;
     overflow-x: auto;
   }
   .column {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 12px 6px 6px;
+    padding: 12px 4px 4px;
     border: 1px solid var(--line);
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--well) 60%, transparent);
+    border-radius: 12px;
+    background: var(--well);
   }
   .column h2 {
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 0 8px 10px;
+    padding: 0 10px 10px;
   }
   .column .number {
     margin-left: auto;
-    font-size: 25px;
+    font-size: 24px;
   }
-  .two .column :global(.id) {
-    display: none;
-  }
-  .none {
-    padding: 4px 10px;
-  }
-  .tree {
-    flex: 1;
+  .nil {
+    padding: 4px 12px;
   }
   .branch {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     padding-left: calc(var(--d) * 20px);
     content-visibility: auto;
     contain-intrinsic-height: 32px;
@@ -184,7 +168,7 @@
   .branch > button,
   .branch > i {
     flex: 0 0 18px;
-    height: 18px;
+    height: 24px;
   }
   .branch > button::before {
     content: '';
@@ -195,6 +179,7 @@
     border: solid var(--ink-3);
     border-width: 0 1.5px 1.5px 0;
     transform: rotate(45deg);
+    transition: transform var(--quick) var(--ease);
   }
   .branch > button[aria-expanded='false']::before {
     transform: rotate(-45deg);
@@ -205,9 +190,10 @@
   }
   .share {
     flex: 0 0 70px;
-    height: 5px;
+    height: 4px;
+    margin-right: 10px;
     border-radius: 9px;
-    background: var(--raised);
+    background: var(--line);
     overflow: hidden;
   }
   .share.none {
@@ -216,6 +202,9 @@
   .share b {
     display: block;
     height: 100%;
-    background: var(--verdigris);
+    border-radius: 9px;
+    background: var(--ash);
+    transform-origin: 0 0;
+    transition: transform var(--travel) var(--ease);
   }
 </style>

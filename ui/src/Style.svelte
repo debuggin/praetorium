@@ -49,7 +49,7 @@
 </script>
 
 <div class="page">
-  <header><Mark name="officina" size={34} /><h1>Officina</h1><p class="quiet">A dark workshop in which the piece being worked on glows</p></header>
+  <header><Mark name="officina" size={34} /><h1>Officina</h1><p class="quiet">A workshop in which the piece being worked on glows</p></header>
   <section class="card colours">
     <h2>Colour is heat</h2>
     <div class="heat">{#each colours as [name, says] (name)}<div><i style:background="var(--{name})"></i><span>{name}</span><span class="small quiet">{says}</span></div>{/each}</div>
@@ -70,7 +70,7 @@
     <div class="bar gap"><button class="pill" aria-pressed="true">Board</button><button class="pill">Tree</button><input class="field" placeholder="Words in the title" aria-label="Example" /></div>
     <div class="marks">{#each [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']] as [key, name] (key)}<span><Mark name={key} size={24} />{name}</span>{/each}</div>
   </section>
-  <section class="card graph"><Graph {nodes} {lines} kind="layers" picked="" onpick={() => {}} /></section>
+  <section class="card graph"><Graph {nodes} {lines} kind="layers" picked="" thing={() => null} onpick={() => {}} /></section>
   <section class="card loom"><h2>The last hours, a knot for each call</h2><Loom marks={knots} /></section>
   <section class="card"><h2>What is left, beside all there is</h2><Course {periods} unknown={[[3, 5]]} height={200} /></section>
   <section class="card"><h2>Finished in each day, and opened</h2><Pace {periods} height={200} /></section>

@@ -1,0 +1,95 @@
+<script lang="ts" module>
+  export type Part = { key: string; name: string; count?: number; on?: boolean; depth?: number; state?: string; mark?: string; pick: () => void; title?: string }
+  export type Group = { name?: string; parts: Part[] }
+  export const side = $state({ open: localStorage.getItem('side') !== 'shut' })
+  export function turn() {
+    side.open = !side.open
+    localStorage.setItem('side', side.open ? 'open' : 'shut')
+  }
+</script>
+
+<script lang="ts">
+  // The second column of the menu: the parts of the view that is open, on the line that joins them.
+  import type { Snippet } from 'svelte'
+  import { count } from '../lib/words.ts'
+  import Glyph from './Glyph.svelte'
+  import Mark from './Mark.svelte'
+  let { name, groups, children }: { name: string; groups: Group[]; children?: Snippet } = $props()
+</script>
+
+{#if side.open}
+  <aside class="scroll" aria-label="Parts of {name}">
+    {#each groups as group, g (g)}
+      {#if group.parts.length}
+        {#if group.name}<h2 class="small quiet">{group.name}</h2>{/if}
+        <div class="line">
+          {#each group.parts as part (part.key)}
+            <button class="part" aria-pressed={!!part.on} onclick={part.pick} title={part.title ?? part.name} style:--d={part.depth ?? 0}>
+              {#if part.on}<i data-move="side {g}"></i>{/if}
+              {#if part.mark}<Mark name={part.mark} size={15} />{/if}
+              {#if part.state}<Glyph state={part.state} />{/if}
+              <span class="cut">{part.name}</span>
+              {#if part.count !== undefined}<span class="small quiet push">{count(part.count)}</span>{/if}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    {/each}
+    {@render children?.()}
+  </aside>
+{/if}
+
+<style>
+  aside {
+    flex: 0 0 212px;
+    padding: 2px 10px 16px 2px;
+  }
+  h2 {
+    padding: 6px 8px 5px;
+  }
+  .line + h2 {
+    padding-top: 16px;
+  }
+  .line {
+    margin-left: 11px;
+    border-left: 1px solid var(--line);
+  }
+  .part {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: calc(100% - 6px);
+    height: 30px;
+    margin-left: 6px;
+    padding: 0 9px 0 calc(9px + var(--d) * 12px);
+    border-radius: 8px;
+    color: var(--ink-2);
+  }
+  .part:hover {
+    background: var(--raised);
+    color: var(--ink);
+  }
+  .part[aria-pressed='true'] {
+    background: var(--raised);
+    color: var(--ink);
+  }
+  i {
+    position: absolute;
+    left: -10px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ember);
+  }
+  @media (max-width: 1000px) {
+    aside {
+      flex-basis: 170px;
+    }
+  }
+  @media (max-width: 760px) {
+    aside {
+      display: none;
+    }
+  }
+</style>

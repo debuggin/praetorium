@@ -2,6 +2,7 @@
   // What is left beside all there is. The line of what is left cools towards the past; where it stands today it glows.
   import type { Period } from '../lib/progress.ts'
   import { count, dayOf } from '../lib/words.ts'
+  import Key from './Key.svelte'
   let { periods, unknown = [], height = 230 }: { periods: Period[]; unknown?: [number, number][]; height?: number } = $props()
   const id = $props.id()
   let width = $state(600)
@@ -20,6 +21,7 @@
   }
 </script>
 
+<Key of={[['left', 'ember', 'line'], ['all there is', 'steel', 'line']]} />
 <div class="course" bind:clientWidth={width}>
   <svg {width} {height} role="img" aria-label="What is left, beside all there is" onpointermove={move} onpointerleave={() => (over = -1)}>
     <defs>
@@ -45,7 +47,7 @@
     {/if}
   </svg>
   {#if over >= 0}
-    {@const period = periods[over]}
+    {const period = $derived(periods[over])}
     <div class="tip card small" style:left="{Math.min(x(over) + 14, width - 176)}px">
       {dayOf(period.at)}<br /><span class="quiet">{count(period.left)} left of {count(period.all)}<br />{count(period.opened)} opened, {count(period.done + period.dropped)} finished</span>
     </div>

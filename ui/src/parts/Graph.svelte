@@ -16,9 +16,12 @@
 
 <script lang="ts">
   // Draws a graph on a canvas and lets one move in it. The nodes are drawn again only when something moved or changed.
-  import { onMount, untrack, type Snippet } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { look } from '../lib/heat.ts'
   import type { Asked, Laid } from '../lib/layout.ts'
+  import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
+  import { drawn as places, route } from '../lib/route.svelte.ts'
+  import Nothing from './Nothing.svelte'
 
   let {
     nodes,
@@ -27,8 +30,7 @@
     picked = '',
     lit = null,
     onpick,
-    onopen,
-    callout,
+    thing,
     round = false,
   }: {
     nodes: Dot[]
@@ -37,10 +39,10 @@
     picked?: string
     /** Only these are bright; the rest steps back. */
     lit?: Set<string> | null
-    onpick: (id: string) => void
-    onopen?: (id: string) => void
-    /** Stands on the picture beside the picked node. */
-    callout?: Snippet
+    /** Told which node was clicked and where it stands on the screen. */
+    onpick: (id: string, from: Box | null) => void
+    /** The node of a thing that the page speaks of, if it is in this graph. */
+    thing: (name: string) => string | null
     /** Small round nodes, for graphs where the shape says more than the words. */
     round?: boolean
   } = $props()
@@ -54,20 +56,90 @@
   let eye = $state.raw({ x: 0, y: 0, k: 1 })
   let hover = $state(-1)
   let theme = $state(0)
-  let calloutAt = $state<{ x: number; y: number; left: boolean } | null>(null)
 
   const worker = new Worker(new URL('../lib/layout.worker.ts', import.meta.url), { type: 'module' })
   let asked = 0
   let waiting: typeof drawn | null = null
+  let at = new Map<string, number>()
+  let ready = false
   worker.onmessage = (message: MessageEvent<{ n: number; laid: Laid }>) => {
     if (message.data.n !== asked || !waiting) return
-    const before = laid && drawn.kind === waiting.kind ? place(drawn, laid, picked) : null
+    const [old, same] = [standing(), drawn.kind === waiting.kind]
+    const anchor = same ? old.get(picked) : undefined
     drawn = waiting
     laid = message.data.laid
-    const now = place(drawn, laid, picked)
-    // What one looks at stays where it is when the graph around it grows.
-    if (before && now) eye = { ...eye, x: eye.x + now.x - before.x, y: eye.y + now.y - before.y }
-    else if (!before) fit()
+    at = new Map(drawn.nodes.map((node, n) => [node.id, n]))
+    const n = at.get(picked)
+    // What one looks at stays where it is when the graph around it changes; each node goes from its old place to its
+    // new one, and new ones grow out of the node that was opened.
+    const [mx, my] = anchor && n !== undefined ? [laid.x[n] - anchor.x, laid.y[n] - anchor.y] : [0, 0]
+    if (mx || my) [eye, goal, start] = [eye, goal, start].map((one) => ({ ...one, x: one.x + mx, y: one.y + my }))
+    if (same && old.size) {
+      from = drawn.nodes.map((node, m) => {
+        const was = old.get(node.id)
+        if (was) return { x: was.x + mx, y: was.y + my, k: 1 }
+        const root = n ?? m
+        return { x: laid!.x[root], y: laid!.y[root], k: 0 }
+      })
+      nodesSince = performance.now()
+      run()
+    } else {
+      from = null
+      const kept = route.sight('eye') as typeof eye | undefined
+      if (kept) eye = goal = kept
+      else if (n !== undefined) show(picked, 0.9, false)
+      else fit(false)
+    }
+    ready = true
+  }
+
+  // One clock for all that moves in the picture: the nodes from their old places, and the eye to where it is led.
+  let from: { x: number; y: number; k: number }[] | null = null
+  let goal = { x: 0, y: 0, k: 1 }
+  let start = { x: 0, y: 0, k: 1 }
+  let [nodesSince, eyeSince, clock] = [0, 0, 0]
+  let t = $state(1)
+  function run() {
+    if (clock) return
+    const tick = () => {
+      const long = lasts('travel')
+      const share = (since: number) => (since && long ? Math.min(1, (performance.now() - since) / long) : 1)
+      const [a, b] = [share(nodesSince), share(eyeSince)]
+      t = eased(a)
+      if (eyeSince) {
+        const e = eased(b)
+        // The size goes evenly from step to step, and the middle of the picture goes in a line.
+        const k = start.k * (goal.k / start.k) ** e
+        const mid = (one: typeof eye) => [one.x + size.w / one.k / 2, one.y + size.h / one.k / 2]
+        const [[ax, ay], [bx, by]] = [mid(start), mid(goal)]
+        eye = b === 1 ? goal : { k, x: ax + (bx - ax) * e - size.w / k / 2, y: ay + (by - ay) * e - size.h / k / 2 }
+      }
+      if (a === 1) (from = null), (nodesSince = 0)
+      if (b === 1) eyeSince = 0
+      clock = a < 1 || b < 1 ? requestAnimationFrame(tick) : 0
+      if (!clock) route.sight('eye', eye)
+    }
+    tick()
+  }
+  function lead(to: typeof eye, moving = true) {
+    goal = to
+    if (!moving || !lasts('travel')) return void ((eye = to), (eyeSince = 0), route.sight('eye', to))
+    start = eye
+    eyeSince = performance.now()
+    run()
+  }
+  /** The eye follows the hand at once; what led it before ends. */
+  function hand(to: typeof eye) {
+    eyeSince = 0
+    eye = goal = to
+    route.sight('eye', to)
+  }
+  const spot = (n: number) => {
+    const f = from?.[n]
+    return f ? { x: f.x + (laid!.x[n] - f.x) * t, y: f.y + (laid!.y[n] - f.y) * t, k: f.k + (1 - f.k) * t } : { x: laid!.x[n], y: laid!.y[n], k: 1 }
+  }
+  function standing() {
+    return new Map(laid ? drawn.nodes.map((node, n) => [node.id, spot(n)] as const) : [])
   }
   $effect(() => {
     waiting = { nodes, lines, kind }
@@ -75,39 +147,54 @@
     worker.postMessage({ n: ++asked, kind, nodes: plain, edges: lines.map(({ from, to }) => ({ from, to })) })
   })
 
-  function place(of: typeof drawn, laid: Laid, id: string) {
-    const n = of.nodes.findIndex((node) => node.id === id)
-    return n < 0 ? null : { x: laid.x[n], y: laid.y[n] }
-  }
-
-  export function fit() {
+  export function fit(moving = true) {
     if (!laid || !size.w) return
     const k = Math.min(1.15, (size.w - 60) / Math.max(1, laid.width), (size.h - 60) / Math.max(1, laid.height))
-    eye = { k, x: (laid.width - size.w / k) / 2, y: (laid.height - size.h / k) / 2 }
+    lead({ k, x: (laid.width - size.w / k) / 2, y: (laid.height - size.h / k) / 2 }, moving)
   }
-  export function show(id: string, k = Math.max(eye.k, 0.9)) {
-    const n = drawn.nodes.findIndex((node) => node.id === id)
-    if (!laid || n < 0) return
+  export function show(id: string, k = Math.max(eye.k, 0.8), moving = true) {
+    const n = at.get(id)
+    if (!laid || n === undefined) return
     const node = drawn.nodes[n]
-    eye = { k, x: laid.x[n] + node.w / 2 - size.w / k / 2, y: laid.y[n] + node.h / 2 - size.h / k / 2 }
+    lead({ k, x: laid.x[n] + node.w / 2 - size.w / k / 2, y: laid.y[n] + node.h / 2 - size.h / k / 2 }, moving)
   }
+  function boxAt(n: number): Box {
+    const [area, node, { x, y }] = [boxOf(canvas), drawn.nodes[n], spot(n)]
+    return { x: area.x + (x - eye.x) * eye.k, y: area.y + (y - eye.y) * eye.k, w: node.w * eye.k, h: node.h * eye.k }
+  }
+  // A node that was chosen and cannot be seen well is travelled to; one that is in sight stays where it is.
+  $effect(() => {
+    const id = picked
+    untrack(() => {
+      const n = at.get(id)
+      if (!ready || n === undefined) return
+      const [box, area] = [boxAt(n), boxOf(canvas)]
+      const inside = box.x > area.x + 20 && box.y > area.y + 20 && box.x + box.w < area.x + area.w - 20 && box.y + box.h < area.y + area.h - 20
+      if (eye.k <= 0.45 || !inside) show(id)
+    })
+  })
 
   onMount(() => {
     const watch = new ResizeObserver(() => {
       const first = !size.w
       size = { w: box.clientWidth, h: box.clientHeight }
-      if (first) fit()
+      if (first && laid) fit(false)
     })
     watch.observe(box)
-    const look = new MutationObserver(() => theme++)
-    look.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    const themes = new MutationObserver(() => theme++)
+    themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     document.fonts.ready.then(() => theme++)
-    return () => (watch.disconnect(), look.disconnect(), worker.terminate())
+    const tell = (name: string) => {
+      const n = at.get(thing(name) ?? '')
+      return n === undefined || !laid ? null : boxAt(n)
+    }
+    places.add(tell)
+    return () => (watch.disconnect(), themes.disconnect(), worker.terminate(), places.delete(tell), cancelAnimationFrame(clock))
   })
 
   let frame = 0
   $effect(() => {
-    void [laid, size.w, size.h, eye, hover, theme, picked, lit]
+    void [laid, size.w, size.h, eye, t, hover, theme, picked, lit]
     untrack(() => (frame ||= requestAnimationFrame(draw)))
   })
 
@@ -133,7 +220,7 @@
 
   function draw() {
     frame = 0
-    const start = performance.now()
+    const began = performance.now()
     const c = canvas?.getContext('2d')
     if (!c || !laid) return
     const dense = Math.min(devicePixelRatio || 1, 2)
@@ -152,8 +239,10 @@
     c.clearRect(0, 0, canvas.width, canvas.height)
     c.setTransform(dense * k, 0, 0, dense * k, -eye.x * dense * k, -eye.y * dense * k)
     const [left, top, right, bottom] = [eye.x, eye.y, eye.x + size.w / k, eye.y + size.h / k]
-    const at = new Map(drawn.nodes.map((node, n) => [node.id, n]))
-    const { x, y, ways } = laid
+    // While nodes travel their links go straight to them; the bends come back when they have arrived.
+    const spots = from && drawn.nodes.map((_, n) => spot(n))
+    const ways = laid.ways
+    const [x, y] = spots ? [spots.map((spot) => spot.x), spots.map((spot) => spot.y)] : [laid.x, laid.y]
 
     // Links, gathered by their look so that each look is one stroke.
     const strokes = new Map<string, { path: Path2D; colour: string; dashed: boolean; bright: boolean }>()
@@ -166,7 +255,8 @@
       const [ax, ay] = round ? [x[a] + from.w / 2, y[a] + from.h / 2] : [forward ? x[a] + from.w : x[a], y[a] + from.h / 2]
       const [bx, by] = round ? [x[b] + to.w / 2, y[b] + to.h / 2] : [forward ? x[b] : x[b] + to.w, y[b] + to.h / 2]
       if (Math.max(ax, bx) < left - 200 || Math.min(ax, bx) > right + 200) return
-      if (!ways[e] && (Math.max(ay, by) < top - 40 || Math.min(ay, by) > bottom + 40)) return
+      const way = spots ? null : ways[e]
+      if (!way && (Math.max(ay, by) < top - 40 || Math.min(ay, by) > bottom + 40)) return
       const own = line.from === picked || line.to === picked
       const bright = lit ? lit.has(line.from) && lit.has(line.to) : own
       const key = `${line.colour ?? ''}|${line.dashed ?? ''}|${bright}`
@@ -176,7 +266,6 @@
       if (round) path.lineTo(bx, by)
       else {
         let [px, py] = [ax, ay]
-        const way = ways[e]
         const step = (qx: number, qy: number) => {
           const bend = Math.max(18, Math.abs(qx - px) / 2) * (qx >= px ? 1 : -1)
           path.bezierCurveTo(px + bend, py, qx - bend, qy, qx, qy)
@@ -208,7 +297,7 @@
       const own = node.id === picked
       const { shape, colour: name } = look(own && round ? 'chosen' : node.state)
       const tint = colour(name)
-      c.globalAlpha = faint ? 0.22 : 1
+      c.globalAlpha = (faint ? 0.22 : 1) * (spots?.[n].k ?? 1)
       if (round || !words) {
         // From far away a thing is its shape alone; the titles that matter most follow below.
         const [cx, cy] = [nx + node.w / 2, ny + node.h / 2]
@@ -299,8 +388,7 @@
     }
     c.textAlign = 'start'
     drawMap(colour)
-    settle()
-    performance.measure('graph', { start })
+    performance.measure('graph', { start: began })
   }
 
   function glyph(c: CanvasRenderingContext2D, shape: string, tint: string, gx: number, gy: number) {
@@ -375,9 +463,15 @@
     }
     c.clearRect(0, 0, w, h)
     c.drawImage(mapPicture!, 0, 0)
-    c.strokeStyle = colour('ember')
+    // The frame stays within the picture when more than the whole graph is seen.
+    const inside = (value: number, most: number) => Math.max(1, Math.min(most - 1, value))
+    const [fx, fy] = [inside(ox + eye.x * s, w), inside(oy + eye.y * s, h)]
+    const [tx, ty] = [inside(ox + (eye.x + size.w / eye.k) * s, w), inside(oy + (eye.y + size.h / eye.k) * s, h)]
+    c.strokeStyle = colour('ink-2')
     c.lineWidth = 2
-    c.strokeRect(ox + eye.x * s, oy + eye.y * s, (size.w / eye.k) * s, (size.h / eye.k) * s)
+    c.beginPath()
+    c.roundRect(fx, fy, tx - fx, ty - fy, 6)
+    c.stroke()
   }
   function byMap(event: PointerEvent) {
     if (!laid || !(event.buttons & 1)) return
@@ -386,19 +480,7 @@
     const s = Math.min(map.width / laid.width, map.height / laid.height)
     const px = (((event.clientX - area.left) / area.width) * map.width - (map.width - laid.width * s) / 2) / s
     const py = (((event.clientY - area.top) / area.height) * map.height - (map.height - laid.height * s) / 2) / s
-    eye = { ...eye, x: px - size.w / eye.k / 2, y: py - size.h / eye.k / 2 }
-  }
-
-  /** Puts the callout beside the picked node, on the side where there is room. */
-  function settle() {
-    const n = picked ? drawn.nodes.findIndex((node) => node.id === picked) : -1
-    if (n < 0 || !laid || !callout) return void (calloutAt = null)
-    const node = drawn.nodes[n]
-    const [px, py] = [(laid.x[n] - eye.x) * eye.k, (laid.y[n] - eye.y) * eye.k]
-    const wide = node.w * eye.k
-    if (px + wide < 0 || px > size.w || py < -60 || py > size.h) return void (calloutAt = null)
-    const left = px + wide + 330 > size.w && px > 330
-    calloutAt = { x: left ? px - 14 : px + wide + 14, y: Math.max(10, Math.min(py, size.h - 230)), left }
+    hand({ ...eye, x: px - size.w / eye.k / 2, y: py - size.h / eye.k / 2 })
   }
 
   function hit(event: MouseEvent) {
@@ -407,8 +489,8 @@
     const [px, py] = [(event.clientX - area.left) / eye.k + eye.x, (event.clientY - area.top) / eye.k + eye.y]
     const slack = round ? 5 / eye.k : 0
     for (let n = drawn.nodes.length - 1; n >= 0; n--) {
-      const node = drawn.nodes[n]
-      if (px >= laid.x[n] - slack && py >= laid.y[n] - slack && px <= laid.x[n] + node.w + slack && py <= laid.y[n] + node.h + slack) return n
+      const [node, { x, y }] = [drawn.nodes[n], spot(n)]
+      if (px >= x - slack && py >= y - slack && px <= x + node.w + slack && py <= y + node.h + slack) return n
     }
     return -1
   }
@@ -423,37 +505,39 @@
     const [dx, dy] = [event.clientX - grip.x, event.clientY - grip.y]
     if (!grip.moved && Math.hypot(dx, dy) < 4) return
     grip = { x: event.clientX, y: event.clientY, moved: true }
-    eye = { ...eye, x: eye.x - dx / eye.k, y: eye.y - dy / eye.k }
+    hand({ ...eye, x: eye.x - dx / eye.k, y: eye.y - dy / eye.k })
   }
   function up(event: PointerEvent) {
     if (grip && !grip.moved) {
       const n = hit(event)
-      onpick(n < 0 ? '' : drawn.nodes[n].id)
+      onpick(n < 0 ? '' : drawn.nodes[n].id, n < 0 ? null : boxAt(n))
     }
     grip = null
   }
-  function zoom(by: number, px = size.w / 2, py = size.h / 2) {
-    const k = Math.min(2.5, Math.max(0.03, eye.k * by))
-    eye = { k, x: eye.x + px / eye.k - px / k, y: eye.y + py / eye.k - py / k }
+  /** By a button the picture travels, by the wheel it follows the hand. */
+  function zoom(by: number, px = size.w / 2, py = size.h / 2, moving = true) {
+    const base = moving ? goal : eye
+    const k = Math.min(2.5, Math.max(0.03, base.k * by))
+    const next = { k, x: base.x + px / base.k - px / k, y: base.y + py / base.k - py / k }
+    if (moving) lead(next)
+    else hand(next)
   }
   function wheel(event: WheelEvent) {
     event.preventDefault()
     const area = canvas.getBoundingClientRect()
-    zoom(Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : 0.0016)), event.clientX - area.left, event.clientY - area.top)
+    zoom(Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : 0.0016)), event.clientX - area.left, event.clientY - area.top, false)
   }
   function key(event: KeyboardEvent) {
-    const step = 90 / eye.k
+    const step = 140 / goal.k
     const ways: Record<string, () => void> = {
-      ArrowLeft: () => (eye = { ...eye, x: eye.x - step }),
-      ArrowRight: () => (eye = { ...eye, x: eye.x + step }),
-      ArrowUp: () => (eye = { ...eye, y: eye.y - step }),
-      ArrowDown: () => (eye = { ...eye, y: eye.y + step }),
+      ArrowLeft: () => lead({ ...goal, x: goal.x - step }),
+      ArrowRight: () => lead({ ...goal, x: goal.x + step }),
+      ArrowUp: () => lead({ ...goal, y: goal.y - step }),
+      ArrowDown: () => lead({ ...goal, y: goal.y + step }),
       '+': () => zoom(1.25),
       '=': () => zoom(1.25),
       '-': () => zoom(0.8),
-      '0': fit,
-      Enter: () => picked && onopen?.(picked),
-      Escape: () => onpick(''),
+      '0': () => fit(),
     }
     if (event.ctrlKey || event.metaKey || !ways[event.key]) return
     event.preventDefault()
@@ -464,9 +548,11 @@
 
 <div class="graph" bind:this={box}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <!-- A picture that is driven by keys and pointer is an application to a screen reader. -->
+  <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
   <canvas
     bind:this={canvas}
-    class:over={hover >= 0}
+    class={{ over: hover >= 0 }}
     tabindex="0"
     role="application"
     aria-label="Graph of {nodes.length} things and {lines.length} links. Arrow keys move, plus and minus zoom, 0 shows all."
@@ -474,23 +560,16 @@
     onpointermove={move}
     onpointerup={up}
     onpointerleave={() => (hover = -1)}
-    ondblclick={(event) => {
-      const n = hit(event)
-      if (n >= 0) onopen?.(drawn.nodes[n].id)
-    }}
     onwheel={wheel}
     onkeydown={key}
   ></canvas>
-  {#if callout && calloutAt && picked}
-    <div class="callout card" class:left={calloutAt.left} style:left="{calloutAt.x}px" style:top="{calloutAt.y}px">{@render callout()}</div>
-  {/if}
   <div class="tools">
     <button class="pill tight solid" onclick={() => zoom(0.8)} aria-label="Zoom out">−</button>
-    <button class="pill tight solid" onclick={fit}>Show all</button>
+    <button class="pill tight solid" onclick={() => fit()}>Show all</button>
     <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
   </div>
   <canvas class="map" bind:this={map} width="400" height="240" onpointerdown={byMap} onpointermove={byMap} aria-hidden="true"></canvas>
-  {#if !laid && nodes.length}<p class="wait quiet">Laying out {nodes.length} nodes</p>{/if}
+  {#if !laid && nodes.length}<div class="wait"><Nothing kind="loading" says="Laying out {nodes.length} nodes" /></div>{/if}
 </div>
 
 <style>
@@ -531,24 +610,12 @@
     display: flex;
     gap: 6px;
   }
-  .callout {
-    position: absolute;
-    width: 312px;
-    max-height: 60%;
-    overflow: auto;
-    padding: 14px 16px;
-    border-color: var(--line-strong);
-  }
-  .callout.left {
-    transform: translateX(-100%);
-  }
   .solid {
     background: var(--card);
   }
   .wait {
     position: absolute;
     inset: 0;
-    display: grid;
-    place-items: center;
+    pointer-events: none;
   }
 </style>

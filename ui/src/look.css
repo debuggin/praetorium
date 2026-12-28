@@ -23,6 +23,10 @@
   --radius-in: 10px;
   --sans: 'Hanken Grotesk Variable', system-ui, sans-serif;
   --mono: 'Commit Mono', ui-monospace, monospace;
+  /* Movement: short for what is small, longer for what crosses the page, and one easing for all. */
+  --quick: 140ms;
+  --travel: 320ms;
+  --ease: cubic-bezier(0.25, 0.8, 0.2, 1);
 }
 [data-theme='light'] {
   color-scheme: light;
@@ -209,10 +213,55 @@ select.field option {
   overflow: auto;
   min-height: 0;
 }
-.empty {
-  max-width: 62ch;
-  padding: 24px 18px;
-  color: var(--ink-2);
+/* A view stands on benches. The panel beside it belongs to all views. */
+.view {
+  display: flex;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+}
+.bench {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 10px 0;
+}
+.bench > .bar {
+  flex: none;
+  min-height: 32px;
+  margin-bottom: 8px;
+  padding-inline: 8px;
+}
+.bench > .rows {
+  flex: 1;
+  padding-bottom: 12px;
+}
+/* What a thing in the panel is made of. */
+.inner h2 {
+  margin: 20px 0 6px;
+  color: var(--ink-3);
+}
+.inner .rows {
+  margin-inline: -10px;
+}
+.text {
+  max-width: 76ch;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+}
+.ghost {
+  position: fixed;
+  z-index: 9;
+  transform-origin: 0 0;
+  pointer-events: none;
 }
 /* Text that was written elsewhere stands in a well. */
 .said {

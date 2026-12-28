@@ -4,7 +4,7 @@
   let { state }: { state: string } = $props()
 </script>
 
-<span class="chip" class:hot={look(state).shape === 'live'} class:bad={state === 'failed'}><Glyph {state} />{look(state).word}</span>
+<span class={['chip', { hot: look(state).shape === 'live', bad: state === 'failed' }]}><Glyph {state} />{look(state).word}</span>
 
 <style>
   .chip {

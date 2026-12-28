@@ -1,13 +1,14 @@
 <script lang="ts">
   // One box over everything. Each kind answers by itself, so that a slow one holds up no other.
   import { get, stage, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
-  import { go, to } from '../lib/route.svelte.ts'
+  import { route, to } from '../lib/route.svelte.ts'
+  import { boxOf } from '../lib/move.ts'
   import { app, when } from '../lib/words.ts'
   import Chip from './Chip.svelte'
   import Icon from './Icon.svelte'
 
   let { close }: { close: () => void } = $props()
-  type Row = { key: string; href: string; id: string; title: string; note: string; state?: string }
+  type Row = { key: string; thing?: string; href?: string; id: string; title: string; note: string; state?: string }
   type Part = { name: string; rows: Row[]; wrong?: string; busy: boolean }
 
   let q = $state('')
@@ -18,10 +19,10 @@
 
   const line = (text: string | null) => (text ?? '').replace(/\s+/g, ' ')
   const kinds: Record<string, [string, (all: never[]) => Row[]]> = {
-    tasks: ['Tasks', (all: Item[]) => all.map((i) => ({ key: i.id, href: to('tasks', i.id, { project: i.project }), id: i.id, title: i.title, note: i.project, state: stage(i) }))],
-    memories: ['Memories', (all: Memory[]) => all.map((m) => ({ key: m.id, href: to('memories', m.id), id: m.id, title: line(m.text), note: m.place }))],
-    agents: ['Agents', (all: Agent[]) => all.map((a) => ({ key: a.id, href: to('agents', a.id), id: a.id.slice(0, 8), title: line(a.name ?? a.prompt), note: app(a.app), state: a.state }))],
-    calls: ['Calls', (all: Call[]) => all.map((c) => ({ key: String(c.n), href: to('history', String(c.n), { q }), id: `${c.tool}.${c.name}`, title: line(c.args), note: when(c.at) }))],
+    tasks: ['Tasks', (all: Item[]) => all.map((i) => ({ key: i.id, thing: `task:${i.id}`, id: i.id, title: i.title, note: i.project, state: stage(i) }))],
+    memories: ['Memories', (all: Memory[]) => all.map((m) => ({ key: m.id, thing: `memory:${m.id}`, id: m.id, title: line(m.text), note: m.place }))],
+    agents: ['Agents', (all: Agent[]) => all.map((a) => ({ key: a.id, thing: `agent:${a.id}`, id: a.id.slice(0, 8), title: line(a.name ?? a.prompt), note: app(a.app), state: a.state }))],
+    calls: ['Calls', (all: Call[]) => all.map((c) => ({ key: String(c.n), thing: `call:${c.n}`, id: `${c.tool}.${c.name}`, title: line(c.args), note: when(c.at) }))],
   }
 
   $effect(() => {
@@ -43,23 +44,25 @@
   const shown = $derived(Object.keys(kinds).map((kind) => parts[kind]).filter(Boolean))
   const rows = $derived([
     ...shown.flatMap((part) => part.rows),
-    ...(q.trim().length > 1 ? [{ key: 'code', href: to('code', '', { pattern: q.trim() }), id: 'code', title: `Search the code for "${q.trim()}"`, note: '' }] : []),
+    ...(q.trim().length > 1 ? [{ key: 'code', href: to('code', { pattern: q.trim() }), id: 'code', title: `Search the code for "${q.trim()}"`, note: '' }] : []),
   ])
-  function open(row: Row) {
+  function open(row: Row, from: Element | null) {
+    const box = from && boxOf(from)
     close()
-    go(row.href)
+    if (row.thing) route.open(row.thing, box, false)
+    else route.go(row.href!)
   }
   function key(event: KeyboardEvent) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       at = (at + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % Math.max(1, rows.length)
       queueMicrotask(() => dialog.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }))
-    } else if (event.key === 'Enter' && rows[at]) open(rows[at])
+    } else if (event.key === 'Enter' && rows[at]) open(rows[at], dialog.querySelector('[aria-selected="true"]'))
   }
 </script>
 
 {#snippet found(row: Row)}
-  <button class="row" role="option" aria-selected={rows[at]?.key === row.key} onclick={() => open(row)} tabindex="-1">
+  <button class="row" role="option" aria-selected={rows[at]?.key === row.key} onclick={(event) => open(row, event.currentTarget)} tabindex="-1">
     <span class="id cut">{row.id}</span><span class="cut title">{row.title}</span>
     {#if row.state}<Chip state={row.state} />{/if}<span class="quiet small">{row.note}</span>
   </button>
@@ -76,7 +79,7 @@
           {#each part.rows as row (row.key)}{@render found(row)}{/each}
         {/if}
       {:else}
-        <p class="empty">Tasks and memories are found by what they mean as well as by their words. Arrow keys choose, Enter opens. Outside this box, the keys 1 to 9 change the view.</p>
+        <p class="tell">Tasks and memories are found by what they mean as well as by their words. Arrow keys choose, Enter opens. Outside this box, the keys 1 to 9 change the view.</p>
       {/each}
       {#if rows.at(-1)?.key === 'code'}{@render found(rows.at(-1)!)}{/if}
     </div>
@@ -102,7 +105,6 @@
     max-height: 78vh;
     padding: 10px;
     border-color: var(--line-strong);
-    box-shadow: var(--shade);
   }
   .ask {
     display: flex;
@@ -124,6 +126,10 @@
     padding: 12px 12px 4px;
     color: var(--ink-3);
     font-size: 12.5px;
+  }
+  .tell {
+    padding: 10px 12px 16px;
+    color: var(--ink-2);
   }
   .wrong {
     padding: 2px 12px;

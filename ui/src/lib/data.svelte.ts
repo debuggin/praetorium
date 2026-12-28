@@ -1,3 +1,5 @@
+import { travel } from './move.ts'
+
 // What the program told, kept while the page is open, and fetched again when it says that something changed.
 
 export type Item = {
@@ -90,6 +92,8 @@ class Data {
   homes = $state.raw<{ app: string; account: string; agents: number }[]>([])
   marks = $state.raw<Mark[]>([])
   gone = $state(false)
+  /** Whether the first answer is there: until then a view says that it waits, and not that there is nothing. */
+  has = $state({ tasks: false, memories: false, agents: false, marks: false })
   /** Goes up when there are new calls or agents, for the views that ask for pages of them. */
   calls = $state(0)
   agents = $state(0)
@@ -100,6 +104,14 @@ class Data {
   resting = $derived(gather(this.tasks, (item) => item.memories))
   memoryById = $derived(new Map(this.memories.map((memory) => [memory.id, memory])))
   liveById = $derived(new Map(this.live.map((agent) => [agent.id, agent])))
+
+  /** Names of agents and calls as far as they were seen, for the way at the top and wherever only an id is told. */
+  #named = $state.raw(new Map<string, string>())
+  names = $derived(new Map([...this.#named, ...this.live.map((agent) => [agent.id, agent.name ?? agent.role ?? agent.id.slice(0, 8)] as const)]))
+  name(id: string, name: string) {
+    if (this.#named.get(id) !== name) this.#named = new Map(this.#named).set(id, name)
+  }
+  roots = $state.raw<string[]>([])
 
   follow() {
     this.refresh('all')
@@ -126,30 +138,35 @@ class Data {
   async refresh(what: string) {
     const all = what === 'all'
     const quiet = (e: unknown) => console.warn(e)
+    if (all) get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
     get<State>('state').then((state) => (this.state = state), quiet)
     if (all || what === 'tasks') {
-      get<{ away: string | null; projects: string[]; items: Item[]; unread: number }>('tasks').then((tasks) => {
+      get<{ away: string | null; projects: string[]; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
         this.tasksAway = tasks.away
         this.projects = tasks.projects
         this.tasks = tasks.items
         this.unread = tasks.unread
-      }, quiet)
+        this.has.tasks = !!tasks.away || tasks.projects.length > 0 || this.has.tasks
+      }), quiet)
     }
     if (all || what === 'memories') {
       get<{ away: string | null; all: Memory[]; links: Record<string, string[]> }>('memories').then((memories) => {
         this.memoriesAway = memories.away
         this.memories = memories.all
         this.links = memories.links
+        this.has.memories = !!memories.away || memories.all.length > 0 || this.has.memories
       }, quiet)
     }
     if (all || what === 'agents' || what === 'calls') {
-      get<{ live: Agent[]; homes: Data['homes'] }>('agents').then((agents) => {
+      get<{ live: Agent[]; homes: Data['homes'] }>('agents').then((agents) => travel(() => {
         this.live = agents.live
         this.homes = agents.homes
+        this.has.agents = true
         this.agents++
-      }, quiet)
+      }), quiet)
       get<Mark[]>('strip', { hours: 24 * 90 }).then((marks) => {
         this.marks = marks
+        this.has.marks = true
         this.calls++
       }, quiet)
     }
@@ -165,9 +182,11 @@ function gather<T extends { id: string }>(all: T[], to: (one: T) => string[]) {
 export const data = new Data()
 
 export const finished = (item: { state: string }) => item.state === 'completed' || item.state === 'closed'
-/** An item as the board and the graphs colour it: what waits is open, but cannot start. */
-export const stage = (item: { state: string; waits: string[] }) =>
-  item.state === 'open' && item.waits.length ? 'waiting' : item.state
+/** An item as the board and the graphs show it: what waits is open, but cannot start; what was finished today is still warm. */
+export function stage(item: { state: string; waits: string[]; states?: [number, string][] }) {
+  if (item.state === 'open' && item.waits.length) return 'waiting'
+  return item.state === 'completed' && (item.states?.at(-1)?.[0] ?? 0) >= new Date().setHours(0, 0, 0, 0) ? 'fresh' : item.state
+}
 
 /** The id of the agent that holds an item: the last part of its author, for a subagent the last two. */
 export function holderOf(item: Item): string | null {

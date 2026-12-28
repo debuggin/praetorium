@@ -339,11 +339,11 @@ pub fn strip(index: &Index, since: i64) -> Result<Value> {
 /// Who asked which tool since a time: the calls of each app, account and model.
 pub fn flow(index: &Index, since: i64) -> Result<Value> {
     index.read(|c| {
-        let sql = format!("SELECT c.app, a.account, c.model, c.tool, count(*) {FROM} WHERE c.at >= ?1 GROUP BY 1, 2, 3, 4");
+        let sql = format!("SELECT c.app, a.account, c.model, c.tool, count(*), sum(c.at >= ?2) {FROM} WHERE c.at >= ?1 GROUP BY 1, 2, 3, 4");
         let mut all = c.prepare_cached(&sql)?;
-        let ways = all.query_map([since], |r| {
+        let ways = all.query_map([since, crate::when::now() - 3_600_000], |r| {
             Ok(json!({"app": r.get::<_, String>(0)?, "account": r.get::<_, Option<String>>(1)?, "model": r.get::<_, Option<String>>(2)?,
-                "tool": r.get::<_, String>(3)?, "count": r.get::<_, i64>(4)?}))
+                "tool": r.get::<_, String>(3)?, "count": r.get::<_, i64>(4)?, "fresh": r.get::<_, i64>(5)?}))
         })?;
         Ok(Value::Array(ways.collect::<Result<_>>()?))
     })

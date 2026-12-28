@@ -1,0 +1,108 @@
+<script lang="ts">
+  import { above, asThing, plain, type Found } from '../lib/code.ts'
+  import { data, get } from '../lib/data.svelte.ts'
+  import { into, keep, route } from '../lib/route.svelte.ts'
+  import Lines from '../parts/Lines.svelte'
+  import Nothing from '../parts/Nothing.svelte'
+  import Side, { type Group } from '../parts/Side.svelte'
+
+  const asked = $derived({ pattern: route.ask('pattern'), path: route.ask('path') || data.roots[0] || '', glob: route.ask('glob'), lang: route.ask('lang'), ignore_case: route.ask('case') === 'any' })
+  const key = $derived(JSON.stringify(asked))
+  let form = $state({ pattern: '', path: '', glob: '' })
+  $effect(() => {
+    form = { pattern: asked.pattern, path: asked.path, glob: asked.glob }
+  })
+  let found = $state.raw<Found | null>(null)
+  let wrong = $state('')
+  let busy = $state(false)
+  $effect(() => {
+    const words = JSON.parse(key)
+    if (!words.pattern || !words.path) return void ((found = null), (wrong = ''))
+    const stop = new AbortController()
+    busy = true
+    get<Found>('code', words, stop.signal).then(
+      (all) => ((found = all), (wrong = ''), (busy = false)),
+      (e) => stop.signal.aborted || ((found = null), (wrong = e.message), (busy = false)),
+    )
+    return () => stop.abort()
+  })
+  const search = (event: SubmitEvent) => (event.preventDefault(), route.set(form))
+  /** When one file alone was searched, what is told as the folder is the file itself. */
+  const file = (path: string) => (plain(found!.base).endsWith(`/${path}`) ? plain(found!.base) : `${plain(found!.base)}/${path}`)
+
+  const groups = $derived.by((): Group[] => {
+    const folders = data.roots.map((path) => ({ key: path, name: plain(path).split('/').at(-1)!, title: path, on: plain(asked.path) === plain(path), pick: () => route.set({ path }) }))
+    const ways = ['', 'bash', 'c', 'cpp', 'cs', 'go', 'java', 'js', 'lua', 'py', 'rust', 'ts'].map((lang) => ({ key: lang, name: lang ? `Syntax of ${lang}` : 'Text', on: asked.lang === lang, pick: () => route.set({ lang }) }))
+    return [{ name: 'Where agents worked', parts: folders }, { name: 'Search by', parts: ways }]
+  })
+</script>
+
+<div class="view">
+  <Side name="Code" {groups} />
+  <section class="card bench">
+    <form class="bar" onsubmit={search}>
+      <input class="field code" placeholder={asked.lang ? 'A piece of code, as in price($A)' : 'A regular expression'} aria-label="Pattern" bind:value={form.pattern} />
+      <input class="field code" placeholder="Whole path of a folder or file" aria-label="Where" bind:value={form.path} />
+      <input class="field code glob" placeholder="*.rs !tests" aria-label="Only files like" bind:value={form.glob} />
+      {#if !asked.lang}<button type="button" class="pill" aria-pressed={asked.ignore_case} onclick={() => route.set({ ...form, case: asked.ignore_case ? '' : 'any' })}>Any case</button>{/if}
+      <button class="pill on">Search</button>
+    </form>
+    <div class={['scroll rows', { busy }]} {@attach keep('list')}>
+      {#if wrong}<Nothing kind="failed" says={wrong} />
+      {:else if found}
+        <p class="quiet small lead">{found.notes.join('. ')}{found.files.length ? `, below ${above(found.base, data.roots)}` : ''}</p>
+        {#each found.files as { path, parts } (path)}
+          <h2 class="code">{path}</h2>
+          {#each parts as part, n (n)}
+            <div class="part">
+              {#if part.name}
+                <a class="row name" {...into(asThing(file(path), part.name))}><b>{part.name}</b><span class="quiet small">lines {part.from} to {part.to}</span>
+                  {#if part.called_by.length || part.calls.length}<span class="quiet small push">called by {part.called_by.length}, calls {part.calls.length}</span>{/if}</a>
+              {/if}
+              <div class="lines"><Lines lines={part.lines} pattern={asked.lang ? '' : asked.pattern} ignoreCase={asked.ignore_case} /></div>
+            </div>
+          {/each}
+        {/each}
+      {:else if busy}<Nothing kind="loading" says="Asking forma" />
+      {:else}<Nothing kind="empty" says="Forma searches any folder on this machine. When only a few functions are found it also knows who calls them and what they call: a click on one opens it." />{/if}
+    </div>
+  </section>
+</div>
+
+<style>
+  form .field {
+    flex: 1 1 200px;
+  }
+  form .glob {
+    flex: 0 1 130px;
+  }
+  .rows > :global(*) {
+    margin-inline: 8px;
+  }
+  .busy {
+    opacity: 0.6;
+  }
+  h2 {
+    margin: 18px 8px 6px;
+    font-size: 13px;
+  }
+  .part {
+    margin-bottom: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-in);
+    background: var(--well);
+  }
+  .name {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 7px 14px;
+    border-radius: var(--radius-in);
+  }
+  b {
+    font-weight: 500;
+  }
+  .lines {
+    padding: 6px 14px 10px;
+  }
+</style>
