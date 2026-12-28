@@ -125,20 +125,29 @@ impl Office {
         let (mut all, mut recent, mut living) = (Instant::now(), Instant::now(), Instant::now());
         loop {
             // While somebody looks, what the system tells is read at once; else it is gathered.
-            let files = eyes.wait(|| Duration::from_secs(if self.watched() { 1 } else { 20 }));
+            let mut files = eyes.wait(|| Duration::from_secs(if self.watched() { 1 } else { 20 }));
             if all.elapsed() >= Duration::from_secs(60) {
                 (all, recent, living) = (Instant::now(), Instant::now(), Instant::now());
                 self.round(&mut watch, &mut eyes, Which::All);
                 continue;
             }
             let homes = self.homes.read().unwrap().clone();
-            let mut changed = false;
-            if recent.elapsed() >= Duration::from_secs(10) {
-                recent = Instant::now();
-                changed = self.read(&homes, Which::Recent);
-            } else if !files.is_empty() {
-                changed = self.read(&homes, Which::These(&files));
+            if std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows") {
+                // The Windows share sends no file events. Look at the files that were growing, between discoveries.
+                if let Ok(active) = self.index.read(|c| {
+                    c.prepare_cached("SELECT file FROM agent WHERE updated > ? AND file IS NOT NULL")?
+                        .query_map([when::now() - 300_000], |r| r.get::<_, String>(0).map(PathBuf::from))?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                }) {
+                    files.extend(active);
+                }
             }
+            let changed = if recent.elapsed() >= Duration::from_secs(10) {
+                recent = Instant::now();
+                self.read(&homes, Which::Recent)
+            } else {
+                !files.is_empty() && self.read(&homes, Which::These(&files))
+            };
             let due = if changed || !files.is_empty() { 1 } else { 3 };
             if living.elapsed() >= Duration::from_secs(due) {
                 living = Instant::now();
@@ -389,9 +398,16 @@ impl Office {
             all.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()
         });
         let mut roots = Vec::new();
+        let container = std::env::var_os("OFFICINA_CONTAINER").is_some();
         for folder in folders.unwrap_or_default().into_iter().map(PathBuf::from) {
-            let root = scan::root_of(&folder).unwrap_or(folder);
-            if root.is_absolute() && root.is_dir() && !roots.contains(&root) {
+            // In Docker it is forma on the host that can see the working folders.
+            let root = if container { folder } else { scan::root_of(&folder).unwrap_or(folder) };
+            let known = if container {
+                root.is_absolute() || matches!(root.to_string_lossy().as_bytes(), [_, b':', b'/' | b'\\', ..])
+            } else {
+                root.is_absolute() && root.is_dir()
+            };
+            if known && !roots.contains(&root) {
                 roots.push(root);
             }
         }

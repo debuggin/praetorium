@@ -33,6 +33,9 @@ impl Eyes {
     /// Looks at the folders of these homes too, as far as they are there.
     pub fn open(&mut self, homes: &[Home]) {
         use RecursiveMode::{NonRecursive, Recursive};
+        if std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows") {
+            return;
+        }
         let Some(watcher) = &mut self.watcher else { return };
         for home in homes {
             let folders: &[(&str, RecursiveMode)] = match home.app {

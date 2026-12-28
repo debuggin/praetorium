@@ -46,6 +46,7 @@ pub struct Watch {
     /// What the environment of each program said, so that it is read once.
     marks: HashMap<(u32, u64), HashMap<String, String>>,
     held: Held,
+    records_only: bool,
     counters: Option<Counters>,
     /// The Windows around this Linux, when it is that of WSL; and what that said last.
     beyond: Option<Beyond>,
@@ -75,7 +76,9 @@ impl Watch {
         let in_wsl = machine && crate::beyond::in_wsl();
         let beyond = if in_wsl { Beyond::open() } else { None };
         let mut meter = Meter::default();
-        if in_wsl && beyond.is_none() {
+        if machine && std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("macos") {
+            meter.now.untold.push("Only Docker's Linux machine is seen. The Mac's load is unknown.".into());
+        } else if in_wsl && beyond.is_none() {
             meter
                 .now
                 .untold
@@ -83,17 +86,18 @@ impl Watch {
         } else if machine && beyond.is_none() {
             meter.now.untold.extend(Counters::untold().map(str::to_string));
         }
-        if machine && shut_in() {
-            meter
-                .now
-                .untold
-                .push("Officina's container sees no programs but its own, so none can be put down to an agent.".into());
+        let records_only = machine && shut_in();
+        if records_only {
+            meter.now.untold.push(
+                "Officina cannot see the host's programs. Only the agents' own records and last activity are known.".into(),
+            );
         }
         Ok(Self {
             system,
             only: only.map(|pids| pids.iter().copied().map(Pid::from_u32).collect()),
             marks: HashMap::new(),
             held: Held::default(),
+            records_only,
             counters: machine.then(Counters::new),
             beyond,
             seen: Default::default(),
@@ -278,7 +282,8 @@ impl Watch {
                 let started = session["startedAt"].as_i64().unwrap_or(i64::MAX - 2000);
                 let beyond = elsewhere(&session);
                 let side = if beyond { BEYOND } else { HERE };
-                if beyond && !(self.beyond.is_some() && self.seen.0 > 0 && domain(&session) == Some("win32")) {
+                if self.records_only || beyond && !(self.beyond.is_some() && self.seen.0 > 0 && domain(&session) == Some("win32"))
+                {
                     living.insert(
                         id.into(),
                         Told { state: State::Unknown, why: "It runs in another system, where officina cannot look".into() },
@@ -303,6 +308,18 @@ impl Watch {
             }
         }
         let recent = recent(index).map_err(|e| e.to_string())?;
+        if self.records_only {
+            for agent in recent.into_iter().filter(|a| a.turn.as_deref() == Some("open")) {
+                living.insert(
+                    agent.id,
+                    Told {
+                        state: State::Unknown,
+                        why: "Its last turn is open. The container cannot see whether its program still runs.".into(),
+                    },
+                );
+            }
+            return Ok(living);
+        }
         let main: Vec<String> = living.keys().cloned().collect();
         for sub in subagents(index, &main).map_err(|e| e.to_string())? {
             living.insert(
