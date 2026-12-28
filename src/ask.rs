@@ -25,6 +25,8 @@ pub struct Shown {
     pub latest: Option<String>,
     pub turn: Option<String>,
     pub last_line: Option<String>,
+    pub turned: Option<i64>,
+    pub scripted: bool,
     pub started: Option<i64>,
     pub updated: Option<i64>,
     pub state: State,
@@ -39,7 +41,7 @@ pub struct Shown {
 }
 
 const COLUMNS: &str = "a.id, a.app, a.account, a.sub, a.name, a.role, a.model, a.project, a.cwd, a.started, a.updated, a.turn,
-    (SELECT count(*) FROM call c WHERE c.agent = a.id), a.file, (SELECT f.doing FROM file f WHERE f.path = a.file), a.last_line";
+    (SELECT count(*) FROM call c WHERE c.agent = a.id), a.file, (SELECT f.doing FROM file f WHERE f.path = a.file), a.last_line, a.turned, a.scripted";
 
 fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
     let id: String = r.get(0)?;
@@ -63,8 +65,10 @@ fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
         model: r.get(6)?,
         project: r.get(7)?,
         cwd: r.get(8)?,
-        prompt: r.get(16)?,
-        latest: r.get(17)?,
+        turned: r.get(16)?,
+        scripted: r.get(17)?,
+        prompt: r.get(18)?,
+        latest: r.get(19)?,
         turn,
         last_line: r.get(15)?,
         started: r.get(9)?,

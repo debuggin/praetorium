@@ -212,7 +212,7 @@ fn what_was_read_in_two_parts_is_the_same_as_in_one() {
     };
     for sql in [
         "SELECT id, agent, tool, name, at, took, state, args, answer, line FROM call ORDER BY id",
-        "SELECT id, sub, parent, name, role, model, prompt, latest, started, updated, turn, last_line FROM agent ORDER BY id",
+        "SELECT id, sub, parent, name, role, model, prompt, latest, started, updated, turn, last_line, turned, scripted FROM agent ORDER BY id",
         "SELECT child, agent FROM told ORDER BY 1",
         "SELECT line, doing FROM file ORDER BY path",
         "SELECT * FROM used ORDER BY at, agent, model, label",
@@ -257,6 +257,11 @@ fn only_an_outstanding_request_asks_the_user() {
     assert_eq!(done["last_line"], "The sign reads Where to?");
     assert_eq!(done["turn"], "done");
     assert_ne!(done["latest"], done["last_line"]);
+    assert_eq!(done["turned"], when::parse(&at).unwrap());
+    assert_eq!(done["scripted"], false);
+    let mut scripted = said(json!({"type":"text","text":"Done."}), "end_turn");
+    scripted["entrypoint"] = json!("sdk-cli");
+    assert_eq!(append(MAIN, scripted)["scripted"], true);
 
     let call = json!({"type":"function_call","call_id":"pier","name":"request_user_input","arguments":input.to_string()});
     let agent = append(REFUNDS, json!({"type":"response_item","timestamp":at,"payload":call}));
@@ -264,6 +269,7 @@ fn only_an_outstanding_request_asks_the_user() {
     let event = |payload: Value| json!({"type":"event_msg","timestamp":at,"payload":payload});
     let done = append(REFUNDS, event(json!({"type":"task_complete","last_agent_message":"Finished.\nRefund issued."})));
     assert_eq!(done["last_line"], "Refund issued.");
+    assert_eq!(done["turned"], when::parse(&at).unwrap());
     assert_eq!(done["doing"], json!([]));
     assert!(append(REFUNDS, event(json!({"type":"task_started"})))["last_line"].is_null());
 }

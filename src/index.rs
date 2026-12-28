@@ -16,7 +16,7 @@ const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE agent(
     id TEXT PRIMARY KEY, app TEXT NOT NULL, account TEXT NOT NULL, sub INTEGER NOT NULL DEFAULT 0, parent TEXT, name TEXT, role TEXT,
-    model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT, last_line TEXT);
+    model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT, last_line TEXT, turned INTEGER, scripted INTEGER NOT NULL DEFAULT 0);
 -- What calls are counted by, without the long prompts beside it.
 CREATE INDEX agent_about ON agent(id, account, project);
 CREATE INDEX agent_updated ON agent(updated);
@@ -77,6 +77,8 @@ pub struct Agent {
     pub turn: Option<Turn>,
     /// The last line the agent itself gave on ending this turn.
     pub last_line: Option<String>,
+    pub turned: Option<i64>,
+    pub scripted: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -543,14 +545,16 @@ pub fn put_agent(
     agent: &Agent,
 ) -> Result<()> {
     c.prepare_cached(
-        "INSERT INTO agent VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17) ON CONFLICT(id) DO UPDATE SET
+        "INSERT INTO agent VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19) ON CONFLICT(id) DO UPDATE SET
          parent=coalesce(excluded.parent,parent), name=coalesce(excluded.name,name), role=coalesce(excluded.role,role),
          model=coalesce(excluded.model,model), cwd=coalesce(cwd,excluded.cwd), project=coalesce(project,excluded.project),
          prompt=coalesce(prompt,excluded.prompt), latest=coalesce(excluded.latest,latest),
          started=min(coalesce(started,excluded.started),coalesce(excluded.started,started)),
          updated=max(coalesce(updated,excluded.updated),coalesce(excluded.updated,updated)),
          turn=coalesce(excluded.turn,turn), file=coalesce(file,excluded.file),
-         last_line=CASE WHEN excluded.turn IS NULL THEN last_line ELSE excluded.last_line END",
+         last_line=CASE WHEN excluded.turn IS NULL THEN last_line ELSE excluded.last_line END,
+         turned=CASE WHEN excluded.turn IS NULL THEN turned ELSE excluded.turned END,
+         scripted=max(scripted,excluded.scripted)",
     )?
     .execute(params![
         agent.id,
@@ -569,7 +573,9 @@ pub fn put_agent(
         agent.updated,
         agent.turn.map(Turn::key),
         file,
-        agent.last_line
+        agent.last_line,
+        agent.turned,
+        agent.scripted
     ])?;
     Ok(())
 }

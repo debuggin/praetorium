@@ -77,9 +77,11 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
         } else if is("\"type\":\"task_started\"") || is("\"type\":\"turn_started\"") {
             batch.agent.turn = Some(Turn::Open);
             batch.agent.last_line = None;
+            batch.agent.turned = None;
             (known, steps) = Default::default();
         } else if is("\"type\":\"task_complete\"") || is("\"type\":\"turn_complete\"") || is("\"type\":\"turn_aborted\"") {
             batch.agent.turn = Some(Turn::Done);
+            batch.agent.turned = at;
             batch.agent.last_line = serde_json::from_slice::<Value>(line)
                 .ok()
                 .and_then(|value| value["payload"]["last_agent_message"].as_str().and_then(super::last_line));
@@ -168,6 +170,7 @@ fn about(line: &Value, agent: &mut Agent) {
     let text = |value: &Value| value.as_str().filter(|text| !text.is_empty()).map(str::to_string);
     agent.cwd = text(&about["cwd"]);
     agent.started = about["timestamp"].as_str().or(line["timestamp"].as_str()).and_then(when::parse);
+    agent.scripted = matches!(about["source"].as_str(), Some("exec" | "script" | "automation"));
     let source = &about["source"]["subagent"];
     if !source.is_null() {
         let spawn = &source["thread_spawn"];

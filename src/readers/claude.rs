@@ -63,6 +63,9 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
         let said = has(line, "\"type\":\"assistant\"") && has(line, "\"role\":\"assistant\"");
         let heard = !said && has(line, "\"type\":\"user\"") && has(line, "\"role\":\"user\"");
         if said || heard {
+            if has(line, "\"entrypoint\":\"sdk-") || has(line, "\"isNonInteractive\":true") {
+                batch.agent.scripted = true;
+            }
             if let Some(at) = field(line, "\"timestamp\":\"").and_then(when::parse) {
                 batch.agent.started.get_or_insert(at);
                 batch.agent.updated = batch.agent.updated.max(Some(at));
@@ -114,6 +117,7 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
         let turn = turn(&value);
         batch.agent.turn = Some(turn);
         if turn == Turn::Done && value["type"] == "assistant" {
+            batch.agent.turned = value["timestamp"].as_str().and_then(when::parse);
             batch.agent.last_line = super::last_line(&text_of(&value["message"]["content"]));
         }
     }

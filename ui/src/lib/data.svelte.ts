@@ -36,6 +36,8 @@ export type Agent = {
   latest: string | null
   turn: 'open' | 'done' | 'killed' | null
   last_line: string | null
+  scripted: boolean
+  turned: number | null
   started: number | null
   updated: number | null
   state: 'running' | 'idle' | 'ended' | 'unknown'
