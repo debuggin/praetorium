@@ -287,3 +287,39 @@ test('a board of references reads the task, epic, agent, search, graph and chart
     await page.close()
   }
 })
+
+test('a board catches up after a broken stream and after the screen wakes without reloading', async () => {
+  const page = await site.browser.newPage({ reducedMotion: 'reduce' })
+  page.setDefaultTimeout(8000)
+  const board = { id: 'a4', name: 'Crossing' }
+  const change = async (was: typeof board | null, next: typeof board) => {
+    const saved = await page.request.post(site.url + 'api/boards/change', { data: { was, board: next } })
+    assert.ok(saved.ok())
+  }
+  let documents = 0
+  page.on('request', (r) => { if (r.resourceType() === 'document') documents++ })
+  try {
+    await change(null, board)
+    // One successful connection ends. The next one reaches the example server.
+    await page.route('**/api/news', (route) => route.fulfill({ contentType: 'text/event-stream', body: 'retry: 1800\n\n' }), { times: 1 })
+    await page.goto(site.url + '#/board/a4')
+    const gone = page.getByText(/Not live since/)
+    await gone.waitFor()
+    const changed = { ...board, name: 'Morning crossing' }
+    await change(board, changed)
+    await gone.waitFor({ state: 'hidden' })
+    await page.getByRole('heading', { name: changed.name }).waitFor()
+    const hidden = (value: boolean) => page.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, value)
+    await hidden(true)
+    await change(changed, board)
+    await hidden(false)
+    await page.getByRole('heading', { name: board.name, exact: true }).waitFor()
+    assert.equal(await page.locator('.tile').count(), 5)
+    assert.equal(documents, 1)
+  } finally {
+    await page.close()
+  }
+})
