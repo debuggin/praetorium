@@ -9,6 +9,8 @@ use crate::when;
 use rusqlite::{Connection, OpenFlags, Result, params};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// The files of a home's conversations.
@@ -26,13 +28,14 @@ pub fn file_of(home: &Path, changed: &Path) -> Option<PathBuf> {
 
 /// Size and time of a file and of the log beside it, so that every write changes it.
 pub fn stamp(path: &Path) -> String {
-    let of = |path: &Path| {
-        let about = std::fs::metadata(path).ok()?;
-        Some(format!("{}@{}", about.len(), about.modified().map_or(0, when::of)))
-    };
     let log = beside(path, "-wal");
     let filled = std::fs::metadata(&log).is_ok_and(|about| about.len() > 0);
-    format!("{} {}", of(path).unwrap_or_default(), if filled { of(&log).unwrap_or_default() } else { String::new() })
+    format!("{} {}", written(path).unwrap_or_default(), if filled { written(&log).unwrap_or_default() } else { String::new() })
+}
+
+fn written(path: &Path) -> Option<String> {
+    let about = std::fs::metadata(path).ok()?;
+    Some(format!("{}@{}", about.len(), about.modified().map_or(0, when::of)))
 }
 
 fn beside(path: &Path, end: &str) -> PathBuf {
@@ -43,24 +46,34 @@ fn beside(path: &Path, end: &str) -> PathBuf {
 
 /// Opens a database of another program without a trace: no lock, and no file made beside it. When its log holds
 /// something, a copy of both in our own folder is read. In Docker even a database without a log is copied first.
-/// `ask` runs again when the file changed meanwhile.
-pub fn look<T>(path: &Path, copies: &Path, ask: impl Fn(&Connection) -> Result<T>) -> std::result::Result<T, String> {
-    let mut wrong = String::new();
+/// `ask` runs again when the file changed meanwhile, and nothing comes back when it did so every time: it is read again at
+/// its next change anyway.
+pub fn look<T>(path: &Path, copies: &Path, ask: impl Fn(&Connection) -> Result<T>) -> std::result::Result<Option<T>, String> {
+    let mut wrong = None;
     for _ in 0..4 {
-        let before = stamp(path);
         let filled = std::fs::metadata(beside(path, "-wal")).is_ok_and(|about| about.len() > 0);
+        let state = || if filled { base(path) } else { stamp(path) };
+        let before = state();
         let answer = if filled || std::env::var_os("PRAETORIUM_CONTAINER").is_some() {
             from_copy(path, copies, filled, &ask)
         } else {
             in_place(path, &ask)
         };
-        match answer {
-            Ok(answer) if stamp(path) == before => return Ok(answer),
-            Ok(_) => wrong = "it changed at every try".into(),
-            Err(e) => wrong = e,
+        wrong = match answer {
+            _ if state() != before => None,
+            Ok(answer) => return Ok(Some(answer)),
+            Err(e) => Some(e),
         }
     }
-    Err(format!("{}: {wrong}", path.display()))
+    wrong.map_or(Ok(None), |wrong| Err(format!("{}: {wrong}", path.display())))
+}
+
+/// What must not change while a database and its log are copied. The log may grow: SQLite reads a copy of it up to the last
+/// whole change. Its head is another one when it begins anew, after all of it went into the database.
+fn base(path: &Path) -> String {
+    let mut head = Vec::new();
+    let _ = File::open(beside(path, "-wal")).and_then(|log| log.take(32).read_to_end(&mut head));
+    format!("{} {head:?}", written(path).unwrap_or_default())
 }
 
 fn in_place<T>(path: &Path, ask: impl Fn(&Connection) -> Result<T>) -> std::result::Result<T, String> {
@@ -98,7 +111,7 @@ fn from_copy<T>(path: &Path, copies: &Path, log: bool, ask: impl Fn(&Connection)
 }
 
 /// What the summaries say of every conversation of a home.
-pub fn summaries(home: &Path, copies: &Path) -> std::result::Result<Vec<Agent>, String> {
+pub fn summaries(home: &Path, copies: &Path) -> std::result::Result<Option<Vec<Agent>>, String> {
     look(&home.join("conversation_summaries.db"), copies, |c| {
         // Older versions have fewer columns; `*` and a look at the names cope with both.
         let mut all = c.prepare("SELECT * FROM conversation_summaries")?;
@@ -152,7 +165,7 @@ fn folder(uri: &str) -> String {
     if plain.as_bytes().get(1) == Some(&b':') { plain.replace('/', "\\") } else { plain }
 }
 
-pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Batch, Stand), String> {
+pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<Option<(Batch, Stand)>, String> {
     let id = path.file_stem().and_then(|name| name.to_str()).unwrap_or_default().to_string();
     look(path, copies, |c| {
         let mut batch = Batch { agent: Agent { id: id.clone(), ..Default::default() }, ..Default::default() };

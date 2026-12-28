@@ -168,6 +168,7 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
                         App::Claude | App::Codex => {
                             let read = if job.home.app == App::Claude { claude::read } else { codex::read };
                             transcript(share, || read(&job.path, &job.from, open))
+                                .map(Some)
                                 .map_err(|e| format!("{}: {e}", job.path.display()))
                         }
                         App::Antigravity => antigravity::read(&job.path, &job.from, copies),
@@ -182,7 +183,7 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
         let mut last = Instant::now();
         for (job, read) in receive {
             match read {
-                Ok((batch, stand)) => {
+                Ok(Some((batch, stand))) => {
                     let mark = Mark { stamp: job.stamp.clone(), stand };
                     let file = job.path.to_string_lossy();
                     let project = batch.agent.cwd.as_deref().map(|cwd| projects.of(cwd));
@@ -205,6 +206,8 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
                     found.calls |= !batch.calls.is_empty() || !batch.answers.is_empty();
                     index.put(job.home.app, &job.home.account, &file, project.as_deref(), batch, &mark).map_err(told)?;
                 }
+                // It is written without a pause. What was read of it stays, and its mark is that of then.
+                Ok(None) => {}
                 Err(e) => found.wrong.push(e),
             }
             let done = progress.done.fetch_add(1, Ordering::Relaxed) + 1;
@@ -241,7 +244,7 @@ fn summaries(
     if marks.get(&name).is_some_and(|mark| mark.stamp == stamp) {
         return Ok(false);
     }
-    let agents = antigravity::summaries(&home.path, copies)?;
+    let Some(agents) = antigravity::summaries(&home.path, copies)? else { return Ok(false) };
     let put = index.write(|c| {
         for agent in &agents {
             let project = agent.cwd.as_deref().map(|cwd| projects.of(cwd));
