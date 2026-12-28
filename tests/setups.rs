@@ -338,6 +338,55 @@ fn a_share_finds_new_folders_and_follows_appends_without_walking_again() {
 }
 
 #[test]
+fn a_watched_share_announces_a_new_conversation_then_a_call() {
+    use std::io::Write;
+    use std::time::{Duration, Instant};
+    // The child has its own environment and takes the background threads with it when it exits.
+    let Some(root) = std::env::var_os("OFFICINA_TEST_SHARE") else {
+        let folder = Folder::new();
+        let status = child(&std::env::current_exe().unwrap())
+            .args(["--exact", "a_watched_share_announces_a_new_conversation_then_a_call", "--nocapture"])
+            .env("OFFICINA_TEST_SHARE", folder.0.as_os_str())
+            .env("OFFICINA_CONTAINER", "windows")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    };
+    let root = PathBuf::from(root);
+    let user = root.join("home");
+    let data = root.join("data");
+    let home = user.join(".claude");
+    let folder = home.join("projects/pier");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    let settings = format!("find = false\nclaude = ['{}']\n", home.display());
+    std::fs::write(data.join("settings.toml"), settings).unwrap();
+    let office = Office::open(user, data).unwrap();
+    office.watchers.store(1, Ordering::Relaxed);
+    office.start(Some(vec![]));
+    let wait = |what: &str, seconds, seen: &mut dyn FnMut() -> bool| {
+        let begin = Instant::now();
+        while !seen() {
+            assert!(begin.elapsed() < Duration::from_secs(seconds), "{what}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        println!("{what} after {} ms", begin.elapsed().as_millis());
+    };
+    wait("ready", 10, &mut || office.ready.load(Ordering::Relaxed) != 0);
+    let mut news = office.news.subscribe();
+    let mut file = std::fs::File::create(folder.join(format!("{MAIN}.jsonl"))).unwrap();
+    let first = json!({"type":"user","timestamp":iso(when::now()),"message":{"role":"user","content":"When is the ferry?"}});
+    writeln!(file, "{first}").unwrap();
+    wait("new conversation", 11, &mut || {
+        office.index.read(|c| c.query_row("SELECT count(*) FROM agent", [], |r| r.get::<_, i64>(0))).unwrap() == 1
+    });
+    let call = json!({"type":"assistant","timestamp":iso(when::now()),"message":{"role":"assistant","content":[{"type":"tool_use","id":"ferry","name":"mcp__pensum__read","input":{}}]}});
+    writeln!(file, "{call}").unwrap();
+    wait("call", 5, &mut || news.try_recv().ok() == Some("calls"));
+}
+
+#[test]
 fn one_app_alone_or_none_at_all() {
     for (parts, agents, calls) in [
         (&[Part::Claude, Part::ClaudeNight][..], 5, 7),
