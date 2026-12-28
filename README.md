@@ -46,6 +46,21 @@ in keeps its order until you leave it.
 
 None of it is required: without one of the tools, or without one of the apps, only its own view is empty, and says why.
 
+## Taking pictures
+
+Put `?private=1` before the `#` in the address, for example `http://127.0.0.1:8790/?private=1#/usage`. The choice stays
+with that tab as you move between views. Other tabs can show the original names at the same time.
+
+Officina substitutes invented names before it sends the data, including text in commands, paths, search results and
+copied references. It looks for mail addresses, the home folder's last name, the system login, the name and mail address
+Git reports, the computer name, app accounts and their folders, and local network addresses. It matches names as whole
+words, ignoring case, so a login of `ed` leaves `editor` alone. An alias stays the same while Officina runs. The network
+menu shows example links and a matching QR code. Pair a device in an ordinary tab first.
+
+Check the picture before sharing it. Private mode leaves project names, unrelated people's names, secrets it doesn't
+know about and anything you type into a box or the address bar in view. It can miss fragments and unusual spellings.
+It changes neither the records on disk nor who can open the ordinary pages.
+
 ## Build and start it
 
 You need Rust 1.90 or newer, Node 22.18 or newer with npm for the pages, and the C compiler that Rust uses on your system.
