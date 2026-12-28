@@ -66,7 +66,11 @@ pub const ALL: [Part; 4] = [Part::Claude, Part::ClaudeNight, Part::Codex, Part::
 
 /// Serve the harbour with just the program that represents its running agent.
 pub fn serve(folder: &Path) {
+    use officina::scan::{Which, pass};
     let office = officina::office::Office::open(folder.join("home"), folder.join("data")).unwrap();
+    // These conversations predate the sessions that reopened them. Start with their last words already indexed,
+    // so a freshly opened session does not count as something the agent just said.
+    pass(&office.index, &office.homes.read().unwrap(), &office.data.join("copies"), &office.progress, Which::All).unwrap();
     *office.load.write().unwrap() = readings(officina::when::now());
     officina::run::serve(office, false, Some(vec![std::process::id()])).unwrap();
 }
@@ -160,7 +164,7 @@ impl Harbour {
         for part in parts {
             match part {
                 Part::Claude => harbour.claude(example),
-                Part::ClaudeNight => harbour.night(),
+                Part::ClaudeNight => harbour.night(example),
                 Part::Codex => harbour.codex(),
                 Part::Antigravity => harbour.antigravity(),
             }
@@ -233,6 +237,9 @@ impl Harbour {
 
         // Started by a main agent of Codex from its command line.
         let mut helped = Talk::new(self, HELPED, "claude-opus-5-6", now - 26 * HOUR);
+        if example {
+            helped.named("Timetable review");
+        }
         helped.asks("Look over the timetable that the keeper wrote.");
         helped.calls("mcp__pensum__comment", json!({"id": "p-tm3hv", "text": "Sunday is missing"}), "Said.", false);
         helped.says("Sunday is missing.");
@@ -258,8 +265,11 @@ impl Harbour {
         lines(&below.join(format!("agent-{FARES}.jsonl")), &fares.lines);
     }
 
-    fn night(&mut self) {
+    fn night(&mut self, example: bool) {
         let mut night = Talk::new(self, NIGHT, "claude-opus-5-6", self.now - 30 * HOUR);
+        if example {
+            night.named("Night watch");
+        }
         night.asks("Paint the pier while nobody walks on it.");
         night.calls(
             "mcp__pensum__complete",
