@@ -2,7 +2,7 @@
 
 use crate::homes::{App, Home};
 use crate::index::{Index, SLOT};
-use rusqlite::Result;
+use rusqlite::{OptionalExtension, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -21,6 +21,8 @@ pub struct Asked {
     pub project: String,
     pub task: String,
     pub agent: String,
+    /// Whether the lists go by all tokens, or by those that did not come from the cache.
+    pub cache: bool,
 }
 
 /// Tokens: read anew, from the cache, put into the cache, and written by the model; and in how many answers.
@@ -42,8 +44,8 @@ impl Sum {
         self.answers += one.answers;
     }
 
-    pub fn all(&self) -> i64 {
-        self.fresh + self.cached + self.written + self.output
+    fn size(&self, cache: bool) -> i64 {
+        self.fresh + self.written + self.output + if cache { self.cached } else { 0 }
     }
 }
 
@@ -119,12 +121,17 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
         Ok(())
     })?;
     let first: Option<i64> = index.read(|c| c.query_row("SELECT min(at) FROM used", [], |r| r.get(0)))?;
-    let day = |(at, sums): (&i64, HashMap<String, Sum>)| json!({"at": at, "of": listed(sums)});
+    let day = |(at, sums): (&i64, HashMap<String, Sum>)| json!({"at": at, "of": listed(sums, asked.cache)});
     let mut answer = json!({"whole": whole, "first": first, "days": days.iter().zip(by_day).map(day).collect::<Vec<_>>()});
     for (name, list) in PARTS.iter().zip(lists) {
         let count = list.len();
-        let mut all = listed(list);
+        let mut all = listed(list, asked.cache);
         all.truncate(LONGEST);
+        if *name == "agent" {
+            for one in &mut all {
+                one["about"] = about(index, one["name"].as_str().unwrap_or_default())?;
+            }
+        }
         answer[*name] = json!({"count": count, "all": all});
     }
     Ok(answer)
@@ -138,10 +145,25 @@ fn add(to: &mut HashMap<String, Sum>, name: &str, sum: &Sum) {
 }
 
 /// The largest first.
-fn listed(sums: HashMap<String, Sum>) -> Vec<Value> {
+fn listed(sums: HashMap<String, Sum>, cache: bool) -> Vec<Value> {
     let mut all: Vec<(String, Sum)> = sums.into_iter().collect();
-    all.sort_by(|a, b| b.1.all().cmp(&a.1.all()).then_with(|| a.0.cmp(&b.0)));
+    all.sort_by(|a, b| b.1.size(cache).cmp(&a.1.size(cache)).then_with(|| a.0.cmp(&b.0)));
     all.into_iter().map(|(name, sum)| json!({"name": name, "sum": sum})).collect()
+}
+
+/// The little of an agent that a row shows and a reference names; null for one that is not known.
+pub fn about(index: &Index, id: &str) -> Result<Value> {
+    index.read(|c| {
+        let mut one = c.prepare_cached(
+            "SELECT app, account, project, name, role, model, substr(prompt, 1, 200), started, file FROM agent WHERE id = ?1",
+        )?;
+        let found = one.query_row([id], |r| {
+            let text = |at: usize| r.get::<_, Option<String>>(at);
+            Ok(json!({"id": id, "app": text(0)?, "account": text(1)?, "project": text(2)?, "name": text(3)?, "role": text(4)?,
+                "model": text(5)?, "prompt": text(6)?, "started": r.get::<_, Option<i64>>(7)?, "file": text(8)?}))
+        });
+        Ok(found.optional()?.unwrap_or_default())
+    })
 }
 
 /// Which task each agent had claimed when, by its own calls to pensum: the one it claimed last of those it still holds.
@@ -204,7 +226,7 @@ pub fn allowances(index: &Index, homes: &[Home]) -> Result<Value> {
         let limits = limits(home)?;
         let why = match home.app {
             _ if !limits.is_empty() => None,
-            App::Claude => Some("Claude Code writes its limits into no record. It tells them to a status line only, and none of this account passes them on; the readme says how one does."),
+            App::Claude => Some("Claude Code tells its limits to a status line only, and none of this account passes them on. The readme says how one does."),
             App::Codex => Some("No answer that Codex has recorded here names a limit."),
             App::Antigravity => Some("Antigravity records what it uses, but no limit."),
         };

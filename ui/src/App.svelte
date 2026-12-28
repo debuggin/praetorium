@@ -23,6 +23,7 @@
   import Progress from './views/Progress.svelte'
   import Start from './views/Start.svelte'
   import Tasks from './views/Tasks.svelte'
+  import Usage from './views/Usage.svelte'
 
   const views = [
     { key: 'start', name: 'Start', view: Start },
@@ -34,6 +35,7 @@
     { key: 'objects', name: 'Objects', view: Objects },
     { key: 'memories', name: 'Memories', view: Memories },
     { key: 'code', name: 'Code', view: Code },
+    { key: 'usage', name: 'Usage', view: Usage },
   ]
   const now = $derived(views.find((view) => view.key === route.view) ?? views[0])
   let searching = $state(false)
@@ -78,7 +80,7 @@
       const own = heldBy(document.activeElement)?.line ?? here.line
       if (picks.all.length) copy(together(lines()))
       else if (own) copy(own())
-    } else if (!typing && plain && views[Number(event.key) - 1]) route.go(to(views[Number(event.key) - 1].key))
+    } else if (!typing && plain && views['1234567890'.indexOf(event.key)]) route.go(to(views['1234567890'.indexOf(event.key)].key))
     else if (!typing && plain && (event.key === 'j' || event.key === 'k')) step(event.key === 'j' ? 1 : -1)
   }
 </script>
@@ -89,7 +91,7 @@
   <nav aria-label="Views">
     <a class="way brand" href="#/start" data-tip="Officina"><Mark name="officina" size={26} /></a>
     {#each views as { key, name }, n (key)}
-      <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-label={name} data-tip="{name}, key {n + 1}"
+      <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-label={name} data-tip="{name}, key {(n + 1) % 10}"
         onclick={(event) => now.key === key && !route.way.length && (event.preventDefault(), turn())}>
         {#if now.key === key}<i data-move="view"></i>{/if}
         <Icon name={key} size={20} />

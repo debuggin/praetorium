@@ -23,6 +23,9 @@ The name is Latin for workshop. What is being worked on glows, and it cools when
 - **Tasks** as a board and as a tree, and as a **graph** of what waits for what, with the longest open chain.
 - **Progress:** what was finished and opened, day by day, and what is left.
 - **Objects:** start from anything and open what hangs on it.
+- **Usage:** how loaded the machine is, now and over the last hour, and which agent's programs load it; how much of each
+  account's limits is used and when they begin anew; the tokens by day, model, project, task and agent, with what came
+  from the cache told apart.
 - **Memories** and **code**, by meaning, by words or by syntax.
 
 Everything that stands for something can be opened, one step at a time; the browser's back and forward, also on the
@@ -82,6 +85,20 @@ token_file = "/home/you/.pensum/read-token.txt"
 A token that may only read is enough. The data folder holds an index that can be deleted at any time. It is
 `%LOCALAPPDATA%\officina` on Windows, `~/.local/share/officina` on Linux and `~/Library/Application Support/officina` on
 macOS, or whatever `OFFICINA_DATA` names.
+
+Codex records how much of its limits is used. Claude Code tells it to a status line only. To see it here as well, let one
+leave it in each home folder of Claude Code, by an entry in the `settings.json` there; in another home than `~/.claude`
+name that folder in its place:
+
+```json
+"statusLine": { "type": "command", "command": "cat > ~/.claude/officina-limits.json" }
+```
+
+Claude Code hands its status line what it knows of the session after each answer, and this writes it down; the line itself
+stays empty. Whoever has a status line already can write the same file from its script.
+
+In WSL officina asks Windows how loaded the PC is, by one PowerShell that runs beside it. Linux tells the load of a graphics
+card only for those of AMD, and in macOS neither that nor the load of the disks is told yet.
 
 What cannot be known is shown as unknown. Antigravity's format is not published, so an update of it may hide something
 until officina learns to read it again.

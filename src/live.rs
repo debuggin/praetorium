@@ -145,11 +145,9 @@ impl Watch {
         self.system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
         let looked = Instant::now();
         let here: Programs = self.system.processes().iter().filter(|(_, p)| p.thread_kind().is_none()).map(program).collect();
-        // Who started a program whose parent has ended, only its environment still says.
-        let alone = |(_, program): &(&u32, &Program)| {
-            program.parent.is_none_or(|up| here.get(&up).is_none_or(|up| up.started > program.started))
-        };
-        let alone: Vec<u32> = here.iter().filter(alone).map(|(pid, _)| *pid).collect();
+        // Who started a program whose parents have ended, only an environment still says. That of the shell which Windows
+        // has from Git says nothing, but those of the programs started by it do, so each is asked for its own, once.
+        let alone = self.meter.alone(HERE, &here, &self.agents);
         self.marks.retain(|(pid, _), _| here.contains_key(pid));
         self.learn(&alone);
         let said: HashMap<u32, String> = alone.iter().filter_map(|pid| Some((*pid, self.starter(index, *pid, "")?))).collect();

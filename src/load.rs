@@ -116,7 +116,7 @@ pub struct Meter {
 
 impl Meter {
     /// Takes in one look: the state of the whole, the programs of each system, those that are an agent themselves, and
-    /// what the environment of a program whose parent is gone says about who started it.
+    /// what the environment of a program that stands below none of them says about who started it.
     pub fn take(
         &mut self,
         at: i64,
@@ -136,7 +136,7 @@ impl Meter {
             for (pid, program) in *programs {
                 let key = (side, *pid, program.started);
                 before.insert(key, program.cpu);
-                let Some(owner) = self.owner(side, *pid, programs, agents, &said) else { continue };
+                let Some(owner) = self.owner(side, *pid, programs, agents).or_else(|| said(side, *pid)) else { continue };
                 // One that is new since the last look has used all of its time since then.
                 let used = program.cpu.saturating_sub(self.before.get(&key).copied().unwrap_or(0));
                 let (share, names) = shares.entry(owner.clone()).or_default();
@@ -175,15 +175,13 @@ impl Meter {
         }
     }
 
+    /// The programs that the tree puts down to no agent.
+    pub fn alone(&self, side: Side, programs: &Programs, agents: &HashMap<(Side, u32), String>) -> Vec<u32> {
+        programs.keys().filter(|pid| self.owner(side, **pid, programs, agents).is_none()).copied().collect()
+    }
+
     /// The nearest agent above a program.
-    fn owner(
-        &self,
-        side: Side,
-        pid: u32,
-        programs: &Programs,
-        agents: &HashMap<(Side, u32), String>,
-        said: &impl Fn(Side, u32) -> Option<String>,
-    ) -> Option<String> {
+    fn owner(&self, side: Side, pid: u32, programs: &Programs, agents: &HashMap<(Side, u32), String>) -> Option<String> {
         let (mut pid, mut program) = (pid, programs.get(&pid)?);
         for _ in 0..64 {
             if let Some(agent) = agents.get(&(side, pid)).or_else(|| self.owners.get(&(side, pid, program.started))) {
@@ -191,10 +189,7 @@ impl Meter {
             }
             // A number is given again when its program has ended: no parent is younger than its child.
             let above = program.parent.and_then(|up| Some((up, programs.get(&up)?)));
-            let Some((up, parent)) = above.filter(|(up, parent)| *up != pid && parent.started <= program.started) else {
-                return said(side, pid);
-            };
-            (pid, program) = (up, parent);
+            (pid, program) = above.filter(|(up, parent)| *up != pid && parent.started <= program.started)?;
         }
         None
     }
@@ -268,7 +263,8 @@ mod tests {
             (20, program(11, 103, 0, "agent")),
             // It names a number that a younger program has now: that did not start it.
             (30, program(12, 50, 0, "old")),
-            // Its parent is gone, but its environment names who started it.
+            // Its parent is gone, or is a shell that says nothing, but its environment names who started it.
+            (49, program(48, 103, 0, "shell")),
             (50, program(49, 104, 0, "left")),
         ]
         .into();

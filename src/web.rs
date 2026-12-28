@@ -340,7 +340,14 @@ async fn counts(State(site): State<Site>) -> Answer {
 }
 
 async fn load(State(site): State<Site>) -> Answer {
-    Ok(Json(json!(*site.office.load.read().unwrap())))
+    aside(site, |office| {
+        let mut load = json!(*office.load.read().unwrap());
+        for share in load["agents"].as_array_mut().into_iter().flatten() {
+            share["about"] = crate::used::about(&office.index, share["agent"].as_str().unwrap_or_default())?;
+        }
+        Ok(load)
+    })
+    .await
 }
 
 async fn used(State(site): State<Site>, Query(asked): Query<crate::used::Asked>) -> Answer {

@@ -117,6 +117,8 @@ class Data {
   /** Goes up when an agent begins or ends, and when code that is shown was changed. */
   ends = $state(0)
   code = $state(0)
+  /** Goes up when the load of the machine was measured. */
+  load = $state(0)
 
   byId = $derived(new Map(this.tasks.map((item) => [item.id, item])))
   held = $derived(gather(this.tasks, (item) => (item.place ? [item.place] : [])))
@@ -181,6 +183,8 @@ class Data {
     const all = what === 'all'
     const quiet = (e: unknown) => console.warn(e)
     if (what === 'code') return void this.code++
+    if (all || what === 'load') this.load++
+    if (what === 'load') return
     if (all || what === 'tasks' || what === 'calls') get<Claim[]>('claims').then((claims) => travel(() => (this.claims = claims)), quiet)
     if (all) get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
     get<State>('state').then((state) => (this.state = state), quiet)

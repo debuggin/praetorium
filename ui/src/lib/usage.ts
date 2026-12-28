@@ -1,0 +1,73 @@
+// What the page on usage is told, and how its numbers are said.
+import type { Agent } from './data.svelte.ts'
+import { further, startOf } from './progress.ts'
+
+export type About = Pick<Agent, 'id' | 'app' | 'account' | 'project' | 'name' | 'role' | 'model' | 'prompt' | 'started' | 'file'>
+export type Share = { agent: string; about: About | null; cpu: number; memory: number; gpu: number; programs: number; most: [name: string, n: number] | null }
+export type Point = { at: number; cpu: number | null; memory: number | null; disk: number | null; gpu: number | null; /** Of the processors and of the memory. */ agents: [number, number] }
+export type Load = {
+  /** 0 until something was measured. */
+  at: number
+  whole: {
+    threads: number
+    cpu: number | null
+    memory: [used: number, all: number] | null
+    disk: { name: string; busy: number; read: number; written: number } | null
+    gpu: { busy: number; memory: number | null } | null
+  }
+  agents: Share[]
+  hour: Point[]
+  untold: string[]
+}
+export type Limit = { name: string; minutes: number; used: number; until: number | null; plan: string | null; at: number }
+export type Allowance = { app: string; account: string; limits: Limit[]; why: string | null }
+export type Sum = { fresh: number; cached: number; written: number; output: number; answers: number }
+export type Named = { name: string; sum: Sum; about?: About | null }
+export type List = { count: number; all: Named[] }
+export type Used = { whole: Sum; first: number | null; days: { at: number; of: Named[] }[] } & Record<'account' | 'model' | 'project' | 'task' | 'agent', List>
+
+/** Tokens: those that a model had to read anew or wrote, or all of them with what came from the cache. */
+export const size = (sum: Sum, cache: boolean) => sum.fresh + sum.written + sum.output + (cache ? sum.cached : 0)
+
+const steps: [number, string, string][] = [
+  [1e9, 'bn', 'billion'],
+  [1e6, 'M', 'million'],
+  [1e3, 'k', 'thousand'],
+]
+/** A large number in three figures: its value, how many decimals it needs, and the step as a letter and as a word. */
+export function large(n: number) {
+  // 999,600 is said as 1.00 million and not as 1,000 thousand.
+  const [step, short, word] = steps.find(([step]) => n >= step * 0.9995) ?? [1, '', '']
+  const value = n / step
+  return { value, digits: step === 1 || value >= 99.95 ? 0 : value >= 9.995 ? 1 : 2, short, word }
+}
+export function brief(n: number) {
+  const { value, digits, short } = large(n)
+  return `${value.toFixed(digits)}${short && ` ${short}`}`
+}
+export const bytes = (n: number) => (n >= 1e12 / 2 ? `${(n / 2 ** 40).toFixed(1)} TB` : n >= 2 ** 30 / 2 ? `${(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`)
+export const percent = (n: number) => (n > 0 && n < 0.95 ? `${n < 0.05 ? '<0.1' : n.toFixed(1)}%` : `${Math.round(n)}%`)
+
+/** So long a limit counts, in words. */
+export function span(limit: Pick<Limit, 'minutes' | 'name'>) {
+  const { minutes } = limit
+  if (!minutes) return limit.name.replaceAll('_', ' ')
+  if (minutes % 1440 === 0) return minutes === 1440 ? '1 day' : `${minutes / 1440} days`
+  return minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} minutes`
+}
+/** How a limit stands: how much of its time is over, and whether it has begun anew since it was told. */
+export function stands(limit: Limit, now: number) {
+  if (limit.until === null) return { passed: null, over: false }
+  if (limit.until <= now) return { passed: null, over: true }
+  return { passed: limit.minutes ? Math.max(0, Math.min(100, 100 - ((limit.until - now) / 60_000 / limit.minutes) * 100)) : null, over: false }
+}
+/** How long until then, in the two largest steps. */
+export function until(ms: number) {
+  const minutes = Math.max(0, Math.round(ms / 60_000))
+  const [days, hours] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24]
+  if (days) return `${days} ${days === 1 ? 'day' : 'days'}${hours ? ` ${hours} h` : ''}`
+  return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`
+}
+
+/** The beginnings of the last days, that of today last. */
+export const lastDays = (now: number, n: number) => Array.from({ length: n }, (_, k) => further(startOf(now, 'day'), 'day', k + 1 - n))

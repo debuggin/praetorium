@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { brief, bytes, lastDays, percent, size, span, stands, until } from './usage.ts'
+
+test('large numbers are said in three figures', () => {
+  assert.deepEqual([0, 7, 999, 1500, 45_670, 999_600, 1_152_000_000].map(brief), ['0', '7', '999', '1.50 k', '45.7 k', '1.00 M', '1.15 bn'])
+  assert.deepEqual([3 * 2 ** 30, 200 * 2 ** 20].map(bytes), ['3.0 GB', '200 MB'])
+  assert.deepEqual([0, 0.01, 0.4, 0.97, 54.4].map(percent), ['0%', '<0.1%', '0.4%', '1%', '54%'])
+})
+test('what came from the cache is told apart', () => {
+  const sum = { fresh: 3, cached: 1000, written: 200, output: 50, answers: 1 }
+  assert.deepEqual([size(sum, false), size(sum, true)], [253, 1253])
+})
+test('a limit says how long it counts and how much of its time is over', () => {
+  const week = { name: 'codex', minutes: 10080, used: 42, plan: null, at: 0 }
+  assert.deepEqual([span(week), span({ ...week, minutes: 300 }), span({ name: 'spend_limit', minutes: 0 })], ['7 days', '5 hours', 'spend limit'])
+  const now = 1_800_000_000_000
+  assert.deepEqual(stands({ ...week, until: now + 3.5 * 86_400_000 }, now), { passed: 50, over: false })
+  assert.deepEqual(stands({ ...week, until: now - 1 }, now), { passed: null, over: true })
+  assert.deepEqual(stands({ ...week, until: null }, now), { passed: null, over: false })
+  assert.deepEqual([until(90 * 60_000), until(50 * 3_600_000), until(86_400_000)], ['1 h 30 min', '2 days 2 h', '1 day'])
+})
+test('days begin at midnight, also when the clock is changed', () => {
+  const days = lastDays(new Date(2026, 2, 31, 15).getTime(), 5)
+  assert.equal(days.length, 5)
+  assert.ok(days.every((day) => new Date(day).getHours() === 0))
+  assert.equal(new Date(days[4]).getDate(), 31)
+})
