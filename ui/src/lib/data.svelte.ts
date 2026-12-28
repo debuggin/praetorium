@@ -121,6 +121,8 @@ class Data {
   load = $state(0)
   /** Goes up when an app has told of the limits of an account. */
   limits = $state(0)
+  /** Goes up when it was changed where the program listens. */
+  network = $state(0)
 
   byId = $derived(new Map(this.tasks.map((item) => [item.id, item])))
   held = $derived(gather(this.tasks, (item) => (item.place ? [item.place] : [])))
@@ -189,6 +191,8 @@ class Data {
     if (what === 'load') return
     if (all || what === 'limits') this.limits++
     if (what === 'limits') return
+    if (all || what === 'network') this.network++
+    if (what === 'network') return
     if (all || what === 'tasks' || what === 'calls') get<Claim[]>('claims').then((claims) => travel(() => (this.claims = claims)), quiet)
     if (all) get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
     get<State>('state').then((state) => (this.state = state), quiet)

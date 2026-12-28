@@ -10,6 +10,7 @@
   import Light from './parts/Light.svelte'
   import Loom from './parts/Loom.svelte'
   import Mark from './parts/Mark.svelte'
+  import Network from './parts/Network.svelte'
   import Panel from './parts/Panel.svelte'
   import Path from './parts/Path.svelte'
   import Search from './parts/Search.svelte'
@@ -102,7 +103,7 @@
         {#if bar}<svg class="arrow" width="5" height="8" viewBox="0 0 5 8" aria-hidden="true"><path d={side.open ? 'M4.200 .8 1 4l3.200 3.200' : 'M.8 .8 4 4 .8 7.200'} /></svg>{/if}
       </a>
     {/each}
-    <div class="end"><Light /></div>
+    <div class="end"><Network /><Light /></div>
   </nav>
   <div class="main">
     <header>
