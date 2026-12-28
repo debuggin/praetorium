@@ -34,6 +34,8 @@
     grid-template-rows: minmax(350px, 1.5fr) minmax(240px, 0.9fr) minmax(260px, 1fr);
     gap: 12px;
     height: 100%;
+    /* Cards that travel come from outside now and then. */
+    overflow-x: hidden;
   }
   .wide {
     display: grid;
