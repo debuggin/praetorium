@@ -5,38 +5,51 @@
 //   ZenScreen MB169CKZ, 1920 by 1080: https://www.asus.com/us/displays-desktops/monitors/zenscreen/asus-zenscreen-mb169ckz/techspec/
 export type Screen = { name: string; width: number; height: number }
 type Size = [width: number, height: number]
-type Known = { name: string; short?: string; across: Size; upright: Size; stands?: true }
+type Known = { name: string; short?: string; across: Size; upright: Size; monitor?: true; stands?: true }
 
-const turned = (name: string, w: number, h: number, stands?: true): Known => ({ name, across: [w, h], upright: [h, w], stands })
+const turned = (name: string, w: number, h: number, more: Partial<Known> = {}): Known => ({ name, across: [w, h], upright: [h, w], ...more })
 const widget = (size: string, across: Size, upright: Size): Known => ({ name: `Xeneon Edge widget, ${size}`, short: `Widget, ${size}`, across, upright })
 export const known: Known[] = [
-  turned('Corsair Xeneon Edge', 2560, 720),
+  turned('Corsair Xeneon Edge', 2560, 720, { monitor: true }),
   widget('Small', [840, 344], [696, 416]),
   widget('Medium', [840, 696], [696, 840]),
   widget('Large', [1688, 696], [696, 1688]),
   widget('Extra large', [2536, 696], [696, 2536]),
-  turned('ASUS ZenScreen MB169CKZ', 1920, 1080),
-  turned('Full HD monitor', 1920, 1080),
-  turned('Tablet', 1180, 820, true),
-  turned('Phone', 844, 390, true),
+  turned('ASUS ZenScreen MB169CKZ', 1920, 1080, { monitor: true }),
+  turned('Full HD monitor', 1920, 1080, { monitor: true }),
+  turned('Tablet', 1180, 820, { stands: true }),
+  turned('Phone', 844, 390, { stands: true }),
 ]
+export const OWN = 'Own size'
 
-const is = (screen: Screen, [w, h]: Size) => screen.width === w && screen.height === h
-export function upright(screen: Screen) {
-  const one = known.find(({ name }) => name === screen.name)
-  return one ? is(screen, one.upright) : screen.height > screen.width
+/** How much the system enlarges what is on a monitor. The browser there has that many points less. */
+export const scales = [1, 1.25, 1.5]
+function sized(one: Known, stands: boolean, scale: number): Size {
+  const [w, h] = stands ? one.upright : one.across
+  return one.monitor ? [Math.round(w / scale), Math.round(h / scale)] : [w, h]
 }
+/** Which one of the list a screen is, how it stands, and the scale it was chosen with. Its size alone is kept, and says it all. */
+function told({ name, width, height }: Screen) {
+  const one = known.find((one) => one.name === name)
+  for (const stands of [false, true]) for (const scale of scales) {
+    if (one && String(sized(one, stands, scale)) === String([width, height])) return { one, stands, scale }
+  }
+  return null
+}
+export const upright = (screen: Screen) => told(screen)?.stands ?? screen.height > screen.width
+/** Null where the scale changes nothing. */
+export const scaleOf = (screen: Screen) => { const is = told(screen); return is?.one.monitor ? is.scale : null }
 /** A widget is filled by the board alone. On a whole screen officina's bar stands over it, and there is a margin. */
 export const isWidget = (screen: Screen) => known.some(({ name, short }) => short && name === screen.name)
 export const roomOn = (screen: Screen): Size => isWidget(screen) ? [screen.width, screen.height] : [screen.width - 28, screen.height - 66]
 /** A screen of the list, standing as the one before it did, or as it mostly stands. */
-export function choose(one: Known, before?: Screen | null): Screen {
-  const [width, height] = (before ? upright(before) : one.stands) ? one.upright : one.across
+export function choose(one: Known, before?: Screen | null, scale = 1): Screen {
+  const [width, height] = sized(one, before ? upright(before) : !!one.stands, scale)
   return { name: one.name, width, height }
 }
 /** The same screen, turned. One that is not in the list has its two numbers changed round. */
 export function turn(screen: Screen): Screen {
-  const one = known.find(({ name }) => name === screen.name)
-  const [width, height] = one ? (upright(screen) ? one.across : one.upright) : [screen.height, screen.width]
+  const is = told(screen)
+  const [width, height] = is ? sized(is.one, !is.stands, is.scale) : [screen.height, screen.width]
   return { name: screen.name, width, height }
 }

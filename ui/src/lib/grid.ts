@@ -31,7 +31,7 @@ export const unitOf = (width: number, height: number): Unit => [(width + 12) / 1
 
 /** The least size of a card, in points and so on every screen the same: below it the names in a list are cut after a word or
     two, and a number and its graph no longer stand beside each other. */
-const LEAST = [250, 160]
+export const LEAST = [250, 160]
 const least = (unit: Unit) => LEAST.map((points, n) => Math.min(12, Math.ceil((points + 12) / unit[n])))
 
 /** Try the original size first, then smaller rectangles. Among equal areas, move the shortest distance. */

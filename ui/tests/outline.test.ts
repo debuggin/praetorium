@@ -94,6 +94,93 @@ for (const one of known)
   })
 
 const drawn = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+for (const [scale, sizes] of [[125, [[2048, 576], [576, 2048]]], [150, [[1707, 480], [480, 1707]]]] as const)
+  test(`with ${scale}% set in the system, the outline of the Xeneon Edge is what a window there shows`, async () => {
+    const { page, context, id, wrong } = await arranging()
+    try {
+      await pick(page, 'Corsair Xeneon Edge')
+      await page.getByRole('button', { name: /^Lay out for/ }).click()
+      await page.getByRole('button', { name: `${scale}%`, exact: true }).click()
+      await page.keyboard.press('Escape')
+      for (const [n, [width, height]] of sizes.entries()) {
+        if (n) await page.getByRole('button', { name: 'Upright', exact: true }).click()
+        const frame = await inside(page)
+        await frame.waitForFunction((width) => innerWidth === width, width)
+        const outline = await picture(frame)
+        await page.getByRole('button', { name: 'Done', exact: true }).click()
+        await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor()
+        // A window on that screen: so many points, each drawn with more of the screen's own.
+        const there = await site.browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale / 100, reducedMotion: 'reduce' })
+        await there.clock.setFixedTime(await page.evaluate(() => Date.now()))
+        const own = await there.newPage()
+        await own.goto(`${site.url}#/board/${id}`)
+        await own.locator('.waiting .question').waitFor()
+        await own.locator('.load .reading').first().waitFor()
+        // Lines of a pixel are finer there: half a point is no other place.
+        const seen = await picture(own)
+        assert.equal(seen.length, outline.length)
+        for (const [k, line] of seen.entries()) {
+          const [a, b] = [line, outline[k]].map((one) => one.split(' '))
+          assert.deepEqual(a.slice(0, -4), b.slice(0, -4))
+          a.slice(-4).forEach((value, m) => assert.ok(Math.abs(Number(value) - Number(b.slice(-4)[m])) <= 1, `${line} and ${outline[k]}`))
+        }
+        await there.close()
+        await page.reload()
+        await page.getByRole('button', { name: 'Arrange', exact: true }).click()
+        await page.evaluate(() => sessionStorage.clear())
+      }
+      await page.getByRole('button', { name: /^Lay out for/ }).click()
+      assert.equal(await page.getByRole('button', { name: `${scale}%`, exact: true }).getAttribute('aria-pressed'), 'true')
+      const said = await page.locator('#size .row .push.quiet').allInnerTexts()
+      for (const [n, one] of known.entries()) if (!one.monitor) assert.equal(said[n], one.upright.join(' × '), `${one.name} keeps its size`)
+      assert.deepEqual(wrong, [])
+    } finally {
+      await context.close()
+    }
+  })
+
+for (const touch of [false, true])
+  test(`a size of one's own by ${touch ? 'finger' : 'key'} is kept and turned, and what is no size changes nothing`, async () => {
+    const { page, context, wrong } = await arranging({ width: 700, height: 800 }, touch)
+    try {
+      const use = async (target: ReturnType<Page['locator']>) => touch ? target.tap() : (await target.focus(), page.keyboard.press('Enter'))
+      const open = () => use(page.getByRole('button', { name: /^Lay out for/ }))
+      const type = async (name: string, text: string) => {
+        const field = page.getByLabel(name, { exact: true })
+        await use(field)
+        if (!touch) await field.press('ControlOrMeta+a')
+        await page.keyboard.press('Delete')
+        await page.keyboard.type(text)
+        await page.keyboard.press('Tab')
+      }
+      const size = async (width: number, height: number) => (await inside(page)).waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height])
+      await open()
+      await type('Own width', '1500')
+      await type('Own height', '500')
+      await size(1500, 500)
+      for (const wrong of ['', '0', 'abc', '-40']) {
+        await type('Own width', wrong)
+        assert.equal(await page.getByLabel('Own width', { exact: true }).inputValue(), '1500', `after "${wrong}"`)
+      }
+      await size(1500, 500)
+      await page.keyboard.press('Escape')
+      await use(page.getByRole('button', { name: 'Upright', exact: true }))
+      await size(500, 1500)
+      await use(page.getByRole('button', { name: 'Done', exact: true }))
+      await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor()
+      await page.reload()
+      await use(page.getByRole('button', { name: 'Arrange', exact: true }))
+      await size(500, 1500)
+      await use(page.getByRole('button', { name: 'Across', exact: true }))
+      await size(1500, 500)
+      const bar = await page.locator('.line').first().evaluate((line) => line.scrollWidth <= line.clientWidth)
+      assert.ok(bar, 'the bar holds in a narrow window')
+      assert.deepEqual(wrong, [])
+    } finally {
+      await context.close()
+    }
+  })
+
 const tiles = (frame: Frame) => frame.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.tile')].map((tile) => {
   const { x, y, width, height } = tile.querySelector('.sheet')!.getBoundingClientRect()
   return [tile.dataset.glide!, [x, y, width, height].map((n) => Math.round(n * 10) / 10)]
