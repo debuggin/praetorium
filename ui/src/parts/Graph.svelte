@@ -955,7 +955,7 @@
   $effect(() => {
     if (hover < 0 || !drawn.nodes[hover]) return
     const node = drawn.nodes[hover]
-    untrack(() => tip.show([node.sub, node.title].filter(Boolean).join('\n'), boxAt(hover)))
+    untrack(() => tip.show([node.sub, node.title].filter(Boolean).join('\n'), boxAt(hover), canvas))
     return tip.gone
   })
 

@@ -35,13 +35,21 @@ class Tip {
   /** Shown by a finger that is still there: lifting it is no tap. */
   #touched = false
 
-  /** Shows a text beside something that is drawn and has no element of its own. */
-  show(text: string, box: Box) {
+  /** What it speaks of can go without the hand doing anything, as by the way back or by what agents do. It goes with it. */
+  #watch = new MutationObserver(() => this.#of?.checkVisibility() || this.gone())
+  #of: Element | null = null
+
+  /** Shows a text beside a place in `of`, such as something that is drawn there and has no element of its own. */
+  show(text: string, box: Box, of: Element) {
     this.text = text
     this.box = box
+    this.#of = of
+    this.#watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] })
   }
   gone = () => {
     clearTimeout(this.#timer)
+    this.#watch.disconnect()
+    this.#of = null
     if (this.box) this.#last = performance.now()
     this.#on = this.box = null
   }
@@ -51,7 +59,7 @@ class Tip {
     // It stands below the whole row, so that it covers none of it.
     const [own, row] = [boxOf(found.by), boxOf(found.by.closest('.row, button, a') ?? found.by)]
     this.#on = found.by
-    this.show(found.text, { ...row, x: own.x })
+    this.show(found.text, { ...row, x: own.x }, found.by)
   }
   over = (event: PointerEvent) => {
     const target = event.target as Element

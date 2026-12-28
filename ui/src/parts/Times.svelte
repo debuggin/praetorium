@@ -39,7 +39,7 @@
     else return
     event.preventDefault()
     const area = boxOf(event.currentTarget as Element)
-    tip.show(`${when(bars[on].at)}: ${many(bars[on].n, what)}`, { ...area, x: area.x + (bars[on].column / STEPS) * width })
+    tip.show(`${when(bars[on].at)}: ${many(bars[on].n, what)}`, { ...area, x: area.x + (bars[on].column / STEPS) * width }, event.currentTarget as Element)
   }
   /** Days under the bars, or hours when all of it is within two days. */
   const marks = $derived.by(() => {

@@ -124,7 +124,7 @@
     if (!over) return tip.gone()
     // Below the whole picture, so that it covers none of the cells one goes over.
     const area = canvas.getBoundingClientRect()
-    tip.show(over.cell.title, { x: event.clientX, y: area.top, w: 0, h: area.height })
+    tip.show(over.cell.title, { x: event.clientX, y: area.top, w: 0, h: area.height }, canvas)
   }
   function open(event: MouseEvent) {
     const hit = at(event)

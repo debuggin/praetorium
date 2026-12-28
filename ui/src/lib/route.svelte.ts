@@ -8,6 +8,7 @@ import { tick } from 'svelte'
 import { picks } from './picks.svelte.ts'
 import { become, boxOf, giveBack, travel, type Box } from './move.ts'
 import { tab } from './store.ts'
+import { tip } from './tip.svelte.ts'
 
 export type Kind = 'task' | 'memory' | 'agent' | 'call' | 'code' | 'project' | 'group'
 type Entry = {
@@ -117,6 +118,8 @@ class Route {
   }
   /** The browser has gone to another step. */
   #step() {
+    // What a small panel that closes held is hidden without a change to the page that could be seen.
+    tip.gone()
     const was = this.#is
     const here: Entry = entry()?.came ? { ...entry(), top: entry().top ?? [] } : { key: fresh(), depth: was.depth + 1, came: address(), top: [] }
     const same = here.key === was.key
