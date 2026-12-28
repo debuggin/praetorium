@@ -193,7 +193,7 @@ fn the_domain_does_not_make_another_device_local() {
     assert_eq!(told["links"].as_array().unwrap().len(), 1);
     let private = get(&server, HERE, &cert, "/api/network?private=1", "");
     assert!(!private.contains(DOMAIN) && private.contains("https://MACHINE:"));
-    let phone = |path, headers| get(&server, OUTSIDE, &cert, path, headers);
+    let phone = |path: &str, headers: &str| get(&server, OUTSIDE, &cert, path, headers);
     assert!(phone("/", "").starts_with("HTTP/1.1 403"));
     let paired = phone(path, "");
     assert!(paired.starts_with("HTTP/1.1 303") && paired.contains("HttpOnly; SameSite=None; Secure"));
