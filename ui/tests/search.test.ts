@@ -62,7 +62,8 @@ for (const phone of [false, true]) {
       if (typed) await page.locator('dialog input').fill('ticket')
       else await paste(page, 'On p-5tb8e\nsee also t-l1ght.')
       const rows = page.locator('dialog .row')
-      const task = rows.filter({ hasText: 'p-5tb8e' })
+      // Until the text is looked up a row stands there that opens what it names.
+      const task = rows.filter({ hasText: 'Sell a ticket in one step' })
       await task.waitFor()
       assert.match(await task.innerText(), /harbour/)
       later.resolve()
