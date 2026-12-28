@@ -61,6 +61,12 @@ struct Agent {
     model: String,
 }
 
+#[derive(Default)]
+struct Variants {
+    labelled: bool,
+    sums: HashMap<String, Sum>,
+}
+
 pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
     let days: Vec<i64> = asked.days.split(',').filter_map(|day| day.parse().ok()).collect();
     let wanted = [&asked.account, &asked.model, &asked.project, &asked.task, &asked.agent];
@@ -70,7 +76,7 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
     let parents = index.parents()?;
     let mut by_day: Vec<HashMap<String, Sum>> = vec![HashMap::new(); days.len()];
     let mut lists: [HashMap<String, Sum>; 5] = Default::default();
-    let mut variants: HashMap<String, HashMap<String, Sum>> = HashMap::new();
+    let mut variants: HashMap<String, Variants> = HashMap::new();
     let mut whole = Sum::default();
     index.read(|c| {
         let mut agents: HashMap<String, Agent> = HashMap::new();
@@ -118,8 +124,20 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
                     add(list, parts[n], &sum);
                     if PARTS[n] == "model" {
                         let label = row.get_ref(8)?.as_str()?;
-                        let labels = variants.entry(model.to_string()).or_default();
-                        add(labels, if label.is_empty() { model } else { label }, &sum);
+                        let parts = variants.entry(model.to_string()).or_default();
+                        // Beside a named variant, the answers without a label stand under their app.
+                        let name = if label.is_empty() {
+                            match agent.account.split_once('/') {
+                                Some(("claude", _)) => "Claude Code",
+                                Some(("codex", _)) => "Codex",
+                                Some(("antigravity", _)) => "Antigravity",
+                                _ => model,
+                            }
+                        } else {
+                            parts.labelled |= label != model;
+                            label
+                        };
+                        add(&mut parts.sums, name, &sum);
                     }
                 }
             }
@@ -142,10 +160,10 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
         } else if *name == "model" {
             for one in &mut all {
                 let model = one["name"].as_str().unwrap_or_default();
-                if let Some(labels) = variants.remove(model)
-                    && (labels.len() > 1 || !labels.contains_key(model))
+                if let Some(parts) = variants.remove(model)
+                    && parts.labelled
                 {
-                    one["variants"] = listed(labels, usize::MAX).0.into();
+                    one["variants"] = listed(parts.sums, usize::MAX).0.into();
                 }
             }
         }

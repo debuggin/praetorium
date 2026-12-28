@@ -121,11 +121,13 @@ fn one_model_has_all_its_labels_and_calls_even_when_the_agent_changes_models() {
 }
 
 #[test]
-fn a_model_in_two_apps_includes_the_plain_name_and_a_label_alone_stands_for_itself() {
+fn a_model_in_two_apps_drops_only_the_effort_confirmed_by_the_label() {
     let folder = Folder::new("shared");
     let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity, Part::ClaudeNight]);
     let db = harbour.open.as_ref().unwrap();
-    for (id, model, label) in [(1, "claude-opus-5-6", "Harbour (High)"), (2, "", "Tide")] {
+    for (id, model, label) in
+        [(1, "claude-opus-5-6-high", "Claude Opus 5.6 (High)"), (2, "water-high", "Water High (Medium)"), (3, "", "Tide")]
+    {
         let usage = [vec![16, 12, 24, 7, 40, 80], field(7, &[id])].concat();
         let mut request = field(4, &usage);
         if !model.is_empty() {
@@ -138,6 +140,7 @@ fn a_model_in_two_apps_includes_the_plain_name_and_a_label_alone_stands_for_itse
     let (index, _) = read(&folder, &harbour);
     let all = used(&index, Tokens::default());
     adds_up(&all);
+    assert_eq!(of(&all, "model", "water-high"), Some([12, 80, 0, 7, 1]));
     assert_eq!(of(&all, "model", "Tide"), Some([12, 80, 0, 7, 1]));
     assert_eq!(used::about(&index, GULL).unwrap()["model"], "Tide");
     let name = "claude-opus-5-6";
@@ -145,11 +148,48 @@ fn a_model_in_two_apps_includes_the_plain_name_and_a_label_alone_stands_for_itse
     let chosen = used(&index, Tokens { model: name.into(), ..Default::default() });
     let one = chosen["model"]["all"].as_array().unwrap().iter().find(|row| row["name"] == name).unwrap();
     assert_eq!(one["sum"], chosen["whole"]);
-    assert_eq!(one["variants"][0]["name"], name);
+    assert_eq!(one["variants"][0]["name"], "Claude Code");
     assert_eq!(one["variants"][0]["sum"]["answers"], 2);
-    assert_eq!(one["variants"][1]["name"], "Harbour (High)");
+    assert_eq!(one["variants"][1]["name"], "Claude Opus 5.6 (High)");
     assert_eq!(one["variants"][1]["sum"]["answers"], 1);
     assert_eq!(chosen["account"]["count"], 2);
+}
+
+#[test]
+fn a_call_and_its_agent_find_the_model_by_number_then_by_label_in_the_same_conversation() {
+    let folder = Folder::new("labels");
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
+    let db = harbour.open.as_ref().unwrap();
+    let generation = |step, number, model: &str, label: &str| {
+        let request = [field(4, &[8, number]), field(19, model.as_bytes()), field(21, label.as_bytes())].concat();
+        let record = [field(2, &[step]), field(1, &request)].concat();
+        db.execute("INSERT INTO gen_metadata(data) VALUES(?1)", [record]).unwrap();
+    };
+    generation(0, 1, "claude-opus-5-5-high", "Claude Opus 5.5 (High)");
+    generation(0, 2, "wind", "Pilot");
+    generation(0, 3, "tide", "Pilot");
+    generation(1, 4, "", "Pilot");
+    generation(2, 1, "", "Pilot");
+    let (index, homes) = read(&folder, &harbour);
+    let calls = |tool: &str| {
+        let asked = CallsAsked { agent: GULL.into(), tool: tool.into(), ..Default::default() };
+        ask::calls(&index, &asked).unwrap()["calls"][0]["model"].clone()
+    };
+    assert_eq!(calls("pensum"), "tide");
+    assert_eq!(calls("tabula"), "claude-opus-5-5");
+    assert_eq!(used::about(&index, GULL).unwrap()["model"], "claude-opus-5-5");
+
+    // On a later scan the matching generations can precede the first new record.
+    let scan = || {
+        let pass = scan::pass(&index, &homes, &folder.0.join("copies"), &Progress::default(), Which::All).unwrap();
+        assert!(pass.wrong.is_empty());
+        used::about(&index, GULL).unwrap()["model"].clone()
+    };
+    generation(3, 0, "", "Gemini Helium (High)");
+    assert_eq!(scan(), "gemini-4-helium");
+    // Only the other conversation has this label.
+    generation(3, 0, "", "Orchestrator");
+    assert_eq!(scan(), "Orchestrator");
 }
 
 #[test]
