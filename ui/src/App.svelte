@@ -334,6 +334,12 @@
     padding: 0 4px 4px;
     white-space: normal;
   }
+  /* What could not be read opens over the view, as wide as the screen. */
+  .phone .note .card {
+    top: 100%;
+    left: 0;
+    width: auto;
+  }
   .tool {
     display: grid;
     flex: none;

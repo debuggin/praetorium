@@ -33,3 +33,27 @@ test('a program can name an agent whose records are absent', async (t) => {
   assert.equal(await card.locator('a.share, button.copy').count(), 0)
   assert.match(await card.innerText(), /No record for agent fedcba98/)
 })
+
+test('on a phone both warnings fit, and what they say opens over the whole width', async () => {
+  const context = await site.browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    await page.route('**/api/state', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), wrong: Array.from({ length: 12 }, (_, n) => `R:/harbour/records/northern-pier/${n}/broken.db could not be read: it is damaged`) } }))
+    const away = (rest: object) => ({ ready: true, away: 'No address of it is known.', since: Date.now(), ...rest })
+    await page.route('**/api/tasks', (route) => route.fulfill({ json: away({ projects: [], held_by_all: {}, items: [], unread: 0 }) }))
+    await page.route('**/api/memories', (route) => route.fulfill({ json: away({ all: [], links: {} }) }))
+    await page.goto(site.url + '#/agents')
+    const summary = page.locator('details.note summary')
+    await summary.filter({ hasText: 'pensum, tabula unavailable' }).tap()
+    const inside = async (what: typeof summary) => {
+      const box = (await what.boundingBox())!
+      assert.ok(box.x >= 0 && box.x + box.width <= 360, JSON.stringify(box))
+      return box
+    }
+    assert.ok((await inside(summary)).height >= 44)
+    assert.ok((await inside(page.locator('details.note .card'))).width > 330)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360)
+  } finally {
+    await context.close()
+  }
+})
