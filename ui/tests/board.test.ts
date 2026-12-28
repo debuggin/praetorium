@@ -24,6 +24,13 @@ test('the board answers from the harbour records, including the difference betwe
     assert.match(await page.locator('.waiting .reply').innerText(), /Night watch\s+Ended its turn.*\s+The pier is painted\./)
     assert.match(await page.locator('.waiting .by').innerText(), /Fares for groups · 8 min ago/)
     assert.equal(await page.locator('.waiting .blocked').getAttribute('data-in'), 'task:p-5tb8e')
+    // A last line begins under the name of its card, as the question above it does.
+    const left = (of: string) => page.locator('.waiting ' + of).first().evaluate((one) => {
+      const words = document.createRange()
+      words.selectNodeContents(one)
+      return words.getBoundingClientRect().left
+    })
+    assert.deepEqual([await left('.reply .cut'), await left('.words')].map((x) => Math.round(x)), Array(2).fill(Math.round(await left('h2'))))
     const crew = await page.locator('.crew').innerText()
     assert.match(crew, /25 min\s+cargo build --release/)
     assert.match(crew, /Ended its turn · The pier is painted\./)

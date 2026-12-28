@@ -52,7 +52,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 3px;
-    padding: 8px 0;
+    padding: 8px 10px;
     color: var(--ink-2);
     border-radius: var(--radius-in);
   }
