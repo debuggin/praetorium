@@ -18,6 +18,10 @@
   import States from '../parts/States.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
 
+  import { boards, sendToMain } from '../lib/boards.svelte.ts'
+  let { pinned }: { pinned?: URLSearchParams } = $props()
+  const ask = (key: string) => pinned ? pinned.get(key) ?? '' : route.ask(key)
+
   /** So many of one kind of link are shown at first, and so many more with each click. */
   const [FIRST, MORE] = [5, 15]
   const first = $derived.by(() => {
@@ -26,10 +30,10 @@
   })
   // What it begins with stands in the address, or it would be another when another agent is at work.
   $effect(() => {
-    if (!route.ask('from') && first) route.settle({ from: first })
+    if (!pinned && !ask('from') && first) route.settle({ from: first })
   })
-  const from = $derived(route.ask('from'))
-  const opened = $derived([from, ...route.ask('open').split('~').filter(Boolean).map(decodeURIComponent)])
+  const from = $derived(ask('from'))
+  const opened = $derived([from, ...ask('open').split('~').filter(Boolean).map(decodeURIComponent)])
 
   const known: Known = { agents: new Map(), calls: new Map() }
   /** What is drawn: the links of all that is opened, taken together when all are there. Until then the graph before it
@@ -38,7 +42,7 @@
   const links = $derived(drawn.links)
   let wrong = $state('')
   /** Of which links more were asked for, and how many. */
-  const most = $derived(new Map(route.ask('more').split('~').filter(Boolean).map((one) => [decodeURIComponent(one.split('*')[0]), Number(one.split('*')[1])] as const)))
+  const most = $derived(new Map(ask('more').split('~').filter(Boolean).map((one) => [decodeURIComponent(one.split('*')[0]), Number(one.split('*')[1])] as const)))
   $effect(() => {
     void data.agents
     void data.calls
@@ -52,7 +56,7 @@
   })
 
   const other = (link: Link, thing: string) => (link.from === thing ? link.to : link.from)
-  const hidden = $derived(route.hides())
+  const hidden = $derived(pinned ? new Set(ask('hide').split(',').filter(Boolean)) : route.hides())
   const shown = $derived.by(() => {
     const things = new Set(drawn.opened)
     const lines = new Map<string, Link>()
@@ -95,7 +99,7 @@
     return { title: id, sub: 'project', state: 'thing' }
   }
   /** On a phone what is chosen stands in the sheet from below, with all it is joined to by the names of the links. */
-  const sheet = $derived(phone.current && route.way.length && shown.things.includes(route.last) ? route.last : '')
+  const sheet = $derived(!pinned && phone.current && route.way.length && shown.things.includes(route.last) ? route.last : '')
   let covered = $state(0)
   const joined = $derived.by(() => {
     void links
@@ -126,6 +130,13 @@
     return rest.slice(1).filter((thing) => reached.has(thing))
   }
   function pick(id: string, box: Parameters<typeof route.open>[1]) {
+    if (pinned) {
+      if (!id) return
+      const more = id.startsWith('more ')
+      const href = to('objects', Object.fromEntries(pinned), more ? [] : [id])
+      if (boards.current?.main) return sendToMain(href)
+      return more ? route.go(href) : route.open(id, box, false)
+    }
     if (!id) return route.back(0)
     if (id.startsWith('more ')) {
       const key = id.slice(5)
@@ -137,8 +148,8 @@
     route.open(id, box, false, { words: { open: spell(opened.includes(id) ? opened.slice(1) : [...opened.slice(1), id]) } })
   }
   // The legend: a kind or a link in it lists what one can begin from.
-  const list = $derived(isList(route.ask('list')) ? (route.ask('list') as keyof typeof lists) : null)
-  const find = $derived(route.ask('find'))
+  const list = $derived(!pinned && isList(ask('list')) ? (ask('list') as keyof typeof lists) : null)
+  const find = $derived(ask('find'))
   const own = $derived(list && startsOf(list))
   let told = $state.raw<{ of: string; all: Start[]; total: number } | null>(null)
   $effect(() => {
@@ -191,22 +202,22 @@
 {#snippet facts()}
       <div class="facts bar">
         <p><b>{about(from).title}</b> <span class="quiet">and what hangs on it: {many(shown.things.length, 'object')}, {many(shown.lines.length, 'link')}</span></p>
-        <Copy all={() => shown.things.map(lineOf)} n={shown.things.length} says="things around {split(from)[1]}" />
+        <Copy pin={'graph:' + to('objects', { from, open: ask('open'), more: ask('more'), hide: ask('hide') }).slice(2)} all={() => shown.things.map(lineOf)} n={shown.things.length} says="things around {split(from)[1]}" />
         <States of={kinds} />
         <span class="small quiet push">{phone.current ? 'A tap' : 'A click'} opens what hangs on a node, a second one folds it away. Dashed is what it has from the one above it.</span>
       </div>
 {/snippet}
 
 <div class="view">
-  <Side name="Objects" {groups}>{#snippet first()}<h2 class="small quiet kinds">All kinds and their links</h2><Kinds on={list ?? ''} pick={(next) => route.set({ list: next === list ? '' : next, find: '' })} light={(kind) => (pointed = kind)} />
+  {#if !pinned}<Side name="Objects" {groups}>{#snippet first()}<h2 class="small quiet kinds">All kinds and their links</h2><Kinds on={list ?? ''} pick={(next) => route.set({ list: next === list ? '' : next, find: '' })} light={(kind) => (pointed = kind)} />
     {#if list}<input class="field find" placeholder={lists[list].filter} aria-label={lists[list].filter} value={find} oninput={(event) => route.set({ find: event.currentTarget.value }, false)} />{/if}{/snippet}
     {#if list && starts}<p class="small quiet rest">{!starts.all.length ? 'Nothing found.' : starts.total > Math.min(MOST, starts.all.length) ? `The first ${Math.min(MOST, starts.all.length)} of ${count(starts.total)}. Filter to find others.` : ''}</p>{/if}
     {#if phone.current && nodes.length}{@render facts()}{/if}
-  </Side>
+  </Side>{/if}
   <section class="card picture">
     {#if nodes.length}
-      {#if !phone.current}{@render facts()}{/if}
-      <Graph by={[...drawn.opened, route.ask('more'), route.ask('hide')].join(' ')} {nodes} {lines} {lit} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick}
+      {#if !pinned && !phone.current}{@render facts()}{/if}
+      <Graph by={[...drawn.opened, ask('more'), ask('hide')].join(' ')} {nodes} {lines} {lit} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick}
         near={phone.current ? (drawn.opened[0] ?? '') : null} under={sheet ? covered : 0} />
       {#if sheet}<Near id={split(sheet)[1].split(/[/#]/).at(-1)!.slice(0, 24)} title={about(sheet).title} state={about(sheet).state} go={(thing) => pick(thing, null)} groups={joined} bind:height={covered} />{/if}
     {:else}

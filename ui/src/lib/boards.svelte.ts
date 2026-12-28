@@ -153,8 +153,12 @@ export function inMain(event: MouseEvent) {
   const link = (event.target as Element).closest<HTMLAnchorElement>('.room a[href^="#/"]')
   if (!link) return
   const href = link.dataset.in ? to('start', {}, [link.dataset.in]) : link.hash
-  const toWindow = localStorage.getItem(group)
   event.preventDefault()
+  sendToMain(href)
+}
+
+export function sendToMain(href: string) {
+  const toWindow = localStorage.getItem(group)
   const open = () => window.open(location.pathname + location.search + href, group)
   if (!toWindow || toWindow === own) return void open()
   const request = own + performance.now()

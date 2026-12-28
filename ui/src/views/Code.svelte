@@ -9,7 +9,10 @@
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
 
-  const asked = $derived({ pattern: route.ask('pattern'), path: route.ask('path') || data.roots[0] || '', glob: route.ask('glob'), lang: route.ask('lang'), ignore_case: route.ask('case') === 'any' })
+  import { filtered } from '../lib/boards.svelte.ts'
+  let { pinned }: { pinned?: URLSearchParams } = $props()
+  const ask = (key: string) => pinned ? pinned.get(key) ?? '' : route.ask(key)
+  const asked = $derived({ pattern: ask('pattern'), path: ask('path') || data.roots[0] || '', glob: ask('glob'), lang: ask('lang'), ignore_case: ask('case') === 'any' })
   const key = $derived(JSON.stringify(asked))
   let form = $state({ pattern: '', path: '', glob: '' })
   $effect(() => {
@@ -47,19 +50,19 @@
 </script>
 
 <div class="view">
-  <Side name="Code" {groups} />
+  {#if !pinned}<Side name="Code" {groups} />{/if}
   <section class="card bench">
-    <form class="bar" onsubmit={search}>
+    {#if !pinned}<form class="bar" onsubmit={search}>
       <input class="field code" placeholder={ghost} aria-label={ghost} bind:value={form.pattern} />
       <input class="field code" placeholder="Folder or file" aria-label="Folder or file" bind:value={form.path} />
       <input class="field code glob" placeholder="Only files like *.rs !tests" aria-label="Only files like *.rs !tests" bind:value={form.glob} />
       {#if !asked.lang}<button type="button" class="pill" aria-pressed={asked.ignore_case} onclick={() => route.set({ ...form, case: asked.ignore_case ? '' : 'any' })}>Any case</button>{/if}
       <button class="pill on">Search</button>
-    </form>
+    </form>{/if}
     <div class={['scroll rows', { busy }]} {@attach keep('list')}>
       {#if wrong}<Nothing kind="failed" says={wrong} />
       {:else if found}
-        <p class="quiet small lead">{found.notes.join('. ')}{found.files.length ? `, below ${root}` : ''}<Copy all={() => every.map((one) => named(...one))} n={every.length} says="places in code for {asked.pattern}" /></p>
+        <p class="quiet small lead">{found.notes.join('. ')}{found.files.length ? `, below ${root}` : ''}<Copy pin={filtered('code', { path: asked.path })} all={() => every.map((one) => named(...one))} n={every.length} says="places in code for {asked.pattern}" /></p>
         {#each found.files as { path, parts } (path)}
           <h2 class="code">{path}</h2>
           {#each parts as part, n (n)}

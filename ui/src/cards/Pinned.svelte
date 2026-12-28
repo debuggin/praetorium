@@ -8,6 +8,8 @@
   import Heat from '../parts/Heat.svelte'
   import Pace from '../parts/Pace.svelte'
   import TaskRow from '../parts/TaskRow.svelte'
+  import Code from '../views/Code.svelte'
+  import Objects from '../views/Objects.svelte'
   import Asked from './Asked.svelte'
   import AtWork from './AtWork.svelte'
   import Card from './Card.svelte'
@@ -50,6 +52,12 @@
       {/if}
     {:else}<p>Cannot find {pin.value}.</p>{/if}
   </Card>
+{:else if pin.kind === 'graph' || (pin.kind === 'list' && pin.view === 'code')}
+  <Card title={pin.kind === 'graph' ? 'Around ' + pin.filter.from : pin.filter.pattern} link={{ name: 'Open', href: '#/' + pin.value }}>
+    <div class="inside">
+      {#if pin.kind === 'graph'}<Objects pinned={pin.words} />{:else}<Code pinned={pin.words} />{/if}
+    </div>
+  </Card>
 {:else if source === 'list:work'}<AtWork />
 {:else if source === 'list:claimed'}<Claimed />
 {:else if source === 'list:next'}<Next />
@@ -74,5 +82,8 @@
 {/if}
 
 <style>
+  .inside { height: 100%; min-height: 160px }
+  .inside :global(.view) { height: 100%; display: flex; padding: 0 }
+  .inside :global(.bench) { min-width: 0; flex: 1 }
   p { margin-block: 10px }
 </style>
