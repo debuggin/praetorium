@@ -1,0 +1,126 @@
+//! A board stores places and references. The five cards without fixed places take the shape of the window.
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
+use std::sync::Mutex;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Boards {
+    version: u32,
+    pub boards: Vec<Board>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Board {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    main: bool,
+    cards: Option<Vec<Card>>,
+    #[serde(default)]
+    shelf: Vec<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Card {
+    source: String,
+    x: u8,
+    y: u8,
+    w: u8,
+    h: u8,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Change {
+    was: Option<Board>,
+    board: Option<Board>,
+}
+
+fn source(s: &str) -> bool {
+    matches!(s, "waiting" | "crew" | "queue" | "day" | "load")
+        || s.split_once(':').is_some_and(|(kind, what)| {
+            !what.is_empty() && matches!(kind, "task" | "agent" | "list" | "search" | "chart" | "graph" | "memory")
+        })
+}
+
+impl Boards {
+    fn check(&self) -> Result<(), String> {
+        if self.version != 1 {
+            return Err(format!("boards.toml has an unknown version ({}).", self.version));
+        }
+        let mut ids = HashSet::new();
+        let mut names = HashSet::new();
+        for board in &self.boards {
+            if board.id.is_empty() || !board.id.bytes().all(|c| c.is_ascii_hexdigit()) || !ids.insert(&board.id) {
+                return Err("boards.toml needs a different hexadecimal id for each board.".into());
+            }
+            if board.name.trim().is_empty() || !names.insert(board.name.trim().to_lowercase()) {
+                return Err("Give each board in boards.toml a different name.".into());
+            }
+            let mut sources = HashSet::new();
+            let mut used = HashSet::new();
+            for card in board.cards.iter().flatten() {
+                let Card { source: s, x, y, w, h } = card;
+                if !source(s)
+                    || !sources.insert(s)
+                    || *w == 0
+                    || *h == 0
+                    || x.saturating_add(*w) > 12
+                    || y.saturating_add(*h) > 12
+                    || (*x..x + w).any(|i| (*y..y + h).any(|j| !used.insert((i, j))))
+                {
+                    return Err("Check boards.toml for unknown, repeated or overlapping cards outside the 12 by 12 grid.".into());
+                }
+            }
+            if board.shelf.iter().any(|s| !source(s) || !sources.insert(s)) {
+                return Err("Check boards.toml for unknown or repeated pins.".into());
+            }
+        }
+        Ok(())
+    }
+
+    pub fn read(data: &Path) -> Result<Self, String> {
+        let text = match fs::read_to_string(data.join("boards.toml")) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self { version: 1, boards: vec![] }),
+            Err(e) => return Err(format!("Cannot read boards.toml. {e}")),
+        };
+        let all: Self = toml::from_str(&text).map_err(|_| "Cannot read boards.toml. Check its contents.")?;
+        all.check()?;
+        Ok(all)
+    }
+
+    /// Compare just the board being edited, under the same lock as the read and replacement.
+    /// A change to a different board in another window survives without a retry.
+    pub fn change(data: &Path, change: Change) -> Result<Self, String> {
+        static WRITE: Mutex<()> = Mutex::new(());
+        let _guard = WRITE.lock().map_err(|_| "Cannot write boards.toml.")?;
+        let mut all = Self::read(data)?;
+        let Change { was, board } = change;
+        let id = &was.as_ref().or(board.as_ref()).ok_or("No board given.")?.id;
+        let at = all.boards.iter().position(|b| &b.id == id);
+        if at.map(|n| &all.boards[n]) != was.as_ref() || board.as_ref().is_some_and(|b| &b.id != id) {
+            return Err("This board changed in another window. Your change was not saved. Reopen the board and try again.".into());
+        }
+        match (at, board) {
+            (Some(n), Some(board)) => all.boards[n] = board,
+            (None, Some(board)) => all.boards.push(board),
+            (Some(n), None) => {
+                all.boards.remove(n);
+            }
+            _ => return Err("No such board.".into()),
+        }
+        all.check()?;
+        let text = toml::to_string_pretty(&all).map_err(|e| format!("Cannot save boards.toml. {e}"))?;
+        let new = data.join("boards.toml.new");
+        fs::write(&new, text)
+            .and_then(|()| fs::rename(new, data.join("boards.toml")))
+            .map_err(|e| format!("Cannot save boards.toml. {e}"))?;
+        Ok(all)
+    }
+}

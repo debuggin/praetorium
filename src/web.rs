@@ -1,6 +1,7 @@
 //! The pages and what they ask, for this machine, and for other devices that have the key.
 
 use crate::ask;
+use crate::boards::{Boards, Change};
 use crate::network::{Ends, Network};
 use crate::office::Office;
 use crate::private::Names;
@@ -44,6 +45,8 @@ pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
         .route("/api/stop", post(stop))
         .route("/api/network", get(network).post(listen))
         .route("/api/network/forget", post(forget))
+        .route("/api/boards", get(boards))
+        .route("/api/boards/change", post(change_board))
         .route("/api/news", get(news))
         .route("/api/state", get(state))
         .route("/api/tasks", get(tasks))
@@ -74,7 +77,7 @@ pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
 }
 
 /// What only the machine itself may ask, and the only things that change anything.
-const OWN: [&str; 3] = ["/api/stop", "/api/network", "/api/network/forget"];
+const OWN: [&str; 4] = ["/api/boards/change", "/api/stop", "/api/network", "/api/network/forget"];
 
 type Pictures = Arc<Mutex<Names>>;
 
@@ -231,6 +234,19 @@ async fn stop(State(site): State<Site>, headers: HeaderMap) -> StatusCode {
     StatusCode::OK
 }
 
+async fn boards(State(site): State<Site>) -> Answer {
+    aside(site, |office| Boards::read(&office.data).map(|all| json!(all)).map_err(|why| Wrong(StatusCode::CONFLICT, why))).await
+}
+
+async fn change_board(State(site): State<Site>, Json(change): Json<Change>) -> Answer {
+    aside(site, move |office| {
+        let all = Boards::change(&office.data, change).map_err(|why| Wrong(StatusCode::CONFLICT, why))?;
+        office.tell("boards");
+        Ok(json!(all))
+    })
+    .await
+}
+
 async fn network(State(site): State<Site>) -> Answer {
     let network = site.network.clone();
     aside(site, move |_| Ok(network.told())).await
@@ -276,7 +292,7 @@ async fn news(State(site): State<Site>, uri: Uri) -> Sse<impl Stream<Item = Resu
         let _ = &watching;
         // Only these refresh instructions go over a private stream. A missed or unknown one refreshes everything.
         let what = match what {
-            Ok(what @ ("tasks" | "memories" | "agents" | "calls" | "code" | "limits" | "load" | "network")) => what,
+            Ok(what @ ("tasks" | "memories" | "agents" | "calls" | "code" | "limits" | "load" | "network" | "boards")) => what,
             Ok(what) if !picture => what,
             _ => "all",
         };
