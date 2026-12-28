@@ -10,21 +10,23 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 
 const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE agent(
     id TEXT PRIMARY KEY, app TEXT NOT NULL, account TEXT NOT NULL, sub INTEGER NOT NULL DEFAULT 0, parent TEXT, name TEXT, role TEXT,
-    model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT) WITHOUT ROWID;
+    model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT);
+-- What calls are counted by, without the long prompts beside it.
+CREATE INDEX agent_about ON agent(id, account, project);
 CREATE INDEX agent_updated ON agent(updated);
 CREATE INDEX agent_parent ON agent(parent);
 CREATE INDEX agent_file ON agent(file);
 CREATE TABLE call(
     n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, agent TEXT NOT NULL, app TEXT NOT NULL, model TEXT, tool TEXT NOT NULL,
     name TEXT NOT NULL, at INTEGER NOT NULL, took INTEGER, state INTEGER NOT NULL, args TEXT NOT NULL, answer TEXT, line INTEGER);
-CREATE INDEX call_at ON call(at);
 CREATE INDEX call_agent ON call(agent);
+CREATE INDEX call_about ON call(at, agent, app, model, tool, name, state);
 CREATE VIRTUAL TABLE words USING fts5(args, answer, content='call', content_rowid='n');
 CREATE TRIGGER call_in AFTER INSERT ON call BEGIN INSERT INTO words(rowid, args, answer) VALUES(new.n, new.args, new.answer); END;
 CREATE TRIGGER call_new AFTER UPDATE OF args, answer ON call BEGIN
