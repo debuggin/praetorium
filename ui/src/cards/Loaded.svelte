@@ -3,7 +3,7 @@
   import { data, titleOf } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { steady } from '../lib/steady.svelte.ts'
-  import { bytes, percent, type About, type Share } from '../lib/usage.ts'
+  import { bytes, percent, type Share } from '../lib/usage.ts'
   import { usage } from '../lib/usage.svelte.ts'
   import { many } from '../lib/words.ts'
   import Glyph from '../parts/Glyph.svelte'
@@ -12,8 +12,9 @@
   import Card from './Card.svelte'
   const list = steady(() => usage.shares, (share) => share.agent)
   const load = $derived(usage.load?.at ? usage.load : null)
-  const unknown = (id: string): About => ({ id, app: 'agent', account: '', project: null, name: null, role: null, model: null, prompt: null, started: null, file: null })
-  const about = (share: Share) => data.liveById.get(share.agent) ?? share.about ?? unknown(share.agent)
+  // A program can name an agent whose home is not among those being read.
+  const about = (share: Share) => data.liveById.get(share.agent) ?? share.about
+  const known = $derived(usage.shares.map(about).filter((agent) => agent !== null))
   const rest = $derived.by(() => {
     if (!load) return null
     const sum = (of: (share: Share) => number) => load.agents.reduce((sum, share) => sum + of(share), 0)
@@ -27,13 +28,13 @@
   ]
 </script>
 
-<Card {list} title="Who loads this machine" all={() => usage.shares.map((share) => write.agent(about(share)))} n={usage.shares.length} says="agents that load this machine">
+<Card {list} title="Who loads this machine" all={() => known.map(write.agent)} n={known.length} says="agents that load this machine">
   {#if load && rest}
     {#each list.all as share (share.agent)}
       {const agent = $derived(about(share))}
-      <ShareRow thing="agent:{share.agent}" line={() => write.agent(agent)} part={share.cpu / 100} tone={data.toneOf(share.agent)} name={titleOf(agent)} columns={columns(share.cpu, share.memory, share.gpu)}
+      <ShareRow thing="agent:{share.agent}" line={agent ? () => write.agent(agent) : undefined} part={share.cpu / 100} tone={data.toneOf(share.agent)} name={agent ? titleOf(agent) : `No record for agent ${share.agent.slice(0, 8)}`} columns={columns(share.cpu, share.memory, share.gpu)}
         note="{many(share.programs, 'program')}{share.most ? `, most by ${share.most[0]}${share.most[1] > 1 ? ` (${share.most[1]})` : ''}` : ''}">
-        {#snippet lead()}<Glyph state={data.liveById.get(share.agent)?.state ?? 'ended'} tone={data.toneOf(share.agent)} />{/snippet}
+        {#snippet lead()}<Glyph state={data.liveById.get(share.agent)?.state ?? (agent ? 'ended' : 'unknown')} tone={data.toneOf(share.agent)} />{/snippet}
       </ShareRow>
     {:else}<p class="quiet none">No program here was started by an agent.</p>{/each}
     <ShareRow part={rest.cpu / 100} name="Everything else" note="Programs that no agent started, and those that ended before they were seen" columns={columns(rest.cpu, rest.memory, null)} />
