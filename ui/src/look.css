@@ -132,9 +132,8 @@ a {
   text-decoration: none;
   cursor: pointer;
 }
-/* Whatever tells something can be selected, in links by lib/select. What only switches something stays a button. */
-button.row,
-.path button {
+/* Whatever tells something can be selected, in links by lib/select; not what only switches something. */
+button:not(.pill, .part, .open, .copy, .command, .loom, .menu *, .states *, .key *, .kinds *) {
   user-select: text;
 }
 /* The keyboard sees where it is; what was clicked needs no box around it. */

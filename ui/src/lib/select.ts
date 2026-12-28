@@ -44,7 +44,7 @@ export function down(event: MouseEvent) {
   if (event.shiftKey && target.closest('.hold > a')) return event.preventDefault()
   if (event.button) return
   if (event.detail < 2) {
-    const row = target.closest('a, button.row')
+    const row = target.closest('a, button')
     // A press on text that is selected would let go of it only at the end of the click, with what two clicks took since.
     if (row) getSelection()!.removeAllRanges()
     const caret = row && document.caretPositionFromPoint?.(event.clientX, event.clientY)
