@@ -8,6 +8,7 @@ let site: Praetorium
 before(async () => (site = await praetorium()))
 after(() => site?.stop())
 
+type Run = { far: number; long: number; even: boolean; ended: boolean }
 /** Opens Start and gives what lets calls come in. */
 async function strands(width: number, reducedMotion?: 'reduce') {
   const context = await site.browser.newContext({ viewport: { width, height: 900 }, reducedMotion })
@@ -19,21 +20,18 @@ async function strands(width: number, reducedMotion?: 'reduce') {
         addEventListener('calls', () => this.dispatchEvent(new MessageEvent('message', { data: 'calls' })))
       }
     }
-    // Each point as it is seen: when it was there first and last, and how far it had come.
-    const own = window as unknown as { seen: Map<Element, { from: number; to: number; far: number; steps: number[] }> }
-    own.seen = new Map()
-    const look = (now: number) => {
-      for (const point of document.querySelectorAll('.loom i')) {
-        const x = point.getBoundingClientRect().x
-        const one = own.seen.get(point) ?? { from: now, to: now, far: 0, steps: [] }
-        one.to = now
-        one.steps.push(x)
-        one.far = x - one.steps[0]
-        own.seen.set(point, one)
-      }
-      requestAnimationFrame(look)
-    }
-    requestAnimationFrame(look)
+    // Each point as the browser moves it: how far, how long, how evenly, and whether it came to its end.
+    const own = window as unknown as { seen: Run[] }
+    own.seen = []
+    addEventListener('animationstart', (event) => {
+      const point = event.target as Element
+      if (!point.matches('.loom i')) return
+      const [{ effect }] = point.getAnimations()
+      const [first, last] = [0, 1].map((n) => new DOMMatrix(String((effect as KeyframeEffect).getKeyframes()[n].transform).replace('none', '')).m41)
+      const one: Run = { far: last - first, long: Number(effect!.getTiming().duration), even: (effect as KeyframeEffect).getKeyframes().every(({ easing }) => easing === 'linear'), ended: false }
+      own.seen.push(one)
+      point.addEventListener('animationend', () => (one.ended = true))
+    })
   })
   const later: [number, string, number][] = []
   await page.route('**/api/strip?*', async (route) => {
@@ -49,13 +47,13 @@ async function strands(width: number, reducedMotion?: 'reduce') {
     await page.evaluate(() => dispatchEvent(new Event('calls')))
     await told
   }
-  const seen = () => page.evaluate(() => [...(window as unknown as { seen: Map<Element, { from: number; to: number; far: number; steps: number[] }> }).seen.values()])
+  const seen = () => page.evaluate(() => (window as unknown as { seen: Run[] }).seen)
   const strand = await page.locator('.loom').evaluate((one) => one.clientWidth - 56)
   return { page, context, come, seen, strand }
 }
 
 test('a longer strand takes longer, at the same even pace, and the eye can follow', async () => {
-  const paces: number[] = []
+  const long: number[] = []
   for (const width of [1000, 1900]) {
     const { page, context, come, seen, strand } = await strands(width)
     try {
@@ -63,15 +61,13 @@ test('a longer strand takes longer, at the same even pace, and the eye can follo
       await page.locator('.loom i').waitFor()
       await page.locator('.loom i').waitFor({ state: 'detached' })
       const [one] = await seen()
-      assert.ok(Math.abs(one.far - strand) < 15, `all the way: ${one.far} of ${strand}`)
-      paces.push(one.far / (one.to - one.from))
-      const half = one.steps[Math.floor(one.steps.length / 2)] - one.steps[0]
-      assert.ok(Math.abs(half / one.far - 0.5) < 0.08, `even: ${half} of ${one.far} in half the time`)
+      assert.deepEqual(one, { far: strand, long: (strand / 300) * 1000, even: true, ended: true })
+      long.push(one.long)
     } finally {
       await context.close()
     }
   }
-  assert.ok(paces.every((pace) => Math.abs(pace - 0.3) < 0.02), `pixels a millisecond: ${paces}`)
+  assert.ok(long[1] > long[0], String(long))
 })
 
 test('calls that come in behind each other all run their whole way, beside each other', async () => {
@@ -86,7 +82,7 @@ test('calls that come in behind each other all run their whole way, beside each 
     await page.waitForFunction(() => !document.querySelector('.loom i'))
     const all = await seen()
     assert.equal(all.length, 4)
-    for (const { far } of all) assert.ok(Math.abs(far - strand) < 15, `${far} of ${strand}`)
+    for (const { far, ended } of all) assert.deepEqual([far, ended], [strand, true])
   } finally {
     await context.close()
   }
