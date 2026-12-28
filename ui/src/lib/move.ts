@@ -41,12 +41,26 @@ function nameOf(element: HTMLElement) {
   if (!places.has(place)) places.set(place, ++placed)
   return `${places.get(place)} ${element.dataset.move}`
 }
-/** Where the things that can move stand now, by their name in `data-move`. */
+type Stood = { name: string; box: Box }
+/** Where the things that can move stand now, each element with its name in `data-move`. */
 function standing() {
-  const found = new Map<string, Box>()
+  const found = new Map<HTMLElement, Stood>()
   for (const element of document.querySelectorAll<HTMLElement>('[data-move]')) {
     const box = boxOf(element)
-    if (onScreen(box)) found.set(nameOf(element), box)
+    if (onScreen(box)) found.set(element, { name: nameOf(element), box })
+  }
+  return found
+}
+/** Where each of those that stand now was before. A movement belongs to one element: its own place counts, whatever else
+    shows the same thing. Only one that is new takes the place of one that is gone, if a single one had its name. */
+export function origins<T>(before: Map<T, Stood>, now: Map<T, string>) {
+  const gone = Map.groupBy([...before].filter(([element]) => !now.has(element)), ([, { name }]) => name)
+  const fresh = Map.groupBy([...now].filter(([element]) => !before.has(element)), ([, name]) => name)
+  const found = new Map<T, Box>()
+  for (const [element, name] of now) {
+    const own = before.get(element)
+    if (own) own.name === name && found.set(element, own.box)
+    else if (gone.get(name)?.length === 1 && fresh.get(name)!.length === 1) found.set(element, gone.get(name)![0][1].box)
   }
   return found
 }
@@ -61,10 +75,11 @@ export function travel(change: () => void) {
     flushSync(change)
     const all = [...document.querySelectorAll<HTMLElement>('[data-move]')]
     for (const element of all) running.get(element)?.cancel()
+    const was = origins(before, new Map(all.map((element) => [element, nameOf(element)])))
     // How far each has to go; what lies in another that moves is carried by it and goes only the rest of the way.
     const far = new Map(
       all.flatMap((element) => {
-        const [old, now] = [before.get(nameOf(element)), boxOf(element)]
+        const [old, now] = [was.get(element), boxOf(element)]
         return old && onScreen(now) ? [[element, [old.x - now.x, old.y - now.y]] as const] : []
       }),
     )
