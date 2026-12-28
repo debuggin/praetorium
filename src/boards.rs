@@ -44,7 +44,22 @@ pub struct Change {
 fn source(s: &str) -> bool {
     matches!(s, "waiting" | "crew" | "queue" | "day" | "load")
         || s.split_once(':').is_some_and(|(kind, what)| {
-            !what.is_empty() && matches!(kind, "task" | "agent" | "list" | "search" | "chart" | "graph" | "memory")
+            let (view, query) = what.split_once('?').unwrap_or((what, ""));
+            match kind {
+                "task" | "agent" | "memory" | "search" => !what.trim().is_empty(),
+                "list" => {
+                    matches!(what, "work" | "claimed" | "next" | "finished" | "loaded")
+                        || matches!(view, "tasks" | "agents" | "history" | "memories" | "code")
+                }
+                "chart" => {
+                    matches!(what, "cpu" | "memory" | "gpu" | "disks" | "left" | "speed" | "asked" | "heat")
+                        || matches!(view, "pace" | "course")
+                }
+                "graph" => {
+                    view == "objects" && query.split('&').any(|q| q.strip_prefix("from=").is_some_and(|id| !id.is_empty()))
+                }
+                _ => false,
+            }
         })
 }
 

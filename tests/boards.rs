@@ -16,7 +16,7 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
         scope.spawn(|| save(json!({"board":left})).unwrap());
         scope.spawn(|| save(json!({"board":right})).unwrap());
     });
-    let new = json!({"id":"b", "name":"On deck"});
+    let new = json!({"id":"b", "name":"On deck","shelf":["list:tasks?q=ferry","graph:objects?from=task:p-5tb8e","chart:cpu"]});
     save(json!({"was":right,"board":new})).unwrap();
     assert!(save(json!({"was":right})).unwrap_err().contains("another window"));
     assert!(save(json!({"board":{"id":"c","name":"on deck"}})).is_err());
@@ -30,6 +30,9 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
     for bad in [
         "",
         "[boards",
+        "version = 1\n[[boards]]\nid='a'\nname='Pier'\nshelf=['list:other']",
+        "version = 1\n[[boards]]\nid='a'\nname='Pier'\nshelf=['graph:objects']",
+        "version = 1\n[[boards]]\nid='a'\nname='Pier'\nshelf=['chart:weather']",
         "version = 2\nboards = []",
         "version = 1\nboards = []\nextra = true",
         "version = 1\n[[boards]]\nid='a'\nname='Pier'\ncards=[{source='day',x=1,y=0,w=12,h=2}]",
