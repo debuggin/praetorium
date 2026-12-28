@@ -119,16 +119,16 @@ fn is_here(path: &str) -> bool {
 
 /// Where a text is to be read: the repositories and working copies it speaks of, and the folders it names.
 struct About {
+    /// Where forma may search recursively.
     roots: Vec<PathBuf>,
+    /// Where to try a path as written.
     folders: Vec<PathBuf>,
 }
 
 /// Made from what a text names beside the word itself, one on each line: projects, items and paths of folders. Work on
 /// an item is often done in a copy called like it, a project's repository has its name and lies where the others do.
 /// Without any of these it is the repositories in which agents worked last.
-fn about(office: &Office, named: &str) -> About {
-    let known = office.roots();
-    let worked = folders(&office.index);
+fn about(user: &Path, known: Vec<PathBuf>, worked: &[PathBuf], named: &str) -> About {
     let named: Vec<&str> = named.lines().map(str::trim).filter(|word| !word.is_empty() && is_here(word)).collect();
     let (paths, names): (Vec<&str>, Vec<&str>) = named.into_iter().partition(|word| word.contains(['/', '\\']));
     let mut roots: Vec<PathBuf> = Vec::new();
@@ -149,13 +149,19 @@ fn about(office: &Office, named: &str) -> About {
         beside.filter(|root| root.join(".git").exists()).take(1).for_each(&mut add);
     }
     paths.iter().map(Path::new).filter(|path| path.is_absolute()).filter_map(scan::root_of).for_each(&mut add);
-    if roots.is_empty() {
-        roots = known.into_iter().take(3).collect();
-    }
+    let near = if roots.is_empty() { &known[..known.len().min(3)] } else { &roots };
     let whole = |path: &&str| {
-        if Path::new(path).is_absolute() { vec![PathBuf::from(path)] } else { roots.iter().map(|root| root.join(path)).collect() }
+        if Path::new(path).is_absolute() { vec![PathBuf::from(path)] } else { near.iter().map(|root| root.join(path)).collect() }
     };
-    let folders = paths.iter().flat_map(whole).filter(|folder| folder.is_dir()).collect();
+    let mut folders: Vec<_> = paths.iter().flat_map(whole).filter(|folder| folder.is_dir()).collect();
+    folders.extend_from_slice(near);
+    // A working folder may hold many projects. Only search through it if the text names it or it is a repository.
+    let project = |root: &PathBuf| root.parent().is_some() && root != user;
+    if roots.is_empty() {
+        roots = known.into_iter().filter(project).filter(|root| root.join(".git").exists()).take(3).collect();
+    } else {
+        roots.retain(project);
+    }
     About { roots, folders }
 }
 
@@ -175,10 +181,10 @@ pub fn files(office: &Office, word: &str, line: Option<usize>, named: &str) -> R
     let found: Vec<PathBuf> = match direct {
         Some(file) => Some(file).filter(|file| file.is_file()).into_iter().collect(),
         None => {
-            let about = about(office, named);
-            // A name alone, such as readme.md, many folders have; so it counts only in those that the message names.
-            let worked = if word.contains('/') { folders(&office.index) } else { Vec::new() };
-            let near = about.folders.iter().chain(&about.roots).cloned().chain(worked);
+            let worked = folders(&office.index);
+            let about = about(&office.user, office.roots(), &worked, named);
+            // A name alone, such as readme.md, many folders have.
+            let near = about.folders.into_iter().chain(if word.contains('/') { worked } else { Vec::new() });
             match near.map(|folder| folder.join(word)).find(|file| file.is_file()) {
                 Some(file) => vec![file],
                 None if word.rsplit('/').next().is_some_and(|name| name.contains('.')) => {
@@ -284,7 +290,7 @@ pub type Named = (String, Vec<Place>);
 
 /// Where the functions and types of these names stand, for each name that is found.
 pub fn functions(office: &Office, names: &[&str], named: &str) -> Result<Vec<Named>, Refusal> {
-    let roots = texts(&about(office, named).roots);
+    let roots = texts(&about(&office.user, office.roots(), &folders(&office.index), named).roots);
     let is_name = |name: &&str| {
         let last = last(name);
         !last.is_empty() && name.len() < 120 && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | ':' | '.'))
@@ -374,6 +380,29 @@ mod tests {
         let own = Commit { id: "p-aaaaa".into(), hash: Some(HASH.into()) };
         assert_eq!(named(&answer, "0a1b2c3"), [own, Commit { id: "p-bbbbb".into(), hash: None }]);
         assert_eq!(named(&answer, "1111112"), []);
+    }
+
+    #[test]
+    fn a_recent_folder_is_not_a_repository_to_search_through() {
+        let user = std::env::temp_dir().join(format!("spoken-{}", std::process::id()));
+        let plain = user.join("plain");
+        let project = user.join("pier");
+        std::fs::create_dir_all(&plain).unwrap();
+        std::fs::create_dir_all(user.join(".git")).unwrap();
+        std::fs::create_dir_all(project.join(".git")).unwrap();
+        let drive = user.ancestors().last().unwrap().to_path_buf();
+        let known = vec![plain.clone(), user.clone(), drive, project.clone()];
+        let recent = about(&user, known.clone(), &[], "");
+        let named = about(&user, known, &[], "plain");
+        std::fs::remove_dir(project.join(".git")).unwrap();
+        std::fs::remove_dir(&project).unwrap();
+        std::fs::remove_dir(&plain).unwrap();
+        std::fs::remove_dir(user.join(".git")).unwrap();
+        std::fs::remove_dir(user).unwrap();
+        assert_eq!(recent.roots.len(), 1);
+        assert_eq!(recent.roots, [project]);
+        assert!(recent.folders.contains(&plain));
+        assert_eq!(named.roots, [plain]);
     }
 
     #[test]
