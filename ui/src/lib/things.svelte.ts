@@ -4,9 +4,10 @@ import { get } from './data.svelte.ts'
 const kept = new Map<string, unknown>()
 
 export function thing<T>(path: () => string, query: () => Record<string, unknown> = () => ({}), again: () => unknown = () => 0) {
-  const key = $derived(`${path()} ${JSON.stringify(query())}`)
+  const key = $derived(path() && `${path()} ${JSON.stringify(query())}`)
   let state = $state.raw<{ key: string; is: T | null; wrong: string }>({ key: '', is: null, wrong: '' })
   $effect(() => {
+    if (!path()) return
     again()
     const own = key
     const stop = new AbortController()

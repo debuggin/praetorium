@@ -1,5 +1,6 @@
 <script lang="ts">
   import { boards, local } from '../lib/boards.svelte.ts'
+  import { route } from '../lib/route.svelte.ts'
   import Icon from './Icon.svelte'
   let { source }: { source: string } = $props()
   function pin(event: MouseEvent) {
@@ -9,7 +10,7 @@
   }
 </script>
 
-{#if local}
+{#if local && !route.view.startsWith('board')}
   <button class="pin" type="button" aria-label="Pin to a board" data-tip="Pin to a board" onclick={pin}><Icon name="pin" size={16} /></button>
 {/if}
 

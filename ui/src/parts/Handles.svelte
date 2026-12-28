@@ -1,9 +1,10 @@
 <script lang="ts">
   import { boards, type Card } from '../lib/boards.svelte.ts'
-  import { place, shift, titles } from '../lib/grid.ts'
+  import { place, shift } from '../lib/grid.ts'
+  import { label } from '../lib/pins.ts'
   import Icon from './Icon.svelte'
   let { card, width, height }: { card: Card; width: number; height: number } = $props()
-  const name = $derived(titles[card.source] ?? card.source)
+  const name = $derived(label(card.source))
 
   function key(event: KeyboardEvent, resize: boolean) {
     const delta = { ArrowRight: [1,0], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowUp: [0,-1] }[event.key]

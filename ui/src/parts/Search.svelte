@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pin from './Pin.svelte'
   // One box over everything. Each kind answers by itself, so that a slow one holds up no other.
   import { untrack } from 'svelte'
   import { above, last, plain } from '../lib/code.ts'
@@ -155,7 +156,7 @@
 
 <dialog bind:this={dialog} onclose={close} onclick={(event) => event.target === dialog && close()} onpointermove={(event) => (event.target as Element).closest('.scroll') && hold()} aria-label="Search">
   <div class="card box">
-    <label class="ask"><Icon name="search" /><input bind:value={q} oninput={() => (pasted = '')} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" /></label>
+    <div class="ask"><Icon name="search" /><input bind:value={q} oninput={() => (pasted = '')} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" />{#if q.trim().length >= 2 && !isLong}<Pin source={'search:' + q.trim()} />{/if}</div>
     {#if project}<h2 class="small lines">{project}</h2>{/if}
     <div class="scroll" role="listbox" aria-label="Found">
       {#if pasted}{#each told as row (row.key)}{@render found(row)}{/each}{:else if names.length}{@render found(rows[0])}{/if}

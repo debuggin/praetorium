@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { filtered as pinList } from '../lib/boards.svelte.ts'
   import { data, get, type Memory } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
@@ -62,7 +63,7 @@
       <Choice of={places()} name="place" every="All memories" />
       <span>{data.has.memories ? (found ? `${count(shown.length)} found` : many(shown.length, 'memory', 'memories')) : ''}</span>
       <Again />
-      <Copy all={() => shown.map(write.memory)} n={shown.length} says="memories{query ? ` found for ${JSON.stringify(query)}` : ''}" />
+      <Copy pin={pinList('memories')} all={() => shown.map(write.memory)} n={shown.length} says="memories{query ? ` found for ${JSON.stringify(query)}` : ''}" />
       <input class="field push" placeholder={ghost} aria-label={ghost} value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
     {#if !data.memoriesAway}<Mass groups={mass} what="memory" />{/if}

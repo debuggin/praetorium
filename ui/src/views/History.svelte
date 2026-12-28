@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { filtered as pinList } from '../lib/boards.svelte.ts'
   import { untrack } from 'svelte'
   import { data, get, type Call } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
@@ -136,7 +137,7 @@
       {/if}
       {#if asked.agent}<button class="pill tight on" onclick={() => route.set({ agent: '' })}><span class="cut">by {by}</span><Icon name="close" size={12} /></button>{/if}
       <Again />
-      <Copy all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
+      <Copy pin={pinList('history')} all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
       <input class="field push" placeholder="Filter calls by text" aria-label="Filter calls by text" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
     <Times bins={page?.times ?? null} what="call" {now} since={asked.since} until={asked.until} narrow={(since, until) => route.set({ since, until })} />

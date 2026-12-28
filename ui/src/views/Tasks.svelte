@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { filtered as pinList } from '../lib/boards.svelte.ts'
+  import { columnOf, tasksMatching } from '../lib/filters.ts'
   import { reach } from '../lib/chain.ts'
   import { inChosen, projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
@@ -25,12 +27,7 @@
   const words = $derived(route.ask('q').toLowerCase().split(/\s+/).filter(Boolean))
   const items = $derived(data.tasks.filter(inChosen))
   const hidden = $derived(route.hides())
-  const columnOf = (item: Item) => (finished(item) ? 'completed' : stage(item))
-  const fits = (item: Item) =>
-    (!route.ask('kind') || item.kind === route.ask('kind')) &&
-    (!route.ask('p') || String(item.priority) === route.ask('p')) &&
-    (item.kind === 'epic' && route.ask('kind') !== 'epic' ? !hidden.size : !hidden.has(columnOf(item))) &&
-    words.every((word) => `${item.id} ${item.title}`.toLowerCase().includes(word))
+  const fits = $derived(tasksMatching(Object.fromEntries(route.now.words), hidden))
   const filtering = $derived(words.length > 0 || !!route.ask('kind') || !!route.ask('p') || hidden.size > 0)
   const fitting = $derived(items.filter(fits))
   const urgent = (a: Item, b: Item) => (a.priority ?? 9) - (b.priority ?? 9) || (a.created ?? 0) - (b.created ?? 0)
@@ -131,7 +128,7 @@
           <option value="">Any priority</option>{#each priorities as says, p (p)}<option value={String(p)}>{p}: {says}</option>{/each}
         </select>
       <Again />
-        <Copy all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that fit the filter' : ' in all'}" />
+        <Copy pin={pinList('tasks')} all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that fit the filter' : ' in all'}" />
         <input class="field" placeholder="Filter tasks by title" aria-label="Filter tasks by title" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
       </header>
       {#if !data.tasksAway}<Mass groups={mass} what="item" />{/if}
@@ -148,7 +145,7 @@
             {#if below}<button aria-label={shut.has(item.id) ? 'Open' : 'Shut'} aria-expanded={!shut.has(item.id)} onclick={() => toggle(item.id)}></button>{:else}<i></i>{/if}
             <div class="grow"><TaskRow {item} /></div>
             {#if item.kind === 'epic'}
-              <Copy all={() => whole(item).map(write.task)} n={whole(item).length} says="items in {item.id}, with itself" />
+              <Copy pin={'task:' + item.id} all={() => whole(item).map(write.task)} n={whole(item).length} says="items in {item.id}, with itself" />
               {const [done, all] = $derived(shares.get(item.id) ?? [0, 0])}
               <span class="share small">{count(all - done)} left</span>
             {:else}<span class="share"></span>{/if}
@@ -160,7 +157,7 @@
         {#each columns as column (column.key)}
           {const list = $derived(lists[column.key])}
           <div class="column" data-move="column {column.key}">
-            <h2><Glyph state={column.key} /><span class="cut">{column.name}</span><Copy all={() => column.all.map(write.task)} n={column.all.length} says="items, {column.name.toLowerCase()}{filtering ? ', that fit the filter' : ''}" /><span class="number"><Num of={column.all.length} /></span></h2>
+            <h2><Glyph state={column.key} /><span class="cut">{column.name}</span><Copy pin={pinList('tasks', { hide: states.map((s) => s.state).filter((s) => s !== column.key).join(',') })} all={() => column.all.map(write.task)} n={column.all.length} says="items, {column.name.toLowerCase()}{filtering ? ', that fit the filter' : ''}" /><span class="number"><Num of={column.all.length} /></span></h2>
             <div class="scroll rows" {@attach keep(column.key)} {@attach list.hold}>
               <Fresh n={list.fresh} take={list.take} />
               {#each list.all as item (item.id)}<TaskRow {item} glyph={false} bare />{:else}<p class="quiet small nil">{filtering ? 'Nothing fits' : 'Nothing here'}</p>{/each}
@@ -208,7 +205,8 @@
     white-space: nowrap;
   }
   /* In a narrow column the name needs the room until one looks there. */
-  .column:not(:hover, :focus-within) h2 > :global(.copy) {
+  .column:not(:hover, :focus-within) h2 > :global(.copy),
+  .column:not(:hover, :focus-within) h2 > :global(.pin:not(:focus-visible)) {
     display: none;
   }
   .nil {
