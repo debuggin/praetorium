@@ -341,7 +341,7 @@ struct Step {
     at: i64,
 }
 
-fn number(mut n: u64) -> Vec<u8> {
+pub fn number(mut n: u64) -> Vec<u8> {
     let mut bytes = Vec::new();
     while n > 127 {
         bytes.push(n as u8 | 128);
@@ -350,7 +350,7 @@ fn number(mut n: u64) -> Vec<u8> {
     bytes.push(n as u8);
     bytes
 }
-fn field(name: u64, value: &[u8]) -> Vec<u8> {
+pub fn field(name: u64, value: &[u8]) -> Vec<u8> {
     [number(name << 3 | 2), number(value.len() as u64), value.to_vec()].concat()
 }
 
