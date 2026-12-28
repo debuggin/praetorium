@@ -9,7 +9,8 @@ memory ([tabula](https://github.com/debuggin/tabula)) and a code search
 with them. Officina reads what is already on your disk and makes it visible.
 
 It runs on your own machine and only for you: it listens on 127.0.0.1, refuses the pages of other sites, sends nothing
-anywhere, and changes nothing. Of the three tools it calls only what reads, and the files of your agents' apps are
+anywhere, and changes nothing. (Only your limits are not on your disk: for those it asks the apps themselves, and they ask
+their makers; see [Settings](#settings).) Of the three tools it calls only what reads, and the files of your agents' apps are
 opened so that not a trace is left beside them.
 
 The name is Latin for workshop. What is being worked on glows, and it cools when it is done.
@@ -88,16 +89,11 @@ A token that may only read is enough. The data folder holds an index that can be
 `%LOCALAPPDATA%\officina` on Windows, `~/.local/share/officina` on Linux and `~/Library/Application Support/officina` on
 macOS, or whatever `OFFICINA_DATA` names.
 
-Codex records how much of its limits is used. Claude Code tells it to a status line only. To see it here as well, let one
-leave it in each home folder of Claude Code, by an entry in the `settings.json` there; in another home than `~/.claude`
-name that folder in its place:
-
-```json
-"statusLine": { "type": "command", "command": "cat > ~/.claude/officina-limits.json" }
-```
-
-Claude Code hands its status line what it knows of the session after each answer, and this writes it down; the line itself
-stays empty. Whoever has a status line already can write the same file from its script.
+How much of its limits an account has used, only its app can tell. While the page on usage is open, officina asks the apps,
+one after the other and none more often than every five minutes: `claude -p /usage` for each account, `codex app-server`, and
+`agy usage --json`. None of these starts a conversation, asks a model or keeps a session, but each app fetches the answer from
+its maker, as whoever is signed in there. Officina sees nothing of that sign-in. Claude Code answers from version 2.1.273 on,
+Antigravity from 1.5.22. With `find = false` none of them is started.
 
 In WSL officina asks Windows how loaded the PC is, by one PowerShell that runs beside it. Linux tells the load of a graphics
 card only for those of AMD, and in macOS neither that nor the load of the disks is told yet.

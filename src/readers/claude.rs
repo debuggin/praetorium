@@ -1,7 +1,7 @@
 //! Claude Code: a file of JSON lines for each conversation, and one for each subagent in a folder beside it.
 
 use super::{asked, conversations, doing, field, has, lines, may_launch, ours, text_of};
-use crate::index::{Agent, Allowance, Answer, Batch, Call, Doing, Stand, Turn, Used};
+use crate::index::{Agent, Answer, Batch, Call, Doing, Stand, Turn, Used};
 use crate::when;
 use memchr::memmem;
 use serde_json::Value;
@@ -196,28 +196,6 @@ fn used(line: &[u8]) -> Option<Used> {
         written: told.cache_creation_input_tokens.unwrap_or(0),
         output: told.output_tokens,
     })
-}
-
-/// The file in which a status line that the user has set up leaves what Claude Code hands it: only there does it tell how
-/// much of an account's limits is used. The readme has the line for the settings.
-pub const LIMITS: &str = "officina-limits.json";
-
-pub fn allowances(home: &Path) -> Vec<Allowance> {
-    let file = home.join(LIMITS);
-    let Some(at) = std::fs::metadata(&file).ok().and_then(|about| about.modified().ok()).map(when::of) else { return Vec::new() };
-    // One that is just being written is read the next time.
-    let told: Value = std::fs::read(&file).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
-    let limits = told["rate_limits"].as_object().into_iter().flatten();
-    let all = limits.filter_map(|(name, limit)| {
-        let minutes = match name.as_str() {
-            "five_hour" => 300,
-            "seven_day" => 7 * 24 * 60,
-            _ => 0,
-        };
-        let until = limit["resets_at"].as_f64().map(|seconds| (seconds * 1000.0) as i64);
-        Some(Allowance { name: name.clone(), minutes, until, percent: limit["used_percentage"].as_f64()?, plan: None, at })
-    });
-    all.collect()
 }
 
 fn starts_agent(line: &[u8]) -> bool {

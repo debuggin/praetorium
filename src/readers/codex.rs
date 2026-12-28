@@ -132,7 +132,15 @@ fn allowances(told: &Value, at: i64, all: &mut Vec<Allowance>) {
         let name = told["limit_name"].as_str().or(told["limit_id"].as_str()).unwrap_or("codex").to_string();
         all.retain(|one| (&one.name, one.minutes) != (&name, minutes));
         let until = limit["resets_at"].as_i64().map(|seconds| seconds * 1000);
-        all.push(Allowance { name, minutes, until, percent, plan: told["plan_type"].as_str().map(str::to_string), at });
+        all.push(Allowance {
+            name,
+            minutes,
+            until,
+            percent,
+            plan: told["plan_type"].as_str().map(str::to_string),
+            at,
+            about: None,
+        });
     }
 }
 

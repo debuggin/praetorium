@@ -181,12 +181,6 @@ impl Harbour {
             false,
         );
         night.says("The pier is painted.");
-        // What a status line that the user has set up leaves there.
-        let limits = json!({"five_hour": {"used_percentage": 23.5, "resets_at": self.now / 1000 + 7200}, "seven_day": {"used_percentage": 71.0, "resets_at": self.now / 1000 + 300_000}});
-        write(
-            &self.user.join(".claude-night/officina-limits.json"),
-            json!({"session_id": NIGHT, "rate_limits": limits}).to_string(),
-        );
         lines(&self.user.join(format!(".claude-night/projects/harbour/{NIGHT}.jsonl")), &night.lines);
     }
 

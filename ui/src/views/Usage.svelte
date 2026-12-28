@@ -22,7 +22,7 @@
   <p class="wide small quiet note">
     A program counts to the agent that started it, directly or through others. Subagents of Claude Code run inside their main agent, and what they start counts there.
     Tokens are those that the apps recorded with each answer. An answer that stands in several records counts once. A task has those of the agent that had claimed it, and of the agents that one started, to within five minutes.
-    Limits are what the apps themselves were told; none is worked out from tokens, since the makers do not publish how.
+    Limits are what the apps themselves tell when officina asks them; none is worked out from tokens, since the makers do not publish how.
   </p>
 </div>
 

@@ -357,7 +357,8 @@ async fn used(State(site): State<Site>, Query(asked): Query<crate::used::Asked>)
 }
 
 async fn allowances(State(site): State<Site>) -> Answer {
-    aside(site, |office| Ok(crate::used::allowances(&office.index, &office.homes.read().unwrap())?)).await
+    let office = site.office.clone();
+    aside(site, move |_| Ok(office.allowances()?)).await
 }
 
 #[derive(Deserialize)]

@@ -2,13 +2,15 @@
 
 use crate::eyes::Eyes;
 use crate::homes::{self, Home};
-use crate::index::Index;
+use crate::index::{self, Index};
+use crate::limits;
 use crate::live::{Living, Watch};
 use crate::load::Load;
 use crate::mirror::Mirror;
 use crate::scan::{self, Progress, Which};
 use crate::settings::Settings;
 use crate::tools::{self, Tools};
+use crate::when;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -29,7 +31,7 @@ pub struct Office {
     pub progress: Progress,
     /// What could not be read or found, for people.
     pub wrong: RwLock<Vec<String>>,
-    /// What changed: "agents", "calls", "tasks", "memories", "code" or "load".
+    /// What changed: "agents", "calls", "tasks", "memories", "code", "load" or "limits".
     pub news: broadcast::Sender<&'static str>,
     /// How many pages are open. Without one there is little to do.
     pub watchers: AtomicUsize,
@@ -38,6 +40,8 @@ pub struct Office {
     /// The tools in which an agent has just changed something, and who waits to hear of it.
     rung: Mutex<Vec<&'static str>>,
     bell: Condvar,
+    /// Which accounts were asked for their limits, and when.
+    asked: Mutex<limits::Asked>,
     /// The files of the code that the pages asked for last, and when each was changed.
     shown: Mutex<VecDeque<Shown>>,
 }
@@ -79,6 +83,7 @@ impl Office {
             ready: AtomicUsize::new(0),
             rung: Mutex::default(),
             bell: Condvar::new(),
+            asked: Mutex::default(),
             shown: Mutex::default(),
         }))
     }
@@ -202,6 +207,47 @@ impl Office {
         if is_new {
             self.tell("code");
         }
+    }
+
+    /// The limits of all accounts. Whoever asks for them has a page open that shows them: only then the apps are asked, those
+    /// whose last word is old enough, one after the other.
+    pub fn allowances(self: &Arc<Self>) -> rusqlite::Result<serde_json::Value> {
+        let homes = self.homes.read().unwrap().clone();
+        let mut asked = self.asked.lock().unwrap();
+        if self.settings.finds() && asked.now.is_none() {
+            let since = when::now() - limits::REST;
+            let key = |home: &Home| (home.app, home.account.clone());
+            // Also before this start of officina an account may have been asked a moment ago.
+            for home in &homes {
+                if !asked.at.contains_key(&key(home))
+                    && let Some(at) = self.index.read(|c| index::told_at(c, home.app, &home.account))?
+                {
+                    asked.at.insert(key(home), at);
+                }
+            }
+            let due = |home: &&Home| limits::answers(home, &self.user) && asked.at.get(&key(home)).is_none_or(|at| *at < since);
+            if let Some(home) = homes.iter().find(due).cloned() {
+                asked.now = Some(key(&home));
+                asked.at.insert(key(&home), when::now());
+                let office = self.clone();
+                std::thread::spawn(move || {
+                    let told = limits::ask(&home, &office.user, &office.data.join(limits::FOLDER));
+                    let told = told.and_then(|all| {
+                        let put = office.index.write(|c| index::put_allowances(c, home.app, &home.account, &all));
+                        put.map_err(|e| e.to_string())
+                    });
+                    let mut asked = office.asked.lock().unwrap();
+                    asked.now = None;
+                    match told {
+                        Ok(()) => drop(asked.wrong.remove(&key(&home))),
+                        Err(wrong) => drop(asked.wrong.insert(key(&home), wrong)),
+                    }
+                    drop(asked);
+                    office.tell("limits");
+                });
+            }
+        }
+        crate::used::allowances(&self.index, &homes, &asked, &self.user, self.settings.finds())
     }
 
     fn see_living(&self, watch: &mut Watch, homes: &[Home]) {

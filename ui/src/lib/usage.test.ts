@@ -12,7 +12,7 @@ test('what came from the cache is told apart', () => {
   assert.deepEqual([size(sum, false), size(sum, true)], [253, 1253])
 })
 test('a limit says how long it counts and how much of its time is over', () => {
-  const week = { name: 'codex', minutes: 10080, used: 42, plan: null, at: 0 }
+  const week = { name: 'codex', minutes: 10080, used: 42, plan: null, at: 0, about: null }
   assert.deepEqual([span(week), span({ ...week, minutes: 300 }), span({ name: 'spend_limit', minutes: 0 })], ['7 days', '5 hours', 'spend limit'])
   const now = 1_800_000_000_000
   assert.deepEqual(stands({ ...week, until: now + 3.5 * 86_400_000 }, now), { passed: 50, over: false })

@@ -1,11 +1,13 @@
 //! What the pages ask about tokens and limits: by day, account, model, project, task and agent.
 
-use crate::homes::{App, Home};
+use crate::homes::Home;
 use crate::index::{Index, SLOT};
+use crate::limits;
 use rusqlite::{OptionalExtension, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::path::Path;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -208,29 +210,33 @@ impl Work {
     }
 }
 
-/// How much of each account's limits is used. Where an app tells none, the reason stands in its place.
-pub fn allowances(index: &Index, homes: &[Home]) -> Result<Value> {
-    let limits = |home: &Home| {
+/// How much of each account's limits is used, and as of when. What an app does not tell has the
+/// reason in its place. `may_ask` says whether officina starts the apps at all.
+pub fn allowances(index: &Index, homes: &[Home], asked: &limits::Asked, user: &Path, may_ask: bool) -> Result<Value> {
+    let known = |home: &Home| {
         index.read(|c| {
             let mut all = c.prepare_cached(
-                "SELECT name, minutes, used, until, plan, at FROM allowance WHERE app = ?1 AND account = ?2 ORDER BY minutes, name",
+                "SELECT name, minutes, used, until, plan, at, about FROM allowance WHERE app = ?1 AND account = ?2 ORDER BY minutes DESC, name",
             )?;
             let found = all.query_map([home.app.key(), &home.account], |r| {
                 Ok(json!({"name": r.get::<_, String>(0)?, "minutes": r.get::<_, i64>(1)?, "used": r.get::<_, f64>(2)?,
-                    "until": r.get::<_, Option<i64>>(3)?, "plan": r.get::<_, Option<String>>(4)?, "at": r.get::<_, i64>(5)?}))
+                    "until": r.get::<_, Option<i64>>(3)?, "plan": r.get::<_, Option<String>>(4)?, "at": r.get::<_, i64>(5)?, "about": r.get::<_, Option<String>>(6)?}))
             })?;
             found.collect::<Result<Vec<_>>>()
         })
     };
     let told = homes.iter().map(|home| {
-        let limits = limits(home)?;
-        let why = match home.app {
-            _ if !limits.is_empty() => None,
-            App::Claude => Some("Claude Code tells its limits to a status line only, and none of this account passes them on. The readme says how one does."),
-            App::Codex => Some("No answer that Codex has recorded here names a limit."),
-            App::Antigravity => Some("Antigravity records what it uses, but no limit."),
+        let known = known(home)?;
+        let key = (home.app, home.account.clone());
+        let why = match asked.wrong.get(&key) {
+            Some(wrong) => Some(wrong.as_str()),
+            None if !known.is_empty() => None,
+            None if !limits::answers(home, user) => Some("Antigravity counts them for a Google account, and only its command line tells them. Which account this app uses is not known here."),
+            None if !may_ask => Some("With find = false in settings.toml officina starts none of the apps, and so asks for no limits."),
+            None if asked.at.contains_key(&key) && asked.now.as_ref() != Some(&key) => Some("This account has no limits, by its app."),
+            None => Some("being asked for now"),
         };
-        Ok(json!({"app": home.app, "account": home.account, "limits": limits, "why": why}))
+        Ok(json!({"app": home.app, "account": home.account, "limits": known, "why": why}))
     });
     Ok(Value::Array(told.collect::<Result<_>>()?))
 }

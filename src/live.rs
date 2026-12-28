@@ -347,11 +347,14 @@ impl Watch {
     }
 }
 
-/// What Claude Code writes about each of its running programs. A file it has emptied belongs to none.
+/// What Claude Code writes about each of its running programs. A file it has emptied belongs to none, and one that officina
+/// has started to ask for limits is no agent.
 fn sessions(home: &Path) -> Vec<Value> {
     let entries = std::fs::read_dir(home.join("sessions")).into_iter().flatten().flatten();
     let files = entries.map(|e| e.path()).filter(|p| p.extension().is_some_and(|end| end == "json"));
-    files.filter_map(|file| serde_json::from_slice(&std::fs::read(file).ok()?).ok()).collect()
+    let all = files.filter_map(|file| serde_json::from_slice(&std::fs::read(file).ok()?).ok());
+    let asks = |session: &Value| session["cwd"].as_str().is_some_and(|cwd| cwd.ends_with(crate::limits::FOLDER));
+    all.filter(|session| !asks(session)).collect()
 }
 
 fn program((pid, program): (&Pid, &sysinfo::Process)) -> (u32, Program) {

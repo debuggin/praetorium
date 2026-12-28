@@ -3,12 +3,13 @@
 mod harbour;
 
 use harbour::*;
-use officina::homes;
-use officina::index::Index;
+use officina::homes::{self, App};
+use officina::index::{self, Allowance, Index};
+use officina::limits::Asked;
 use officina::live::Watch;
 use officina::scan::{self, Progress, Which};
 use officina::settings::Settings;
-use officina::used::{self, Asked};
+use officina::used::{self, Asked as Tokens};
 use officina::when;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -38,7 +39,7 @@ fn read(folder: &Folder, harbour: &Harbour) -> (Index, Vec<homes::Home>) {
     (index, homes)
 }
 
-fn used(index: &Index, asked: Asked) -> Value {
+fn used(index: &Index, asked: Tokens) -> Value {
     used::used(index, &asked).unwrap()
 }
 /// The sum that a list has for a name: read anew, from the cache, put into it, written, and in how many answers.
@@ -55,7 +56,7 @@ fn each_answer_counts_once_and_accounts_are_told_apart() {
     let night = harbour.user.join(format!(".claude-night/projects/harbour/{NIGHT}.jsonl"));
     std::fs::copy(&night, night.with_file_name("0a1b2c3d-0000-4000-8000-0000000000ff.jsonl")).unwrap();
     let (index, _) = read(&folder, &harbour);
-    let all = used(&index, Asked::default());
+    let all = used(&index, Tokens::default());
     // Two answers, each in two lines and in two files.
     assert_eq!(of(&all, "account", "claude/claude-night"), Some([6, 3000, 400, 100, 2]));
     // The input that Codex names has what came from the cache in it. One thread tells each answer and its sums as well,
@@ -78,12 +79,12 @@ fn tokens_are_told_by_day_and_task_and_by_what_is_chosen() {
     let folder = Folder::new("days");
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
     let (index, _) = read(&folder, &harbour);
-    let all = used(&index, Asked::default());
+    let all = used(&index, Tokens::default());
     // What an agent claimed is also the work of those that it started and that claimed nothing.
     assert_eq!(of(&all, "task", "p-8wq2r"), Some([1200, 2400, 0, 160, 4]), "of Codex and its subagent");
     let day = 86_400_000;
     let days = format!("{},{}", harbour.now - 2 * day, harbour.now - day);
-    let one = used(&index, Asked { days, since: harbour.now - day, account: "codex/codex".into(), ..Default::default() });
+    let one = used(&index, Tokens { days, since: harbour.now - day, account: "codex/codex".into(), ..Default::default() });
     assert_eq!(
         one["days"][0]["of"],
         json!([{"name": "codex/codex", "sum": {"fresh": 300, "cached": 600, "written": 0, "output": 40, "answers": 1}}])
@@ -95,21 +96,60 @@ fn tokens_are_told_by_day_and_task_and_by_what_is_chosen() {
 }
 
 #[test]
-fn limits_are_told_as_the_apps_were_told_and_nothing_is_made_up() {
+fn limits_are_told_as_the_apps_told_them_and_nothing_is_made_up() {
     let folder = Folder::new("limits");
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
     let (index, homes) = read(&folder, &harbour);
-    let told = used::allowances(&index, &homes).unwrap();
+    let day = 86_400_000;
+    let night = |name: &str, percent| Allowance {
+        name: name.into(),
+        minutes: 10080,
+        until: None,
+        percent,
+        plan: None,
+        at: harbour.now - day,
+        about: None,
+    };
+    let put = |all: &[Allowance]| index.write(|c| index::put_allowances(c, App::Claude, "claude-night", all)).unwrap();
+    put(&[night("All models", 61.0), night("Lantern", 3.0)]);
+    put(&[night("All models", 62.0)]);
+    let mut asked = Asked::default();
+    asked.at.insert((App::Claude, "claude-night".into()), harbour.now - 1000);
+    asked.wrong.insert((App::Claude, "claude-night".into()), "It did not answer.".into());
+    asked.now = Some((App::Claude, "claude".into()));
+    let told = used::allowances(&index, &homes, &asked, &harbour.user, true).unwrap();
     let one = |account: &str| told.as_array().unwrap().iter().find(|one| one["account"] == account).unwrap();
+    // Codex writes its limits down with its answers.
     let limit = &one("codex")["limits"][0];
     assert_eq!((&limit["used"], &limit["minutes"], &limit["plan"]), (&json!(42.0), &json!(10080), &json!("harbour")));
-    assert!(limit["until"].as_i64().unwrap() > harbour.now);
-    let night = &one("claude-night")["limits"];
-    assert_eq!((&night[0]["used"], &night[0]["minutes"], &night[1]["used"]), (&json!(23.5), &json!(300), &json!(71.0)));
-    for account in ["claude", "antigravity-cli"] {
-        assert_eq!(one(account)["limits"], json!([]));
-        assert!(one(account)["why"].as_str().unwrap().contains("limit"));
-    }
+    // What was known stays, with its time, beside the reason why it is no newer; a limit that is gone is gone.
+    let night = one("claude-night");
+    let limits = night["limits"].as_array().unwrap();
+    assert_eq!((limits.len(), &limits[0]["used"], &limits[0]["at"]), (1, &json!(62.0), &json!(harbour.now - day)));
+    assert_eq!(night["why"], "It did not answer.");
+    assert_eq!((&one("claude")["limits"], &one("claude")["why"]), (&json!([]), &json!("being asked for now")));
+    let quiet = used::allowances(&index, &homes, &Asked::default(), &harbour.user, false).unwrap();
+    assert!(quiet[0]["why"].as_str().unwrap().contains("find = false"), "{}", quiet[0]);
+}
+
+#[test]
+fn an_app_that_is_asked_for_its_limits_is_no_agent() {
+    let folder = Folder::new("asked");
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let (index, homes) = read(&folder, &harbour);
+    let id = "0a1b2c3d-0000-4000-8000-0000000000aa";
+    let mut watch = Watch::new().unwrap();
+    let mut lives = |cwd: &Path| {
+        let about = json!({"pid": std::process::id(), "sessionId": id, "cwd": cwd, "startedAt": when::now(), "status": "busy", "name": "asks"});
+        let sessions = harbour.user.join(".claude/sessions");
+        std::fs::create_dir_all(&sessions).unwrap();
+        std::fs::write(sessions.join("1.json"), about.to_string()).unwrap();
+        watch.look();
+        watch.living(&index, &homes).unwrap().contains_key(id)
+    };
+    assert!(!lives(&folder.0.join(officina::limits::FOLDER)));
+    assert!(index.read(|c| c.query_row("SELECT count(*) = 0 FROM agent WHERE id = ?1", [id], |r| r.get::<_, bool>(0))).unwrap());
+    assert!(lives(&folder.0), "in any other folder it is one");
 }
 
 /// Not a test: a program that `a_program_counts_to_the_agent_that_started_it` starts, which keeps one processor busy.

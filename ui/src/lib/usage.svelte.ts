@@ -57,6 +57,15 @@ export function follow() {
     get<Load>('load', {}, stop.signal).then((load) => usage.take(load), () => {})
     return () => stop.abort()
   })
+  // Asking for the limits lets officina ask the apps for them, which is done only for somebody who looks.
+  const minute = $derived(Math.floor(clock.now / 60_000))
+  $effect(() => {
+    void [data.limits, minute]
+    if (document.hidden) return
+    const stop = new AbortController()
+    get<Allowance[]>('allowances', {}, stop.signal).then((limits) => (usage.limits = limits), () => {})
+    return () => stop.abort()
+  })
   let turn = $state(0)
   let last = 0
   $effect(() => {
@@ -79,7 +88,6 @@ export function follow() {
       (used) => travel(() => ((usage.used = used), (usage.wrong = ''))),
       (e) => stop.signal.aborted || (usage.wrong = e.message),
     )
-    get<Allowance[]>('allowances', {}, stop.signal).then((limits) => (usage.limits = limits), () => {})
     return () => stop.abort()
   })
 }

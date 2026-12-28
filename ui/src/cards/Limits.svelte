@@ -4,7 +4,7 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { brief, size, span, stands, until, type Limit } from '../lib/usage.ts'
+  import { brief, percent, size, span, stands, until, type Limit } from '../lib/usage.ts'
   import { chosen, usage } from '../lib/usage.svelte.ts'
   import { app, count, when } from '../lib/words.ts'
   import Mark from '../parts/Mark.svelte'
@@ -13,6 +13,8 @@
   const accounts = $derived(usage.limits?.map((one) => ({ ...one, key: `${one.app}/${one.account}` })) ?? [])
   const own = $derived(route.ask('account'))
   const used = (key: string) => usage.used?.account.all.find((one) => one.name === key)?.sum
+  /** Whose limit it is, where an account has several for the same time. */
+  const whose = (limit: Limit, all: Limit[]) => (limit.minutes && all.some((one) => one !== limit && one.minutes === limit.minutes) ? `${limit.name}: ` : '')
   const tells = (limit: Limit, now: number) => {
     const { over, passed } = stands(limit, now)
     if (over) return `began anew ${when(limit.until, now)}; nothing was told since`
@@ -35,12 +37,13 @@
               {#if passed !== null}<u style:left="{passed}%" data-tip="{Math.round(passed)}% of its time is over"></u>{/if}
               {#if !over}<i style:transform="scaleX({Math.min(1, limit.used / 100)})"></i><b style:left="{Math.min(100, limit.used)}%"></b>{/if}
             </span>
-            <span class="percent">{over ? '?' : `${Math.round(limit.used)}%`}</span>
-            <span class="small quiet says">{tells(limit, clock.now)}<span data-tip="Told by the app with its last answer">, as of {when(limit.at, clock.now)}</span></span>
+            <span class="percent">{over ? '?' : percent(limit.used)}</span>
+            <span class="small quiet says" data-tip={limit.about ?? undefined}>{whose(limit, one.limits)}{tells(limit, clock.now)}<span>, as of {when(limit.at, clock.now)}</span></span>
           </span>
         {:else}
-          <span class="limit unknown"><span class="small quiet">limit</span><span class="track"></span><span class="percent quiet">?</span><span class="lines small quiet says" style:--n="3">Unknown: {one.why}</span></span>
+          <span class="limit unknown"><span class="small quiet">limit</span><span class="track"></span><span class="percent quiet">?</span><span class="lines small quiet says" style:--n="4">Unknown: {one.why}</span></span>
         {/each}
+        {#if one.limits.length && one.why}<span class="lines small quiet wrong">Not newer: {one.why}</span>{/if}
       </span>
       <span class="tokens">{sum ? brief(size(sum, chosen.cache)) : usage.used ? '0' : ''}<span class="small quiet">{sum ? `${count(sum.answers)} answers` : usage.used ? 'no answer recorded' : ''}</span></span>
     </button>
@@ -80,6 +83,9 @@
     grid-template-columns: 56px minmax(60px, 1fr) 44px;
     align-items: center;
     gap: 0 12px;
+  }
+  .wrong {
+    padding-left: 68px;
   }
   .says {
     grid-column: 2 / -1;
