@@ -374,7 +374,7 @@ impl Office {
         }
     }
 
-    /// The repositories that agents worked in, the last used first.
+    /// The repositories or plain folders that agents worked in, the last used first.
     pub fn roots(&self) -> Vec<PathBuf> {
         let folders = self.index.read(|c| {
             let mut all =
@@ -382,10 +382,9 @@ impl Office {
             all.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()
         });
         let mut roots = Vec::new();
-        for folder in folders.unwrap_or_default() {
-            if let Some(root) = scan::root_of(folder.as_ref())
-                && !roots.contains(&root)
-            {
+        for folder in folders.unwrap_or_default().into_iter().map(PathBuf::from) {
+            let root = scan::root_of(&folder).unwrap_or(folder);
+            if root.is_absolute() && root.is_dir() && !roots.contains(&root) {
                 roots.push(root);
             }
         }

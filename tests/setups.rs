@@ -276,6 +276,112 @@ fn one_app_alone_or_none_at_all() {
     }
 }
 
+#[test]
+fn each_app_can_head_its_own_tree() {
+    for (part, main, child) in
+        [(Part::Claude, MAIN, sub(FARES)), (Part::Codex, REFUNDS, READER.into()), (Part::Antigravity, GULL, TERN.into())]
+    {
+        let folder = Folder::new();
+        let seen = look(&folder, &Harbour::make(&folder.0, when::now(), &[part]), None);
+        assert_eq!(seen.agent(main)["agent"]["parent"], Value::Null);
+        assert_eq!(seen.agent(&child)["agent"]["parent"], main);
+    }
+}
+
+#[test]
+fn one_two_and_four_accounts_filter_separately() {
+    for count in [1, 2, 4] {
+        let folder = Folder::new();
+        let harbour = Harbour::make(&folder.0, when::now(), &[]);
+        for n in 1..=count {
+            let projects = harbour.user.join(format!(".claude-{n}/projects/boats"));
+            std::fs::create_dir_all(&projects).unwrap();
+            let user = json!({"type":"user", "timestamp":iso(harbour.now), "message":{"role":"user","content":"Set sail"}});
+            std::fs::write(projects.join(format!("0a1b2c3d-0000-4000-8000-{n:012}.jsonl")), format!("{user}\n")).unwrap();
+        }
+        let seen = look(&folder, &harbour, None);
+        assert_eq!(seen.homes.len(), count);
+        for home in &seen.homes {
+            let asked = AgentsAsked { account: home.account.clone(), ..Default::default() };
+            assert_eq!(ask::agents(&seen.index, &seen.living, &asked).unwrap()["total"], 1);
+        }
+    }
+}
+
+#[test]
+fn code_can_be_found_where_an_agent_worked_without_git() {
+    let folder = Folder::new();
+    let user = folder.0.join("home");
+    let data = folder.0.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("settings.toml"), "find = false\n").unwrap();
+    let office = Office::open(user, data).unwrap();
+    let project = std::env::temp_dir().join(format!("港 船-{}", std::process::id()));
+    std::fs::create_dir(&project).unwrap();
+    let file = project.join("fare.rs");
+    std::fs::write(&file, "fn fare() {}").unwrap();
+    office
+        .index
+        .write(|c| {
+            c.execute("INSERT INTO agent(id, app, account, cwd) VALUES ('one','codex','dock',?1)", [project.to_string_lossy()])?;
+            Ok(())
+        })
+        .unwrap();
+    // Some builders place even their temporary files within a checkout.
+    let expected = scan::root_of(&project).unwrap_or_else(|| project.clone());
+    let roots = office.roots();
+    if expected == project {
+        assert_eq!(spoken::files(&office, "fare.rs", None, "").unwrap().len(), 1);
+    }
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(project).unwrap();
+    assert_eq!(roots, [expected]);
+}
+
+#[test]
+fn older_summaries_and_a_damaged_conversation_do_not_hide_other_work() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Codex]);
+    let home = harbour.user.join(".gemini/antigravity");
+    std::fs::create_dir_all(home.join("conversations")).unwrap();
+    let db = rusqlite::Connection::open(home.join("conversation_summaries.db")).unwrap();
+    db.execute_batch("CREATE TABLE conversation_summaries(conversation_id TEXT, title TEXT, workspace_uris TEXT)").unwrap();
+    db.execute("INSERT INTO conversation_summaries VALUES (?1, 'Old boats', ?2)", [GULL, r#"["file:///R:/%E6%B8%AF%20boats"]"#])
+        .unwrap();
+    drop(db);
+    std::fs::write(home.join("conversations/broken.db"), "incomplete").unwrap();
+    let data = folder.0.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let index = Index::open(&data).unwrap();
+    let homes = homes::find(&harbour.user, &[], &Settings::default());
+    let found = scan::pass(&index, &homes, &data.join("copies"), &Progress::default(), Which::All).unwrap();
+    assert_eq!(found.wrong.len(), 1);
+    assert!(found.wrong[0].contains("broken.db"));
+    let seen = Seen { index, homes, living: Living::new() };
+    assert_eq!(seen.agent(GULL)["agent"]["project"], "港 boats");
+    assert_eq!(seen.total("codex"), 3);
+}
+
+#[test]
+#[ignore = "large index, run separately"]
+fn ten_thousand_agents_are_paged() {
+    let folder = Folder::new();
+    let seen = look(&folder, &Harbour::make(&folder.0, when::now(), &[]), None);
+    assert_eq!(seen.agents()["total"], 0);
+    seen.index
+        .write(|c| {
+            c.execute_batch(
+                "WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n < 10000)
+                 INSERT INTO agent(id, app, account, started, updated) SELECT n,'codex','dock',n,n FROM ids",
+            )
+        })
+        .unwrap();
+    let last = AgentsAsked { offset: 9900, ..Default::default() };
+    let page = ask::agents(&seen.index, &seen.living, &last).unwrap();
+    assert_eq!(page["total"], 10000);
+    assert_eq!(page["ended"][99]["id"], "1");
+}
+
 /// Not a test: another program that `a_running_an_idle_and_an_ended_agent` starts, which holds a file open.
 #[test]
 #[ignore = "started by another test"]
