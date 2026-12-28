@@ -11,18 +11,20 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 getrandom = "0.3"
 memchr = "2"
 notify = { version = "8", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 rusqlite = { version = "0.44", features = ["blob", "bundled"] }
 rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["network", "system"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 toml = "1"
+toml_edit = "0.25"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Performance", "Win32_System_RestartManager", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_Performance", "Win32_System_RestartManager", "Win32_System_Threading"] }
 
 [profile.release]
 debug = 1

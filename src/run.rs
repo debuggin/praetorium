@@ -1,10 +1,11 @@
 //! Starting, finding the one that runs, and ending.
 
+use crate::network;
 use crate::office::Office;
 use crate::settings;
 use crate::web::{self, Site};
 use serde::{Deserialize, Serialize};
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -55,16 +56,8 @@ pub fn start(open: bool) -> Result<(), String> {
 }
 
 async fn serve(office: Arc<Office>, data: &Path, open: bool) -> Result<(), String> {
-    let on = |port| tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)));
-    let listener = match office.settings.port {
-        Some(port) => on(port).await.map_err(|e| format!("port {port}, which settings.toml names: {e}"))?,
-        // Another program may have the usual one.
-        None => match on(settings::PORT).await {
-            Ok(listener) => listener,
-            Err(_) => on(0).await.map_err(|e| e.to_string())?,
-        },
-    };
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let (door, network) = network::open(data, office.settings.port, office.settings.network, Ipv4Addr::UNSPECIFIED).await?;
+    let port = network.port;
     let stop = Arc::new(Notify::new());
     let secret = secret().map_err(|e| format!("no random number from the system: {e}"))?;
     let file = data.join("running.json");
@@ -73,12 +66,15 @@ async fn serve(office: Arc<Office>, data: &Path, open: bool) -> Result<(), Strin
     office.start();
     let url = format!("http://127.0.0.1:{port}");
     println!("Officina is at {url}\nCtrl+C or `officina stop` ends it.");
+    if let Some(wrong) = network.wrong() {
+        println!("Only this machine can reach it. {wrong}");
+    }
     if open {
         browse(&url);
     }
-    let site = web::site(Site { office, port, secret: secret.into(), stop: stop.clone() });
+    let site = web::site(Site { office, network, secret: secret.into(), stop: stop.clone() });
     let served = tokio::select! {
-        served = async { axum::serve(listener, site).await } => served.map_err(|e| e.to_string()),
+        served = async { axum::serve(door, site).await } => served.map_err(|e| e.to_string()),
         _ = tokio::signal::ctrl_c() => Ok(()),
         // The answer to the one who asked for it goes out first.
         _ = async { stop.notified().await; tokio::time::sleep(Duration::from_millis(100)).await } => Ok(()),
@@ -106,7 +102,7 @@ pub fn stop() -> Result<(), String> {
 }
 
 /// Writes a file that only this user may read. On Windows the folder of the user's own data already sees to that.
-fn keep(file: &Path, text: &[u8]) -> std::io::Result<()> {
+pub fn keep(file: &Path, text: &[u8]) -> std::io::Result<()> {
     let _ = std::fs::remove_file(file);
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);

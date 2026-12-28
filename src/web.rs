@@ -1,11 +1,14 @@
-//! The pages and what they ask, for this machine only.
+//! The pages and what they ask, for this machine, and for other devices that have the key.
 
 use crate::ask;
+use crate::network::{Ends, Network};
 use crate::office::Office;
+use crate::settings::Listen;
 use crate::spoken;
 use crate::tools::{Refusal, Tool, forma, pensum, tabula};
 use crate::when;
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::connect_info::IntoMakeServiceWithConnectInfo;
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -28,16 +31,18 @@ struct Pages;
 #[derive(Clone)]
 pub struct Site {
     pub office: Arc<Office>,
-    pub port: u16,
+    pub network: Arc<Network>,
     /// Who knows it may end the program: it stands in a file that only this user can read.
     pub secret: Arc<str>,
     pub stop: Arc<Notify>,
 }
 
-pub fn site(site: Site) -> Router {
+pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
     Router::new()
         .route("/api/hello", get(|| async { Json(json!({"officina": env!("CARGO_PKG_VERSION")})) }))
         .route("/api/stop", post(stop))
+        .route("/api/network", get(network).post(listen))
+        .route("/api/network/forget", post(forget))
         .route("/api/news", get(news))
         .route("/api/state", get(state))
         .route("/api/tasks", get(tasks))
@@ -62,24 +67,65 @@ pub fn site(site: Site) -> Router {
         .route("/api/search/{what}", get(search))
         .route("/api/spoken/{what}", get(speaks))
         .fallback(page)
-        .layer(middleware::from_fn_with_state(site.clone(), only_from_here))
+        .layer(middleware::from_fn_with_state(site.clone(), only_who_may))
         .with_state(site)
+        .into_make_service_with_connect_info::<Ends>()
 }
 
+/// What only the machine itself may ask, and the only things that change anything.
+const OWN: [&str; 3] = ["/api/stop", "/api/network", "/api/network/forget"];
+
 /// Another site that a browser shows can send requests here too, also under a name that leads to this machine. Those
-/// carry a foreign Host or Origin and are refused.
-async fn only_from_here(State(site): State<Site>, request: Request, next: Next) -> Response {
-    let own = [format!("127.0.0.1:{}", site.port), format!("localhost:{}", site.port)];
+/// carry a foreign Host or Origin and are refused. Another device is let in with the key: from the link, once, and from
+/// then on by the cookie it was given for it.
+async fn only_who_may(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>, request: Request, next: Next) -> Response {
+    let port = site.network.port;
+    let own = if ends.here() {
+        vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")]
+    } else {
+        let name = sysinfo::System::host_name().unwrap_or_default().to_lowercase();
+        vec![ends.at.to_string(), format!("{name}:{port}"), format!("{name}.local:{port}")]
+    };
+    let path = request.uri().path();
     let headers = request.headers();
-    let text = |name| headers.get(name).map(|value: &header::HeaderValue| value.to_str().unwrap_or("?").to_string());
+    let text = |name| headers.get(name).map(|value: &header::HeaderValue| value.to_str().unwrap_or("?").to_lowercase());
     let host_fits = text(header::HOST).is_some_and(|host| own.contains(&host));
     let origin_fits = text(header::ORIGIN).is_none_or(|origin| own.iter().any(|own| origin == format!("http://{own}")));
-    let site_fits = headers.get("sec-fetch-site").is_none_or(|from| from == "same-origin" || from == "none")
-        || !request.uri().path().starts_with("/api/");
+    let site_fits =
+        headers.get("sec-fetch-site").is_none_or(|from| from == "same-origin" || from == "none") || !path.starts_with("/api/");
     if !(host_fits && origin_fits && site_fits) {
-        return (StatusCode::FORBIDDEN, "Officina answers only its own pages on this machine.").into_response();
+        return (StatusCode::FORBIDDEN, "Officina answers only its own pages.").into_response();
     }
-    if !matches!(*request.method(), Method::GET | Method::HEAD) && request.uri().path() != "/api/stop" {
+    if !ends.here() {
+        // A cookie belongs to a host with all its ports, and another officina may run there.
+        let cookie = format!("officina-{port}");
+        let cookies = headers.get_all(header::COOKIE).iter().filter_map(|value| value.to_str().ok());
+        let known = cookies
+            .flat_map(|all| all.split(';'))
+            .filter_map(|one| one.trim().split_once('='))
+            .any(|(name, value)| name == cookie && site.network.opens(value));
+        let given = request.uri().query().unwrap_or_default().split('&').find_map(|part| part.strip_prefix("key="));
+        if path == "/"
+            && let Some(key) = given
+            && (known || site.network.opens(key))
+        {
+            let mut response =
+                (StatusCode::SEE_OTHER, [(header::LOCATION, "/"), (header::CACHE_CONTROL, "no-store")]).into_response();
+            if site.network.opens(key)
+                && let Ok(kept) = format!("{cookie}={key}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax").parse()
+            {
+                response.headers_mut().insert(header::SET_COOKIE, kept);
+            }
+            return response;
+        }
+        if !known {
+            return (StatusCode::FORBIDDEN, "Scan the QR code that Officina shows on its own machine.").into_response();
+        }
+        if OWN.contains(&path) {
+            return (StatusCode::FORBIDDEN, "Only Officina's own machine can do this.").into_response();
+        }
+    }
+    if !matches!(*request.method(), Method::GET | Method::HEAD) && !OWN.contains(&path) {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
     let mut response = next.run(request).await;
@@ -119,6 +165,36 @@ async fn stop(State(site): State<Site>, headers: HeaderMap) -> StatusCode {
     }
     site.stop.notify_one();
     StatusCode::OK
+}
+
+async fn network(State(site): State<Site>) -> Answer {
+    let network = site.network.clone();
+    aside(site, move |_| Ok(network.told())).await
+}
+
+#[derive(Deserialize)]
+struct Set {
+    listen: Listen,
+}
+
+async fn listen(State(site): State<Site>, Json(asked): Json<Set>) -> Answer {
+    let network = site.network.clone();
+    aside(site, move |office| {
+        network.set(asked.listen);
+        office.tell("network");
+        Ok(network.told())
+    })
+    .await
+}
+
+async fn forget(State(site): State<Site>) -> Answer {
+    let network = site.network.clone();
+    aside(site, move |office| {
+        network.forget().map_err(|why| Wrong(StatusCode::INTERNAL_SERVER_ERROR, why))?;
+        office.tell("network");
+        Ok(network.told())
+    })
+    .await
 }
 
 /// Tells a page what changed, for as long as it is open.

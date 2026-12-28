@@ -95,7 +95,7 @@ impl Office {
         std::thread::spawn(move || office.follow_tools());
     }
 
-    fn tell(&self, what: &'static str) {
+    pub fn tell(&self, what: &'static str) {
         // Nobody may be listening.
         let _ = self.news.send(what);
     }

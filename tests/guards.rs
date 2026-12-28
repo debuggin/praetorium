@@ -1,33 +1,15 @@
-//! The pages answer this machine's own browser only, and take no writing request.
+//! The pages answer this machine's own browser and devices with the key only, and take no writing request.
 
-mod harbour;
+mod served;
 
-use officina::office::Office;
-use officina::web::{Site, site};
-use std::io::{Read, Write};
+use served::{Served, ask};
 use std::path::Path;
-use std::sync::Arc;
-
-fn ask(port: u16, request: &str, headers: &[(&str, &str)]) -> (u16, String) {
-    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-    let headers: String = headers.iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
-    write!(stream, "{request} HTTP/1.1\r\n{headers}Content-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer).unwrap();
-    (answer.split(' ').nth(1).unwrap().parse().unwrap(), answer)
-}
 
 #[test]
 fn only_its_own_pages_are_answered() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("guards-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("settings.toml"), "find = false").unwrap();
-    let office = Office::open(folder.clone(), folder.clone()).unwrap();
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let stop = Arc::new(tokio::sync::Notify::new());
-    runtime.spawn(async move { axum::serve(listener, site(Site { office, port, secret: "known".into(), stop })).await });
+    let served = Served::new(&folder, 0);
+    let port = served.port;
 
     let own = format!("127.0.0.1:{port}");
     let own_page = format!("http://{own}");
@@ -48,7 +30,7 @@ fn only_its_own_pages_are_answered() {
     let page = page.to_lowercase();
     assert!(page.contains("content-security-policy: default-src 'self'") && !page.contains("access-control-allow-origin"));
     assert_eq!(ask(port, "GET /api/tasks", &[("Host", &own)]).0, 200, "without any tool and any home it answers all the same");
-    drop(runtime);
+    drop(served);
     let _ = std::fs::remove_dir_all(folder);
 }
 
