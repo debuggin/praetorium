@@ -267,7 +267,7 @@ impl Watch {
         started.is_some_and(|started| started as i64 * 1000 <= at + 2000)
     }
 
-    /// All agents that live, by their ids. Who started them is noted in the index, since only a running program tells.
+    /// All agents that live, by their ids. Keep who started them while their programs can still tell us.
     pub fn living(&mut self, index: &Index, homes: &[Home]) -> Result<Living, String> {
         let mut living = Living::new();
         let mut programs: Vec<(u32, String)> = Vec::new();

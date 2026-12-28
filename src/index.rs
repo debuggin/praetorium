@@ -38,8 +38,6 @@ CREATE TABLE told(child TEXT, agent TEXT, since INTEGER, until INTEGER, PRIMARY 
 -- The calls by which an agent started one of its own subagents, and those that had handed in their answer.
 CREATE TABLE spawn(id TEXT PRIMARY KEY, agent TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE handed(child TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
--- What a running program's environment said about who started it.
-CREATE TABLE started_by(child TEXT PRIMARY KEY, parent TEXT NOT NULL) WITHOUT ROWID;
 -- The answers of models whose tokens are counted, by their own ids, so that one that stands in several records counts once;
 -- and the tokens of each agent and model in every five minutes.
 CREATE TABLE counted(id TEXT PRIMARY KEY, output INTEGER NOT NULL) WITHOUT ROWID;
@@ -48,9 +46,10 @@ CREATE TABLE used(at INTEGER, agent TEXT, model TEXT, fresh INTEGER NOT NULL, ca
 CREATE TABLE linked(id TEXT PRIMARY KEY, stamp TEXT NOT NULL, links TEXT NOT NULL) WITHOUT ROWID;
 ";
 
-/// What the apps have told when they were asked stands in no record, so it is no part of the index: it has a file of its own,
-/// `accounts.db`, that stays when the index is made anew.
+/// What only running programs can tell us stays in `accounts.db` when the index is made anew.
 const ACCOUNTS: &str = "
+-- Who started an agent, from the process tree or its environment.
+CREATE TABLE IF NOT EXISTS apps.started_by(child TEXT PRIMARY KEY, parent TEXT NOT NULL) WITHOUT ROWID;
 -- What an app last said of the limits of an account.
 CREATE TABLE IF NOT EXISTS apps.allowance(app TEXT, account TEXT, name TEXT, minutes INTEGER, used REAL NOT NULL, until INTEGER,
     plan TEXT, at INTEGER NOT NULL, about TEXT, PRIMARY KEY(app, account, name, minutes)) WITHOUT ROWID;
@@ -215,7 +214,7 @@ fn attach(c: &Connection, index: &Path) -> Result<()> {
     c.execute("ATTACH ?1 AS apps", [index.with_file_name("accounts.db").to_string_lossy()]).map(drop)
 }
 
-fn open_accounts(writer: &Connection, file: &Path) -> Result<()> {
+fn open_accounts(writer: &Connection, file: &Path, version: i64) -> Result<()> {
     attach(writer, file)?;
     writer.execute_batch(&format!("PRAGMA apps.journal_mode=WAL; {ACCOUNTS}"))?;
     let changes = writer.unchecked_transaction()?;
@@ -224,7 +223,11 @@ fn open_accounts(writer: &Connection, file: &Path) -> Result<()> {
     if older {
         changes.execute_batch("ALTER TABLE apps.called ADD COLUMN wrong TEXT")?;
     }
-    for (table, columns) in [("allowance", ""), ("called", "(app, account, at, name)")] {
+    for (table, columns) in [("started_by", ""), ("allowance", ""), ("called", "(app, account, at, name)")] {
+        // Before version 6 the account columns varied. started_by has always had the same two.
+        if version < 6 && table != "started_by" {
+            continue;
+        }
         let there = "SELECT count(*) > 0 FROM main.sqlite_master WHERE type = 'table' AND name = ?1";
         if changes.query_row(there, [table], |r| r.get(0))? {
             changes.execute_batch(&format!(
@@ -249,11 +252,10 @@ impl Index {
         let version = |c: &Connection| c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0));
         let mut writer = Connection::open(&file)?;
         let previous = version(&writer);
-        // Some indexes of version 6 still hold the accounts. Keep them before rebuilding the agent records.
-        if previous == Ok(6) {
-            open_accounts(&writer, &file)?;
-        }
-        if previous.map_or(true, |v| v != VERSION && v != 0) {
+        if !matches!(previous, Ok(0 | VERSION)) {
+            if let Ok(v) = previous {
+                open_accounts(&writer, &file, v)?;
+            }
             drop(writer);
             for end in ["", "-wal", "-shm"] {
                 let _ = std::fs::remove_file(folder.join(format!("index.db{end}")));
@@ -264,7 +266,7 @@ impl Index {
         if version(&writer)? == 0 {
             writer.execute_batch(&format!("BEGIN; {TABLES} PRAGMA user_version={VERSION}; COMMIT;"))?;
         }
-        open_accounts(&writer, &file)?;
+        open_accounts(&writer, &file, VERSION)?;
         Ok(Self { file, writer: Mutex::new(writer), readers: Mutex::default(), kin: Mutex::default() })
     }
 
