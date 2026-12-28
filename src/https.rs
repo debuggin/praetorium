@@ -66,7 +66,13 @@ fn read(path: &Path, what: &str) -> Result<Vec<u8>, String> {
     if path.as_os_str().is_empty() {
         return Err(format!("Give the {what} file in settings.toml."));
     }
-    std::fs::read(path).map_err(|e| match e.kind() {
+    // Keep host paths separate from the image's own files.
+    let file = if std::env::var_os("OFFICINA_CONTAINER").is_some() {
+        Path::new("/run/officina-https").join(path.strip_prefix("/").map_err(|_| "Give an absolute Linux path.")?)
+    } else {
+        path.to_owned()
+    };
+    std::fs::read(file).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => format!("The {what} file is missing."),
         _ => format!("Cannot read the {what} file. {e}"),
     })

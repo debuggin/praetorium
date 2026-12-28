@@ -42,6 +42,29 @@ case $os in
   *) exit 2 ;;
 esac
 
+# Read the settings in the named volume as the same user. A bind of a single file would keep the old
+# certificate after a renewal by rename, so mount its folder read-only, away from the image's own paths.
+folders=
+if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
+  read_settings=$(docker run -d --network none --name "$NAME-settings" --user "${user:-1000:1000}" \
+    -v "$VOLUME:/data:ro" "$IMAGE" docker-https)
+  result=$(docker wait "$read_settings")
+  folders=$(docker logs "$read_settings")
+  docker rm "$read_settings" >/dev/null
+  [ "$result" = 0 ] || exit 2
+fi
+while IFS= read -r dir; do
+  [ -n "$dir" ] || continue
+  [ "$os" = Linux ] || { echo "HTTPS files need a Linux Docker host." >&2; exit 2; }
+  [ -d "$dir" ] || continue
+  case $(stat -f -c %T -- "$dir") in
+    v9fs|9p|drvfs|'') echo "Keep the certificate and key on the Linux filesystem." >&2; exit 2 ;;
+  esac
+  set -- "$@" --mount "type=bind,src=$dir,dst=/run/officina-https$dir,readonly,bind-recursive=disabled"
+done <<EOF
+$folders
+EOF
+
 # Engine can share the host's loopback, including the tools on it. On a bridge, forward loopback and the LAN
 # to separate listeners so that only the former can change settings, even if Docker gives both the same source IP.
 if [ "${OFFICINA_PUBLISH+set}" ]; then
@@ -92,5 +115,5 @@ for dir in "$ROOT"/.claude* "$ROOT"/.config/claude "$ROOT"/.codex* "$ROOT"/.gemi
   set -- "$@" --mount "type=bind,src=$dir,dst=/records/${dir#"$ROOT"/},readonly"
 done
 docker run "$@" -e "OFFICINA_CONTAINER=$system" "$IMAGE"
-echo "Open http://127.0.0.1:$PORT"
+if [ -z "$folders" ]; then echo "Open http://127.0.0.1:$PORT"; fi
 echo "Follow the log with docker logs -f $NAME"

@@ -201,9 +201,23 @@ With **All** it listens on all addresses of the machine and shows a QR code: sca
 so. **Forget all devices** makes a new key and shuts out all that have the old one. Only the machine itself can switch, and
 the setting is kept in `settings.toml` as `network`.
 
-Without the key nobody sees anything. The connection is not encrypted, though, so choose All only in a network that you
+Without the key nobody sees anything. By default the connection is unencrypted, so choose All only in a network that you
 trust. On Windows the firewall asks the first time whether others may reach officina: allow it for the kind of network that
 you are in. If it was refused once, Windows does not ask again, and the rule has to be changed in its firewall settings.
+
+### Your own domain and certificate
+
+Put these three lines at the top of `settings.toml` and restart Officina. Use a PEM chain, leaf first, and its unencrypted key.
+
+```toml
+domain = "officina.example.net"
+certificate = "/srv/officina-tls/fullchain.pem"
+key = "/srv/officina-tls/key.pem"
+```
+
+Point the name at 127.0.0.1 on this machine and at its LAN address on other devices. With **All**, scan the new QR code.
+Other devices now need HTTPS. Local HTTP still works. For Docker, edit `/data/officina/settings.toml` on the volume and
+recreate the container with `deploy/run.sh`. It mounts the files' dedicated Linux folders read-only. Renewals need no restart.
 
 ## Look at it without data of your own
 

@@ -12,6 +12,7 @@ fn main() -> std::process::ExitCode {
         ["--open"] => run::start(run::Open::Browser),
         ["board", name] => run::start(run::Open::Board(name.into())),
         ["stop"] => run::stop(),
+        ["docker-https"] if std::env::var_os("OFFICINA_CONTAINER").is_some() => docker_https(),
         _ => Err(USAGE.to_string()),
     };
     match done {
@@ -21,4 +22,26 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// Let run.sh ask the same TOML reader which folders to mount from the Docker host.
+fn docker_https() -> Result<(), String> {
+    let data = std::env::var_os(officina::settings::DATA).ok_or("No Docker data folder")?;
+    let settings = officina::settings::Settings::read(std::path::Path::new(&data))?;
+    let mut previous = None;
+    for file in [settings.certificate, settings.key].into_iter().flatten() {
+        let Some(dir) = file.parent() else { continue };
+        if !dir.is_absolute()
+            || dir.parent().is_none()
+            || dir.to_string_lossy().contains([',', '\n', '\r', '"'])
+            || dir.components().any(|part| part == std::path::Component::ParentDir)
+        {
+            return Err("Give the certificate and key absolute paths in their own Linux folder.".into());
+        }
+        if previous.as_deref() != Some(dir) {
+            previous = Some(dir.to_owned());
+            println!("{}", dir.display());
+        }
+    }
+    Ok(())
 }
