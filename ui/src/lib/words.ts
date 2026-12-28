@@ -26,7 +26,9 @@ export const asked = (args: string) =>
 export const step = (doing: { text: string }) => line(doing.text.replace(/^\s*cd\s+("[^"]*"|'[^']*'|\S+?)\s*(&&|;|\n)\s*/, ''))
 
 export function lasting(ms: number | null) {
-  if (ms === null || ms < 0) return ''
+  if (ms === null) return ''
+  // It began after the page last looked at its clock.
+  if (ms < 0) return 'a moment'
   if (ms < 1000) return `${ms} ms`
   const seconds = Math.round(ms / 1000)
   if (seconds < 60) return `${seconds} s`
