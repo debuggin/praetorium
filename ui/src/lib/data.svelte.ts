@@ -1,0 +1,176 @@
+// What the program told, kept while the page is open, and fetched again when it says that something changed.
+
+export type Item = {
+  id: string
+  project: string
+  kind: string
+  state: string
+  priority: number | null
+  title: string
+  holder: string | null
+  waits: string[]
+  place: string | null
+  needs: string[]
+  memories: string[]
+  created: number | null
+  states: [number, string][]
+}
+export type Memory = { id: string; place: string; text: string; near: number | null }
+export type Agent = {
+  id: string
+  app: string
+  account: string
+  sub: boolean
+  parent: string | null
+  name: string | null
+  role: string | null
+  model: string | null
+  project: string | null
+  cwd: string | null
+  prompt: string | null
+  latest: string | null
+  started: number | null
+  updated: number | null
+  state: 'running' | 'idle' | 'ended' | 'unknown'
+  why: string
+  calls: number
+  children: number
+  ended: number
+}
+export type Call = {
+  n: number
+  at: number
+  took: number | null
+  outcome: 'open' | 'answered' | 'failed'
+  tool: string
+  name: string
+  agent: string
+  app: string
+  model: string | null
+  by: string | null
+  account: string | null
+  project: string | null
+  sub: boolean | null
+  args: string
+  answer: string | null
+}
+export type Home = { app: string; path: string; account: string }
+export type State = {
+  tools: { name: string; url: string | null }[]
+  homes: Home[]
+  reading: { done: number; total: number }
+  ready: number
+  wrong: string[]
+  data: string
+}
+export type Mark = [at: number, tool: string, state: number]
+
+export async function get<T>(path: string, query: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
+  const given = Object.entries(query).filter(([, value]) => value !== '' && value !== null && value !== undefined)
+  const words = new URLSearchParams(given.map(([name, value]) => [name, String(value)]))
+  const answer = await fetch(`/api/${path}${given.length ? `?${words}` : ''}`, { signal }).catch((e) => {
+    if (e.name === 'AbortError') throw e
+    throw new Error('Officina does not run any more. Start it again and reload this page.')
+  })
+  const body = await answer.json().catch(() => ({ error: `Officina answered ${answer.status}.` }))
+  if (!answer.ok) throw new Error(body.error)
+  return body
+}
+
+class Data {
+  state = $state.raw<State | null>(null)
+  tasks = $state.raw<Item[]>([])
+  projects = $state.raw<string[]>([])
+  tasksAway = $state<string | null>(null)
+  unread = $state(0)
+  memories = $state.raw<Memory[]>([])
+  links = $state.raw<Record<string, string[]>>({})
+  memoriesAway = $state<string | null>(null)
+  live = $state.raw<Agent[]>([])
+  homes = $state.raw<{ app: string; account: string; agents: number }[]>([])
+  marks = $state.raw<Mark[]>([])
+  gone = $state(false)
+  /** Goes up when there are new calls or agents, for the views that ask for pages of them. */
+  calls = $state(0)
+  agents = $state(0)
+
+  byId = $derived(new Map(this.tasks.map((item) => [item.id, item])))
+  held = $derived(gather(this.tasks, (item) => (item.place ? [item.place] : [])))
+  after = $derived(gather(this.tasks, (item) => item.needs))
+  resting = $derived(gather(this.tasks, (item) => item.memories))
+  memoryById = $derived(new Map(this.memories.map((memory) => [memory.id, memory])))
+  liveById = $derived(new Map(this.live.map((agent) => [agent.id, agent])))
+
+  follow() {
+    this.refresh('all')
+    const news = new EventSource('/api/news')
+    const due = new Set<string>()
+    let timer = 0
+    news.onmessage = (message) => {
+      due.add(message.data)
+      // Several pieces of news within a moment are one refresh.
+      timer ||= window.setTimeout(() => {
+        timer = 0
+        for (const what of due) this.refresh(what)
+        due.clear()
+      }, 250)
+    }
+    news.onopen = () => {
+      if (this.gone) this.refresh('all')
+      this.gone = false
+    }
+    news.onerror = () => (this.gone = true)
+    setInterval(() => this.state?.reading.total && this.refresh('state'), 1000)
+  }
+
+  async refresh(what: string) {
+    const all = what === 'all'
+    const quiet = (e: unknown) => console.warn(e)
+    get<State>('state').then((state) => (this.state = state), quiet)
+    if (all || what === 'tasks') {
+      get<{ away: string | null; projects: string[]; items: Item[]; unread: number }>('tasks').then((tasks) => {
+        this.tasksAway = tasks.away
+        this.projects = tasks.projects
+        this.tasks = tasks.items
+        this.unread = tasks.unread
+      }, quiet)
+    }
+    if (all || what === 'memories') {
+      get<{ away: string | null; all: Memory[]; links: Record<string, string[]> }>('memories').then((memories) => {
+        this.memoriesAway = memories.away
+        this.memories = memories.all
+        this.links = memories.links
+      }, quiet)
+    }
+    if (all || what === 'agents' || what === 'calls') {
+      get<{ live: Agent[]; homes: Data['homes'] }>('agents').then((agents) => {
+        this.live = agents.live
+        this.homes = agents.homes
+        this.agents++
+      }, quiet)
+      get<Mark[]>('strip', { hours: 24 * 90 }).then((marks) => {
+        this.marks = marks
+        this.calls++
+      }, quiet)
+    }
+  }
+}
+
+function gather<T extends { id: string }>(all: T[], to: (one: T) => string[]) {
+  const found = new Map<string, T[]>()
+  for (const one of all) for (const id of to(one)) found.set(id, [...(found.get(id) ?? []), one])
+  return found
+}
+
+export const data = new Data()
+
+export const finished = (item: { state: string }) => item.state === 'completed' || item.state === 'closed'
+/** An item as the board and the graphs colour it: what waits is open, but cannot start. */
+export const stage = (item: { state: string; waits: string[] }) =>
+  item.state === 'open' && item.waits.length ? 'waiting' : item.state
+
+/** The id of the agent that holds an item: the last part of its author, for a subagent the last two. */
+export function holderOf(item: Item): string | null {
+  const parts = item.holder?.split(' since ')[0].split('/')
+  return parts && parts.length > 2 ? parts.slice(2).join('/') : null
+}

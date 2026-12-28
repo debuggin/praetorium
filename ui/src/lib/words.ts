@@ -1,0 +1,39 @@
+// How times, sizes and names are said.
+
+const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+const full = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'medium' })
+const numbers = new Intl.NumberFormat('en-GB')
+
+export const count = (n: number) => numbers.format(n)
+export const many = (n: number, one: string, more = `${one}s`) => `${count(n)} ${n === 1 ? one : more}`
+export const dayOf = (at: number) => day.format(at)
+export const timeOf = (at: number) => clock.format(at)
+export const whole = (at: number) => full.format(at)
+
+/** Today by the clock, before that by the day. */
+export function when(at: number | null, now = Date.now()) {
+  if (!at) return 'time unknown'
+  return new Date(at).toDateString() === new Date(now).toDateString() ? timeOf(at) : `${dayOf(at)}, ${timeOf(at)}`
+}
+
+export function lasting(ms: number | null) {
+  if (ms === null || ms < 0) return ''
+  if (ms < 1000) return `${ms} ms`
+  const seconds = Math.round(ms / 1000)
+  if (seconds < 60) return `${seconds} s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  return hours < 48 ? `${hours} h ${minutes % 60} min` : `${Math.floor(hours / 24)} days`
+}
+
+export const apps: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' }
+export const app = (key: string) => apps[key] ?? key
+/** The account, unless it is the one an app has by itself. */
+export const account = (key: string, name: string | null) => (!name || name === key ? app(key) : `${app(key)}, ${name}`)
+export const model = (name: string | null) => name ?? 'model unknown'
+export const priorities = ['Broken or blocked now', 'Its stage needs it', 'Missed every day', 'Better with it', 'Hardly matters']
+
+/** Which kind of thing an id names. */
+export const isMemory = (id: string) => /^t-[a-z0-9]{4,}$/.test(id)

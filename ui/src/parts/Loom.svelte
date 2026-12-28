@@ -1,0 +1,79 @@
+<script lang="ts">
+  // The last hours of calls: a line for each tool, a knot for each call, hot when it is fresh. It stands above every view.
+  import { data } from '../lib/data.svelte.ts'
+  import { cooled } from '../lib/heat.ts'
+  import { go, to } from '../lib/route.svelte.ts'
+  import { many, timeOf } from '../lib/words.ts'
+
+  const HOURS = 12
+  const tools = ['pensum', 'tabula', 'forma']
+  let { marks = data.marks }: { marks?: typeof data.marks } = $props()
+  let width = $state(0)
+  let now = $state(Date.now())
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), 15_000)
+    return () => clearInterval(timer)
+  })
+  $effect(() => void (marks, (now = Date.now())))
+  const L = 50
+  const since = $derived(now - HOURS * 3_600_000)
+  const recent = $derived(marks.filter(([at]) => at >= since))
+  const x = (at: number) => L + ((at - since) / (now - since)) * (width - L - 6)
+  const path = (tool: string, heat: string) =>
+    recent.filter(([at, own, state]) => own === tool && (state === 2 ? 'red' : cooled(now - at)) === heat).map(([at]) => `M${x(at).toFixed(1)} -4v8`).join('')
+
+  // A call that has just come in runs along its line once.
+  let run = $state<{ key: number; lane: number } | null>(null)
+  let newest = 0
+  $effect(() => {
+    const last = marks.at(-1)
+    if (!last) return
+    if (newest && last[0] > newest) run = { key: last[0], lane: tools.indexOf(last[1]) }
+    newest = last[0]
+  })
+
+  function open(event: MouseEvent) {
+    const area = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const at = since + ((event.clientX - area.left - L) / (width - L)) * (now - since)
+    const half = 15 * 60_000
+    go(to('history', '', { since: String(Math.round(at - half)), until: String(Math.round(at + half)) }))
+  }
+</script>
+
+<button class="loom" bind:clientWidth={width} onclick={open} title="Calls to the three tools since {timeOf(since)}. A click opens that half hour in the history." aria-label="{many(recent.length, 'call')} in the last {HOURS} hours, open the history">
+  <svg {width} height="42" aria-hidden="true">
+    {#each tools as tool, lane (tool)}
+      <g transform="translate(0 {7 + lane * 14})">
+        <text x="0" y="4">{tool}</text>
+        <path d="M{L} 0H{width - 6}" stroke="var(--line-strong)" />
+        {#each ['ash', 'warm', 'ember'] as heat (heat)}<path d={path(tool, heat)} stroke="var(--{heat})" stroke-width="1.500" />{/each}
+        <!-- A call that failed is a cross, not only red. -->
+        {#each recent.filter(([, own, state]) => own === tool && state === 2) as [at], n (n)}<path d="M{x(at) - 3} -3l6 6m0-6l-6 6" stroke="var(--red)" stroke-width="1.500" />{/each}
+        {#if run?.lane === lane}{#key run.key}<circle class="run" cx={L} r="3" fill="var(--ember)" style:--to="{width - L - 6}px" />{/key}{/if}
+      </g>
+    {/each}
+  </svg>
+</button>
+
+<style>
+  .loom {
+    flex: 1 1 300px;
+    min-width: 160px;
+    height: 42px;
+  }
+  text {
+    font-size: 11px;
+  }
+  .run {
+    animation: run 0.9s ease-in forwards;
+  }
+  @keyframes run {
+    85% {
+      opacity: 1;
+    }
+    to {
+      transform: translateX(var(--to));
+      opacity: 0;
+    }
+  }
+</style>

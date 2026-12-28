@@ -1,0 +1,234 @@
+/* The whole look stands here; nothing else names a colour.
+   Colour is heat: ember is what is live now, it cools to warm and then to ash. Steel is what waits or is linked.
+   Red is failure alone. Every state also has a shape, drawn in parts/Glyph.svelte. */
+:root {
+  color-scheme: dark;
+  --ground: #0b0b0c;
+  --well: #101012;
+  --card: #151517;
+  --raised: #1e1e21;
+  --line: #29292d;
+  --lamp: #3d3d42;
+  --line-strong: #46464c;
+  --ink: #f1efec;
+  --ink-2: #b4b2af;
+  --ink-3: #8d8b89;
+  --ember: #ff7a2f;
+  --warm: #b5673e;
+  --ash: #6d6c6b;
+  --steel: #93abc6;
+  --red: #f2554d;
+  --on-ember: #1c0c02;
+  --radius: 18px;
+  --radius-in: 10px;
+  --sans: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --mono: 'Commit Mono', ui-monospace, monospace;
+}
+[data-theme='light'] {
+  color-scheme: light;
+  --ground: #efece5;
+  --well: #f5f3ed;
+  --card: #fbfaf6;
+  --raised: #ebe7de;
+  --line: #dcd7cb;
+  --lamp: #ffffff;
+  --line-strong: #b9b3a5;
+  --ink: #23211d;
+  --ink-2: #55514a;
+  --ink-3: #6f6a61;
+  --ember: #cf4a08;
+  --warm: #a8694a;
+  --ash: #98928a;
+  --steel: #41658c;
+  --red: #b51f2b;
+  --on-ember: #ffffff;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 14px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+  font-weight: inherit;
+}
+h1 {
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+h2 {
+  font-size: 14px;
+  font-weight: 500;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+  cursor: pointer;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+:focus-visible {
+  outline: 2px solid var(--steel);
+  outline-offset: 2px;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top-color: var(--lamp);
+  border-radius: var(--radius);
+}
+.card > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  margin-bottom: 10px;
+}
+.push {
+  margin-left: auto;
+}
+.id,
+.code {
+  font-family: var(--mono);
+  font-size: 0.87em;
+}
+.id {
+  color: var(--ink-3);
+}
+.quiet {
+  color: var(--ink-3);
+}
+.small {
+  font-size: 12.5px;
+}
+/* The one large number of a card, and the quiet words under it. */
+.number {
+  font-size: 56px;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.pill:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.pill[aria-pressed='true'],
+.pill.on {
+  background: var(--raised);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.pill.tight {
+  height: 26px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+.field {
+  height: 32px;
+  min-width: 0;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--well);
+}
+.field::placeholder {
+  color: var(--ink-3);
+}
+select.field {
+  padding-right: 8px;
+}
+select.field option {
+  background: var(--card);
+  color: var(--ink);
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* A row of a list, the same in every list. */
+.row:hover {
+  background: var(--raised);
+}
+.row[aria-current] {
+  background: var(--raised);
+  box-shadow: inset 2px 0 var(--ember);
+}
+.scroll {
+  overflow: auto;
+  min-height: 0;
+}
+.empty {
+  max-width: 62ch;
+  padding: 24px 18px;
+  color: var(--ink-2);
+}
+/* Text that was written elsewhere stands in a well. */
+.said {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-in);
+  background: var(--well);
+}
+svg text {
+  fill: var(--ink-3);
+  font-size: 11.5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

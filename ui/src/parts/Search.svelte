@@ -1,0 +1,150 @@
+<script lang="ts">
+  // One box over everything. Each kind answers by itself, so that a slow one holds up no other.
+  import { get, stage, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
+  import { go, to } from '../lib/route.svelte.ts'
+  import { app, when } from '../lib/words.ts'
+  import Chip from './Chip.svelte'
+  import Icon from './Icon.svelte'
+
+  let { close }: { close: () => void } = $props()
+  type Row = { key: string; href: string; id: string; title: string; note: string; state?: string }
+  type Part = { name: string; rows: Row[]; wrong?: string; busy: boolean }
+
+  let q = $state('')
+  let at = $state(0)
+  let parts = $state<Record<string, Part>>({})
+  let dialog: HTMLDialogElement
+  $effect(() => dialog.showModal())
+
+  const line = (text: string | null) => (text ?? '').replace(/\s+/g, ' ')
+  const kinds: Record<string, [string, (all: never[]) => Row[]]> = {
+    tasks: ['Tasks', (all: Item[]) => all.map((i) => ({ key: i.id, href: to('tasks', i.id, { project: i.project }), id: i.id, title: i.title, note: i.project, state: stage(i) }))],
+    memories: ['Memories', (all: Memory[]) => all.map((m) => ({ key: m.id, href: to('memories', m.id), id: m.id, title: line(m.text), note: m.place }))],
+    agents: ['Agents', (all: Agent[]) => all.map((a) => ({ key: a.id, href: to('agents', a.id), id: a.id.slice(0, 8), title: line(a.name ?? a.prompt), note: app(a.app), state: a.state }))],
+    calls: ['Calls', (all: Call[]) => all.map((c) => ({ key: String(c.n), href: to('history', String(c.n), { q }), id: `${c.tool}.${c.name}`, title: line(c.args), note: when(c.at) }))],
+  }
+
+  $effect(() => {
+    const asked = q.trim()
+    at = 0
+    if (asked.length < 2) return void (parts = {})
+    const stop = new AbortController()
+    const timer = setTimeout(() => {
+      for (const [kind, [name, rows]] of Object.entries(kinds)) {
+        parts[kind] = { name, rows: parts[kind]?.rows ?? [], busy: true }
+        get<never[]>(`search/${kind}`, { q: asked }, stop.signal).then(
+          (found) => (parts[kind] = { name, rows: rows(found), busy: false }),
+          (e) => stop.signal.aborted || (parts[kind] = { name, rows: [], wrong: e.message, busy: false }),
+        )
+      }
+    }, 160)
+    return () => (clearTimeout(timer), stop.abort())
+  })
+  const shown = $derived(Object.keys(kinds).map((kind) => parts[kind]).filter(Boolean))
+  const rows = $derived([
+    ...shown.flatMap((part) => part.rows),
+    ...(q.trim().length > 1 ? [{ key: 'code', href: to('code', '', { pattern: q.trim() }), id: 'code', title: `Search the code for "${q.trim()}"`, note: '' }] : []),
+  ])
+  function open(row: Row) {
+    close()
+    go(row.href)
+  }
+  function key(event: KeyboardEvent) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      at = (at + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % Math.max(1, rows.length)
+      queueMicrotask(() => dialog.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }))
+    } else if (event.key === 'Enter' && rows[at]) open(rows[at])
+  }
+</script>
+
+{#snippet found(row: Row)}
+  <button class="row" role="option" aria-selected={rows[at]?.key === row.key} onclick={() => open(row)} tabindex="-1">
+    <span class="id cut">{row.id}</span><span class="cut title">{row.title}</span>
+    {#if row.state}<Chip state={row.state} />{/if}<span class="quiet small">{row.note}</span>
+  </button>
+{/snippet}
+
+<dialog bind:this={dialog} onclose={close} onclick={(event) => event.target === dialog && close()} aria-label="Search">
+  <div class="card box">
+    <label class="ask"><Icon name="search" /><input bind:value={q} onkeydown={key} placeholder="A word, an id, or what it is about" aria-label="Search for" /></label>
+    <div class="scroll" role="listbox" aria-label="Found">
+      {#each shown as part (part.name)}
+        {#if part.rows.length || part.wrong}
+          <h2>{part.name}</h2>
+          {#if part.wrong}<p class="quiet small wrong">{part.wrong}</p>{/if}
+          {#each part.rows as row (row.key)}{@render found(row)}{/each}
+        {/if}
+      {:else}
+        <p class="empty">Tasks and memories are found by what they mean as well as by their words. Arrow keys choose, Enter opens. Outside this box, the keys 1 to 9 change the view.</p>
+      {/each}
+      {#if rows.at(-1)?.key === 'code'}{@render found(rows.at(-1)!)}{/if}
+    </div>
+  </div>
+</dialog>
+
+<style>
+  dialog {
+    width: min(820px, 94vw);
+    max-height: 78vh;
+    margin: 9vh auto 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+  dialog::backdrop {
+    background: color-mix(in srgb, var(--ground) 72%, transparent);
+  }
+  .box {
+    display: flex;
+    flex-direction: column;
+    max-height: 78vh;
+    padding: 10px;
+    border-color: var(--line-strong);
+    box-shadow: var(--shade);
+  }
+  .ask {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px 12px;
+    color: var(--ink-3);
+  }
+  input {
+    flex: 1;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--ink);
+    font-size: 20px;
+    font-weight: 300;
+  }
+  h2 {
+    padding: 12px 12px 4px;
+    color: var(--ink-3);
+    font-size: 12.5px;
+  }
+  .wrong {
+    padding: 2px 12px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 10px;
+  }
+  .row .id {
+    flex: 0 0 112px;
+  }
+  .title {
+    flex: 1;
+  }
+  .row[aria-selected='true'],
+  .row:hover {
+    background: var(--raised);
+  }
+</style>

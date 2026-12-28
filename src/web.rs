@@ -51,6 +51,7 @@ pub fn site(site: Site) -> Router {
         .route("/api/calls", get(calls))
         .route("/api/call/{n}", get(one_call))
         .route("/api/strip", get(strip))
+        .route("/api/flow", get(flow))
         .route("/api/counts", get(counts))
         .route("/api/search/{what}", get(search))
         .fallback(page)
@@ -292,6 +293,15 @@ struct Hours {
 
 async fn strip(State(site): State<Site>, Query(asked): Query<Hours>) -> Answer {
     aside(site, move |office| Ok(ask::strip(&office.index, when::now() - asked.hours.clamp(1, 24 * 400) * 3_600_000)?)).await
+}
+
+#[derive(Deserialize)]
+struct Since {
+    since: i64,
+}
+
+async fn flow(State(site): State<Site>, Query(asked): Query<Since>) -> Answer {
+    aside(site, move |office| Ok(ask::flow(&office.index, asked.since)?)).await
 }
 
 async fn counts(State(site): State<Site>) -> Answer {
