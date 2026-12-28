@@ -354,7 +354,11 @@ async fn state(State(site): State<Site>) -> Answer {
         Ok(json!({
             "tools": tools,
             "homes": *office.homes.read().unwrap(),
-            "reading": {"done": office.progress.done.load(Ordering::Relaxed), "total": office.progress.total.load(Ordering::Relaxed)},
+            "reading": {
+                "first": office.progress.first.load(Ordering::Relaxed),
+                "done": office.progress.done.load(Ordering::Relaxed),
+                "total": office.progress.total.load(Ordering::Relaxed)
+            },
             "ready": office.ready.load(Ordering::Relaxed),
             "wrong": *office.wrong.read().unwrap(),
             "data": office.data,

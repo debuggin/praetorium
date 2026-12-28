@@ -70,3 +70,5 @@ for dir in "$ROOT"/.claude* "$ROOT"/.config/claude "$ROOT"/.codex* "$ROOT"/.gemi
   set -- "$@" --mount "type=bind,src=$dir,dst=/records/${dir#"$ROOT"/},readonly"
 done
 docker run "$@" -e "OFFICINA_CONTAINER=$system" "$IMAGE"
+echo "Open http://127.0.0.1:$PORT"
+echo "Follow the log with docker logs -f $NAME"

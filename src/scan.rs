@@ -7,11 +7,13 @@ use crate::when;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Instant;
 
 /// How far the pass that runs is. `total` is 0 when none has anything to do.
 #[derive(Default)]
 pub struct Progress {
+    pub first: AtomicBool,
     pub total: AtomicUsize,
     pub done: AtomicUsize,
 }
@@ -138,6 +140,11 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
             jobs.push(Job { home, path, from, stamp, changed: time });
         }
     }
+    let total = jobs.len();
+    let first = progress.first.load(Ordering::Relaxed);
+    if first {
+        println!("Read 0 of {total} records.");
+    }
     if jobs.is_empty() {
         progress.done.store(0, Ordering::Relaxed);
         return Ok(found);
@@ -172,6 +179,7 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
             });
         }
         drop(send);
+        let mut last = Instant::now();
         for (job, read) in receive {
             match read {
                 Ok((batch, stand)) => {
@@ -199,7 +207,11 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
                 }
                 Err(e) => found.wrong.push(e),
             }
-            progress.done.fetch_add(1, Ordering::Relaxed);
+            let done = progress.done.fetch_add(1, Ordering::Relaxed) + 1;
+            if first && done < total && last.elapsed().as_secs() >= 15 {
+                println!("Read {done} of {total} records.");
+                last = Instant::now();
+            }
         }
         Ok::<_, String>(())
     });

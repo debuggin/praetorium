@@ -95,12 +95,12 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Resu
     let file = office.data.join("running.json");
     keep(&file, &serde_json::to_vec(&Running { port, secret: secret.clone() }).unwrap_or_default())
         .map_err(|e| format!("{}: {e}", file.display()))?;
-    office.start(only);
     let url = format!("http://127.0.0.1:{port}");
     println!("Officina is at {url}\nCtrl+C or `officina stop` ends it.");
     if let Some(wrong) = network.wrong() {
         println!("Only this machine can reach it. {wrong}");
     }
+    office.start(only);
     open.show(&office.data, &url);
     let site = web::site(Site { office, network, secret: secret.into(), stop: stop.clone() });
     let served = tokio::select! {

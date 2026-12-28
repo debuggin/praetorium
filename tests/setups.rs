@@ -338,6 +338,54 @@ fn a_share_finds_new_folders_and_follows_appends_without_walking_again() {
 }
 
 #[test]
+fn only_a_new_or_rebuilt_index_announces_the_first_reading() {
+    use std::time::{Duration, Instant};
+    // Each start gets its own process, as it would after an upgrade.
+    if let Some(root) = std::env::var_os("OFFICINA_TEST_START") {
+        let root = PathBuf::from(root);
+        let office = Office::open(root.join("home"), root.join("data")).unwrap();
+        office.start(Some(vec![]));
+        let since = Instant::now();
+        while office.ready.load(Ordering::Relaxed) == 0 {
+            assert!(since.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(office.wrong.read().unwrap().is_empty());
+        return;
+    }
+    let folder = Folder::new();
+    let data = folder.0.join("data");
+    let home = folder.0.join("home/.codex");
+    std::fs::create_dir_all(home.join("sessions")).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("settings.toml"), format!("find = false\ncodex = ['{}']\n", home.display())).unwrap();
+    let start = |total: Option<usize>| {
+        let result = child(&std::env::current_exe().unwrap())
+            .args(["--exact", "only_a_new_or_rebuilt_index_announces_the_first_reading", "--nocapture"])
+            .env("OFFICINA_TEST_START", &folder.0)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        let log = String::from_utf8(result.stdout).unwrap();
+        let first = total.is_some();
+        assert_eq!(log.contains("a few minutes"), first, "{log}");
+        assert_eq!(log.contains("open the address now"), first, "{log}");
+        assert_eq!(log.contains("Finished reading"), first, "{log}");
+        assert_eq!(log.contains(" of "), first, "{log}");
+        if let Some(n) = total {
+            assert!(log.contains(&format!("0 of {n}")), "{log}");
+        }
+    };
+    std::fs::write(home.join(format!("sessions/{MAIN}.jsonl")), "{}\n").unwrap();
+    start(Some(1));
+    std::fs::write(home.join(format!("sessions/{NIGHT}.jsonl")), "{}\n").unwrap();
+    start(None);
+    Index::open(&data).unwrap().write(|c| c.execute_batch("PRAGMA user_version = 7")).unwrap();
+    start(Some(2));
+    start(None);
+}
+
+#[test]
 fn a_watched_share_announces_a_new_conversation_then_a_call() {
     use std::io::Write;
     use std::time::{Duration, Instant};

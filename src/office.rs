@@ -68,7 +68,13 @@ impl Office {
         std::fs::set_permissions(&data, std::os::unix::fs::PermissionsExt::from_mode(0o700))
             .map_err(|e| format!("{}: {e}", data.display()))?;
         let settings = Settings::read(&data)?;
+        // An empty index can still be current. Compare the version before and after opening it.
+        let version = |c: &rusqlite::Connection| c.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0));
+        let previous = rusqlite::Connection::open_with_flags(data.join("index.db"), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .and_then(|c| version(&c))
+            .ok();
         let index = Index::open(&data).map_err(|e| format!("{}: {e}", data.join("index.db").display()))?;
+        let first = previous != index.read(version).ok();
         let named = homes::named_by(|name| std::env::var(name).ok());
         let homes = homes::find(&user, &named, &settings);
         if settings.finds() && homes::apps().is_some() && homes.iter().any(|h| h.path.starts_with(&user)) {
@@ -85,7 +91,7 @@ impl Office {
             homes: RwLock::new(homes),
             living: RwLock::default(),
             load: RwLock::default(),
-            progress: Progress::default(),
+            progress: Progress { first: first.into(), ..Progress::default() },
             wrong: RwLock::default(),
             news: broadcast::channel(64).0,
             watchers: AtomicUsize::new(0),
@@ -116,16 +122,26 @@ impl Office {
 
     fn follow_agents(self: &Arc<Self>, only: Option<&[u32]>) {
         let since = Instant::now();
+        if self.progress.first.load(Ordering::Relaxed) {
+            println!("Reading records for the first time can take a few minutes. You can open the address now.");
+        }
         let mut watch = match Watch::new(only) {
             Ok(watch) => watch,
-            Err(e) => return self.wrong.write().unwrap().push(e),
+            Err(e) => {
+                self.progress.first.store(false, Ordering::Relaxed);
+                return self.wrong.write().unwrap().push(e);
+            }
         };
         watch.keep_in(&self.data);
         let mut eyes = Eyes::new();
         let windows = std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows");
         let mut share = windows.then(Share::default);
         self.round(&mut watch, &mut eyes, share.as_mut());
-        self.ready.store(since.elapsed().as_millis().max(1) as usize, Ordering::Relaxed);
+        let elapsed = since.elapsed();
+        if self.progress.first.swap(false, Ordering::Relaxed) {
+            println!("Finished reading records in {:.1} seconds.", elapsed.as_secs_f64());
+        }
+        self.ready.store(elapsed.as_millis().max(1) as usize, Ordering::Relaxed);
         self.tell("agents");
         let (mut all, mut recent, mut living) = (Instant::now(), Instant::now(), Instant::now());
         loop {
