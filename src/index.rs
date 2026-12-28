@@ -377,8 +377,15 @@ impl Index {
             if batch.agent.id.is_empty() {
                 return Ok(());
             }
-            put_agent(c, app, account, Some(file), project, &batch.agent)?;
             let agent = &batch.agent.id;
+            // Codex names its model only where a turn begins. What comes before the first name in this reading belongs to the
+            // model that held at the end of the last one.
+            let held: Option<String> = c
+                .prepare_cached("SELECT model FROM agent WHERE id = ?1")?
+                .query_row([agent], |r| r.get(0))
+                .optional()?
+                .flatten();
+            put_agent(c, app, account, Some(file), project, &batch.agent)?;
             for call in &batch.calls {
                 // A copied conversation holds the calls of the first one again: they stay with that.
                 c.prepare_cached(
@@ -389,7 +396,7 @@ impl Index {
                     call.id,
                     agent,
                     app.key(),
-                    call.model,
+                    call.model.as_ref().or(held.as_ref()),
                     call.tool,
                     call.name,
                     call.at,
@@ -423,7 +430,7 @@ impl Index {
                     .execute(params![child, at])?;
             }
             for used in &batch.used {
-                put_used(c, agent, used)?;
+                put_used(c, agent, used, held.as_ref())?;
             }
             for allowance in &batch.allowances {
                 put_allowance(c, app, account, allowance)?;
@@ -433,7 +440,7 @@ impl Index {
     }
 }
 
-fn put_used(c: &Connection, agent: &str, used: &Used) -> Result<()> {
+fn put_used(c: &Connection, agent: &str, used: &Used, held: Option<&String>) -> Result<()> {
     // Older versions of Codex tell only what a thread has used until then: `<thread>#<tokens>`. Newer ones tell each answer
     // as well, which `<thread>#` notes, and then those sums say nothing new.
     let told_by_answer = format!("{agent}#");
@@ -460,7 +467,7 @@ fn put_used(c: &Connection, agent: &str, used: &Used) -> Result<()> {
     .execute(params![
         used.at / SLOT * SLOT,
         agent,
-        used.model,
+        used.model.as_ref().or(held),
         new.fresh,
         new.cached,
         new.written,
