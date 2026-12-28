@@ -62,7 +62,8 @@ const faults = (page: Page) =>
       if (!box.width) continue
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
       const hits = (dx: number, dy: number) => {
-        const [px, py] = [x + dx, y + dy]
+        // On whole points: Chrome looks a part of a point below the next one, which is the neighbour's already.
+        const [px, py] = [Math.round(x + dx), Math.round(y + dy)]
         const hit = document.elementFromPoint(px, py)
         return !!hit && (target.contains(hit) || !!hit.closest('label')?.contains(target))
       }
