@@ -63,8 +63,11 @@ It changes neither the records on disk nor who can open the ordinary pages.
 
 ## Build and start it
 
-You need Rust 1.90 or newer, Node 22.18 or newer with npm for the pages, and the C compiler that Rust uses on your system.
+You need Rust 1.95 or newer, Node 22.18 or newer with npm for the pages, and the C compiler that Rust uses on your system.
 Node is needed for building only.
+
+On Windows, build in PowerShell or a command prompt. If `where.exe link.exe` lists Git's `usr\bin\link.exe` first,
+remove that directory from this shell's PATH before building. Rust needs the Microsoft linker.
 
 ```sh
 git clone https://github.com/debuggin/officina.git && cd officina
@@ -72,8 +75,7 @@ cd ui && npm ci && npm run build && cd ..
 cargo build --release
 ```
 
-On Windows, build in PowerShell or a command prompt: in Git Bash another program named `link` stands in front of the
-linker. The one program, `target/release/officina`, has everything in it and can be put anywhere.
+The one program, `target/release/officina`, has everything in it and can be put anywhere.
 
 ```sh
 officina           # starts it and says its address
