@@ -237,8 +237,9 @@ pub fn allowances(index: &Index, homes: &[Home], asked: &limits::Asked, user: &P
             None if !known.is_empty() => None,
             None if !limits::answers(home, user) => Some("Only Antigravity's command line tells them, and it has no home folder here."),
             None if !may_ask => Some("With find = false in settings.toml officina starts none of the apps, and so asks for no limits."),
-            None if asked.at.contains_key(&key) && asked.now.as_ref() != Some(&key) => Some("This account has no limits, by its app."),
-            None => Some("being asked for now"),
+            None if asked.now.contains(&key) => Some("being asked for now"),
+            None if asked.at.contains_key(&key) => Some("This account has no limits, by its app."),
+            None => Some("not asked yet"),
         };
         Ok(json!({"app": home.app, "account": own[0].account, "homes": own.iter().map(|home| &home.account).collect::<Vec<_>>(), "limits": known, "why": why}))
     });

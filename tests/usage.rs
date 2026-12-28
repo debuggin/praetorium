@@ -136,7 +136,7 @@ fn limits_are_told_as_the_apps_told_them_and_nothing_is_made_up() {
     let mut asked = Asked::default();
     asked.at.insert((App::Claude, "claude-night".into()), harbour.now - 1000);
     asked.wrong.insert((App::Claude, "claude-night".into()), "It did not answer.".into());
-    asked.now = Some((App::Claude, "claude".into()));
+    asked.now = vec![(App::Claude, "claude".into())];
     let told = used::allowances(&index, &homes, &asked, &harbour.user, true).unwrap();
     let one = |account: &str| told.as_array().unwrap().iter().find(|one| one["account"] == account).unwrap();
     // Codex writes its limits down with its answers.
@@ -154,6 +154,139 @@ fn limits_are_told_as_the_apps_told_them_and_nothing_is_made_up() {
     assert!(told.as_array().unwrap().iter().all(|one| one["account"] != "antigravity-cli"));
     let quiet = used::allowances(&index, &homes, &Asked::default(), &harbour.user, false).unwrap();
     assert!(quiet[0]["why"].as_str().unwrap().contains("find = false"), "{}", quiet[0]);
+}
+
+#[test]
+fn what_the_apps_told_stays_when_the_index_is_made_anew() {
+    let folder = Folder::new("anew");
+    let one = Allowance { name: "All models".into(), minutes: 10080, percent: 61.0, until: None, plan: None, at: 7, about: None };
+    let index = Index::open(&folder.0).unwrap();
+    index
+        .write(|c| {
+            index::put_asked(c, App::Claude, "claude-night", 7, Some("mate@harbour.example"))?;
+            index::put_allowances(c, App::Claude, "claude-night", &[one])?;
+            c.execute_batch("PRAGMA user_version = 1")
+        })
+        .unwrap();
+    drop(index);
+    let index = Index::open(&folder.0).unwrap();
+    let limit =
+        index.read(|c| c.query_row("SELECT used, at FROM allowance", [], |r| Ok((r.get::<_, f64>(0)?, r.get::<_, i64>(1)?))));
+    assert_eq!(limit.unwrap(), (61.0, 7), "with its time");
+    let name = index.read(|c| index::name_of(c, "claude", "claude-night")).unwrap();
+    assert_eq!(name.as_deref(), Some("mate@harbour.example"));
+    assert_eq!(index.read(|c| index::asked_at(c, App::Claude, "claude-night")).unwrap(), Some(7));
+}
+
+#[test]
+fn an_index_of_before_gives_away_what_the_apps_told() {
+    let folder = Folder::new("before");
+    drop(Index::open(&folder.0).unwrap());
+    let old = rusqlite::Connection::open(folder.0.join("index.db")).unwrap();
+    old.execute_batch(
+        "CREATE TABLE called(app TEXT, account TEXT, at INTEGER NOT NULL, name TEXT, PRIMARY KEY(app, account)) WITHOUT ROWID;
+         INSERT INTO called VALUES('codex', 'codex', 7, 'mate@harbour.example');",
+    )
+    .unwrap();
+    drop(old);
+    for _ in 0..2 {
+        let index = Index::open(&folder.0).unwrap();
+        let name = index.read(|c| index::name_of(c, "codex", "codex")).unwrap();
+        assert_eq!(name.as_deref(), Some("mate@harbour.example"));
+    }
+}
+
+/// A program of this name that says what a script tells it to.
+fn stands_in(folder: &Path, name: &str, windows: &str, other: &str) {
+    std::fs::create_dir_all(folder).unwrap();
+    if cfg!(windows) {
+        let script = format!("@echo off\r\n{}\r\n", windows.trim().replace('\n', "\r\n"));
+        return std::fs::write(folder.join(format!("{name}.cmd")), script).unwrap();
+    }
+    let file = folder.join(name);
+    std::fs::write(&file, format!("#!/bin/sh\n{}\n", other.trim())).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+/// Officina itself, with programs in the place of the apps: of Claude's two accounts the limits fail, Codex is not there.
+#[test]
+fn one_look_asks_all_accounts_and_one_that_fails_holds_up_none() {
+    let folder = Folder::new("row");
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let (data, apps) = (folder.0.join("own"), folder.0.join("apps"));
+    std::fs::create_dir_all(&data).unwrap();
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    std::fs::write(data.join("settings.toml"), format!("port = {port}\n")).unwrap();
+    stands_in(
+        &apps,
+        "claude",
+        "if \"%~1\"==\"--version\" goto version\nif \"%~1\"==\"auth\" goto auth\nexit /b 1\n:version\necho 2.1.358\nexit /b 0\n:auth\necho {\necho \"email\": \"mate@harbour.example\"\necho }",
+        "case \"$1\" in --version) echo 2.1.358;; auth) echo '{'; echo '\"email\": \"mate@harbour.example\"'; echo '}';; *) exit 1;; esac",
+    );
+    let usage = r#"{"status": "SUCCESS", "command": {"data": {"groups": [{"name": "Lanterns", "buckets": [{"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.75, "reset_time": "2026-01-02T12:00:00Z"}]}]}}}"#;
+    stands_in(
+        &apps,
+        "agy",
+        &format!(
+            "if \"%~1\"==\"--version\" goto version\nif \"%~1\"==\"login\" goto login\necho {usage}\nexit /b 0\n:version\necho 1.6.4\nexit /b 0\n:login\necho Signed in as gull@harbour.example ^(Google OAuth^)."
+        ),
+        &format!(
+            "case \"$1\" in --version) echo 1.6.4;; login) echo 'Signed in as gull@harbour.example (Google OAuth).';; *) echo '{usage}';; esac"
+        ),
+    );
+    struct Ends(std::process::Child);
+    impl Drop for Ends {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let _officina = Ends(
+        std::process::Command::new(env!("CARGO_BIN_EXE_officina"))
+            .env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, &harbour.user)
+            .env("OFFICINA_DATA", &data)
+            .env("PATH", &apps)
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("CODEX_HOME")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let ask = |path: &str| {
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+        write!(stream, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").ok()?;
+        let mut told = Vec::new();
+        stream.read_to_end(&mut told).ok()?;
+        Some(String::from_utf8_lossy(&told).into_owned())
+    };
+    let wait = |what: &str, done: &dyn Fn() -> bool| {
+        let begin = std::time::Instant::now();
+        while !done() {
+            assert!(begin.elapsed() < Duration::from_secs(60), "{what}");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    };
+    // Nobody looks at the limits, and the names are there.
+    let agents = || ask("/api/agents?live=true").unwrap_or_default();
+    wait("the names are asked for at the start", &|| {
+        agents().matches("mate@harbour.example").count() == 2 && agents().contains("gull@harbour.example")
+    });
+    assert!(ask("/api/allowances").unwrap().contains("being asked for now"));
+    // From here on nobody looks any more.
+    let kept = || rusqlite::Connection::open(data.join("accounts.db")).unwrap();
+    wait("the last account is asked", &|| {
+        kept().query_row("SELECT count(*) FROM allowance WHERE app = 'antigravity' AND used = 25", [], |r| r.get(0)) == Ok(1)
+    });
+    let told = ask("/api/allowances").unwrap();
+    let told: Value = serde_json::from_str(told.split_once("\r\n\r\n").unwrap().1).unwrap();
+    let why = |n: usize| told[n]["why"].as_str().unwrap_or_default().to_string();
+    assert!(why(0).contains("Claude Code") && why(1).contains("Claude Code"), "{:?}", [why(0), why(1)]);
+    assert!(why(2).contains("codex was not found"), "{}", why(2));
+    assert_eq!((&told[3]["why"], &told[3]["limits"][0]["name"]), (&Value::Null, &json!("Lanterns")));
 }
 
 #[test]

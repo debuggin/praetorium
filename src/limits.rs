@@ -6,7 +6,7 @@ use crate::homes::{App, Home};
 use crate::index::Allowance;
 use crate::when;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -28,7 +28,10 @@ const AGY_NAMES_SINCE: [u32; 3] = [1, 6, 4];
 pub struct Asked {
     pub at: HashMap<(App, String), i64>,
     pub wrong: HashMap<(App, String), String>,
-    pub now: Option<(App, String)>,
+    /// Those that are asked now, the first of them just now and the others after it.
+    pub now: Vec<(App, String)>,
+    /// Those that were asked for their name since officina began.
+    pub named: HashSet<(App, String)>,
 }
 
 /// Whether this home has an app that can be asked. Of Antigravity only the command line can, for its own home.
@@ -66,12 +69,19 @@ pub struct Told {
 /// Asks one account. `folder` is an empty one of officina's own, so that no project has a say in it.
 pub fn ask(home: &Home, user: &Path, folder: &Path) -> Told {
     let mut name = None;
-    let limits = heard(home, user, folder, &mut name);
+    let limits = heard(home, user, folder, &mut name, true);
     let at = when::now();
     Told { limits: limits.map(|all| all.into_iter().map(|one| Allowance { at, ..one }).collect()), name }
 }
 
-fn heard(home: &Home, user: &Path, folder: &Path, name: &mut Option<String>) -> Result<Vec<Allowance>, String> {
+/// As whom one is signed in, without the limits.
+pub fn name(home: &Home, user: &Path, folder: &Path) -> Option<String> {
+    let mut name = None;
+    let _ = heard(home, user, folder, &mut name, false);
+    name
+}
+
+fn heard(home: &Home, user: &Path, folder: &Path, name: &mut Option<String>, limits: bool) -> Result<Vec<Allowance>, String> {
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     match home.app {
         App::Claude => {
@@ -82,6 +92,9 @@ fn heard(home: &Home, user: &Path, folder: &Path, name: &mut Option<String>) -> 
             // It says so on several lines, the last of which closes the whole.
             let status = claude.lines(folder, &["auth", "status", "--json"].map(String::from), &[], |line| line == "}");
             *name = status.ok().and_then(|lines| name_in(&serde_json::from_str(&lines.concat()).ok()?, "email"));
+            if !limits {
+                return Ok(Vec::new());
+            }
             let words = ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence"];
             // Without the settings of anybody no hook runs, and no tool is started.
             let alone =
@@ -92,21 +105,23 @@ fn heard(home: &Home, user: &Path, folder: &Path, name: &mut Option<String>) -> 
         App::Codex => {
             let mut codex = Program::find("codex", "Codex")?.of(home, user, "CODEX_HOME", ".codex");
             let about = json!({"name": "officina", "title": "Officina", "version": env!("CARGO_PKG_VERSION")});
-            let says = [
+            let mut says = vec![
                 json!({"id": 1, "method": "initialize", "params": {"clientInfo": about}}),
                 json!({"method": "initialized"}),
-                json!({"id": 2, "method": "account/rateLimits/read"}),
                 json!({"id": 3, "method": "account/read", "params": {"refreshToken": false}}),
             ];
-            // The two answers come in any order.
+            if limits {
+                says.push(json!({"id": 2, "method": "account/rateLimits/read"}));
+            }
+            // The answers come in any order.
             let both = std::cell::Cell::new(0);
             let last = |line: &Value| {
                 both.set(both.get() + usize::from(line["id"] == 2 || line["id"] == 3));
-                both.get() == 2
+                both.get() == 1 + usize::from(limits)
             };
             let lines = codex.run(folder, &["app-server".into()], &says, last)?;
             *name = lines.iter().find(|line| line["id"] == 3).and_then(|line| name_in(&line["result"]["account"], "email"));
-            of_codex(&lines)
+            if limits { of_codex(&lines) } else { Ok(Vec::new()) }
         }
         App::Antigravity => {
             let mut agy = Program::find("agy", "Antigravity")?;
@@ -114,6 +129,9 @@ fn heard(home: &Home, user: &Path, folder: &Path, name: &mut Option<String>) -> 
             if agy.since(folder, AGY_NAMES_SINCE).is_ok() {
                 let status = agy.lines(folder, &["login", "--status"].map(String::from), &[], |_| true);
                 *name = status.ok().and_then(|lines| signed_in(lines.last()?));
+            }
+            if !limits {
+                return Ok(Vec::new());
             }
             of_antigravity(&agy.run(folder, &["usage".into(), "--json".into()], &[], |line| !line["status"].is_null())?)
         }

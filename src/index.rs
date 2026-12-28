@@ -45,12 +45,17 @@ CREATE TABLE started_by(child TEXT PRIMARY KEY, parent TEXT NOT NULL) WITHOUT RO
 CREATE TABLE counted(id TEXT PRIMARY KEY, output INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE used(at INTEGER, agent TEXT, model TEXT, fresh INTEGER NOT NULL, cached INTEGER NOT NULL, written INTEGER NOT NULL,
     output INTEGER NOT NULL, answers INTEGER NOT NULL, PRIMARY KEY(at, agent, model)) WITHOUT ROWID;
--- What an app last said of the limits of an account.
-CREATE TABLE allowance(app TEXT, account TEXT, name TEXT, minutes INTEGER, used REAL NOT NULL, until INTEGER, plan TEXT,
-    at INTEGER NOT NULL, about TEXT, PRIMARY KEY(app, account, name, minutes)) WITHOUT ROWID;
--- When the app of an account was asked last, and as whom one is signed in there, when it says so.
-CREATE TABLE called(app TEXT, account TEXT, at INTEGER NOT NULL, name TEXT, PRIMARY KEY(app, account)) WITHOUT ROWID;
 CREATE TABLE linked(id TEXT PRIMARY KEY, stamp TEXT NOT NULL, links TEXT NOT NULL) WITHOUT ROWID;
+";
+
+/// What the apps have told when they were asked stands in no record, so it is no part of the index: it has a file of its own,
+/// `accounts.db`, that stays when the index is made anew.
+const ACCOUNTS: &str = "
+-- What an app last said of the limits of an account.
+CREATE TABLE IF NOT EXISTS apps.allowance(app TEXT, account TEXT, name TEXT, minutes INTEGER, used REAL NOT NULL, until INTEGER,
+    plan TEXT, at INTEGER NOT NULL, about TEXT, PRIMARY KEY(app, account, name, minutes)) WITHOUT ROWID;
+-- When the app of an account was asked last, and as whom one is signed in there, when it says so.
+CREATE TABLE IF NOT EXISTS apps.called(app TEXT, account TEXT, at INTEGER NOT NULL, name TEXT, PRIMARY KEY(app, account)) WITHOUT ROWID;
 ";
 
 /// What is known of an agent; what is not told stays as it was.
@@ -205,6 +210,10 @@ pub struct Index {
 
 type Kin = ([i64; 4], Arc<HashMap<String, String>>);
 
+fn attach(c: &Connection, index: &Path) -> Result<()> {
+    c.execute("ATTACH ?1 AS apps", [index.with_file_name("accounts.db").to_string_lossy()]).map(drop)
+}
+
 impl Index {
     pub fn open(folder: &Path) -> Result<Self> {
         let file = folder.join("index.db");
@@ -221,6 +230,17 @@ impl Index {
         if version(&writer)? == 0 {
             writer.execute_batch(&format!("BEGIN; {TABLES} PRAGMA user_version={VERSION}; COMMIT;"))?;
         }
+        attach(&writer, &file)?;
+        writer.execute_batch(&format!("PRAGMA apps.journal_mode=WAL; {ACCOUNTS}"))?;
+        // An index of before has them in itself.
+        for table in ["allowance", "called"] {
+            let there = "SELECT count(*) > 0 FROM main.sqlite_master WHERE type = 'table' AND name = ?1";
+            if writer.query_row(there, [table], |r| r.get(0))? {
+                writer.execute_batch(&format!(
+                    "BEGIN; INSERT OR IGNORE INTO apps.{table} SELECT * FROM main.{table}; DROP TABLE main.{table}; COMMIT;"
+                ))?;
+            }
+        }
         Ok(Self { file, writer: Mutex::new(writer), readers: Mutex::default(), kin: Mutex::default() })
     }
 
@@ -230,6 +250,7 @@ impl Index {
             Some(reader) => reader,
             None => {
                 let reader = Connection::open(&self.file)?;
+                attach(&reader, &self.file)?;
                 reader.execute_batch("PRAGMA query_only=1; PRAGMA busy_timeout=5000;")?;
                 reader
             }
@@ -432,6 +453,15 @@ pub fn put_asked(c: &Connection, app: App, account: &str, at: i64, name: Option<
     c.execute(
         "INSERT INTO called VALUES(?1, ?2, ?3, ?4) ON CONFLICT(app, account) DO UPDATE SET at = excluded.at, name = coalesce(excluded.name, name)",
         params![app.key(), account, at, name],
+    )
+    .map(drop)
+}
+
+/// Notes as whom one is signed in, when only that was asked for.
+pub fn put_name(c: &Connection, app: App, account: &str, name: &str) -> Result<()> {
+    c.execute(
+        "INSERT INTO called VALUES(?1, ?2, 0, ?3) ON CONFLICT(app, account) DO UPDATE SET name = excluded.name",
+        [app.key(), account, name],
     )
     .map(drop)
 }

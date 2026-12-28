@@ -42,6 +42,8 @@ pub struct Office {
     bell: Condvar,
     /// Which accounts were asked for their limits, and when.
     asked: Mutex<limits::Asked>,
+    /// Held while an app is asked, so that it is one at a time.
+    asking: Mutex<()>,
     /// The files of the code that the pages asked for last, and when each was changed.
     shown: Mutex<VecDeque<Shown>>,
 }
@@ -52,6 +54,10 @@ type Shown = Vec<(PathBuf, Option<SystemTime>)>;
 /// So long nothing is asked while somebody looks, when no agent is seen to change anything. Changes by a script or an app
 /// that is not known here are found then.
 const TOOLS_ASKED: Duration = Duration::from_secs(5);
+
+fn key(home: &Home) -> (homes::App, String) {
+    (home.app, home.account.clone())
+}
 
 impl Office {
     pub fn open(user: PathBuf, data: PathBuf) -> Result<Arc<Self>, String> {
@@ -84,6 +90,7 @@ impl Office {
             rung: Mutex::default(),
             bell: Condvar::new(),
             asked: Mutex::default(),
+            asking: Mutex::default(),
             shown: Mutex::default(),
         }))
     }
@@ -104,7 +111,7 @@ impl Office {
         self.watchers.load(Ordering::Relaxed) > 0
     }
 
-    fn follow_agents(&self) {
+    fn follow_agents(self: &Arc<Self>) {
         let since = Instant::now();
         let mut watch = match Watch::new() {
             Ok(watch) => watch,
@@ -143,12 +150,13 @@ impl Office {
     }
 
     /// One look at everything: which homes there are, who lives, and what was added to the files.
-    fn round(&self, watch: &mut Watch, eyes: &mut Eyes, which: Which) {
+    fn round(self: &Arc<Self>, watch: &mut Watch, eyes: &mut Eyes, which: Which) {
         watch.look();
         let mut named = homes::named_by(|name| std::env::var(name).ok());
         named.extend(watch.homes());
         let homes = homes::find(&self.user, &named, &self.settings);
         *self.homes.write().unwrap() = homes.clone();
+        self.ask_names(&homes);
         // Whoever writes from now on is heard, so nothing is lost between this look and the next.
         eyes.open(&homes);
         // Who lives is known at once; what they said takes longer the first time.
@@ -211,13 +219,12 @@ impl Office {
     }
 
     /// The limits of all accounts. Whoever asks for them has a page open that shows them: only then the apps are asked, those
-    /// whose last word is old enough, one after the other.
+    /// whose last word is old enough. They are asked one after the other to the last, also when nobody looks any more.
     pub fn allowances(self: &Arc<Self>) -> rusqlite::Result<serde_json::Value> {
         let homes = self.homes.read().unwrap().clone();
         let mut asked = self.asked.lock().unwrap();
-        if self.settings.finds() && asked.now.is_none() {
+        if self.settings.finds() && asked.now.is_empty() {
             let since = when::now() - limits::REST;
-            let key = |home: &Home| (home.app, home.account.clone());
             // Also before this start of officina an account may have been asked a moment ago.
             for home in &homes {
                 if !asked.at.contains_key(&key(home))
@@ -227,35 +234,79 @@ impl Office {
                 }
             }
             let due = |home: &&Home| limits::answers(home, &self.user) && asked.at.get(&key(home)).is_none_or(|at| *at < since);
-            if let Some(home) = homes.iter().find(due).cloned() {
-                asked.now = Some(key(&home));
-                asked.at.insert(key(&home), when::now());
+            let due: Vec<Home> = homes.iter().filter(due).cloned().collect();
+            if !due.is_empty() {
+                asked.now = due.iter().map(key).collect();
                 let office = self.clone();
-                std::thread::spawn(move || {
-                    let told = limits::ask(&home, &office.user, &office.data.join(limits::FOLDER));
-                    // The name is that of all homes that stand for this account.
-                    let homes = office.homes.read().unwrap().clone();
-                    let of = limits::accounts(&homes).into_iter().find(|one| one.iter().any(|own| own.path == home.path));
-                    let noted = office.index.write(|c| {
-                        let put = |own: &&Home| index::put_asked(c, own.app, &own.account, when::now(), told.name.as_deref());
-                        of.unwrap_or_default().iter().try_for_each(put)
-                    });
-                    let told = noted.map_err(|e| e.to_string()).and(told.limits).and_then(|all| {
-                        let put = office.index.write(|c| index::put_allowances(c, home.app, &home.account, &all));
-                        put.map_err(|e| e.to_string())
-                    });
-                    let mut asked = office.asked.lock().unwrap();
-                    asked.now = None;
-                    match told {
-                        Ok(()) => drop(asked.wrong.remove(&key(&home))),
-                        Err(wrong) => drop(asked.wrong.insert(key(&home), wrong)),
-                    }
-                    drop(asked);
-                    office.tell("limits");
-                });
+                std::thread::spawn(move || due.iter().for_each(|home| office.ask(home)));
             }
         }
         crate::used::allowances(&self.index, &homes, &asked, &self.user, self.settings.finds())
+    }
+
+    /// Asks one account. An app that fails or hangs ends within its time, and the reason stands beside its account.
+    fn ask(&self, home: &Home) {
+        self.asked.lock().unwrap().at.insert(key(home), when::now());
+        let told = {
+            let _one = self.asking.lock().unwrap();
+            limits::ask(home, &self.user, &self.data.join(limits::FOLDER))
+        };
+        let put = self.index.write(|c| {
+            let put = |own: &Home| index::put_asked(c, own.app, &own.account, when::now(), told.name.as_deref());
+            self.same(home).iter().try_for_each(put)?;
+            told.limits.as_ref().map_or(Ok(()), |all| index::put_allowances(c, home.app, &home.account, all))
+        });
+        let wrong = put.map_err(|e| e.to_string()).err().or(told.limits.err());
+        let mut asked = self.asked.lock().unwrap();
+        asked.now.retain(|one| *one != key(home));
+        match wrong {
+            None => drop(asked.wrong.remove(&key(home))),
+            Some(wrong) => drop(asked.wrong.insert(key(home), wrong)),
+        }
+        drop(asked);
+        self.tell("limits");
+    }
+
+    /// All homes that stand for the same account as this one.
+    fn same(&self, home: &Home) -> Vec<Home> {
+        let homes = self.homes.read().unwrap();
+        let of = limits::accounts(&homes).into_iter().find(|one| one.iter().any(|own| own.path == home.path));
+        of.unwrap_or_default().into_iter().cloned().collect()
+    }
+
+    /// Asks for the names of accounts that are not known yet: every page shows them, so nobody has to look at the limits
+    /// first. Each is asked for once while officina runs.
+    fn ask_names(self: &Arc<Self>, homes: &[Home]) {
+        if !self.settings.finds() {
+            return;
+        }
+        let mut asked = self.asked.lock().unwrap();
+        let unknown = |home: &Home| {
+            let known = self.index.read(|c| index::name_of(c, home.app.key(), &home.account));
+            limits::answers(home, &self.user) && matches!(known, Ok(None)) && !asked.named.contains(&key(home))
+        };
+        let unknown: Vec<Home> = homes.iter().filter(|home| unknown(home)).cloned().collect();
+        asked.named.extend(unknown.iter().map(key));
+        drop(asked);
+        if unknown.is_empty() {
+            return;
+        }
+        let office = self.clone();
+        std::thread::spawn(move || {
+            for home in unknown {
+                let one = office.asking.lock().unwrap();
+                let name = limits::name(&home, &office.user, &office.data.join(limits::FOLDER));
+                drop(one);
+                let Some(name) = name else { continue };
+                let put = office
+                    .index
+                    .write(|c| office.same(&home).iter().try_for_each(|own| index::put_name(c, own.app, &own.account, &name)));
+                match put {
+                    Ok(()) => office.tell("limits"),
+                    Err(e) => office.wrong.write().unwrap().push(e.to_string()),
+                }
+            }
+        });
     }
 
     fn see_living(&self, watch: &mut Watch, homes: &[Home]) {
