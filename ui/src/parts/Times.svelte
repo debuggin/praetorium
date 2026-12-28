@@ -39,7 +39,7 @@
   <svg {width} height="48" role="img" aria-label="{what}s over time. Draw over a part to see only that." onpointerdown={pull} onpointermove={pull} onpointerup={pull}>
     <path d="M0 47.500H{width}" stroke="var(--line)" />
     {#each bars as bar (bar.column)}
-      <rect x={(bar.column / STEPS) * width} y={47 - bar.h} width={Math.max(1.5, width / STEPS - 1.5)} height={bar.h} rx="1.500" fill="var(--{cooled(now - bar.at - (bins?.step ?? 0))})"><title>{when(bar.at)}: {many(bar.n, what)}</title></rect>
+      <rect x={(bar.column / STEPS) * width} y={47 - bar.h} width={Math.max(1.5, width / STEPS - 1.5)} height={bar.h} rx="1.500" fill="var(--{cooled(now - bar.at - (bins?.step ?? 0))})" data-tip="{when(bar.at)}: {many(bar.n, what)}" />
     {/each}
     {#if chosen}<rect x={chosen.x} width={chosen.w} height="48" class="span" />{/if}
   </svg>

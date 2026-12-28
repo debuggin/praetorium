@@ -1,6 +1,6 @@
 // What hangs on what: from any thing its links, each with its name and how many stand at either end.
 import { asThing, last, plain, type Found } from './code.ts'
-import { data, finished, get, holderOf, type Agent, type Call, type Item } from './data.svelte.ts'
+import { data, finished, get, holderOf, inherited, type Agent, type Call, type Item } from './data.svelte.ts'
 import { split } from './route.svelte.ts'
 
 export type Link = {
@@ -22,15 +22,6 @@ const tops = (project: string) => data.tasks.filter((item) => item.project === p
 const held = (agent: string) => data.claimedBy.get(agent)?.length ?? 0
 const inPlace = (item: Item) => (item.place ? below(data.byId.get(item.place) ?? item) : tops(item.project).length)
 
-/** The memories an item rests on through what it stands in. */
-function inherited(item: Item) {
-  const found: { id: string; via: string }[] = []
-  const seen = new Set(item.memories)
-  for (let up = item.place ? data.byId.get(item.place) : undefined; up; up = up.place ? data.byId.get(up.place) : undefined)
-    for (const id of up.memories) if (!seen.has(id)) seen.add(id), found.push({ id, via: up.id })
-  return found
-}
-
 function ofItem(item: Item): Link[] {
   const own = `task:${item.id}`
   const resting = (id: string) => data.resting.get(id)?.length ?? 0
@@ -42,7 +33,7 @@ function ofItem(item: Item): Link[] {
     ...item.needs.map((id): Link => ({ name: 'depends on', from: own, to: `task:${id}`, ends: [data.after.get(id)?.length ?? 1, item.needs.length] })),
     ...after.map((one): Link => ({ name: 'depends on', from: `task:${one.id}`, to: own, ends: [after.length, one.needs.length] })),
     ...item.memories.map((id): Link => ({ name: 'rests on', from: own, to: `memory:${id}`, ends: [resting(id), item.memories.length] })),
-    ...inherited(item).map(({ id, via }): Link => ({ name: 'rests on', from: own, to: `memory:${id}`, ends: [resting(id), data.byId.get(via)!.memories.length], via })),
+    ...inherited(item).map(({ id, via, all }): Link => ({ name: 'rests on', from: own, to: `memory:${id}`, ends: [resting(id), all], via })),
     ...(holder ? [{ name: 'claimed by', from: own, to: `agent:${holder}`, ends: [held(holder), 1] } as Link] : []),
   ]
 }

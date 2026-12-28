@@ -22,8 +22,8 @@
   <div class="words">
     <div class="tools">
       {#if here.line}<Copy line={here.line} />{/if}
-      <button onclick={() => route.set({ whole: whole ? '' : 'yes' })} aria-label={whole ? 'Beside the view' : 'Over the whole width'} title={whole ? 'Beside the view' : 'Over the whole width'}><Icon name={whole ? 'less' : 'more'} /></button>
-      <button onclick={() => route.back(route.way.length - 1)} aria-label="One step out" title="One step out, Escape"><Icon name="close" /></button>
+      <button onclick={() => route.set({ whole: whole ? '' : 'yes' })} aria-label={whole ? 'Beside the view' : 'Over the whole width'} data-tip={whole ? 'Beside the view' : 'Over the whole width'}><Icon name={whole ? 'less' : 'more'} /></button>
+      <button onclick={() => route.back(route.way.length - 1)} aria-label="One step out" data-tip="One step out, Escape"><Icon name="close" /></button>
     </div>
     {#key route.last}
       {const [kind, id] = $derived(split(route.last))}

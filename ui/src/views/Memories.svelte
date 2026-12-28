@@ -69,8 +69,8 @@
       {:else}
         {#each rows.all.slice(0, most) as memory (memory.id)}
           <Hold thing="memory:{memory.id}" line={() => write.memory(memory)}><a class="row memory" {...into(`memory:${memory.id}`)}>
-            {#if memory.near !== null}<span class="near small quiet" title="How near it is to what was asked, of 1">{memory.near.toFixed(2)}</span>{/if}
-            <p>{memory.text.length > 420 ? `${memory.text.slice(0, 420)}…` : memory.text}</p>
+            {#if memory.near !== null}<span class="near small quiet" data-tip="How near it is to what was asked, of 1">{memory.near.toFixed(2)}</span>{/if}
+            <p class="lines">{memory.text}</p>
             <span class="small quiet"><span class="id">{memory.id}</span> {memory.place}{#if data.links[memory.id]}, {many(data.links[memory.id].length, 'link')}{/if}{#if data.resting.get(memory.id)}, {many(data.resting.get(memory.id)!.length, 'item rests', 'items rest')} on it{/if}</span>
           </a></Hold>
         {:else}
@@ -94,12 +94,8 @@
     contain-intrinsic-height: auto 78px;
   }
   p {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    max-width: 112ch;
+    --n: 3;
+    max-width: 130ch;
   }
   .id {
     margin-right: 8px;

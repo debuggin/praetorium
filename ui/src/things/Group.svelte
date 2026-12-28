@@ -11,6 +11,7 @@
   import CallRow from '../parts/CallRow.svelte'
   import Head from '../parts/Head.svelte'
   import Hold from '../parts/Hold.svelte'
+  import Middle from '../parts/Middle.svelte'
   import MemoryLink from '../parts/MemoryLink.svelte'
   import TaskRow from '../parts/TaskRow.svelte'
   let { id }: { id: string } = $props()
@@ -32,7 +33,7 @@
       {:else if kind === 'memory'}<MemoryLink {id} />
       {:else if kind === 'agent'}<AgentLink {id} />
       {:else if kind === 'call' && calls[id]}<CallRow call={calls[id]} />
-      {:else if kind === 'code'}<a class="row who" {...into(`code:${id}`)}><span class="code cut">{last(id.split('#')[1] ?? id)}</span><span class="small quiet push cut">{id.split('#')[0]}</span></a>
+      {:else if kind === 'code'}<a class="row who" {...into(`code:${id}`)}><span class="code cut">{last(id.split('#')[1] ?? id)}</span><span class="small quiet push shrink"><Middle text={id.split('#')[0]} /></span></a>
       {:else if kind === 'project'}<Hold thing="project:{id}" line={() => write.project(id)}><a class="row who" {...into(`project:${id}`)}>{id}</a></Hold>
       {:else}<p class="row who"><span class="code cut">{id}</span><span class="small quiet push">not known here</span></p>{/if}
     {/each}

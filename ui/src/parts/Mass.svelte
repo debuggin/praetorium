@@ -7,6 +7,7 @@
   // Very many like things seen at once from above: a small cell for each, in groups. The shape shows where it is hot and
   // where it stands still; a cell is a way in like any row.
   import { route } from '../lib/route.svelte.ts'
+  import { tip } from '../lib/tip.svelte.ts'
   import { many } from '../lib/words.ts'
   let { groups, what, height = 92 }: { groups: Mass[]; what: string; height?: number } = $props()
   let canvas: HTMLCanvasElement
@@ -79,6 +80,13 @@
     const cell = groups[g].cells[Math.floor((x - lefts[g]) / form.cell) * form.rows + row]
     return cell ? { cell, group: groups[g].name } : null
   }
+  function hover(event: PointerEvent) {
+    over = at(event)
+    if (!over) return tip.gone()
+    // Below the whole picture, so that it covers none of the cells one goes over.
+    const area = canvas.getBoundingClientRect()
+    tip.show(`${over.cell.title}\n${over.group}`, { x: event.clientX, y: area.top, w: 0, h: area.height })
+  }
   function open(event: MouseEvent) {
     const hit = at(event)
     if (hit) route.open(hit.cell.thing, { x: event.clientX, y: event.clientY, w: form.cell, h: form.cell }, !!canvas.closest('.panel'))
@@ -88,8 +96,8 @@
 <div class="mass" bind:clientWidth={width} style:height="{height}px">
   <!-- Each cell stands as a row in the list below too, which the keyboard and a screen reader use. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_interactive_element_to_noninteractive_role -->
-  <canvas bind:this={canvas} class={{ over }} role="img" aria-label="{many(total, what, what === 'memory' ? 'memories' : undefined)} at once" title={over ? `${over.cell.title}\n${over.group}` : undefined}
-    onpointermove={(event) => (over = at(event))} onpointerleave={() => (over = null)} onclick={open}></canvas>
+  <canvas bind:this={canvas} class={{ over }} role="img" aria-label="{many(total, what, what === 'memory' ? 'memories' : undefined)} at once"
+    onpointermove={hover} onpointerleave={() => ((over = null), tip.gone())} onclick={open}></canvas>
 </div>
 
 <style>

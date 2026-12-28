@@ -21,6 +21,7 @@
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
   import { drawn as places, route } from '../lib/route.svelte.ts'
+  import { tip } from '../lib/tip.svelte.ts'
   import { picks } from '../lib/picks.svelte.ts'
   import Copy from './Copy.svelte'
   import Fresh from './Fresh.svelte'
@@ -567,6 +568,14 @@
     if (n < 0 || !drawn.nodes[n] || !thingOf(drawn.nodes[n].id)) return null
     const [node, { x, y }] = [drawn.nodes[n], spot(n)]
     return { id: node.id, x: (x + node.w - eye.x) * eye.k, y: (y - eye.y) * eye.k }
+  })
+
+  // The node under the pointer says its whole title.
+  $effect(() => {
+    if (hover < 0 || !drawn.nodes[hover]) return
+    const node = drawn.nodes[hover]
+    untrack(() => tip.show([node.sub, node.title].filter(Boolean).join('\n'), boxAt(hover)))
+    return tip.gone
   })
 
   let grip: { x: number; y: number; moved: boolean } | null = null

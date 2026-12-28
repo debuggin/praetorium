@@ -22,5 +22,5 @@
 </script>
 
 <Hold thing="agent:{id}" line={() => write.agent(one ?? unknown)}>
-  <a class="row who" {...into(`agent:${id}`)}><Glyph state={one?.state ?? 'unknown'} /><span class="cut">{one ? titleOf(one) : (data.names.get(id) ?? id)}</span><span class="small quiet push">{note ?? model(one?.model ?? null)}</span></a>
+  <a class="row who" {...into(`agent:${id}`)}><Glyph state={one?.state ?? 'unknown'} /><span class="lines">{one ? titleOf(one) : (data.names.get(id) ?? id)}</span><span class="small quiet push">{note ?? model(one?.model ?? null)}</span></a>
 </Hold>

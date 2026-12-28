@@ -1,6 +1,7 @@
 <script lang="ts">
   // Today beside a usual day, hour by hour: above the grey line it goes faster than usual, below it slower.
   import type { Hours } from '../lib/progress.ts'
+  import { route } from '../lib/route.svelte.ts'
   import Key from './Key.svelte'
   let { hours, days, now, height: given }: { hours: Hours; days: number; now: number; height?: number } = $props()
   let width = $state(400)
@@ -19,14 +20,14 @@
 </script>
 
 <div class="today" bind:clientHeight={room}>
-<Key of={[['today', 'ember', 'line'], [days ? `mean of the last ${days === 1 ? 'day' : `${days} days`}` : 'no day before it', 'ash', 'line']]} />
+<Key of={[['today', 'ember', 'line', 'today'], ...(days ? [[days === 1 ? 'the day before' : `mean of the last ${days} days`, 'ash', 'line', 'usual'] as [string, string, 'line', string]] : [])]} />
 <div bind:clientWidth={width}>
   <svg {width} {height} role="img" aria-label="Finished today by the hour, beside the days before">
     {#each [0, Math.round(most)] as tick (tick)}<path d="M{L} {y(tick)}H{width}" stroke="var(--line)" /><text x={L - 8} y={y(tick) + 4} text-anchor="end">{tick}</text>{/each}
     {#each [0, 6, 12, 18] as hour (hour)}<text x={x(hour)} y={height - 3}>{hour}:00</text>{/each}
-    <path d={line(hours.mean.map((n, hour) => [hour, n]))} stroke="var(--ash)" />
-    <path d={line(own)} stroke="var(--ember)" stroke-width="2" />
-    <circle cx={x(end[0])} cy={y(end[1])} r="8" fill="var(--ember)" opacity=".24" /><circle cx={x(end[0])} cy={y(end[1])} r="4" fill="var(--ember)" />
+    {#if days && !route.hides().has('usual')}<path d={line(hours.mean.map((n, hour) => [hour, n]))} stroke="var(--ash)" />{/if}
+    {#if !route.hides().has('today')}<path d={line(own)} stroke="var(--ember)" stroke-width="2" />
+    <circle cx={x(end[0])} cy={y(end[1])} r="8" fill="var(--ember)" opacity=".24" /><circle cx={x(end[0])} cy={y(end[1])} r="4" fill="var(--ember)" />{/if}
   </svg>
 </div>
 </div>

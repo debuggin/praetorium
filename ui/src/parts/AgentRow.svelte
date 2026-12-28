@@ -4,7 +4,7 @@
   import { data, titleOf, type Agent } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
-  import { account, lasting, line, many, model, step, when } from '../lib/words.ts'
+  import { account, app, lasting, line, many, model, step, when } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
   import Hold from './Hold.svelte'
   import Mark from './Mark.svelte'
@@ -19,25 +19,26 @@
   <a class="row agent" {...into(`agent:${agent.id}`)} style:--d={depth}>
     <Glyph state={agent.state} />
     <span class="two">
-      <span class="cut name">{titleOf(agent)}</span>
+      <span class="lines name">{titleOf(agent)}</span>
       {#if has.length}
-        <span class="cut small" title={has.map((item) => `${item.id} ${item.title}`).join('\n')}><span class="id">{has[0].id}</span> {has[0].title}{has.length > 1 ? `, and ${has.length - 1} more` : ''}</span>
-      {:else}<span class="cut small quiet">{agent.state === 'running' && data.has.tasks && !data.tasksAway ? 'Nothing claimed. ' : ''}{about}</span>{/if}
+        <span class="lines small" data-tip={has.length < 2 ? undefined : has.map((item) => `${item.id} ${item.title}`).join('\n')}><span class="id">{has[0].id}</span> {has[0].title}{has.length > 1 ? `, and ${has.length - 1} more` : ''}</span>
+      {:else}<span class="lines small quiet">{agent.state === 'running' && data.has.tasks && !data.tasksAway ? 'Nothing claimed. ' : ''}{about}</span>{/if}
     </span>
     <span class="two doing">
       {#if doing}
-        <span class="cut" title={doing.text}><b>{doing.tool}</b> <span class="code">{step(doing)}</span></span>
-        <span class="cut small quiet">for {lasting(now - doing.at)}{agent.doing.length > 1 ? `, with ${agent.doing.length - 1} more at once` : ''}{doing.note ? `: ${doing.note}` : ''}</span>
+        <!-- What the agent itself says of the step reads better than the command. -->
+        <span class="lines" data-tip={doing.text}><b>{doing.tool}</b> {#if doing.note}{doing.note}{:else}<span class="code">{step(doing)}</span>{/if}</span>
+        <span class="small quiet">for {lasting(now - doing.at)}{agent.doing.length > 1 ? `, with ${agent.doing.length - 1} more at once` : ''}</span>
       {:else}
-        <span class="cut small quiet">{agent.state === 'running' ? 'Between two steps: the model is thinking, or it waits for a message' : agent.why}</span>
+        <span class="lines small quiet" data-tip={agent.state === 'running' ? 'The model is thinking, or it waits for a message' : undefined}>{agent.state === 'running' ? 'Between two steps' : agent.why}</span>
       {/if}
     </span>
     <span class="two home">
       <span class="cut">{model(agent.model)}</span>
-      <span class="small quiet app"><Mark name={agent.app} size={13} /><span class="cut">{account(agent.app, agent.account)}</span></span>
+      <span class="small quiet app" data-tip={account(agent.app, agent.account)}><Mark name={agent.app} size={13} /><span class="cut">{agent.account === agent.app ? app(agent.app) : agent.account}</span></span>
     </span>
     <span class="two last">
-      <span class="cut" title="Its last sign: {when(agent.updated, now)}">{!live ? when(agent.updated, now) : agent.updated ? `${agent.state === 'idle' ? 'idle' : 'silent'} ${lasting(now - agent.updated)}` : 'no sign yet'}</span>
+      <span class="cut" data-tip="Its last sign: {when(agent.updated, now)}">{!live ? when(agent.updated, now) : agent.updated ? `${agent.state === 'idle' ? 'idle' : 'silent'} ${lasting(now - agent.updated)}` : 'no sign yet'}</span>
       <span class="cut small quiet">{live && agent.started ? `began ${lasting(now - agent.started)} ago` : `${many(agent.calls, 'call')}${agent.children ? `, started ${agent.children}` : ''}`}</span>
     </span>
   </a>
@@ -46,20 +47,23 @@
 <style>
   .agent {
     display: grid;
-    grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 190px) 146px;
+    grid-template-columns: 12px minmax(0, 1.2fr) minmax(0, 1fr) 160px 124px;
     align-items: center;
     gap: 14px;
-    height: 50px;
+    min-height: 50px;
     margin-left: calc(var(--d) * 28px);
-    padding: 0 14px;
+    padding: 6px 14px;
     border-radius: 10px;
     content-visibility: auto;
-    contain-intrinsic-height: 50px;
+    contain-intrinsic-height: auto 50px;
   }
   .two {
     display: grid;
     min-width: 0;
     line-height: 1.4;
+  }
+  .small {
+    --n: 3;
   }
   .name {
     font-weight: 500;

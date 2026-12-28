@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { data, holderOf, stage, type Claim, type Item } from '../lib/data.svelte.ts'
+  import { data, holderOf, inherited, stage, type Claim, type Item } from '../lib/data.svelte.ts'
   import { into, to } from '../lib/route.svelte.ts'
   import { thing } from '../lib/things.svelte.ts'
   import { many, priorities, when } from '../lib/words.ts'
@@ -20,7 +20,7 @@
     places: { id: string; title: string }[]
     needs: Item[]
     makes_possible: Item[]
-    memories: { id: string; from: string | null }[]
+    memories: string[]
     texts: { name: string; text: string }[]
     holds: Item[]
     comments: Entry[]
@@ -37,6 +37,8 @@
   const project = $derived(known?.project ?? task?.places.at(-1)?.id ?? '')
   const row = (item: Item) => data.byId.get(item.id) ?? { ...item, project, place: null, needs: [], memories: [], created: null, states: [] }
   const says = (title: string, n: number) => `${n === 1 ? 'item' : 'items'}: ${title === 'Waits for' ? `what ${id} waits for` : title === 'Makes possible' ? `what waits for ${id}` : `what ${id} holds`}`
+  /** What holds for it through its epics and its project, by where it comes from. */
+  const above = $derived(known ? [...Map.groupBy(inherited(known), ({ via }) => via)] : [])
   const claim = $derived(data.claims.find((claim: Claim) => claim.id === id))
   const ways = $derived([
     { name: 'In the graph', href: to('graph', { project }, [`task:${id}`]) },
@@ -70,13 +72,22 @@
     {#each task.texts as text (text.name)}<h2>{nice(text.name)}</h2><p class="text"><Rich text={text.text} /></p>{/each}
     {#if task.memories.length}
       <h2>Rests on</h2>
-      <div class="rows">{#each task.memories as memory, n (n)}<MemoryLink id={memory.id} from={memory.from} />{/each}</div>
+      <div class="rows">{#each task.memories as id (id)}<MemoryLink {id} />{/each}</div>
+    {/if}
+    {#if above.length}
+      <h2>Holds here too, from what it stands in</h2>
+      {#each above as [via, all] (via)}
+        <details>
+          <summary>{all.length} from {data.byId.get(via)?.title ?? via}</summary>
+          <div class="rows">{#each all as { id } (id)}<MemoryLink {id} />{/each}</div>
+        </details>
+      {/each}
     {/if}
     {@render items(`Holds ${many(task.holds.length, 'item')}`, task.holds)}
     <h2>Stands in</h2>
     <div class="rows">
       {#each task.places as place (place.id)}
-        <a class="row who" {...into(data.byId.has(place.id) ? `task:${place.id}` : `project:${place.id}`)}><span class="cut">{place.title}</span></a>
+        <a class="row who" {...into(data.byId.has(place.id) ? `task:${place.id}` : `project:${place.id}`)}><span class="lines">{place.title}</span></a>
       {/each}
     </div>
     <Entries title="Comments" all={task.comments} open />

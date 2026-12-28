@@ -30,7 +30,7 @@
   {#snippet about()}in work{left ? `, ${left} by agents that have ended` : ''}{/snippet}
   {#each list.all as { claim, item } (item.id)}
     <TaskRow {item} glyph={false} bare>
-      {#snippet more()}<span class="small quiet" title={why(claim)}>{claim.state === 'ended' ? 'agent ended, ' : ''}{claim.named ? lasting(clock.now - claim.named) : 'never named'}</span>{/snippet}
+      {#snippet more()}<span class="small quiet" data-tip={why(claim)}>{claim.state === 'ended' ? 'agent ended, ' : ''}{claim.named ? lasting(clock.now - claim.named) : 'never named'}</span>{/snippet}
     </TaskRow>
   {:else}<Nothing kind="empty" says="Nothing is claimed." />{/each}
 </Card>

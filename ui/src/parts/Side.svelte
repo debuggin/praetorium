@@ -24,11 +24,11 @@
         {#if group.name}<h2 class="small quiet">{group.name}</h2>{/if}
         <div class="line">
           {#each group.parts as part (part.key)}
-            <button class="part" aria-pressed={!!part.on} onclick={part.pick} title={part.title ?? part.name} style:--d={part.depth ?? 0}>
+            <button class="part" aria-pressed={!!part.on} onclick={part.pick} data-tip={part.title} style:--d={part.depth ?? 0}>
               {#if part.on}<i data-move="side {g}"></i>{/if}
               {#if part.mark}<Mark name={part.mark} size={15} />{/if}
               {#if part.state}<Glyph state={part.state} />{/if}
-              <span class="cut">{part.name}</span>
+              <span class="lines">{part.name}</span>
               {#if part.count !== undefined}<span class="small quiet push">{count(part.count)}</span>{/if}
             </button>
           {/each}
@@ -41,7 +41,7 @@
 
 <style>
   aside {
-    flex: 0 0 212px;
+    flex: 0 0 232px;
     padding: 2px 10px 16px 2px;
   }
   h2 {
@@ -60,9 +60,9 @@
     align-items: center;
     gap: 8px;
     width: calc(100% - 6px);
-    height: 30px;
+    min-height: 30px;
     margin-left: 6px;
-    padding: 0 9px 0 calc(9px + var(--d) * 12px);
+    padding: 5px 9px 5px calc(9px + var(--d) * 12px);
     border-radius: 8px;
     color: var(--ink-2);
   }
@@ -81,6 +81,12 @@
     height: 7px;
     border-radius: 50%;
     background: var(--ember);
+  }
+  /* Beside an open panel the view needs the room; the way back brings the menu again. */
+  @media (max-width: 1800px) {
+    :global(.chosen) aside {
+      display: none;
+    }
   }
   @media (max-width: 1000px) {
     aside {

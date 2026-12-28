@@ -21,7 +21,7 @@
   {#each days as day, d (day)}
     <span class="small quiet">{day}</span>
     {#each cells[d] as n, hour (hour)}
-      <i class={{ now: isNow(d, hour) }} style:--a="{n ? 14 + 86 * Math.sqrt(n / most) : 0}%" title="{day} {hour}:00, {many(n, 'call')}"></i>
+      <i class={{ now: isNow(d, hour) }} style:--a="{n ? 14 + 86 * Math.sqrt(n / most) : 0}%" data-tip="{day} {hour}:00, {many(n, 'call')}"></i>
     {/each}
   {/each}
   <span></span>

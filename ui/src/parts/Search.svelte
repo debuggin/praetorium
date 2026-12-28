@@ -6,6 +6,7 @@
   import { named, wayTo } from '../lib/named.svelte.ts'
   import { app, when } from '../lib/words.ts'
   import Chip from './Chip.svelte'
+  import Middle from './Middle.svelte'
   import Icon from './Icon.svelte'
 
   let { close }: { close: () => void } = $props()
@@ -82,7 +83,7 @@
 
 {#snippet found(row: Row)}
   <button class="row" role="option" aria-selected={rows[at]?.key === row.key} onclick={(event) => open(row, event.currentTarget)} tabindex="-1">
-    <span class="id cut">{row.id}</span><span class="cut title">{row.title}</span>
+    <span class="id shrink"><Middle text={row.id} /></span><span class="lines title">{row.title}</span>
     {#if row.state}<Chip state={row.state} />{/if}<span class="quiet small">{row.note}</span>
   </button>
 {/snippet}
@@ -161,8 +162,8 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    height: 34px;
-    padding: 0 12px;
+    min-height: 34px;
+    padding: 5px 12px;
     border-radius: 10px;
   }
   .row .id {

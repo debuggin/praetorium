@@ -43,7 +43,7 @@
   }
 </script>
 
-<button class="loom" bind:clientWidth={width} onclick={open} title="Calls to the three tools since {timeOf(since)}. A click opens that half hour in the history." aria-label="{many(recent.length, 'call')} in the last {HOURS} hours, open the history">
+<button class="loom" bind:clientWidth={width} onclick={open} data-tip="Calls to the three tools since {timeOf(since)}. A click opens that half hour in the history." aria-label="{many(recent.length, 'call')} in the last {HOURS} hours, open the history">
   <svg {width} height="42" aria-hidden="true">
     {#each tools as tool, lane (tool)}
       <g transform="translate(0 {7 + lane * 14})">

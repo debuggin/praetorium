@@ -123,7 +123,7 @@ fn all_apps_together_and_who_started_whom() {
     assert_eq!(seen.agent(REFUNDS)["agent"]["model"], "gpt-6.3-astra");
 
     // Each app marks a failure in its own way.
-    let failed = seen.calls(CallsAsked { outcome: "failed".into(), ..Default::default() });
+    let failed = seen.calls(CallsAsked { hide: "answered,unanswered".into(), ..Default::default() });
     let mut failed: Vec<(&str, &str)> = failed["calls"]
         .as_array()
         .unwrap()
@@ -378,6 +378,7 @@ fn tasks_have_their_links_and_claims_their_holders() {
     mirror.sync_tasks(&asks(&harbour, &desk.url, ""), &seen.index, true, &|| {});
     let tasks = mirror.tasks.read().unwrap();
     assert_eq!((&tasks.projects[..], tasks.unread), (&["harbour".to_string()][..], 0));
+    assert_eq!(tasks.held_by_all["harbour"], ["t-sh0rt", "t-t3sts"]);
     let of = |id: &str| tasks.items.iter().find(|task| task.item.id == id).unwrap();
     let ticket = of("p-5tb8e");
     assert_eq!(

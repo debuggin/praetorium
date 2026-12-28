@@ -1,4 +1,5 @@
 import { travel } from './move.ts'
+import { toldSince } from './progress.ts'
 
 // What the program told, kept while the page is open, and fetched again when it says that something changed.
 
@@ -94,6 +95,8 @@ class Data {
   state = $state.raw<State | null>(null)
   tasks = $state.raw<Item[]>([])
   projects = $state.raw<string[]>([])
+  /** The memories that hold for all of a project. */
+  heldByAll = $state.raw<Record<string, string[]>>({})
   tasksAway = $state<string | null>(null)
   unread = $state(0)
   memories = $state.raw<Memory[]>([])
@@ -119,6 +122,8 @@ class Data {
   held = $derived(gather(this.tasks, (item) => (item.place ? [item.place] : [])))
   after = $derived(gather(this.tasks, (item) => item.needs))
   resting = $derived(gather(this.tasks, (item) => item.memories))
+  /** Since when it is told what was finished. */
+  since = $derived(toldSince(this.tasks))
   memoryById = $derived(new Map(this.memories.map((memory) => [memory.id, memory])))
   claimedBy = $derived(gather(this.tasks.filter((item) => item.state === 'claimed'), (item) => holderOf(item) ?? []))
   liveById = $derived(new Map(this.live.map((agent) => [agent.id, agent])))
@@ -180,10 +185,11 @@ class Data {
     if (all) get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
     get<State>('state').then((state) => (this.state = state), quiet)
     if (all || what === 'tasks') {
-      get<{ away: string | null; since: number | null; projects: string[]; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
+      get<{ away: string | null; since: number | null; projects: string[]; held_by_all: Record<string, string[]>; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
         this.tasksAway = tasks.items.length ? null : tasks.away
         this.#away('pensum', tasks)
         this.projects = tasks.projects
+        this.heldByAll = tasks.held_by_all
         this.tasks = tasks.items
         this.unread = tasks.unread
         this.has.tasks = !!tasks.away || tasks.projects.length > 0 || this.has.tasks
@@ -228,6 +234,18 @@ export const data = new Data()
 
 /** What an agent is called: by its name, or by the beginning of what it was asked. */
 export const titleOf = (agent: Pick<Agent, 'id' | 'name' | 'role' | 'prompt'>) => agent.name ?? agent.role ?? ((agent.prompt ?? '').replace(/\s+/g, ' ').slice(0, 80) || agent.id.slice(0, 8))
+
+/** What an item rests on through what it stands in, the nearest first, each memory once. */
+export function inherited(item: Item) {
+  const seen = new Set(item.memories)
+  const found: { id: string; via: string; all: number }[] = []
+  const add = (via: string, all: string[]) => {
+    for (const id of all) if (!seen.has(id)) seen.add(id), found.push({ id, via, all: all.length })
+  }
+  for (let up = data.byId.get(item.place ?? ''); up; up = data.byId.get(up.place ?? '')) add(up.id, up.memories)
+  add(item.project, data.heldByAll[item.project] ?? [])
+  return found
+}
 
 export const finished = (item: { state: string }) => item.state === 'completed' || item.state === 'closed'
 /** An item as the board and the graphs show it: what waits is open, but cannot start; what was finished today is still warm. */

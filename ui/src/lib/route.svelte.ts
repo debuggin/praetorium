@@ -63,6 +63,17 @@ class Route {
   ask(name: string) {
     return this.now.words.get(name) ?? ''
   }
+  /** The sets that are switched off in the view, by their names; `usual` are those that nobody has to switch off. */
+  hides(usual = '') {
+    const hidden = this.ask('hide') || usual
+    return new Set(hidden === 'none' ? [] : hidden.split(',').filter(Boolean))
+  }
+  /** Switches a set off, or on again. */
+  flip(name: string, usual = '') {
+    const hidden = this.hides(usual)
+    if (!hidden.delete(name)) hidden.add(name)
+    this.set({ hide: hidden.size || !usual ? [...hidden].join(',') : 'none' })
+  }
   get #words() {
     const words = Object.fromEntries(this.now.words)
     delete words.way

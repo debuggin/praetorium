@@ -599,6 +599,8 @@ const MEMORIES: [Memory; 7] = [
     },
 ];
 
+const HELD_BY_ALL: [&str; 2] = ["t-sh0rt", "t-t3sts"];
+
 /// The three tools at one address each, answering from the same harbour. `heard` has every call that came.
 pub struct Desk {
     pub url: String,
@@ -677,6 +679,13 @@ fn pensum(call: &str, asked: &Value, now: i64) -> Result<String, String> {
     let all = items();
     if call == "read" {
         let id = asked["id"].as_str().unwrap_or("");
+        if id == "harbour" {
+            let open = all.iter().filter(|item| matches!(item.state, "open" | "claimed")).count();
+            return Ok(format!(
+                "harbour, a project; not finished in it: {open}\nmemories that hold for all in it: {}",
+                HELD_BY_ALL.join(", ")
+            ));
+        }
         let one = all.iter().find(|item| item.id == id).ok_or_else(|| format!("There is no item {id}."))?;
         let short = |other: &Item| format!("- {} {}, {}: {}", other.id, other.kind, other.state, other.title);
         let named = |ids: &[&str]| {
@@ -693,12 +702,14 @@ fn pensum(call: &str, asked: &Value, now: i64) -> Result<String, String> {
         if !after.is_empty() {
             text += &format!("makes_possible:\n{}\n", named(&after));
         }
-        let from =
-            above.map_or(&[][..], |place| place.memories).iter().map(|id| format!("- {id} (from {})", one.place.unwrap_or("")));
-        let rests: Vec<String> = one.memories.iter().map(|id| format!("- {id}")).chain(from).collect();
-        if !rests.is_empty() {
-            text += &format!("memories, to be read before anything is decided:\n{}\n", rests.join("\n"));
-        }
+        let rests: Vec<String> = one.memories.iter().map(|id| format!("- {id}")).collect();
+        text += &if rests.is_empty() {
+            "memories: none of its own\n".into()
+        } else {
+            format!("memories, to be read before anything is decided:\n{}\n", rests.join("\n"))
+        };
+        let above = above.map_or(String::new(), |place| format!("{} from {}, ", place.memories.len(), place.id));
+        text += &format!("inherited: {above}{} from harbour; read of each shows them\n", HELD_BY_ALL.len());
         text += &format!("\n{}:\n{}\n", if one.kind == "epic" { "purpose" } else { "description" }, one.text);
         let held: Vec<&str> = all.iter().filter(|other| other.place == Some(one.id)).map(|other| other.id).collect();
         if !held.is_empty() {

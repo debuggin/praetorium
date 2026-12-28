@@ -1,47 +1,64 @@
 // Velocity and burn-down, counted from the times at which items were made and changed their state.
 
 export type Counted = { kind: string; state: string; created: number | null; states: [number, string][] }
-export type Period = { at: number; opened: number; done: number; dropped: number; left: number; all: number }
-export type Course = { periods: Period[]; /** Items whose making or end has no time that can be believed. */ unknown: number; counted: number }
+export type Step = 'hour' | 'day' | 'week'
+export type Period = {
+  at: number
+  opened: number
+  done: number
+  dropped: number
+  /** At its end. */
+  left: number
+  all: number
+  /** It is over, and all of it lies in the time that is known. */
+  whole: boolean
+}
 
 /** So many items made in one minute were not written one by one: a store was filled from another one. */
 export const AT_ONCE = 30
 const over = (state: string) => state === 'completed' || state === 'closed'
 
-export function startOf(at: number, step: 'day' | 'week') {
+/** Since when the store tells what became of its items: before the first change of a state it only has what was still
+    left then, and what was finished until that time is not known. */
+export function toldSince(items: Counted[]): number | null {
+  let first = Infinity
+  for (const { states } of items) for (const [at] of states) first = Math.min(first, at)
+  return first === Infinity ? null : first
+}
+
+export function startOf(at: number, step: Step) {
   const day = new Date(at)
+  if (step === 'hour') return day.setMinutes(0, 0, 0)
   day.setHours(0, 0, 0, 0)
   if (step === 'week') day.setDate(day.getDate() - ((day.getDay() + 6) % 7))
   return day.getTime()
 }
-function next(at: number, step: 'day' | 'week') {
+/** The start of the period that is so many further on, or back. */
+export function further(at: number, step: Step, by = 1) {
+  if (step === 'hour') return at + by * 3_600_000
   const day = new Date(at)
-  day.setDate(day.getDate() + (step === 'week' ? 7 : 1))
+  day.setDate(day.getDate() + by * (step === 'week' ? 7 : 1))
   return day.getTime()
 }
+/** Times without those that came many in one minute. */
+function believed(times: number[]) {
+  const minutes = Map.groupBy(times, (at) => Math.floor(at / 60_000))
+  return times.filter((at) => minutes.get(Math.floor(at / 60_000))!.length <= AT_ONCE)
+}
+/** When an item ended, and when it was opened again. */
+const turns = ({ states }: Counted) => states.filter(([, state], n) => over(state) !== over(states[n - 1]?.[1] ?? ''))
 
-export type Pace = { /** How many days the usual is taken from. */ days: number; done: Hours; opened: Hours }
+export type Pace = { /** How many days the usual is taken from; none when no whole day is known. */ days: number; done: Hours; opened: Hours }
 /** How many by now, by this hour of a usual day, and both by the hour: today up to now, the usual day to its end. */
 export type Hours = { now: number; usual: number; today: number[]; mean: number[] }
 
-/** Today beside the mean of the days before it. */
-export function pace(items: Counted[], now = Date.now(), days = 7): Pace {
+/** Today beside the mean of the whole days before it that are known. */
+export function pace(items: Counted[], since: number | null, now = Date.now(), days = 7): Pace {
   const work = items.filter((item) => item.kind !== 'epic')
-  // What came in one minute was moved here from another store, and says nothing of anybody's pace.
-  const believed = (times: number[]) => {
-    const minutes = Map.groupBy(times, (at) => Math.floor(at / 60_000))
-    return times.filter((at) => minutes.get(Math.floor(at / 60_000))!.length <= AT_ONCE)
-  }
   const made = believed(work.flatMap((item) => item.created ?? []))
-  const ended = believed(work.flatMap((item) => item.states.filter(([, state], n) => over(state) && !over(item.states[n - 1]?.[1] ?? '')).map(([at]) => at)))
+  const ended = believed(work.flatMap((item) => turns(item).filter(([, state]) => over(state)).map(([at]) => at)))
   const today = startOf(now, 'day')
-  const first = Math.min(today, ...made, ...ended)
-  const before: number[] = []
-  for (let n = 1; n <= days; n++) {
-    const day = new Date(today)
-    day.setDate(day.getDate() - n)
-    if (day.getTime() >= startOf(first, 'day')) before.push(day.getTime())
-  }
+  const before = Array.from({ length: days }, (_, n) => further(today, 'day', -1 - n)).filter((day) => day >= (since ?? now))
   const known = new Set(before)
   const hours = (times: number[]): Hours => {
     const own = times.filter((at) => at >= today && at <= now)
@@ -59,45 +76,41 @@ export function pace(items: Counted[], now = Date.now(), days = 7): Pace {
   return { days: before.length, done: hours(ended), opened: hours(made) }
 }
 
-export function course(items: Counted[], step: 'day' | 'week', now = Date.now()): Course {
+/** Period by period from when it is known what became of the items. */
+export function course(items: Counted[], step: Step, since: number | null, now = Date.now()): Period[] {
   // What holds others has no work of its own and ends by itself.
   const work = items.filter((item) => item.kind !== 'epic')
-  const minutes = new Map<number, number>()
-  const minute = (at: number) => Math.floor(at / 60_000)
-  for (const { created } of work) if (created) minutes.set(minute(created), (minutes.get(minute(created)) ?? 0) + 1)
-  const known = work.filter(({ created, state, states }) => {
-    if (!created || minutes.get(minute(created))! > AT_ONCE) return false
-    return !over(state) || over(states.at(-1)?.[1] ?? '')
-  })
-  const unknown = work.length - known.length
-  if (!known.length) return { periods: [], unknown, counted: 0 }
+  if (!work.length) return []
   const periods: Period[] = []
   const place = new Map<number, Period>()
-  for (let at = startOf(Math.min(...known.map((item) => item.created!)), step); at <= now; at = next(at, step)) {
-    const period = { at, opened: 0, done: 0, dropped: 0, left: 0, all: 0 }
+  for (let at = startOf(Math.min(since ?? now, now), step); at <= now; at = further(at, step)) {
+    const period = { at, opened: 0, done: 0, dropped: 0, left: 0, all: 0, whole: at >= (since ?? now) && further(at, step) <= now }
     periods.push(period)
     place.set(at, period)
   }
-  const change = new Map(periods.map((period) => [period, 0]))
-  for (const { created, states } of known) {
-    const count = (at: number, left: number, then?: (period: Period) => void) => {
-      const period = place.get(startOf(at, step))
-      if (period) change.set(period, change.get(period)! + left), then?.(period)
-    }
-    count(created!, 1, (period) => period.opened++)
-    let ended = false
-    for (const [at, state] of states) {
-      if (over(state) === ended) continue
-      ended = !ended
-      count(at, ended ? -1 : 1, (period) => ended && (state === 'completed' ? period.done++ : period.dropped++))
+  const start = periods[0].at
+  const of = (at: number) => place.get(startOf(at, step))
+  const count = (at: number, key: 'left' | 'all', by: number) => ((at < start ? periods[0] : (of(at) ?? periods.at(-1)!))[key] += by)
+  for (const item of work) {
+    // What came from another store has been there since before its time is known, or since it was moved.
+    const made = item.created ?? 0
+    count(made, 'all', 1)
+    count(made, 'left', 1)
+    const all = turns(item)
+    // It has ended, and nobody tells when.
+    if (over(item.state) !== over(all.at(-1)?.[1] ?? '')) count(made, 'left', -1)
+    for (const [at, state] of all) {
+      count(at, 'left', over(state) ? -1 : 1)
+      const period = of(at)
+      if (period && over(state)) state === 'completed' ? period.done++ : period.dropped++
     }
   }
+  for (const at of believed(work.flatMap((item) => item.created ?? []))) if (at >= start) of(at)!.opened++
   let [left, all] = [0, 0]
-  for (const period of periods) {
-    left += change.get(period)!
-    all += period.opened
-    period.left = left
-    period.all = all
-  }
-  return { periods, unknown, counted: known.length }
+  for (const period of periods) (period.left = left += period.left), (period.all = all += period.all)
+  return periods
 }
+
+/** What is left, in steps fine enough for a line: by the hour while only a few days are known. */
+export const burnDown = (items: Counted[], step: 'day' | 'week', since: number | null, now = Date.now()) =>
+  course(items, now - (since ?? now) < 4 * 86_400_000 ? 'hour' : step, since, now)

@@ -15,6 +15,7 @@
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
+  import States from '../parts/States.svelte'
   import TaskRow from '../parts/TaskRow.svelte'
 
   settleProject()
@@ -22,23 +23,31 @@
   const as = $derived(route.ask('as') || 'board')
   const words = $derived(route.ask('q').toLowerCase().split(/\s+/).filter(Boolean))
   const items = $derived(data.tasks.filter((item) => item.project === route.ask('project')))
+  const hidden = $derived(route.hides())
+  const columnOf = (item: Item) => (finished(item) ? 'completed' : stage(item))
   const fits = (item: Item) =>
     (!route.ask('kind') || item.kind === route.ask('kind')) &&
     (!route.ask('p') || String(item.priority) === route.ask('p')) &&
+    (item.kind === 'epic' && route.ask('kind') !== 'epic' ? !hidden.size : !hidden.has(columnOf(item))) &&
     words.every((word) => `${item.id} ${item.title}`.toLowerCase().includes(word))
-  const filtering = $derived(words.length > 0 || !!route.ask('kind') || !!route.ask('p'))
+  const filtering = $derived(words.length > 0 || !!route.ask('kind') || !!route.ask('p') || hidden.size > 0)
   const fitting = $derived(items.filter(fits))
   const urgent = (a: Item, b: Item) => (a.priority ?? 9) - (b.priority ?? 9) || (a.created ?? 0) - (b.created ?? 0)
   const ended = (item: Item) => item.states.at(-1)?.[0] ?? 0
   const columns = $derived.by(() => {
     const work = items.filter((item) => item.kind !== 'epic' && fits(item))
     const of = (key: string) => work.filter((item) => stage(item) === key).sort(urgent)
-    return [
+    const all = [
       { key: 'claimed', name: 'In work', all: of('claimed') },
       { key: 'open', name: 'Can start', all: of('open') },
       { key: 'waiting', name: 'Waits', all: of('waiting') },
       { key: 'completed', name: 'Finished', all: work.filter(finished).sort((a, b) => ended(b) - ended(a)) },
     ]
+    return all.filter(({ key }) => !hidden.has(key))
+  })
+  const states = $derived.by(() => {
+    const all = Map.groupBy(items.filter((item) => item.kind !== 'epic'), columnOf)
+    return Object.entries({ claimed: 'in work', open: 'can start', waiting: 'waits', completed: 'finished' }).map(([state, name]) => ({ state, name, n: all.get(state)?.length ?? 0 }))
   })
   /** Every item under the epic it stands in, one step below the top; what is in work first, what is finished last. */
   const mass = $derived.by(() => {
@@ -58,8 +67,8 @@
       })),
     }))
   })
-  const asked = $derived([route.ask('project'), route.ask('q'), route.ask('kind'), route.ask('p')].join(' '))
-  const lists = [0, 1, 2, 3].map((n) => steady(() => columns[n].all, (item) => item.id, () => asked))
+  const asked = $derived([route.ask('project'), route.ask('q'), route.ask('kind'), route.ask('p'), route.ask('hide')].join(' '))
+  const lists = Object.fromEntries(['claimed', 'open', 'waiting', 'completed'].map((key) => [key, steady(() => columns.find((column) => column.key === key)?.all ?? [], (item) => item.id, () => asked)]))
   const groups = $derived.by((): Group[] => {
     const shapes = [{ key: 'board', name: 'Board', on: as === 'board', pick: () => route.set({ as: '' }) }, { key: 'tree', name: 'Tree of epics', on: as === 'tree', pick: () => route.set({ as: 'tree' }) }]
     const kinds = [...Map.groupBy(items, (item) => item.kind)].map(([kind, all]) => ({ key: kind, name: kind, count: all.length, on: route.ask('kind') === kind, pick: () => route.set({ kind: route.ask('kind') === kind ? '' : kind }) }))
@@ -115,6 +124,7 @@
       <span>{data.has.tasks ? many(filtering ? fitting.length : items.length, 'item') : ''}</span>
       <Copy all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that fit the filter' : ' in all'}" />
       {#if data.unread}<span class="small quiet">reading the links of {count(data.unread)} more</span>{/if}
+      <States of={states} />
       <select class="field small push" aria-label="Priority" value={route.ask('p')} onchange={(event) => route.set({ p: event.currentTarget.value })}>
         <option value="">Any priority</option>{#each priorities as says, p (p)}<option value={String(p)}>{p}: {says}</option>{/each}
       </select>
@@ -135,19 +145,20 @@
             {#if item.kind === 'epic'}
               <Copy all={() => whole(item).map(write.task)} n={whole(item).length} says="items in {item.id}, with itself" />
               {const [done, all] = $derived(shares.get(item.id) ?? [0, 0])}
-              <span class="share" title="{done} of {many(all, 'item')} finished"><b style:transform="scaleX({all ? done / all : 0})"></b></span>
-            {:else}<span class="share none"></span>{/if}
+              <span class="share small">{count(all - done)} left</span>
+            {:else}<span class="share"></span>{/if}
           </div>
         {/each}
       </div>
     {:else}
-      <div class="board">
-        {#each columns as column, n (column.key)}
-          <div class="column">
+      <div class="board" style:--columns={columns.length}>
+        {#each columns as column (column.key)}
+          {const list = $derived(lists[column.key])}
+          <div class="column" data-move="column {column.key}">
             <h2><Glyph state={column.key} /><span class="cut">{column.name}</span><Copy all={() => column.all.map(write.task)} n={column.all.length} says="items, {column.name.toLowerCase()}{filtering ? ', that fit the filter' : ''}" /><span class="number"><Num of={column.all.length} /></span></h2>
-            <div class="scroll rows" {@attach keep(column.key)} {@attach lists[n].hold}>
-              <Fresh n={lists[n].fresh} take={lists[n].take} />
-              {#each lists[n].all as item (item.id)}<TaskRow {item} glyph={false} bare />{:else}<p class="quiet small nil">{filtering ? 'Nothing fits' : 'Nothing here'}</p>{/each}
+            <div class="scroll rows" {@attach keep(column.key)} {@attach list.hold}>
+              <Fresh n={list.fresh} take={list.take} />
+              {#each list.all as item (item.id)}<TaskRow {item} glyph={false} bare />{:else}<p class="quiet small nil">{filtering ? 'Nothing fits' : 'Nothing here'}</p>{/each}
             </div>
           </div>
         {/each}
@@ -163,7 +174,7 @@
   }
   .board {
     display: grid;
-    grid-template-columns: repeat(4, minmax(160px, 1fr));
+    grid-template-columns: repeat(var(--columns), minmax(200px, 1fr));
     gap: 10px;
     flex: 1;
     min-height: 0;
@@ -204,7 +215,7 @@
     gap: 4px;
     padding-left: calc(var(--d) * 20px);
     content-visibility: auto;
-    contain-intrinsic-height: 32px;
+    contain-intrinsic-height: auto 32px;
   }
   .branch > button,
   .branch > i {
@@ -238,22 +249,9 @@
     min-width: 0;
   }
   .share {
-    flex: 0 0 70px;
-    height: 4px;
+    flex: 0 0 64px;
     margin-right: 10px;
-    border-radius: 9px;
-    background: var(--line);
-    overflow: hidden;
-  }
-  .share.none {
-    background: none;
-  }
-  .share b {
-    display: block;
-    height: 100%;
-    border-radius: 9px;
-    background: var(--ash);
-    transform-origin: 0 0;
-    transition: transform var(--travel) var(--ease);
+    color: var(--ink-2);
+    text-align: right;
   }
 </style>

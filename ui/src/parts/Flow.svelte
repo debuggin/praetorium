@@ -39,7 +39,8 @@
       return { key, spots }
     })
   })
-  const W = 158
+  /** As wide as the longest name needs, while the bands between keep their room. */
+  const W = $derived(Math.max(150, Math.min(width * 0.24, 60 + 6.6 * Math.max(0, ...columns.flatMap(({ spots }, column) => [...spots.keys()].map((name) => label(column, name).length))))))
   const x = (column: number) => (column * (width - W)) / 2
   const bands = $derived.by(() => {
     const ends = columns.map(({ spots }) => new Map([...spots].map(([name, spot]) => [name, { left: spot.y, right: spot.y }])))
@@ -87,15 +88,13 @@
 <div bind:clientWidth={width}>
   <svg {width} height={H} role="img" aria-label="Calls by account, model and tool">
     {#each bands as band (band.id)}
-      <g>
-        <title>{count(band.n)} calls to {band.tool}{band.fresh ? `, ${count(band.fresh)} of them within the last hour` : ''}</title>
+      <g data-tip="{count(band.n)} calls to {band.tool}{band.fresh ? `, ${count(band.fresh)} of them within the last hour` : ''}">
         <path d={band.path} />{#if band.fresh}<path d={band.fire} class="fresh" />{/if}
       </g>
     {/each}
     {#each columns as { spots }, column (column)}
       {#each spots.values() as spot (spot.name)}
-        <a href={link(column, spot.name)}>
-          <title>{column ? label(column, spot.name) : account(spot.name.split('|')[0], spot.name.split('|')[1])}: {count(spot.n)} calls</title>
+        <a href={link(column, spot.name)} data-tip="{column ? label(column, spot.name) : account(spot.name.split('|')[0], spot.name.split('|')[1])}: {count(spot.n)} calls">
           <rect x={x(column) + 0.5} y={spot.y + 0.5} width={W - 1} height={spot.h - 1} rx={Math.min(9, spot.h / 2)} />
           <foreignObject x={x(column)} y={spot.y} width={W} height={spot.h}><div class="label"><span class="cut">{label(column, spot.name)}</span><b>{count(spot.n)}</b></div></foreignObject>
         </a>

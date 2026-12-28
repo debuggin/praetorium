@@ -112,7 +112,7 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
             at = up;
         }
     }
-    let cut = "substr(a.prompt, 1, 400), substr(a.latest, 1, 400)";
+    let cut = format!("{}, {}", beginning("a.prompt"), beginning("a.latest"));
     let ids = serde_json::to_string(&wanted).unwrap_or_default();
     let mut live: Vec<Shown> = index.read(|c| {
         let sql = format!("SELECT {COLUMNS}, {cut} FROM json_each(?1) j JOIN agent a ON a.id = j.value ORDER BY a.started DESC");
@@ -214,6 +214,11 @@ pub fn agent(index: &Index, living: &Living, id: &str) -> Result<Value> {
     Ok(json!({"agent": agent, "parent": above, "children": children}))
 }
 
+/// As much of a long text as a list and its tooltip show; the thing itself has all of it.
+fn beginning(column: &str) -> String {
+    format!("substr({column}, 1, 1200) || iif(length({column}) > 1200, '…', '')")
+}
+
 fn like(word: &str) -> String {
     format!("%{}%", word.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))
 }
@@ -229,8 +234,8 @@ pub struct CallsAsked {
     pub tool: String,
     pub name: String,
     pub project: String,
-    /// "failed", "answered" or "open"
-    pub outcome: String,
+    /// The outcomes that are left out, parted by commas: "failed", "answered", "unanswered".
+    pub hide: String,
     pub since: Option<i64>,
     pub until: Option<i64>,
     /// Where the page before ended: time and number of its last call.
@@ -258,11 +263,11 @@ impl CallsAsked {
                 values.push(if value == "?" { String::new() } else { value.clone() }.into());
             }
         }
-        if let Some(state) =
-            ["open", "answered", "failed"].iter().position(|name| *name == self.outcome).filter(|_| but != "outcome")
-        {
-            sql.push_str(" AND c.state = ?");
-            values.push((state as i64).into());
+        for (state, name) in OUTCOMES.iter().enumerate().filter(|_| but != "outcome") {
+            if self.hide.split(',').any(|hidden| hidden == *name) {
+                sql.push_str(" AND c.state <> ?");
+                values.push((state as i64).into());
+            }
         }
         for (sign, at) in [(">=", self.since), ("<", self.until)] {
             if let Some(at) = at.filter(|_| but != "time") {
@@ -279,6 +284,8 @@ impl CallsAsked {
     }
 }
 
+/// What became of a call, by the number it has in the index.
+const OUTCOMES: [&str; 3] = ["unanswered", "answered", "failed"];
 const FROM: &str = "FROM call c LEFT JOIN agent a ON a.id = c.agent";
 const CALL: &str = "c.n, c.at, c.took, c.state, c.tool, c.name, c.agent, c.app, c.model, a.name, a.account, a.project, a.role, a.sub, c.line, a.file";
 
@@ -313,7 +320,7 @@ pub fn calls(index: &Index, asked: &CallsAsked) -> Result<Value> {
             ("account", "a.account"),
             ("model", "c.model"),
             ("project", "a.project"),
-            ("outcome", "CASE c.state WHEN 0 THEN 'open' WHEN 1 THEN 'answered' ELSE 'failed' END"),
+            ("outcome", "CASE c.state WHEN 0 THEN 'unanswered' WHEN 1 THEN 'answered' ELSE 'failed' END"),
         ] {
             let (filter, values) = asked.filter(name);
             facets[name] = index.read(|c| {
@@ -333,7 +340,7 @@ pub fn calls(index: &Index, asked: &CallsAsked) -> Result<Value> {
         values.extend([at.into(), n.into()]);
     }
     let rows: Vec<Value> = index.read(|c| {
-        let cut = "substr(c.args, 1, 300), substr(c.answer, 1, 200)";
+        let cut = format!("{}, substr(c.answer, 1, 200)", beginning("c.args"));
         let sql = format!("SELECT {CALL}, {cut} {FROM} WHERE {page} ORDER BY c.at DESC, c.n DESC LIMIT {size}");
         c.prepare_cached(&sql)?.query_map(params_from_iter(&values), call)?.collect()
     })?;

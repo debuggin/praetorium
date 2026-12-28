@@ -12,6 +12,7 @@
   import Panel from './parts/Panel.svelte'
   import Path from './parts/Path.svelte'
   import Search from './parts/Search.svelte'
+  import Tip from './parts/Tip.svelte'
   import { turn } from './parts/Side.svelte'
   import Agents from './views/Agents.svelte'
   import Code from './views/Code.svelte'
@@ -86,16 +87,16 @@
 
 <div class="shell">
   <nav aria-label="Views">
-    <a class="way brand" href="#/start" title="Officina"><Mark name="officina" size={26} /></a>
+    <a class="way brand" href="#/start" data-tip="Officina"><Mark name="officina" size={26} /></a>
     {#each views as { key, name }, n (key)}
-      <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-label={name} title="{name}, key {n + 1}"
+      <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-label={name} data-tip="{name}, key {n + 1}"
         onclick={(event) => now.key === key && !route.way.length && (event.preventDefault(), turn())}>
         {#if now.key === key}<i data-move="view"></i>{/if}
         <Icon name={key} size={20} />
-        {#if key === 'agents' && running}<b title="{running} running">{running}</b>{/if}
+        {#if key === 'agents' && running}<b data-tip="{running} running">{running}</b>{/if}
       </a>
     {/each}
-    <button class="way end" onclick={repaint} title="Show it {theme === 'dark' ? 'light' : 'dark'}" aria-label="Show it {theme === 'dark' ? 'light' : 'dark'}">
+    <button class="way end" onclick={repaint} data-tip="Show it {theme === 'dark' ? 'light' : 'dark'}" aria-label="Show it {theme === 'dark' ? 'light' : 'dark'}">
       <Icon name={theme === 'dark' ? 'light' : 'dark'} size={20} />
     </button>
   </nav>
@@ -117,7 +118,7 @@
       {:else if data.gone}
         <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: officina has stopped. What you see is as it was.</p>
       {:else if data.away.length}
-        <p class="note" title={data.away.map(({ why }) => why).join('\n')}><Glyph state="failed" />{data.away.map(({ tool, since }) => `${tool} does not answer since ${timeOf(since)}`).join(', ')}{data.tasks.length || data.memories.length ? '; what it said before still stands here' : ''}</p>
+        <p class="note" data-tip={data.away.map(({ why }) => why).join('\n')}><Glyph state="failed" />{data.away.map(({ tool, since }) => `${tool} does not answer since ${timeOf(since)}`).join(', ')}{data.tasks.length || data.memories.length ? '; what it said before still stands here' : ''}</p>
       {:else if reading && reading.total > 50}
         <p class="note"><Glyph state="running" />Reading what agents wrote, {count(reading.done)} of {count(reading.total)}</p>
       {:else if data.state?.wrong.length}
@@ -133,6 +134,7 @@
     </main>
   </div>
 </div>
+<Tip />
 {#if searching}<Search close={() => (searching = false)} />{/if}
 
 <style>

@@ -12,6 +12,7 @@
   import Icon from '../parts/Icon.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Times from '../parts/Times.svelte'
+  import States from '../parts/States.svelte'
   import Side, { type Group, type Part } from '../parts/Side.svelte'
 
   type Page = {
@@ -21,7 +22,7 @@
     facets: Record<string, [string | null, number][]>
     times: { from: number; step: number; counts: [number, string, number][] } | null
   }
-  const filters = ['q', 'agent', 'app', 'account', 'model', 'tool', 'name', 'project', 'outcome', 'since', 'until']
+  const filters = ['q', 'agent', 'app', 'account', 'model', 'tool', 'name', 'project', 'hide', 'since', 'until']
   const asked = $derived(Object.fromEntries(filters.map((name) => [name, route.ask(name)])))
   const key = $derived(JSON.stringify(asked))
   let q = $state(route.ask('q'))
@@ -78,12 +79,12 @@
     return all
   }
 
-  const say = (outcome: string) => (outcome === 'open' ? 'no answer' : outcome)
   const pickers: [string, string, (value: string) => string][] = [
     ['app', 'Any app', app], ['account', 'Any account', (v) => v], ['model', 'Any model', (v) => v], ['project', 'Any project', (v) => v],
   ]
   const spans: [string, number][] = [['Last hour', 1], ['24 hours', 24], ['7 days', 168]]
   const facet = (name: string) => page?.facets[name] ?? []
+  const outcomes = $derived(['answered', 'failed', 'unanswered'].map((state) => ({ state, n: facet('outcome').find(([value]) => value === state)?.[1] ?? 0 })))
   const groups = $derived.by((): Group[] => {
     const all = facet('tool').reduce((sum, [, n]) => sum + n, 0)
     const parts: Part[] = [{ key: '', name: 'All three tools', count: all, on: !asked.tool, pick: () => route.set({ tool: '', name: '' }) }]
@@ -92,11 +93,9 @@
       if (asked.tool === tool)
         for (const [name, n] of facet('name')) parts.push({ key: `${tool}.${name}`, name: name!, depth: 2, count: n, on: asked.name === name, pick: () => route.set({ name: asked.name === name ? '' : name! }) })
     }
-    const states: Record<string, string> = { open: 'unanswered', answered: 'answered', failed: 'failed' }
-    const outcomes = facet('outcome').map(([value, n]) => ({ key: value!, name: say(value!), state: states[value!], count: n, on: asked.outcome === value, pick: () => route.set({ outcome: asked.outcome === value ? '' : value! }) }))
     const times = spans.map(([name, hours]) => ({ key: name, name, pick: () => route.set({ since: String(Date.now() - hours * 3_600_000), until: '' }) }))
     const ever = { key: 'all', name: 'All there is', on: !asked.since && !asked.until, pick: () => route.set({ since: '', until: '' }) }
-    return [{ name: 'Asked', parts }, { name: 'Outcome', parts: outcomes }, { name: 'Time', parts: [ever, ...times] }]
+    return [{ name: 'Asked', parts }, { name: 'Time', parts: [ever, ...times] }]
   })
   const by = $derived(asked.agent ? (data.names.get(asked.agent) ?? calls[0]?.by ?? asked.agent.slice(0, 8)) : '')
 
@@ -108,6 +107,7 @@
   <section class="card bench">
     <header class="bar">
       <span class="total">{page ? many(page.total, 'call') : ''}</span>
+      <States of={outcomes} />
       <Copy all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
       {#each pickers as [name, any, say] (name)}
         <select class={['field small', { set: asked[name] }]} aria-label={any} value={asked[name]} onchange={(event) => route.set({ [name]: event.currentTarget.value })}>
@@ -146,13 +146,13 @@
   }
   select {
     height: 28px;
-    max-width: 150px;
+    max-width: 136px;
   }
   .set {
     border-color: var(--line-strong);
     background: var(--raised);
   }
   .pill .cut {
-    max-width: 160px;
+    max-width: 320px;
   }
 </style>

@@ -27,7 +27,7 @@
     const dropped = chance() < 0.3 ? 2 : 0
     left += opened - done - dropped
     all += opened
-    return { at: now - (23 - n) * 86_400_000, opened, done, dropped, left, all }
+    return { at: now - (23 - n) * 86_400_000, opened, done, dropped, left, all, whole: n > 0 && n < 23 }
   })
   const node = (id: string, title: string, state: string, kind = 'task'): Dot => ({ id, title, state, sub: `${id}  ${kind}`, w: 204, h: 46 })
   const nodes = [
@@ -72,8 +72,8 @@
   </section>
   <section class="card graph"><Graph {nodes} {lines} kind="layers" picked="" thing={() => null} thingOf={(id) => id} lineOf={(id) => id} onpick={() => {}} /></section>
   <section class="card loom"><h2>The last hours, a knot for each call</h2><Loom marks={knots} /></section>
-  <section class="card"><h2>What is left, beside all there is</h2><Course {periods} unknown={[[3, 5]]} height={200} /></section>
-  <section class="card"><h2>Finished in each day, and opened</h2><Pace {periods} height={200} /></section>
+  <section class="card"><h2>What is left, beside all there is</h2><Course {periods} since={periods[0].at} height={200} /></section>
+  <section class="card"><h2>Finished in each day, and opened</h2><Pace {periods} step="day" since={periods[0].at} height={200} /></section>
   <section class="card"><h2>Who asked what</h2><Flow {ways} since={0} /></section>
   <section class="card"><h2>When agents ask</h2><Heat marks={week} /></section>
 </div>

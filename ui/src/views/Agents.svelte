@@ -4,13 +4,13 @@
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
   import { keep, route } from '../lib/route.svelte.ts'
-  import { app, apps, count, when } from '../lib/words.ts'
+  import { app, apps, when } from '../lib/words.ts'
   import { steady } from '../lib/steady.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
   import AgentRow from '../parts/AgentRow.svelte'
   import Copy from '../parts/Copy.svelte'
   import Icon from '../parts/Icon.svelte'
-  import Chip from '../parts/Chip.svelte'
+  import States from '../parts/States.svelte'
   import Times from '../parts/Times.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group, type Part } from '../parts/Side.svelte'
@@ -48,6 +48,7 @@
     return all
   }
 
+  const hidden = $derived(route.hides())
   const words = $derived(filter.q.toLowerCase().split(/\s+/).filter(Boolean))
   const fits = (agent: Agent) =>
     (!filter.since || (agent.started ?? 0) >= Number(filter.since)) &&
@@ -57,7 +58,7 @@
     words.every((word) => `${agent.id} ${agent.name} ${agent.role} ${agent.model} ${agent.prompt}`.toLowerCase().includes(word))
   // Those that live, each below the one that started it. Who has ended is among them only when somebody below still lives.
   const tree = $derived.by(() => {
-    const shown = data.live.filter(fits)
+    const shown = data.live.filter((agent) => fits(agent) && !hidden.has(agent.state))
     const ids = new Set(shown.map((agent) => agent.id))
     const below = Map.groupBy(shown, (agent) => (agent.parent && ids.has(agent.parent) ? agent.parent : ''))
     const rows: { agent: Agent; depth: number }[] = []
@@ -68,13 +69,13 @@
     add('', 0)
     return rows
   })
-  const alive = steady(() => tree, ({ agent }) => agent.id, () => key)
+  const alive = steady(() => tree, ({ agent }) => agent.id, () => [key, route.ask('hide')])
   const over = steady(() => ended, (agent) => agent.id, () => of)
   const hold = (element: HTMLElement) => {
     const both = [alive.hold(element), over.hold(element)]
     return () => both.forEach((end) => end())
   }
-  const states = $derived(Object.fromEntries([...Map.groupBy(data.live, (agent) => agent.state)].map(([state, all]) => [state, all.length])))
+  const states = $derived(Object.fromEntries([...Map.groupBy(data.live.filter(fits), (agent) => agent.state)].map(([state, all]) => [state, all.length])))
   const choose = (app = '', account = '') => route.set({ app, account })
   const groups = $derived.by((): Group[] => {
     const sum = (homes: typeof data.homes) => homes.reduce((sum, home) => sum + home.agents, 0)
@@ -97,8 +98,8 @@
   </Side>
   <section class="card bench">
     <header class="bar">
-      {#each ['running', 'idle', 'unknown'] as state (state)}{#if state !== 'unknown' || states[state]}<Chip {state} /><span class="n">{count(states[state] ?? 0)}</span>{/if}{/each}
-      <Copy all={async () => [...tree.map(({ agent }) => agent), ...(await everyone())].map(write.agent)} n={tree.length + total} says="agents{filtered ? ' that fit the filter' : ''}" />
+      <States of={[...['running', 'idle', 'unknown'].filter((state) => state !== 'unknown' || states[state]).map((state) => ({ state, n: states[state] ?? 0 })), { state: 'ended', n: total }]} />
+      <Copy all={async () => [...tree.map(({ agent }) => agent), ...(hidden.has('ended') ? [] : await everyone())].map(write.agent)} n={tree.length + (hidden.has('ended') ? 0 : total)} says="agents{filtered ? ' that fit the filter' : ''}" />
       {#if filter.since}<button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>began {when(Number(filter.since))} to {when(Number(filter.until))}<Icon name="close" size={12} /></button>{/if}
       <input class="field push" placeholder="Name, prompt, model or id" aria-label="Filter agents" bind:value={q} oninput={() => route.set({ q })} />
     </header>
@@ -106,10 +107,12 @@
     <div class="scroll rows" {@attach keep('list')} {@attach hold}>
       <Fresh n={alive.fresh + over.fresh} take={() => (alive.take(), over.take())} />
       {#each alive.all as { agent, depth } (agent.id)}<AgentRow {agent} {depth} now={clock.now} />
-      {:else}<div class="none"><Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? `No agent runs now${filtered ? ' that fits the filter' : ''}.` : 'Looking who is at work'} /></div>{/each}
-      <h2 class="ended" data-move="ended">Ended <span class="quiet">{count(total)}</span></h2>
-      {#each over.all as agent (agent.id)}<AgentRow {agent} now={clock.now} />{/each}
-      {#if ended.length < total}<button class="pill more" onclick={more}>Show 100 more</button>{/if}
+      {:else}<div class="none"><Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? (hidden.has('running') ? 'Those that run are hidden.' : `No agent runs now${filtered ? ' that fits the filter' : ''}.`) : 'Looking who is at work'} /></div>{/each}
+      {#if !hidden.has('ended')}
+        <h2 class="ended" data-move="ended">Ended</h2>
+        {#each over.all as agent (agent.id)}<AgentRow {agent} now={clock.now} />{/each}
+        {#if ended.length < total}<button class="pill more" onclick={more}>Show 100 more</button>{/if}
+      {/if}
     </div>
   </section>
 </div>
@@ -120,10 +123,6 @@
   }
   .none {
     height: 170px;
-  }
-  .n {
-    min-width: 3ch;
-    margin-right: 6px;
   }
   input {
     width: 250px;

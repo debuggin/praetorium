@@ -2,11 +2,12 @@
   import { reach } from '../lib/chain.ts'
   import { projects } from '../lib/chosen.svelte.ts'
   import { data, finished } from '../lib/data.svelte.ts'
-  import { AT_ONCE, course } from '../lib/progress.ts'
+  import { AT_ONCE, burnDown, course } from '../lib/progress.ts'
   import { keep, route } from '../lib/route.svelte.ts'
-  import { many } from '../lib/words.ts'
+  import { count, dayOf, many, when } from '../lib/words.ts'
   import Course from '../parts/Course.svelte'
   import Heat from '../parts/Heat.svelte'
+  import Key from '../parts/Key.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
   import Pace from '../parts/Pace.svelte'
@@ -21,16 +22,21 @@
     const inside = epic && within(epic)
     return inside ? items.filter((item) => inside.has(item.id)) : items
   })
-  const told = $derived(course(scope, step))
+  const told = $derived(course(scope, step, data.since))
+  const line = $derived(burnDown(scope, step, data.since))
+  const present = $derived(told.at(-1))
   const work = $derived(scope.filter((item) => item.kind !== 'epic'))
   const left = $derived(work.filter((item) => !finished(item)).length)
-  const last = $derived(told.periods.slice(step === 'day' ? -7 : -4))
+  /** Only whole periods of which all is known make a mean. */
+  const last = $derived(told.filter((period) => period.whole).slice(step === 'day' ? -7 : -4))
   const mean = (key: (period: (typeof last)[number]) => number) => (last.length ? last.reduce((sum, period) => sum + key(period), 0) / last.length : 0)
   const pace = $derived(mean((period) => period.done + period.dropped))
   const opened = $derived(mean((period) => period.opened))
+  const now = $derived(step === 'day' ? 'today' : 'this week')
+  const unusual = $derived(`${now} until now; no whole ${step} is known yet, so there is no mean`)
   const digits = (n: number) => (n >= 10 ? 0 : 1)
 
-  // The epics as they stand in each other: two deep in the menu, all of them in the list below.
+  // The epics as they stand in each other. One that is chosen is told by the cards above the list.
   const epics = $derived.by(() => {
     const found: { id: string; title: string; depth: number; done: number; all: number }[] = []
     const add = (id: string, title: string, depth: number) => {
@@ -41,49 +47,56 @@
     if (project) for (const item of data.tasks) if (item.kind === 'epic' && item.project === project && !item.place) add(item.id, item.title, 0)
     return found
   })
-  const pick = (id: string) => route.set({ epic: epic === id ? '' : id })
+  const largest = $derived(Math.max(1, ...epics.map((one) => one.all)))
+  let page = $state<HTMLElement>()
+  const pick = (id: string) => {
+    route.set({ epic: epic === id ? '' : id })
+    page?.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   const groups = $derived.by((): Group[] => {
     const steps: Part[] = [{ key: 'day', name: 'By day', on: step === 'day', pick: () => route.set({ step: '' }) }, { key: 'week', name: 'By week', on: step === 'week', pick: () => route.set({ step: 'week' }) }]
-    const parts = epics.filter((one) => one.depth < 2).map((one) => ({ key: one.id, name: one.title, depth: one.depth, count: one.all - one.done, on: epic === one.id, pick: () => pick(one.id), title: `${one.title}, ${one.all - one.done} left` }))
-    return [{ parts: steps }, projects(true), { name: 'Epics', parts }]
+    return [{ parts: steps }, projects(true)]
   })
 </script>
 
 <div class="view">
   <Side name="Progress" {groups} />
-  <div class="page scroll" {@attach keep('page')}>
+  <div class="page scroll" bind:this={page} {@attach keep('page')}>
     {#if data.tasksAway || !data.has.tasks}
       <section class="card wide away"><Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Asking pensum'} /></section>
     {:else}
       <section class="card">
-        <h2 class="cut">{epic ? data.byId.get(epic)?.title : project || 'All projects'}</h2>
+        <h2 class="lines">{epic ? data.byId.get(epic)?.title : project || 'All projects'}</h2>
         <p class="number"><Num of={left} /></p>
-        <p class="quiet">left of {many(work.length, 'item')}</p>
+        <p class="quiet">left; {count(work.length - left)} finished{data.since ? ` since ${dayOf(data.since)}` : ''}</p>
       </section>
       <section class="card">
-        <h2>Finished in a {step}</h2>
-        <p class="number"><Num of={pace} digits={digits(pace)} /></p>
-        <p class="quiet">mean of the last {many(last.length, step)}</p>
+        {const done = $derived(present ? present.done + present.dropped : 0)}
+        <h2>Finished {last.length ? `in a ${step}` : now}</h2>
+        <p class="number"><Num of={last.length ? pace : done} digits={last.length ? digits(pace) : 0} /></p>
+        <p class="quiet">{last.length ? `mean of the last ${many(last.length, `whole ${step}`)}; ${now} ${count(done)} until now` : unusual}</p>
       </section>
       <section class="card">
-        <h2>Opened in a {step}</h2>
-        <p class="number"><Num of={opened} digits={digits(opened)} /></p>
-        <p class="quiet">{#if !left}all is finished{:else if pace > opened}at this pace what is left takes {many(Math.ceil(left / (pace - opened)), step)}{:else}no less comes in than is finished, so no end can be told{/if}</p>
+        <h2>Opened {last.length ? `in a ${step}` : now}</h2>
+        <p class="number"><Num of={last.length ? opened : (present?.opened ?? 0)} digits={last.length ? digits(opened) : 0} /></p>
+        <p class="quiet">{#if !left}all is finished{:else if last.length < 3}{last.length ? `too few whole ${step}s are known to tell how long the rest takes` : unusual}{:else if pace > opened}at this pace what is left takes {many(Math.ceil(left / (pace - opened)), step)}{:else}no less comes in than is finished, so no end can be told{/if}</p>
       </section>
       <section class="card wide">
         <h2>What is left, beside all there is</h2>
-        {#if told.periods.length}<Course periods={told.periods} />{:else}<Nothing kind="empty" says="No item here has a time that can be shown." />{/if}
+        {#if line.length}<Course periods={line} since={data.since} />{:else}<Nothing kind="empty" says="There is no item here yet." />{/if}
       </section>
-      {#if told.periods.length}<section class="card wide"><h2>Finished in each {step}, and opened</h2><Pace periods={told.periods} /></section>{/if}
+      {#if told.length}<section class="card wide"><h2>Finished in each {step}, and opened</h2><Pace periods={told} {step} since={data.since} /></section>{/if}
       {#if epics.length}
         <section class="card wide">
-          <h2>Epics</h2>
+          <h2>Epics, by what is left in them</h2>
+          <Key of={[['left', 'ink-3', 'bar'], [data.since ? `finished since ${dayOf(data.since)}` : 'finished', 'line-strong', 'bar']]} />
           <div>
             {#each epics as one (one.id)}
               <button class="row epic" aria-current={one.id === epic || undefined} onclick={() => pick(one.id)}>
-                <span class="cut" style:padding-left="{one.depth * 18}px">{one.title}</span>
-                <span class="small quiet">{one.done} of {one.all}</span>
-                <span class="share"><b style:transform="scaleX({one.done / one.all})"></b></span>
+                <span class="lines" style:margin-left="{one.depth * 18}px">{one.title}</span>
+                <span class="small quiet">{count(one.done)} finished</span>
+                <span class="small left">{count(one.all - one.done)} left</span>
+                <span class="share"><i style:transform="scaleX({one.all / largest})"></i><b style:transform="scaleX({(one.all - one.done) / largest})"></b></span>
               </button>
             {/each}
           </div>
@@ -92,7 +105,8 @@
       <section class="card wide heat"><h2>When agents ask the tools, in all projects, the last 90 days</h2><Heat marks={data.marks} /></section>
       <p class="wide small quiet note">
         Items are counted, large and small alike, because pensum has no estimates. Epics are left out: they end by themselves.
-        {#if told.unknown}The time of {many(told.unknown, 'item')} is unknown, so {told.unknown === 1 ? 'it is' : 'they are'} left out of the curves: the store has no such time, or more than {AT_ONCE} were made within one minute, which is an import and not work.{/if}
+        {#if data.since}Pensum tells what became of its items since {when(data.since)}. What was finished before that is not known: of that time it has only what was still left.{/if}
+        More than {AT_ONCE} items made within one minute are an import: they count as there, but not as opened.
       </p>
     {/if}
   </div>
@@ -123,35 +137,40 @@
   .heat {
     height: 230px;
   }
+  .epic .lines {
+    --n: 4;
+  }
   .epic {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 84px 180px;
+    grid-template-columns: minmax(0, 1fr) 84px 64px minmax(80px, 26%);
     align-items: center;
     gap: 14px;
     width: calc(100% + 20px);
-    height: 31px;
+    min-height: 31px;
     margin: 0 -10px;
-    padding: 0 10px;
+    padding: 5px 10px;
     border-radius: 9px;
     content-visibility: auto;
-    contain-intrinsic-height: 31px;
+    contain-intrinsic-height: auto 31px;
   }
   .epic .small {
     text-align: right;
   }
   .share {
-    height: 4px;
-    border-radius: 9px;
-    background: var(--line);
-    overflow: hidden;
+    position: relative;
+    height: 6px;
   }
+  .share i,
   .share b {
-    display: block;
-    height: 100%;
-    border-radius: 9px;
-    background: var(--ash);
+    position: absolute;
+    inset: 0;
+    border-radius: 2px;
+    background: var(--line-strong);
     transform-origin: 0 0;
     transition: transform var(--travel) var(--ease);
+  }
+  .share b {
+    background: var(--ink-3);
   }
   .epic[aria-current] .share b {
     background: var(--ember);

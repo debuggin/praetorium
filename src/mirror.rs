@@ -29,6 +29,8 @@ pub struct Tasks {
     pub away: Option<String>,
     pub since: Option<i64>,
     pub projects: Vec<String>,
+    /// The memories that hold for all of a project; everything in it has them too.
+    pub held_by_all: HashMap<String, Vec<String>>,
     pub items: Vec<Task>,
     /// So many of the items' links are not read yet.
     pub unread: usize,
@@ -148,7 +150,15 @@ impl Mirror {
                 }
             }
         }
-        self.show_tasks(index, &projects, &parsed, wanted.len(), changed)?;
+        let mut held_by_all = self.tasks.read().unwrap().held_by_all.clone();
+        held_by_all.retain(|project, _| projects.contains(project));
+        for project in &projects {
+            if epics || !held_by_all.contains_key(project) {
+                let answer = tools.ask(Tool::Pensum, "read", json!({"id": project})).map_err(|e| e.to_string())?;
+                held_by_all.insert(project.clone(), pensum::held_by_all(&answer));
+            }
+        }
+        self.show_tasks(index, &projects, &held_by_all, &parsed, wanted.len(), changed)?;
         if wanted.is_empty() {
             return Ok(());
         }
@@ -172,13 +182,14 @@ impl Mirror {
         read_each(index, "item", &wanted, &left, &read);
         let again = std::mem::take(&mut *moved.lock().unwrap());
         read_each(index, "item", &again, &left, &read);
-        self.show_tasks(index, &projects, &parsed, 0, changed)
+        self.show_tasks(index, &projects, &held_by_all, &parsed, 0, changed)
     }
 
     fn show_tasks(
         &self,
         index: &Index,
         projects: &[String],
+        held_by_all: &HashMap<String, Vec<String>>,
         parsed: &[(String, Item, String)],
         unread: usize,
         changed: &(dyn Fn() + Sync),
@@ -193,8 +204,9 @@ impl Mirror {
             })
             .collect();
         let mut tasks = self.tasks.write().unwrap();
-        let is_new = tasks.away.is_some() || tasks.projects != projects || tasks.items != items;
-        *tasks = Tasks { away: None, since: None, projects: projects.to_vec(), items, unread };
+        let is_new =
+            tasks.away.is_some() || tasks.projects != projects || tasks.items != items || tasks.held_by_all != *held_by_all;
+        *tasks = Tasks { away: None, since: None, projects: projects.to_vec(), held_by_all: held_by_all.clone(), items, unread };
         drop(tasks);
         if is_new {
             changed();

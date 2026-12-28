@@ -12,10 +12,10 @@
 <Hold thing="call:{call.n}" line={() => write.call(call)}>
   <a class="row call" {...into(`call:${call.n}`)}>
     <Glyph state={call.outcome === 'open' ? 'unanswered' : call.outcome} />
-    <time class="small quiet" title={whole(call.at)}>{when(call.at)}</time>
+    <time class="small quiet" data-tip={whole(call.at)}>{when(call.at)}</time>
     <span class="tool">{call.tool}<b>{call.name}</b></span>
-    <span class="cut args">{asked(call.args)}</span>
-    {#if by}<span class="cut by">{call.by ?? call.agent.slice(0, 8)}<span class="quiet">{call.model ?? app(call.app)}</span></span>{/if}
+    <span class="lines args">{asked(call.args)}</span>
+    {#if by}<span class="lines by" data-tip={call.model ?? app(call.app)}>{call.by ?? call.agent.slice(0, 8)}</span>{/if}
     <span class="small quiet took">{lasting(call.took)}</span>
   </a>
 </Hold>
@@ -25,11 +25,11 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 34px;
-    padding: 0 12px;
+    min-height: 34px;
+    padding: 6px 12px;
     border-radius: 9px;
     content-visibility: auto;
-    contain-intrinsic-height: 34px;
+    contain-intrinsic-height: auto 34px;
   }
   time {
     flex: 0 0 88px;
@@ -48,11 +48,8 @@
     color: var(--ink-2);
   }
   .by {
-    flex: 0 1 250px;
+    flex: 0 0 170px;
     text-align: right;
-  }
-  .by span {
-    margin-left: 8px;
   }
   .took {
     flex: 0 0 52px;

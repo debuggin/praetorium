@@ -14,13 +14,13 @@
 <Hold thing="task:{item.id}" line={() => write.task(item)}>
   <a class="row task" {...into(`task:${item.id}`)}>
     {#if glyph}<Glyph state={stage(item)} />{/if}
-    <i class={{ hot: item.priority !== null && item.priority < 2 }} title={item.priority === null ? undefined : `Priority ${item.priority}: ${priorities[item.priority]}`}>{item.priority ?? ''}</i>
-    <span class="cut title" title={item.title}>{item.title}</span>
+    <i class={{ hot: item.priority !== null && item.priority < 2 }} data-tip={item.priority === null ? undefined : `Priority ${item.priority}: ${priorities[item.priority]}`}>{item.priority ?? ''}</i>
+    <span class="lines title">{item.title}</span>
     {#if !bare}
       {#if item.kind !== 'task'}<span class="small quiet">{item.kind}</span>{/if}
       {#if data.held.get(item.id)}<span class="small quiet">holds {data.held.get(item.id)!.length}</span>{/if}
     {/if}
-    {#if waits}<span class="small quiet" title={item.waits.map((id) => `Waits for ${id} ${data.byId.get(id)?.title ?? ''}`).join('\n')}>waits for {waits === 1 ? item.waits[0] : waits}</span>{/if}
+    {#if waits}<span class="small quiet" data-tip={item.waits.map((id) => `Waits for ${id} ${data.byId.get(id)?.title ?? ''}`).join('\n')}>waits for {waits === 1 ? item.waits[0] : waits}</span>{/if}
     {@render more?.()}
     {#if !bare}<span class="id">{item.id}</span>{/if}
   </a>
@@ -31,11 +31,11 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    height: 32px;
-    padding: 0 10px;
+    min-height: 32px;
+    padding: 5px 10px;
     border-radius: 9px;
     content-visibility: auto;
-    contain-intrinsic-height: 32px;
+    contain-intrinsic-height: auto 32px;
   }
   .title {
     flex: 1;
@@ -54,23 +54,26 @@
   .small {
     white-space: nowrap;
   }
-  /* In a narrow place a title takes two lines, and what it waits for stands below it. */
+  /* The glyph and the number stand at the first line of a title that takes several. */
+  .task > :global(svg) {
+    align-self: flex-start;
+    margin-top: 4px;
+  }
+  i {
+    align-self: flex-start;
+    line-height: 19px;
+  }
+  /* In a narrow place a title takes the lines it needs, and what it waits for stands below it. */
   @container list (max-width: 300px) {
     .task {
       flex-wrap: wrap;
       gap: 0 9px;
-      height: auto;
       padding-block: 6px;
       contain-intrinsic-height: auto 50px;
     }
     .title {
       flex: 1 0 60%;
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      white-space: normal;
-      line-height: 1.35;
+      --n: 5;
     }
     .small {
       flex-basis: 100%;

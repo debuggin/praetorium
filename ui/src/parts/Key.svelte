@@ -1,16 +1,21 @@
 <script lang="ts">
-  // Says which line, bar or dot of a chart is what.
-  let { of }: { of: [name: string, colour: string, shape: 'line' | 'bar' | 'hollow'][] } = $props()
+  // Says which line, bar or dot of a chart is what. With a name of its own a part is a switch: a click hides it.
+  import { route } from '../lib/route.svelte.ts'
+  let { of }: { of: [says: string, colour: string, shape: 'line' | 'bar' | 'hollow' | 'hatch', name?: string][] } = $props()
 </script>
 
+{#snippet part(says: string, colour: string, shape: string)}
+  <svg width="16" height="12" aria-hidden="true">
+    {#if shape === 'line'}<path d="M0 6h16" stroke="var(--{colour})" stroke-width="1.500" /><circle cx="8" cy="6" r="3" fill="var(--{colour})" />
+    {:else if shape === 'hatch'}<path d="M1 10l4-8M6 10l4-8M11 10l4-8" stroke="var(--{colour})" />
+    {:else}<rect x="3.500" y="1.500" width="9" height="9" rx="2.500" stroke="var(--{colour})" fill={shape === 'bar' ? `var(--${colour})` : 'none'} />{/if}
+  </svg>{says}
+{/snippet}
+
 <div class="key small">
-  {#each of as [name, colour, shape] (name)}
-    <span>
-      <svg width="16" height="12" aria-hidden="true">
-        {#if shape === 'line'}<path d="M0 6h16" stroke="var(--{colour})" stroke-width="1.500" /><circle cx="8" cy="6" r="3" fill="var(--{colour})" />
-        {:else}<rect x="3.500" y="1.500" width="9" height="9" rx="2.500" stroke="var(--{colour})" fill={shape === 'bar' ? `var(--${colour})` : 'none'} />{/if}
-      </svg>{name}
-    </span>
+  {#each of as [says, colour, shape, name] (says)}
+    {#if name}<button aria-pressed={!route.hides().has(name)} onclick={() => route.flip(name)}>{@render part(says, colour, shape)}</button>
+    {:else}<span>{@render part(says, colour, shape)}</span>{/if}
   {/each}
 </div>
 
@@ -22,9 +27,21 @@
     margin-bottom: 8px;
     color: var(--ink-2);
   }
-  span {
+  span,
+  button {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
+    min-height: 24px;
+  }
+  button:hover {
+    color: var(--ink);
+  }
+  button[aria-pressed='false'] {
+    color: var(--ink-3);
+    text-decoration: line-through;
+  }
+  button[aria-pressed='false'] svg {
+    opacity: 0.35;
   }
 </style>

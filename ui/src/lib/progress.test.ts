@@ -1,40 +1,59 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AT_ONCE, course, pace, startOf } from './progress.ts'
+import { AT_ONCE, burnDown, course, pace, startOf, toldSince } from './progress.ts'
 
 const at = (day: number, hour = 12) => new Date(2026, 0, day, hour).getTime()
 const task = (created: number | null, ...states: [number, string][]) => ({ kind: 'task', state: states.at(-1)?.[1] ?? 'open', created, states })
+const of = (items: ReturnType<typeof task>[], now: number, step: 'day' | 'week' = 'day') => course(items, step, toldSince(items), now)
 
 test('work that is added is told apart from work that stands still', () => {
-  const items = [task(at(1)), task(at(1), [at(2), 'claimed'], [at(3), 'completed']), task(at(3)), task(at(2), [at(3), 'closed'])]
-  const { periods, unknown } = course(items, 'day', at(4))
-  assert.equal(unknown, 0)
+  const items = [task(at(1), [at(1), 'claimed']), task(at(1), [at(2), 'claimed'], [at(3), 'completed']), task(at(3)), task(at(2), [at(3), 'closed'])]
+  const periods = of(items, at(4))
   assert.deepEqual(periods.map(({ left, all }) => [left, all]), [[2, 2], [3, 3], [2, 4], [2, 4]])
   assert.deepEqual([periods[2].done, periods[2].dropped, periods[2].opened], [1, 1, 1])
+  assert.deepEqual(periods.map((period) => period.whole), [false, true, true, false], 'the first day is known from noon on, the last is not over')
 })
 
 test('what is opened again is left again', () => {
-  const { periods } = course([task(at(1), [at(1, 13), 'completed'], [at(2), 'open'])], 'day', at(3))
+  const periods = of([task(at(1), [at(1, 13), 'completed'], [at(2), 'open'])], at(3))
   assert.deepEqual(periods.map((period) => period.left), [0, 1, 1])
 })
 
-test('times lost in an import are unknown, not one great day', () => {
-  const many = Array.from({ length: AT_ONCE + 1 }, () => task(at(1)))
-  const { periods, unknown, counted } = course([...many, task(at(2)), task(null), { ...task(at(2, 14)), state: 'completed' }], 'day', at(2, 20))
-  assert.deepEqual([unknown, counted, periods.length], [AT_ONCE + 3, 1, 1])
+test('of the time before the first change of a state nothing is told, and no mean is made over it', () => {
+  // Items of many days were moved here on the fifth; those that had been finished until then were left behind.
+  const items = [task(at(1)), task(at(2)), task(at(3), [at(5, 9), 'claimed'], [at(6, 9), 'completed']), task(null), { ...task(at(2)), state: 'completed' }]
+  assert.equal(toldSince(items), at(5, 9))
+  assert.deepEqual(of(items, at(6)).map(({ at, left, all }) => [new Date(at).getDate(), left, all]), [[5, 4, 5], [6, 3, 5]])
+  assert.equal(pace(items, toldSince(items), at(6)).days, 0)
+  assert.equal(pace(items, toldSince(items), at(8)).days, 2)
+  assert.equal(toldSince([task(at(1))]), null)
+  assert.deepEqual(course([task(at(1))], 'day', null, at(3)).map((period) => [period.left, period.whole]), [[1, false]])
+})
+
+test('many that came in one minute are left, but were not opened by anybody', () => {
+  const many = Array.from({ length: AT_ONCE + 1 }, () => task(at(2)))
+  const periods = of([...many, task(at(1), [at(1), 'claimed']), task(at(2, 14))], at(2, 20))
+  assert.deepEqual(periods.map(({ left, opened }) => [left, opened]), [[1, 1], [AT_ONCE + 3, 1]])
+})
+
+test('a few days are drawn by the hour, more by the day', () => {
+  const items = [task(at(1), [at(1, 10), 'claimed'])]
+  assert.equal(burnDown(items, 'day', at(1, 10), at(1, 20)).length, 11)
+  assert.equal(burnDown(items, 'day', at(1, 10), at(9)).length, 9)
 })
 
 test('an epic is no work, and a week begins on Monday', () => {
-  assert.equal(course([{ ...task(at(1)), kind: 'epic' }], 'week', at(9)).counted, 0)
+  assert.deepEqual(of([{ ...task(at(1)), kind: 'epic' }], at(9), 'week'), [])
   assert.equal(new Date(startOf(at(4), 'week')).getDay(), 1)
 })
 
 test('today is measured by the same hour of the days before it', () => {
   const done = (day: number, hour: number) => task(at(1, 0), [at(day, hour), 'completed'])
-  const { days, done: told } = pace([done(1, 9), done(2, 9), done(2, 20), done(3, 8), done(3, 9), done(3, 10)], at(3, 11))
+  const items = [done(1, 9), done(2, 9), done(2, 20), done(3, 8), done(3, 9), done(3, 10)]
+  const { days, done: told } = pace(items, at(1, 0), at(3, 11))
   assert.equal(days, 2)
   assert.deepEqual([told.now, told.usual], [3, 1])
   assert.deepEqual([told.mean[9], told.mean[10], told.mean[24]], [0, 1, 1.5])
   assert.deepEqual(told.today.slice(8), [0, 1, 2, 3])
-  assert.deepEqual(pace([], at(3)).done.now, 0)
+  assert.deepEqual(pace([], null, at(3)).done.now, 0)
 })

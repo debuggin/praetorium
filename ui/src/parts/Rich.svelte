@@ -14,7 +14,7 @@
   )
 </script>
 
-<span class="rich">{#each parts as part, n (n)}{#if part.thing}<a {...into(part.thing)} title={part.title}>{part.word}</a>{:else}{part.word}{/if}{/each}</span>
+<span class="rich">{#each parts as part, n (n)}{#if part.thing}<a {...into(part.thing)} data-tip={part.title}>{part.word}</a>{:else}{part.word}{/if}{/each}</span>
 
 <style>
   .rich {

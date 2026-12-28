@@ -18,8 +18,8 @@
   {#if route.way.length}<button onclick={() => route.back(0)}>{view}</button>{:else}<h1>{view}</h1>{/if}
   {#each route.way as thing, n (thing)}
     <svg width="26" height="8" aria-hidden="true"><path d="M0 4h20" stroke="var(--line-strong)" stroke-width="1.500" /><circle cx="22" cy="4" r="3" fill="var(--{n === route.way.length - 1 ? 'ember' : 'ash'})" /></svg>
-    {#if n === route.way.length - 1}<span class="cut" aria-current="page" title={name(thing)}>{name(thing)}</span>
-    {:else}<button class="cut" onclick={() => route.back(n + 1)} title={name(thing)}>{name(thing)}</button>{/if}
+    {#if n === route.way.length - 1}<span class="cut" aria-current="page">{name(thing)}</span>
+    {:else}<button class="cut" onclick={() => route.back(n + 1)}>{name(thing)}</button>{/if}
   {/each}
 </nav>
 
@@ -27,6 +27,7 @@
   .path {
     display: flex;
     align-items: center;
+    min-width: 0;
     gap: 9px;
     height: 24px;
     padding: 0 4px;
@@ -35,7 +36,6 @@
   h1,
   button,
   span {
-    max-width: 300px;
     font-size: 14px;
     font-weight: 500;
     letter-spacing: 0;
@@ -44,6 +44,12 @@
   h1,
   span {
     color: var(--ink);
+  }
+  button.cut {
+    max-width: 260px;
+  }
+  span {
+    min-width: 0;
   }
   button:hover {
     color: var(--ink);

@@ -151,6 +151,29 @@ a {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Text gives way after some lines; one on a single line or in its middle. The tooltip (lib/tip) shows it whole. */
+.lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--n, 2);
+  line-clamp: var(--n, 2);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.middle {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  white-space: pre;
+}
+.middle > :last-child {
+  flex: none;
+}
+.shrink {
+  display: flex;
+  min-width: 0;
+}
 .pill {
   display: inline-flex;
   align-items: center;
@@ -318,8 +341,8 @@ select.field option {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 32px;
-  padding: 0 10px;
+  min-height: 32px;
+  padding: 5px 10px;
   border-radius: 9px;
 }
 .ghost {

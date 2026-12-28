@@ -3,15 +3,14 @@
   import { longest, reach } from '../lib/chain.ts'
   import { projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
-  import { look } from '../lib/heat.ts'
   import { write } from '../lib/reference.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
   import { many } from '../lib/words.ts'
   import Copy from '../parts/Copy.svelte'
-  import Glyph from '../parts/Glyph.svelte'
   import Graph, { type Dot, type Line } from '../parts/Graph.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
+  import States from '../parts/States.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
 
   settleProject()
@@ -19,11 +18,19 @@
   const by = $derived(route.ask('by') || 'order')
   const kind = $derived(by === 'memories' ? 'memory' : 'task')
   const project = $derived(route.ask('project'))
-  const withFinished = $derived(route.ask('finished') === 'yes')
+  /** What is finished is hidden until one asks for it. */
+  const USUAL = 'fresh,completed,closed'
+  const hidden = $derived(route.hides(USUAL))
   /** The last thing of the way that this graph can show. */
   const picked = $derived(route.way.map(split).findLast(([own]) => own === kind)?.[1] ?? '')
   const only = $derived(route.ask('only') === 'yes' && !!picked)
-  const items = $derived(data.tasks.filter((item) => item.project === project && (withFinished || !finished(item) || item.id === picked)))
+  const every = $derived(data.tasks.filter((item) => item.project === project))
+  const shows = (item: Item) => !hidden.has(stage(item))
+  const items = $derived(every.filter((item) => shows(item) || item.id === picked))
+  const states = $derived.by(() => {
+    const all = Map.groupBy(every, stage)
+    return ['claimed', 'open', 'waiting', 'fresh', 'completed', 'closed'].map((state) => ({ state, n: all.get(state)?.length ?? 0 }))
+  })
 
   const needs = (id: string) => data.byId.get(id)?.needs ?? []
   const after = (id: string) => (data.after.get(id) ?? []).map((item) => item.id)
@@ -72,7 +79,7 @@
     // Items of other projects that this one waits for are shown too, or the link would lead nowhere.
     const ids = new Set(items.map((item) => item.id))
     const others = by === 'order' ? items.flatMap((item) => item.needs).filter((id) => !ids.has(id)).map((id) => data.byId.get(id)) : []
-    const all = [...items, ...new Set(others.filter((item): item is Item => !!item && (withFinished || !finished(item))))]
+    const all = [...items, ...new Set(others.filter((item): item is Item => !!item && shows(item)))]
     return all.filter((item) => !only || before.has(item.id) || behind.has(item.id)).map(dot)
   })
   const lines = $derived.by((): Line[] => {
@@ -86,16 +93,12 @@
   const thing = (name: string) => (split(name)[0] === kind ? split(name)[1] : null)
   const away = $derived(kind === 'memory' ? data.memoriesAway : data.tasksAway)
   const has = $derived(kind === 'memory' ? data.has.memories : data.has.tasks)
-  const states = $derived(['claimed', 'open', 'waiting', ...(withFinished ? ['fresh', 'completed', 'closed'] : [])])
 
   const groups = $derived.by((): Group[] => {
     const ways = [['order', 'What waits for what'], ['place', 'What stands in what'], ['memories', 'Memories']].map(([key, name]) => ({
       key, name, on: by === key, pick: () => route.go(to('graph', { by: key === 'order' ? '' : key, project })),
     }))
-    if (kind === 'task') {
-      const finishedToo = { key: 'finished', name: 'Finished ones too', on: withFinished, pick: () => route.set({ finished: withFinished ? '' : 'yes' }) }
-      return [{ parts: ways }, projects(), { name: 'Show', parts: [finishedToo] }]
-    }
+    if (kind === 'task') return [{ parts: ways }, projects()]
     const places = [...Map.groupBy(data.memories, (memory) => memory.place)].sort((a, b) => b[1].length - a[1].length)
     const every = { key: '', name: 'Everywhere', count: data.memories.length, on: !route.ask('place'), pick: () => route.set({ place: '' }) }
     return [{ parts: ways }, { name: 'Where they hold', parts: [every, ...places.map(([place, all]) => ({ key: place, name: place, count: all.length, on: route.ask('place') === place, pick: () => route.set({ place }) }))] }]
@@ -109,23 +112,25 @@
 <div class="view">
   <Side name="Graph" {groups} />
   <section class="card picture">
-    {#if nodes.length}
+    {#if has && !away}
       <div class="facts bar">
         <span class="number"><Num of={nodes.length} /></span>
         <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all that hangs on ${picked}` : ''}" />
         <p class="quiet">{kind === 'memory' ? 'memories that are linked' : 'items'}, {many(lines.length, 'link')}</p>
-        {#if kind === 'task'}<div class="key small">{#each states as state (state)}<span><Glyph {state} />{look(state).word}</span>{/each}</div>{/if}
+        {#if kind === 'task'}<States of={states} usual={USUAL} />{/if}
         <div class="bar push">
           {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest open chain, {chain.length} steps</button>{/if}
           {#if picked}<button class="pill tight" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only what hangs on the chosen one</button>{/if}
         </div>
       </div>
+    {/if}
+    {#if nodes.length}
       {#key by}
-        <Graph bind:this={graph} by={[by, project, withFinished, route.ask('place'), only && picked].join(' ')} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory'} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'layers'}
+        <Graph bind:this={graph} by={[by, project, [...hidden], route.ask('place'), only && picked].join(' ')} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory'} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'layers'}
           onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
       {/key}
     {:else}
-      <Nothing kind={away ? 'failed' : has ? 'empty' : 'loading'} says={away ?? (has ? 'There is nothing to draw here yet.' : `Asking ${kind === 'memory' ? 'tabula' : 'pensum'}`)} />
+      <Nothing kind={away ? 'failed' : has ? 'empty' : 'loading'} says={away ?? (has ? (every.length ? 'All that is here is hidden. A click on a state above shows it.' : 'There is nothing to draw here yet.') : `Asking ${kind === 'memory' ? 'tabula' : 'pensum'}`)} />
     {/if}
   </section>
 </div>
@@ -151,16 +156,5 @@
   }
   .facts .number {
     font-size: 32px;
-  }
-  .key {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    color: var(--ink-2);
-  }
-  .key span {
-    display: flex;
-    align-items: center;
-    gap: 5px;
   }
 </style>

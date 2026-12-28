@@ -66,6 +66,12 @@ pub fn projects(answer: &str) -> Vec<String> {
     names.into_iter().flat_map(|names| names.split(", ")).map(str::to_string).collect()
 }
 
+/// The memories that hold for all of a project, from the answer about the project itself.
+pub fn held_by_all(answer: &str) -> Vec<String> {
+    let ids = answer.lines().find_map(|line| line.strip_prefix("memories that hold for all in it: "));
+    ids.into_iter().flat_map(|ids| ids.split(", ")).map(str::to_string).collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Default)]
 pub struct Brief {
     pub item: Item,
@@ -75,7 +81,8 @@ pub struct Brief {
     pub places: Vec<Named>,
     pub needs: Vec<Item>,
     pub makes_possible: Vec<Item>,
-    pub memories: Vec<Memory>,
+    /// Its own ones alone. Those it has from what it stands in are taken from there.
+    pub memories: Vec<String>,
     pub texts: Vec<Text>,
     pub holds: Vec<Item>,
     pub comments: Vec<Entry>,
@@ -86,12 +93,6 @@ pub struct Brief {
 pub struct Named {
     pub id: String,
     pub title: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Memory {
-    pub id: String,
-    pub from: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -152,12 +153,7 @@ pub fn brief(answer: &str) -> Option<Brief> {
                 "depends_on" => brief.needs.extend(neighbour(entry)),
                 "makes_possible" => brief.makes_possible.extend(neighbour(entry)),
                 "holds" => brief.holds.extend(neighbour(entry)),
-                "memories" => {
-                    let (id, from) = entry
-                        .split_once(" (from ")
-                        .map_or((entry, None), |(id, from)| (id, Some(from.trim_end_matches(')').into())));
-                    brief.memories.push(Memory { id: id.into(), from });
-                }
+                "memories" if !entry.contains(" (from ") => brief.memories.push(entry.into()),
                 _ => {}
             }
         } else if let Some(places) = line.strip_prefix("belongs_to: ") {
@@ -172,6 +168,8 @@ pub fn brief(answer: &str) -> Option<Brief> {
             list = if line.starts_with('d') { "depends_on" } else { "makes_possible" };
         } else if line.starts_with("memories, ") {
             list = "memories";
+        } else if line.starts_with("memories: ") || line.starts_with("inherited: ") {
+            list = "";
         } else if !line.is_empty() && list != "holds" {
             brief.notes.push(line.into());
         }
@@ -186,8 +184,7 @@ impl Brief {
     pub fn links(&self) -> Links {
         let place = self.places.len().checked_sub(2).map(|_| self.places[0].id.clone());
         let needs = self.needs.iter().map(|item| item.id.clone()).collect();
-        let own = self.memories.iter().filter(|memory| memory.from.is_none()).map(|memory| memory.id.clone());
-        let mut links = Links { place, needs, memories: own.collect(), ..Default::default() };
+        let mut links = Links { place, needs, memories: self.memories.clone(), ..Default::default() };
         for entry in &self.history {
             let Some(at) = when::parse(&entry.at) else { continue };
             if entry.text.starts_with("created") {
@@ -274,6 +271,23 @@ mod tests {
             (when::parse("2026-01-01T10:00"), &[(when::parse("2026-01-03T10:00").unwrap(), "claimed".into())][..])
         );
         assert_eq!(Links { created: None, states: vec![], ..found }, links);
+    }
+
+    #[test]
+    fn only_its_own_memories_are_an_items_own_in_either_wording() {
+        let item = |memories: &str| {
+            format!("p-aaaaa task P1: Paint, open\nbelongs_to: p-eeeee Harbour < harbour\n{memories}\n\ndescription:\nTwo coats.")
+        };
+        let old = brief(&item("memories, to be read before anything is decided:\n- t-11111\n- t-22222 (from p-eeeee)")).unwrap();
+        let own =
+            "memories, to be read before anything is decided:\n- t-11111\ninherited: 1 from p-eeeee; read of each shows them";
+        assert_eq!(brief(&item(own)).unwrap(), old);
+        assert_eq!((&old.memories[..], old.notes.len()), (&["t-11111".to_string()][..], 0));
+        let none = brief(&item("memories: none of its own\ninherited: 1 from p-eeeee; read of each shows them")).unwrap();
+        assert!(none.memories.is_empty() && none.notes.is_empty());
+        let project = "harbour, a project; not finished in it: 3\nmemories that hold for all in it: t-33333, docs/rules.md\n- p-eeeee epic: Harbour";
+        assert_eq!(held_by_all(project), ["t-33333", "docs/rules.md"]);
+        assert!(held_by_all("harbour, a project; not finished in it: 0").is_empty());
     }
 
     #[test]
