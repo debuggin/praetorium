@@ -31,7 +31,7 @@
   const agent = $derived(most && (data.liveById.get(most.agent) ?? most.about))
   let room = $state(0)
   let wide = $state(0)
-  const height = $derived(Math.max(56, Math.floor((room - 90) / Math.ceil(meters.length / (wide >= 700 ? 2 : 1))) - 12))
+  const height = $derived(Math.max(56, Math.floor((room - 98) / Math.ceil(meters.length / (wide >= 700 ? 2 : 1))) - 12))
 </script>
 
 <Card title="Utilisation">

@@ -21,7 +21,7 @@
     {#if pending.some((one) => one.agent.id === agent.id)}
       <Hold thing="agent:{agent.id}" line={() => write.agent(agent)}>
         <a class="row question" {...into(`agent:${agent.id}`)}>
-          <span class="by"><Glyph state="running" size={18} />{titleOf(agent)}{#if ask.at} · {lasting(clock.now - ask.at)} ago{/if}</span>
+          <span class="by"><Glyph state="running" size={18} />{titleOf(agent)}{ask.at ? ` · ${lasting(clock.now - ask.at)} ago` : ''}</span>
           {#each ask.questions ?? [] as words}<span class="words">{words}</span>{/each}
         </a>
       </Hold>

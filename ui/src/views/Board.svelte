@@ -22,10 +22,10 @@
     display: grid;
     height: 100%;
     grid-template:
-      "waiting waiting" 1fr
-      "crew    queue"   2.5fr
+      "waiting waiting" 1.1fr
+      "crew    queue"   2.55fr
       "day     day"     1.2fr
-      "load    load"    1.8fr / 1fr 1fr;
+      "load    load"    1.65fr / 1fr 1fr;
     gap: 12px;
   }
   .waiting { grid-area: waiting }
@@ -59,8 +59,13 @@
   .cards :global(.hold > .copy:hover) { background: var(--raised) }
   .cards :global(.task) { padding-block: 8px; contain-intrinsic-height: auto 48px }
   .cards :global(.task .title) { --n: 5 }
-  .cards :global(.task > i) { font-size: 0.8em; margin-top: 2px }
+  .cards :global(.task > i) { font-size: max(14px, 0.8em) }
   .cards :global(.task > svg), .cards :global(.task > i) { align-self: center; margin-top: 0 }
+  @container card (max-height: 540px) and (max-width: 535px) {
+    .cards :global(.content) { font-size: 16px }
+    .cards :global(.task) { padding-block: 4px }
+    .cards :global(.hold > .row) { min-height: 44px }
+  }
   @container room (min-aspect-ratio: 2 / 1) {
     .cards {
       grid-template:

@@ -70,4 +70,10 @@
     font-size: 0.87em;
     color: var(--ink-3);
   }
+  @container card (max-height: 540px) {
+    .switch { min-height: 44px; padding: 0 }
+    .switch:not(:first-child) { margin-top: 6px }
+    .claimed { padding-block: 6px }
+    .priority, .why { font-size: 14px }
+  }
 </style>

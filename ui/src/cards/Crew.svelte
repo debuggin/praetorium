@@ -19,7 +19,7 @@
   const visible = $derived(agents.filter((one) => !folded || !quiet(one)).sort((a, b) =>
     Number(quiet(a)) - Number(quiet(b)) || (a.updated ?? Infinity) - (b.updated ?? Infinity)))
   const list = steady(() => visible, (one) => one.id, () => folded)
-  const age = (at: number | null) => at ? lasting(clock.now - at) : ''
+  const age = (at: number | null) => !at ? '' : clock.now - at < 60_000 ? 'just now' : lasting(clock.now - at)
 </script>
 
 <Card title="Agents" {list}>
@@ -34,13 +34,13 @@
         <span class="detail">
           {#if ask}<span class="asks">Waits for you</span>
           {:else if doing}<span class="code">{step(doing) || doing.tool}</span>
-          {:else if agent.turn === 'done'}Ended its turn{#if agent.last_line} · {agent.last_line}{/if}
+          {:else if agent.turn === 'done'}Ended its turn{agent.last_line ? ` · ${agent.last_line}` : ''}
           {:else if agent.state === 'running'}{agent.latest ?? agent.prompt ?? agent.why}
           {:else}{agent.why}{/if}
           {#if waits.length}<br />Waits for {waits.map((id) => data.byId.get(id)?.title ?? id).join(', ')}{/if}
         </span>
         <span class="source"><Mark name={agent.app} size={16} />{app(agent.app)}{agent.project ? ` · ${agent.project}` : ''}
-          {#if doing && !ask} · {doing.tool}{:else if !doing && agent.state === 'running'} · silent{/if}
+          {#if doing && !ask} · {doing.note ?? doing.tool}{:else if !doing && agent.state === 'running'} · silent{/if}
         </span>
       </a>
     </Hold>
@@ -58,7 +58,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 10px;
-    padding: clamp(8px, 1.9cqh, 18px) 10px;
+    padding: clamp(8px, 2.8cqh, 24px) 10px;
     border-radius: var(--radius-in);
   }
   .name, .source {
@@ -80,7 +80,10 @@
   @container card (min-height: 650px) {
     .entry { gap: 7px 10px }
   }
-  @container card (max-height: 520px) {
+  @container card (max-height: 540px) {
+    .entry { padding-block: 10px }
+  }
+  @container card (max-height: 400px) {
     .source { display: none }
   }
 </style>

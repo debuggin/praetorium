@@ -48,8 +48,8 @@
 <style>
   .day {
     display: grid;
-    grid-template-rows: auto minmax(148px, 1fr) auto;
-    gap: 8px;
+    grid-template-rows: auto minmax(142px, 1fr) auto;
+    gap: 4px;
     min-height: 100%;
   }
   .totals, .totals p {
@@ -62,11 +62,12 @@
   .number { font-size: clamp(34px, 8cqi, 56px) }
   .recent { margin-inline: -10px }
   .recent p { margin-inline: 10px }
-  .chart { min-width: 0; height: clamp(148px, 50cqh, 240px) }
+  .chart { min-width: 0; height: clamp(142px, 47cqh, 240px) }
   @container card (min-width: 700px) {
-    .day { grid-template-columns: 40% minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px }
+    .day { grid-template-columns: 43% minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px }
     .chart { grid-area: 1 / 2 / 3 / 3; height: max(160px, 100cqh - 58px) }
     .totals { gap: 16px }
+    .number { font-size: clamp(36px, 5cqi, 56px) }
   }
   @container card (max-height: 262px) and (max-width: 699px) {
     .day { grid-template-rows: auto auto; gap: 4px }
