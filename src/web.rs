@@ -50,6 +50,8 @@ pub fn site(site: Site) -> Router {
         .route("/api/agent", get(agent))
         .route("/api/calls", get(calls))
         .route("/api/call/{n}", get(one_call))
+        .route("/api/call_at", get(call_at))
+        .route("/api/claims", get(claims))
         .route("/api/strip", get(strip))
         .route("/api/flow", get(flow))
         .route("/api/counts", get(counts))
@@ -284,6 +286,27 @@ async fn calls(State(site): State<Site>, Query(asked): Query<ask::CallsAsked>) -
 
 async fn one_call(State(site): State<Site>, Path(n): Path<i64>) -> Answer {
     aside(site, move |office| Ok(ask::one_call(&office.index, n)?)).await
+}
+
+#[derive(Deserialize)]
+struct At {
+    agent: String,
+    line: i64,
+}
+
+async fn call_at(State(site): State<Site>, Query(at): Query<At>) -> Answer {
+    aside(site, move |office| Ok(ask::call_at(&office.index, &at.agent, at.line)?)).await
+}
+
+async fn claims(State(site): State<Site>) -> Answer {
+    aside(site, |office| {
+        let tasks = office.mirror.tasks.read().unwrap();
+        let claimed = tasks.items.iter().filter(|task| task.item.state == "claimed");
+        let claimed: Vec<_> = claimed.map(|task| (task.item.id.clone(), task.item.holder_id())).collect();
+        drop(tasks);
+        Ok(ask::claims(&office.index, &office.living.read().unwrap().clone(), &claimed)?)
+    })
+    .await
 }
 
 #[derive(Deserialize)]

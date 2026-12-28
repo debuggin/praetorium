@@ -4,6 +4,7 @@ pub mod antigravity;
 pub mod claude;
 pub mod codex;
 
+use crate::index::{Doing, Stand};
 use memchr::memmem;
 use serde_json::Value;
 use std::fs::File;
@@ -37,21 +38,55 @@ pub fn field<'a>(line: &'a [u8], name: &str) -> Option<&'a str> {
     std::str::from_utf8(&rest[..memchr::memchr(b'"', rest)?]).ok()
 }
 
-/// Hands each whole line from `from` on to `each`, and says where the last whole line ends. What a program is just
-/// writing has no line end yet and is left for the next reading.
-pub fn lines(path: &Path, from: i64, mut each: impl FnMut(&[u8])) -> std::io::Result<i64> {
+/// Hands each whole line after `from` on to `each` with its number, and says where the last whole line ends and which
+/// it is. What a program is just writing has no line end yet and is left for the next reading.
+pub fn lines(path: &Path, from: &Stand, mut each: impl FnMut(&[u8], i64)) -> std::io::Result<(i64, i64)> {
     let mut file = File::open(path)?;
-    file.seek(SeekFrom::Start(from as u64))?;
+    file.seek(SeekFrom::Start(from.at as u64))?;
     let mut reader = BufReader::with_capacity(1 << 20, file);
-    let (mut line, mut at) = (Vec::new(), from);
+    let (mut line, mut at, mut number) = (Vec::new(), from.at, from.line);
     loop {
         line.clear();
         let read = reader.read_until(b'\n', &mut line)?;
         if line.last() != Some(&b'\n') {
-            return Ok(at);
+            return Ok((at, number));
         }
         at += read as i64;
-        each(&line[..line.len() - 1]);
+        number += 1;
+        each(&line[..line.len() - 1], number);
+    }
+}
+
+/// A step that has begun, told in the words of its command, path or question.
+pub fn doing(id: &str, message: &str, name: &str, input: &Value, at: i64) -> Doing {
+    const LONGEST: usize = 600;
+    let said = |names: &[&str]| {
+        names.iter().find_map(|name| match &input[*name] {
+            Value::String(text) if !text.is_empty() => Some(text.clone()),
+            // A command as a list of words: the shell and its switches come first, the command itself last.
+            Value::Array(words) => words.last().and_then(Value::as_str).map(str::to_string),
+            _ => None,
+        })
+    };
+    let text =
+        said(&["command", "cmd", "CommandLine", "file_path", "path", "AbsolutePath", "TargetFile", "notebook_path", "pattern"])
+            .or_else(|| said(&["query", "Query", "questions", "url", "Url", "id", "title", "prompt", "message"]))
+            .or_else(|| input.as_str().map(str::to_string))
+            .unwrap_or_else(
+                || if input.as_object().is_some_and(|all| all.is_empty()) { String::new() } else { input.to_string() },
+            );
+    let tool = match name.strip_prefix("mcp__").and_then(|rest| rest.rsplit_once("__")) {
+        Some((server, call)) => format!("{} {call}", tool_of(server).unwrap_or(server)),
+        None => name.to_string(),
+    };
+    let cut = |text: String| text.trim().chars().take(LONGEST).collect::<String>();
+    Doing {
+        id: id.into(),
+        message: message.into(),
+        tool,
+        text: cut(text),
+        note: said(&["description", "justification", "toolSummary"]).map(cut),
+        at,
     }
 }
 

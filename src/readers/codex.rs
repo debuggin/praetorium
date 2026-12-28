@@ -1,7 +1,7 @@
 //! Codex: a "rollout" file of JSON lines for each thread, subagents included.
 
-use super::{asked, conversations, field, has, lines, may_launch, text_of, tool_of};
-use crate::index::{Agent, Answer, Batch, Call, Mark, Turn};
+use super::{asked, conversations, doing, field, has, lines, may_launch, text_of, tool_of};
+use crate::index::{Agent, Answer, Batch, Call, Doing, Stand, Turn};
 use crate::when;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -30,12 +30,14 @@ pub fn id_of(path: &Path) -> Option<String> {
     super::uuid(name.as_bytes().get(name.len().checked_sub(36)?..)?)
 }
 
-pub fn read(path: &Path, from: &Mark, waiting: &[String]) -> std::io::Result<(Batch, i64)> {
-    let Some(id) = id_of(path) else { return Ok((Batch::default(), from.at)) };
+pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(Batch, Stand)> {
+    let Some(id) = id_of(path) else { return Ok((Batch::default(), from.clone())) };
     let mut batch = Batch { agent: Agent { id, ..Default::default() }, ..Default::default() };
     let mut open: HashSet<String> = waiting.iter().cloned().collect();
     let mut told_of_itself = from.at > 0;
-    let end = lines(path, from.at, |line| {
+    let mut known = from.doing.clone();
+    let mut steps: Vec<(String, Vec<u8>)> = Vec::new();
+    let (end, count) = lines(path, from, |line, number| {
         let at = field(line, "\"timestamp\":\"").and_then(when::parse);
         batch.agent.updated = batch.agent.updated.max(at);
         let is = |kind: &str| has(&line[..line.len().min(300)], kind);
@@ -51,8 +53,10 @@ pub fn read(path: &Path, from: &Mark, waiting: &[String]) -> std::io::Result<(Ba
             }
         } else if is("\"type\":\"task_started\"") || is("\"type\":\"turn_started\"") {
             batch.agent.turn = Some(Turn::Open);
+            (known, steps) = Default::default();
         } else if is("\"type\":\"task_complete\"") || is("\"type\":\"turn_complete\"") || is("\"type\":\"turn_aborted\"") {
             batch.agent.turn = Some(Turn::Done);
+            (known, steps) = Default::default();
         } else if is("\"type\":\"message\"") && is("\"role\":\"user\"") {
             if let Ok(value) = serde_json::from_slice::<Value>(line)
                 && let Some(text) = asked(&text_of(&value["payload"]["content"]))
@@ -62,22 +66,46 @@ pub fn read(path: &Path, from: &Mark, waiting: &[String]) -> std::io::Result<(Ba
             }
         } else if has(line, "\"type\":\"McpToolCall\"") || is("\"type\":\"mcp_tool_call_end\"") {
             if let Ok(value) = serde_json::from_slice(line) {
-                ended(&value, at.unwrap_or_default(), &mut batch, &mut open);
+                ended(&value, number, at.unwrap_or_default(), &mut batch, &mut open);
             }
-        } else if (is("\"type\":\"function_call\"") || is("\"type\":\"custom_tool_call\""))
-            && (has(line, "mcp__") || may_launch(line))
-        {
-            if let Ok(value) = serde_json::from_slice(line) {
-                began(&value, at.unwrap_or_default(), &mut batch, &mut open);
+        } else if is("\"type\":\"function_call\"") || is("\"type\":\"custom_tool_call\"") {
+            if let Some(id) = field(line, "\"call_id\":\"") {
+                steps.push((id.to_string(), line.to_vec()));
             }
-        } else if (is("\"type\":\"function_call_output\"") || is("\"type\":\"custom_tool_call_output\""))
-            && !open.is_empty()
-            && let Ok(value) = serde_json::from_slice(line)
-        {
-            answered(&value, at, &mut batch, &open);
+            if (has(line, "mcp__") || may_launch(line))
+                && let Ok(value) = serde_json::from_slice(line)
+            {
+                began(&value, number, at.unwrap_or_default(), &mut batch, &mut open);
+            }
+        } else if is("\"type\":\"function_call_output\"") || is("\"type\":\"custom_tool_call_output\"") {
+            if let Some(id) = field(line, "\"call_id\":\"") {
+                steps.retain(|(step, _)| step != id);
+                known.retain(|step| step.id != id);
+            }
+            if !open.is_empty()
+                && let Ok(value) = serde_json::from_slice(line)
+            {
+                answered(&value, at, &mut batch, &open);
+            }
         }
     })?;
-    Ok((batch, end))
+    known.extend(steps.iter().filter_map(|(id, line)| step(id, line)));
+    Ok((batch, Stand { at: end, line: count, doing: known }))
+}
+
+fn step(id: &str, line: &[u8]) -> Option<Doing> {
+    let value: Value = serde_json::from_slice(line).ok()?;
+    let payload = &value["payload"];
+    let said = payload["arguments"].as_str().or(payload["input"].as_str()).unwrap_or_default();
+    let input = serde_json::from_str(said).unwrap_or_else(|_| Value::String(said.into()));
+    let at = value["timestamp"].as_str().and_then(when::parse)?;
+    Some(doing(id, "", &full_name(payload), &input, at))
+}
+
+fn full_name(payload: &Value) -> String {
+    let name = payload["name"].as_str().unwrap_or_default();
+    let space = payload["namespace"].as_str().unwrap_or_default();
+    if space.is_empty() { name.to_string() } else { format!("{space}__{name}") }
 }
 
 fn about(line: &Value, agent: &mut Agent) {
@@ -100,7 +128,7 @@ fn model(batch: &Batch) -> Option<String> {
 }
 
 /// A call that is over, with its answer: in one record since version 0.150 or so, before that in an event of its own.
-fn ended(line: &Value, at: i64, batch: &mut Batch, open: &mut HashSet<String>) {
+fn ended(line: &Value, number: i64, at: i64, batch: &mut Batch, open: &mut HashSet<String>) {
     let payload = &line["payload"];
     if payload["thread_id"].as_str().is_some_and(|thread| thread != batch.agent.id) {
         return;
@@ -128,20 +156,17 @@ fn ended(line: &Value, at: i64, batch: &mut Batch, open: &mut HashSet<String>) {
     }
     let (model, name) = (model(batch), asked["tool"].as_str().unwrap_or_default().to_string());
     let args = asked["arguments"].to_string();
-    batch.calls.push(Call { id: id.to_string(), model, tool, name, at: started, args, answer: Some(answer) });
+    batch.calls.push(Call { id: id.to_string(), model, tool, name, at: started, args, answer: Some(answer), line: number });
 }
 
 /// A call that the model asked for. Its answer follows as a record of its own.
-fn began(line: &Value, at: i64, batch: &mut Batch, open: &mut HashSet<String>) {
+fn began(line: &Value, number: i64, at: i64, batch: &mut Batch, open: &mut HashSet<String>) {
     let payload = &line["payload"];
     let Some(id) = payload["call_id"].as_str() else { return };
     let args = payload["arguments"].as_str().or(payload["input"].as_str()).unwrap_or_default();
-    let name = payload["name"].as_str().unwrap_or_default();
-    let space = payload["namespace"].as_str().unwrap_or_default();
-    let full = if space.is_empty() { name.to_string() } else { format!("{space}__{name}") };
-    if let Some((tool, call)) = super::ours(&full) {
+    if let Some((tool, call)) = super::ours(&full_name(payload)) {
         let (id, name, args) = (id.to_string(), call.to_string(), args.to_string());
-        batch.calls.push(Call { id, model: model(batch), tool, name, at, args, answer: None });
+        batch.calls.push(Call { id, model: model(batch), tool, name, at, args, answer: None, line: number });
     } else if may_launch(args.as_bytes()) {
         batch.launches.push((id.to_string(), at));
     } else {

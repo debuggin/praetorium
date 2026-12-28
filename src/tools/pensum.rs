@@ -17,6 +17,14 @@ pub struct Item {
     pub waits: Vec<String>,
 }
 
+impl Item {
+    /// The id of the agent that holds it: the author's name is app/model/session, and for a subagent its own id follows.
+    pub fn holder_id(&self) -> Option<String> {
+        let author = self.holder.as_deref()?.split(" since ").next()?;
+        author.splitn(3, '/').nth(2).map(str::to_string)
+    }
+}
+
 /// What only the answer about a single item has: its links, and when it was made and changed its state.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Links {
@@ -235,6 +243,7 @@ mod tests {
         let item = listed("p-aaaaa task, claimed, P1: Paint: the boat | red | claimed by codex/m/1 since 2026-01-01 10:00Z | waits for p-bbbbb, p-ccccc").unwrap();
         assert_eq!((item.title.as_str(), item.priority), ("Paint: the boat | red", Some(1)));
         assert_eq!(item.holder.as_deref(), Some("codex/m/1 since 2026-01-01 10:00Z"));
+        assert_eq!(item.holder_id().as_deref(), Some("1"));
         assert_eq!(item.waits, ["p-bbbbb", "p-ccccc"]);
         assert_eq!(listed("p-ddddd epic, open: Harbour").unwrap().priority, None);
         assert_eq!(listed("and 3 more"), None);

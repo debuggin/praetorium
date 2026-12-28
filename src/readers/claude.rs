@@ -1,7 +1,7 @@
 //! Claude Code: a file of JSON lines for each conversation, and one for each subagent in a folder beside it.
 
-use super::{asked, conversations, field, has, lines, may_launch, ours, text_of};
-use crate::index::{Agent, Answer, Batch, Call, Mark, Turn};
+use super::{asked, conversations, doing, field, has, lines, may_launch, ours, text_of};
+use crate::index::{Agent, Answer, Batch, Call, Doing, Stand, Turn};
 use crate::when;
 use memchr::memmem;
 use serde_json::Value;
@@ -37,8 +37,8 @@ pub fn id_of(path: &Path) -> Option<(String, bool)> {
     Some((format!("{}/{own}", folders.get(at.checked_sub(1)?)?), true))
 }
 
-pub fn read(path: &Path, from: &Mark, waiting: &[String]) -> std::io::Result<(Batch, i64)> {
-    let Some((id, sub)) = id_of(path) else { return Ok((Batch::default(), from.at)) };
+pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(Batch, Stand)> {
+    let Some((id, sub)) = id_of(path) else { return Ok((Batch::default(), from.clone())) };
     let mut batch = Batch { agent: Agent { id, sub, ..Default::default() }, ..Default::default() };
     if sub && from.at == 0 {
         about_sub(path, &mut batch.agent);
@@ -46,7 +46,8 @@ pub fn read(path: &Path, from: &Mark, waiting: &[String]) -> std::io::Result<(Ba
     let mut open: HashSet<String> = waiting.iter().cloned().collect();
     let mut last: Vec<u8> = Vec::new();
     let mut answer: Vec<u8> = Vec::new();
-    let end = lines(path, from.at, |line| {
+    let mut steps = Steps { known: from.doing.clone(), ..Default::default() };
+    let (at, line) = lines(path, from, |line, number| {
         // What is sent to the model is written a second time; those lines are long and say nothing new.
         if line.starts_with(b"{\"type\":\"api-request") {
             return;
@@ -70,13 +71,16 @@ pub fn read(path: &Path, from: &Mark, waiting: &[String]) -> std::io::Result<(Ba
             answer.clear();
             answer.extend_from_slice(line);
             if has(line, "\"type\":\"tool_use\"") && (has(line, "\"mcp__") || starts_agent(line) || may_launch(line)) {
-                calls(line, &mut batch, &mut open);
+                calls(line, number, &mut batch, &mut open);
             }
+            steps.said(line);
         } else if heard && has(line, "\"type\":\"tool_result\"") {
+            steps.over(line);
             if !open.is_empty() && memmem::find_iter(line, b"\"tool_use_id\":\"").any(|at| waits(&open, &line[at + 15..])) {
                 answers(line, &mut batch, &mut open);
             }
         } else if heard && !has(line, "\"isMeta\":true") && !has(line, "\"isCompactSummary\":true") {
+            steps = Steps::default();
             if let Ok(value) = serde_json::from_slice::<Value>(line)
                 && let Some(text) = asked(&text_of(&value["message"]["content"]))
             {
@@ -98,7 +102,55 @@ pub fn read(path: &Path, from: &Mark, waiting: &[String]) -> std::io::Result<(Ba
     if let Ok(value) = serde_json::from_slice::<Value>(&last) {
         batch.agent.turn = Some(turn(&value));
     }
-    Ok((batch, end))
+    Ok((batch, Stand { at, line, doing: steps.left() }))
+}
+
+/// The steps that are not over: those of the last message, but for those that have a result.
+#[derive(Default)]
+struct Steps {
+    /// Those of an earlier reading.
+    known: Vec<Doing>,
+    message: String,
+    lines: Vec<Vec<u8>>,
+    over: HashSet<String>,
+}
+
+impl Steps {
+    fn said(&mut self, line: &[u8]) {
+        let message = field(line, "\"id\":\"msg_").unwrap_or_default();
+        if message.is_empty() || message != self.message {
+            self.lines.clear();
+            self.known.retain(|step| step.message == message);
+            self.message = message.to_string();
+        }
+        if has(line, "\"type\":\"tool_use\"") {
+            self.lines.push(line.to_vec());
+        }
+    }
+
+    fn over(&mut self, line: &[u8]) {
+        if self.lines.is_empty() && self.known.is_empty() {
+            return;
+        }
+        for at in memmem::find_iter(line, b"\"tool_use_id\":\"") {
+            let id = line[at + 15..].split(|b| *b == b'"').next().and_then(|id| std::str::from_utf8(id).ok());
+            self.over.extend(id.map(str::to_string));
+        }
+    }
+
+    fn left(self) -> Vec<Doing> {
+        let Self { mut known, message, lines, over } = self;
+        for line in lines {
+            let Ok(value) = serde_json::from_slice::<Value>(&line) else { continue };
+            let at = value["timestamp"].as_str().and_then(when::parse).unwrap_or_default();
+            for part in value["message"]["content"].as_array().into_iter().flatten().filter(|part| part["type"] == "tool_use") {
+                let (Some(id), Some(name)) = (part["id"].as_str(), part["name"].as_str()) else { continue };
+                known.push(doing(id, &message, name, &part["input"], at));
+            }
+        }
+        known.retain(|step| !over.contains(&step.id));
+        known
+    }
 }
 
 /// What the file beside a subagent's own says of it.
@@ -124,14 +176,14 @@ fn model(line: &Value) -> Option<String> {
     line["message"]["model"].as_str().filter(|model| !model.starts_with('<')).map(str::to_string)
 }
 
-fn calls(line: &[u8], batch: &mut Batch, open: &mut HashSet<String>) {
+fn calls(line: &[u8], number: i64, batch: &mut Batch, open: &mut HashSet<String>) {
     let Ok(value) = serde_json::from_slice::<Value>(line) else { return };
     let at = value["timestamp"].as_str().and_then(when::parse).unwrap_or_default();
     for part in value["message"]["content"].as_array().into_iter().flatten().filter(|part| part["type"] == "tool_use") {
         let (Some(id), Some(name)) = (part["id"].as_str(), part["name"].as_str()) else { continue };
         if let Some((tool, call)) = ours(name) {
             let (id, name, args) = (id.to_string(), call.to_string(), part["input"].to_string());
-            batch.calls.push(Call { id, model: model(&value), tool, name, at, args, answer: None });
+            batch.calls.push(Call { id, model: model(&value), tool, name, at, args, answer: None, line: number });
         } else if matches!(name, "Agent" | "Task") {
             batch.spawns.push(id.to_string());
             continue;

@@ -1,7 +1,7 @@
 //! Brings the index up to what the apps' files hold: all of them the first time, then only what was added.
 
 use crate::homes::{App, Home};
-use crate::index::{self, Batch, Index, Mark};
+use crate::index::{self, Batch, Index, Mark, Stand};
 use crate::readers::{antigravity, claude, codex};
 use crate::when;
 use std::collections::HashMap;
@@ -19,7 +19,7 @@ pub struct Progress {
 struct Job<'a> {
     home: &'a Home,
     path: PathBuf,
-    from: Mark,
+    from: Stand,
     stamp: String,
     changed: i64,
 }
@@ -55,9 +55,9 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress) -
             if known.is_some_and(|mark| mark.stamp == stamp) {
                 continue;
             }
-            let mut from = known.cloned().unwrap_or_default();
+            let mut from = known.map(|mark| mark.stand.clone()).unwrap_or_default();
             if home.app != App::Antigravity && from.at > about.len() as i64 {
-                from = Mark::default();
+                from = Stand::default();
             }
             jobs.push(Job { home, path, from, stamp, changed: time });
         }
@@ -91,8 +91,8 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress) -
         drop(send);
         for (job, read) in receive {
             match read {
-                Ok((batch, at)) => {
-                    let mark = Mark { stamp: job.stamp.clone(), at };
+                Ok((batch, stand)) => {
+                    let mark = Mark { stamp: job.stamp.clone(), stand };
                     let file = job.path.to_string_lossy();
                     let project = batch.agent.cwd.as_deref().map(|cwd| projects.of(cwd));
                     // A conversation that says nothing yet is no agent; Antigravity's are known from the summaries.
@@ -132,7 +132,7 @@ fn summaries(
             let project = agent.cwd.as_deref().map(|cwd| projects.of(cwd));
             index::put_agent(c, App::Antigravity, &home.account, None, project.as_deref(), agent)?;
         }
-        index::put_mark(c, &name, &Mark { stamp, at: 0 })
+        index::put_mark(c, &name, &Mark { stamp, ..Default::default() })
     });
     put.map_err(|e| e.to_string()).map(|()| true)
 }

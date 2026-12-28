@@ -4,15 +4,16 @@
 
 use crate::homes::App;
 use rusqlite::{Connection, OptionalExtension, Result, params};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 const TABLES: &str = "
-CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE agent(
     id TEXT PRIMARY KEY, app TEXT NOT NULL, account TEXT NOT NULL, sub INTEGER NOT NULL DEFAULT 0, parent TEXT, name TEXT, role TEXT,
     model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT) WITHOUT ROWID;
@@ -21,7 +22,7 @@ CREATE INDEX agent_parent ON agent(parent);
 CREATE INDEX agent_file ON agent(file);
 CREATE TABLE call(
     n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, agent TEXT NOT NULL, app TEXT NOT NULL, model TEXT, tool TEXT NOT NULL,
-    name TEXT NOT NULL, at INTEGER NOT NULL, took INTEGER, state INTEGER NOT NULL, args TEXT NOT NULL, answer TEXT);
+    name TEXT NOT NULL, at INTEGER NOT NULL, took INTEGER, state INTEGER NOT NULL, args TEXT NOT NULL, answer TEXT, line INTEGER);
 CREATE INDEX call_at ON call(at);
 CREATE INDEX call_agent ON call(agent);
 CREATE VIRTUAL TABLE words USING fts5(args, answer, content='call', content_rowid='n');
@@ -85,6 +86,8 @@ pub struct Call {
     pub at: i64,
     pub args: String,
     pub answer: Option<Answer>,
+    /// The line of its file it stands in, or the number of the step.
+    pub line: i64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -108,11 +111,32 @@ pub struct Batch {
     pub handed: Vec<(String, i64)>,
 }
 
-/// Where the reading of a file stands. `stamp` changes when the file does.
+/// A step that an agent has begun and that has no result yet: a command, a file, a call.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Doing {
+    pub id: String,
+    /// The message that asked for it: a later one shows that it is over.
+    pub message: String,
+    pub tool: String,
+    /// The command, path or question itself, and what the agent said it is for.
+    pub text: String,
+    pub note: Option<String>,
+    pub at: i64,
+}
+
+/// Where the reading of a file stands: how far, how many lines that is, and what was not over there.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Stand {
+    pub at: i64,
+    pub line: i64,
+    pub doing: Vec<Doing>,
+}
+
+/// `stamp` changes when the file does.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Mark {
     pub stamp: String,
-    pub at: i64,
+    pub stand: Stand,
 }
 
 pub struct Index {
@@ -165,8 +189,12 @@ impl Index {
 
     pub fn marks(&self) -> Result<HashMap<String, Mark>> {
         self.read(|c| {
-            let mut all = c.prepare("SELECT path, stamp, at FROM file")?;
-            all.query_map([], |r| Ok((r.get(0)?, Mark { stamp: r.get(1)?, at: r.get(2)? })))?.collect()
+            let mut all = c.prepare("SELECT path, stamp, at, line, doing FROM file")?;
+            all.query_map([], |r| {
+                let doing = serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default();
+                Ok((r.get(0)?, Mark { stamp: r.get(1)?, stand: Stand { at: r.get(2)?, line: r.get(3)?, doing } }))
+            })?
+            .collect()
         })
     }
 
@@ -198,7 +226,7 @@ impl Index {
             for call in &batch.calls {
                 // A copied conversation holds the calls of the first one again: they stay with that.
                 c.prepare_cached(
-                    "INSERT INTO call(id, agent, app, model, tool, name, at, state, args) VALUES(?1,?2,?3,?4,?5,?6,?7,0,?8)
+                    "INSERT INTO call(id, agent, app, model, tool, name, at, state, args, line) VALUES(?1,?2,?3,?4,?5,?6,?7,0,?8,?9)
                      ON CONFLICT(id) DO NOTHING",
                 )?
                 .execute(params![
@@ -209,7 +237,8 @@ impl Index {
                     call.tool,
                     call.name,
                     call.at,
-                    call.args
+                    call.args,
+                    call.line
                 ])?;
                 if let Some(answer) = &call.answer {
                     put_answer(c, &call.id, answer)?;
@@ -243,8 +272,12 @@ impl Index {
 }
 
 pub fn put_mark(c: &Connection, file: &str, mark: &Mark) -> Result<()> {
-    c.prepare_cached("INSERT INTO file VALUES(?1,?2,?3) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp, at=excluded.at")?
-        .execute(params![file, mark.stamp, mark.at])?;
+    let doing = serde_json::to_string(&mark.stand.doing).unwrap_or_else(|_| "[]".into());
+    c.prepare_cached(
+        "INSERT INTO file VALUES(?1,?2,?3,?4,?5) ON CONFLICT(path) DO UPDATE SET
+         stamp=excluded.stamp, at=excluded.at, line=excluded.line, doing=excluded.doing",
+    )?
+    .execute(params![file, mark.stamp, mark.stand.at, mark.stand.line, doing])?;
     Ok(())
 }
 

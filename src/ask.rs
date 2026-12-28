@@ -1,9 +1,9 @@
 //! What the pages ask the index: agents, calls and counts.
 
-use crate::index::{Index, PARENT};
+use crate::index::{Doing, Index, PARENT};
 use crate::live::{Living, State};
 use rusqlite::types::Value as Sql;
-use rusqlite::{Result, params_from_iter};
+use rusqlite::{OptionalExtension, Result, params_from_iter};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -30,10 +30,13 @@ pub struct Shown {
     /// So many it started, and so many of them have ended.
     pub children: usize,
     pub ended: usize,
+    pub file: Option<String>,
+    /// What it has begun and what is not over, while it runs.
+    pub doing: Vec<Doing>,
 }
 
 const COLUMNS: &str = "a.id, a.app, a.account, a.sub, a.name, a.role, a.model, a.project, a.cwd, a.started, a.updated, a.turn,
-    (SELECT count(*) FROM call c WHERE c.agent = a.id)";
+    (SELECT count(*) FROM call c WHERE c.agent = a.id), a.file, (SELECT f.doing FROM file f WHERE f.path = a.file)";
 
 fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
     let id: String = r.get(0)?;
@@ -57,8 +60,8 @@ fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
         model: r.get(6)?,
         project: r.get(7)?,
         cwd: r.get(8)?,
-        prompt: r.get(13)?,
-        latest: r.get(14)?,
+        prompt: r.get(15)?,
+        latest: r.get(16)?,
         started: r.get(9)?,
         updated: r.get(10)?,
         state,
@@ -66,6 +69,11 @@ fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
         calls: r.get(12)?,
         children: 0,
         ended: 0,
+        file: r.get(13)?,
+        doing: r
+            .get::<_, Option<String>>(14)?
+            .filter(|_| state == State::Running)
+            .map_or_else(Vec::new, |text| serde_json::from_str(&text).unwrap_or_default()),
     })
 }
 
@@ -86,11 +94,17 @@ pub struct AgentsAsked {
     pub account: String,
     pub project: String,
     pub offset: usize,
+    pub limit: Option<usize>,
+}
+
+/// So many of a list come at a time, unless the page asks for more to copy them all.
+fn page(asked: Option<usize>, usual: usize) -> usize {
+    asked.unwrap_or(usual).clamp(1, 2000)
 }
 
 /// The agents that live, with those above them, and a page of those that have ended.
 pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Value> {
-    const PAGE: usize = 100;
+    let page = page(asked.limit, 100);
     let parents = parents(index)?;
     let mut wanted: HashSet<&str> = living.keys().map(String::as_str).collect();
     for id in living.keys() {
@@ -126,7 +140,7 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         let total: i64 =
             c.query_row(&format!("SELECT count(*) FROM agent a WHERE {filter}"), params_from_iter(&values), |r| r.get(0))?;
         let sql = format!(
-            "SELECT {COLUMNS}, {cut} FROM agent a WHERE {filter} ORDER BY a.updated DESC LIMIT {PAGE} OFFSET {}",
+            "SELECT {COLUMNS}, {cut} FROM agent a WHERE {filter} ORDER BY a.updated DESC LIMIT {page} OFFSET {}",
             asked.offset
         );
         let mut all = c.prepare(&sql)?;
@@ -173,8 +187,7 @@ pub fn agent(index: &Index, living: &Living, id: &str) -> Result<Value> {
         }
     }
     let above = agent.parent.as_deref().and_then(|parent| one(parent).ok());
-    let file: Option<String> = index.read(|c| c.query_row("SELECT file FROM agent WHERE id = ?1", [id], |r| r.get(0)))?;
-    Ok(json!({"agent": agent, "parent": above, "children": children, "file": file}))
+    Ok(json!({"agent": agent, "parent": above, "children": children}))
 }
 
 fn like(word: &str) -> String {
@@ -199,6 +212,7 @@ pub struct CallsAsked {
     /// Where the page before ended: time and number of its last call.
     pub at: Option<i64>,
     pub n: Option<i64>,
+    pub limit: Option<usize>,
 }
 
 impl CallsAsked {
@@ -242,8 +256,7 @@ impl CallsAsked {
 }
 
 const FROM: &str = "FROM call c LEFT JOIN agent a ON a.id = c.agent";
-const CALL: &str =
-    "c.n, c.at, c.took, c.state, c.tool, c.name, c.agent, c.app, c.model, a.name, a.account, a.project, a.role, a.sub";
+const CALL: &str = "c.n, c.at, c.took, c.state, c.tool, c.name, c.agent, c.app, c.model, a.name, a.account, a.project, a.role, a.sub, c.line, a.file";
 
 fn call(r: &rusqlite::Row) -> Result<Value> {
     let outcome = ["open", "answered", "failed"][r.get::<_, i64>(3)?.clamp(0, 2) as usize];
@@ -253,13 +266,14 @@ fn call(r: &rusqlite::Row) -> Result<Value> {
         "tool": r.get::<_, String>(4)?, "name": r.get::<_, String>(5)?, "agent": r.get::<_, String>(6)?, "app": r.get::<_, String>(7)?,
         "model": r.get::<_, Option<String>>(8)?, "by": agent, "account": r.get::<_, Option<String>>(10)?,
         "project": r.get::<_, Option<String>>(11)?, "sub": r.get::<_, Option<bool>>(13)?,
-        "args": r.get::<_, String>(14)?, "answer": r.get::<_, Option<String>>(15)?,
+        "line": r.get::<_, Option<i64>>(14)?, "file": r.get::<_, Option<String>>(15)?,
+        "args": r.get::<_, String>(16)?, "answer": r.get::<_, Option<String>>(17)?,
     }))
 }
 
 /// A page of calls, the newest first. The first page also has how many there are, and how they fall on each filter.
 pub fn calls(index: &Index, asked: &CallsAsked) -> Result<Value> {
-    const PAGE: usize = 200;
+    let size = page(asked.limit, 200);
     let (filter, mut values) = asked.filter("");
     let first = asked.at.is_none();
     let mut answer = json!({});
@@ -296,10 +310,10 @@ pub fn calls(index: &Index, asked: &CallsAsked) -> Result<Value> {
     }
     let rows: Vec<Value> = index.read(|c| {
         let cut = "substr(c.args, 1, 300), substr(c.answer, 1, 200)";
-        let sql = format!("SELECT {CALL}, {cut} {FROM} WHERE {page} ORDER BY c.at DESC, c.n DESC LIMIT {PAGE}");
+        let sql = format!("SELECT {CALL}, {cut} {FROM} WHERE {page} ORDER BY c.at DESC, c.n DESC LIMIT {size}");
         c.prepare_cached(&sql)?.query_map(params_from_iter(&values), call)?.collect()
     })?;
-    answer["more"] = (rows.len() == PAGE).into();
+    answer["more"] = (rows.len() == size).into();
     answer["calls"] = rows.into();
     Ok(answer)
 }
@@ -325,6 +339,39 @@ fn times(index: &Index, asked: &CallsAsked) -> Result<Value> {
 
 pub fn one_call(index: &Index, n: i64) -> Result<Value> {
     index.read(|c| c.query_row(&format!("SELECT {CALL}, c.args, c.answer {FROM} WHERE c.n = ?1"), [n], call))
+}
+
+/// The number of the call that stands in a line of an agent's record.
+pub fn call_at(index: &Index, agent: &str, line: i64) -> Result<Value> {
+    index.read(|c| {
+        c.query_row("SELECT n FROM call WHERE agent = ?1 AND line = ?2 ORDER BY n LIMIT 1", (agent, line), |r| {
+            Ok(json!({"n": r.get::<_, i64>(0)?}))
+        })
+    })
+}
+
+/// Who holds each claimed item, when that agent last gave a sign, and which call last named the item.
+pub fn claims(index: &Index, living: &Living, claimed: &[(String, Option<String>)]) -> Result<Value> {
+    index.read(|c| {
+        let mut agent = c.prepare_cached("SELECT updated FROM agent WHERE id = ?1")?;
+        let mut named = c.prepare_cached(
+            "SELECT c.at, c.n FROM words w JOIN call c ON c.n = w.rowid WHERE words MATCH ?1 ORDER BY c.at DESC LIMIT 1",
+        )?;
+        let mut all = Vec::new();
+        for (id, holder) in claimed {
+            let seen: Option<Option<i64>> = match holder {
+                Some(holder) => agent.query_row([holder], |r| r.get(0)).optional()?,
+                None => None,
+            };
+            let state = holder.as_ref().and_then(|id| living.get(id)).map(|told| told.state);
+            let state = state.unwrap_or(if seen.is_some() { State::Ended } else { State::Unknown });
+            let call: Option<(i64, i64)> =
+                named.query_row([format!("args : \"{id}\"")], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+            all.push(json!({"id": id, "holder": holder, "state": state, "seen": seen.flatten(),
+                "named": call.map(|(at, _)| at), "call": call.map(|(_, n)| n)}));
+        }
+        Ok(Value::Array(all))
+    })
 }
 
 /// The calls since a time, one by one: when, to which tool, and whether they failed.

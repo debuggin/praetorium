@@ -3,8 +3,8 @@
 //! Its format is not published. The numbers here are those seen in version 2 of the program; what does not look like
 //! that is left out, and shown as not known.
 
-use super::{asked, conversations, may_launch, tool_of};
-use crate::index::{Agent, Answer, Batch, Call, Mark, Turn};
+use super::{asked, conversations, doing, may_launch, tool_of};
+use crate::index::{Agent, Answer, Batch, Call, Stand, Turn};
 use crate::when;
 use rusqlite::{Connection, OpenFlags, Result, params};
 use serde_json::Value;
@@ -88,7 +88,7 @@ pub fn summaries(home: &Path, copies: &Path) -> std::result::Result<Vec<Agent>, 
     look(&home.join("conversation_summaries.db"), copies, |c| {
         // Older versions have fewer columns; `*` and a look at the names cope with both.
         let mut all = c.prepare("SELECT * FROM conversation_summaries")?;
-        let names: Vec<String> = all.column_names().into_iter().map(str::to_string).collect();
+        let names: Vec<String> = all.column_names().iter().map(|name| name.to_string()).collect();
         let at = |name: &str| names.iter().position(|known| known == name);
         let columns =
             ["conversation_id", "title", "preview", "workspace_uris", "status", "agent_name", "parent_conversation_id"].map(at);
@@ -138,7 +138,7 @@ fn folder(uri: &str) -> String {
     if plain.as_bytes().get(1) == Some(&b':') { plain.replace('/', "\\") } else { plain }
 }
 
-pub fn read(path: &Path, from: &Mark, copies: &Path) -> std::result::Result<(Batch, i64), String> {
+pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Batch, Stand), String> {
     let id = path.file_stem().and_then(|name| name.to_str()).unwrap_or_default().to_string();
     look(path, copies, |c| {
         let mut batch = Batch { agent: Agent { id: id.clone(), ..Default::default() }, ..Default::default() };
@@ -183,8 +183,16 @@ pub fn read(path: &Path, from: &Mark, copies: &Path) -> std::result::Result<(Bat
                     None
                 };
                 // Ids of calls are the model's own and may come again in another conversation.
-                let call =
-                    Call { id: format!("{id}#{index}"), model: batch.agent.model.clone(), tool, name, at: step.at, args, answer };
+                let call = Call {
+                    id: format!("{id}#{index}"),
+                    model: batch.agent.model.clone(),
+                    tool,
+                    name,
+                    at: step.at,
+                    args,
+                    answer,
+                    line: index,
+                };
                 if let Some(answer) = call.answer.clone() {
                     batch.answers.push((call.id.clone(), answer));
                 }
@@ -195,7 +203,17 @@ pub fn read(path: &Path, from: &Mark, copies: &Path) -> std::result::Result<(Bat
                 batch.told.push((launch, time(&metadata, 8).unwrap_or(step.at), conversations(&payload()?)));
             }
         }
-        Ok((batch, open_at.unwrap_or(at)))
+        // What it does now is its last step, when that is not over.
+        let last = c.query_row("SELECT idx, status, metadata FROM steps ORDER BY idx DESC LIMIT 1", [], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<Vec<u8>>>(2)?.unwrap_or_default()))
+        });
+        let now = last.ok().filter(|(_, status, _)| !matches!(status, 3 | 7 | 8)).and_then(|(index, _, metadata)| {
+            let step = step(&metadata)?;
+            let input = serde_json::from_str(&step.args).unwrap_or_else(|_| Value::String(step.args.clone()));
+            Some(doing(&index.to_string(), "", &step.name, &input, step.at))
+        });
+        let at = open_at.unwrap_or(at);
+        Ok((batch, Stand { at, line: at, doing: now.into_iter().collect() }))
     })
 }
 
