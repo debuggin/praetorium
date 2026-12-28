@@ -47,7 +47,9 @@ async function fingers(page: Page) {
 
 /** What a finger would miss, what is too small to read, and what stands outside of the screen. */
 const faults = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
+    // A row that goes to its new place passes over others for that moment.
+    for (let all; (all = document.getAnimations().filter((one) => one.playState === 'running' && one.effect!.getComputedTiming().endTime !== Infinity)).length; ) await Promise.allSettled(all.map((one) => one.finished))
     const found = new Set<string>()
     const name = (element: Element) => element.tagName.toLowerCase() + [...element.classList].filter((name) => !name.startsWith('svelte-')).map((name) => `.${name}`).join('')
     // Links within a sentence are as high as its lines, and bars and cells are part of a picture.
