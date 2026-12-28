@@ -100,7 +100,11 @@ a {
   color: inherit;
   text-decoration: none;
 }
-:focus-visible {
+/* The keyboard sees where it is; what was clicked needs no box around it. */
+:focus {
+  outline: none;
+}
+[data-keys] :focus {
   outline: 2px solid var(--steel);
   outline-offset: 2px;
 }
@@ -212,6 +216,9 @@ a {
   border-radius: 99px;
   background: var(--well);
 }
+.field:focus {
+  border-color: var(--ink-3);
+}
 .field::placeholder {
   color: var(--ink-3);
 }
@@ -318,6 +325,24 @@ select.field option {
   overflow: auto;
   scrollbar-gutter: stable;
   min-height: 0;
+  /* What goes on below fades out at the lower edge, so that a cut row is not taken for the last; at the end nothing
+     fades. The bar beside it stays whole. */
+  mask:
+    linear-gradient(#000 calc(100% - var(--more)), transparent) left / calc(100% - 12px) 100% no-repeat,
+    linear-gradient(#000 0 0) right / 12px 100% no-repeat;
+  animation: ends linear both;
+  animation-timeline: scroll(self);
+  animation-range: calc(100% - 40px) 100%;
+}
+@property --more {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes ends {
+  from {
+    --more: 40px;
+  }
 }
 /* A view stands on benches. The panel beside it belongs to all views. */
 .view {
@@ -385,7 +410,7 @@ svg text {
   font-size: 11.5px;
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not(.scroll),
   *::before {
     animation: none !important;
     transition: none !important;

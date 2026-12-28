@@ -7,6 +7,7 @@
   import Copy from './parts/Copy.svelte'
   import Glyph from './parts/Glyph.svelte'
   import Icon from './parts/Icon.svelte'
+  import Light from './parts/Light.svelte'
   import Loom from './parts/Loom.svelte'
   import Mark from './parts/Mark.svelte'
   import Panel from './parts/Panel.svelte'
@@ -39,17 +40,9 @@
   ]
   const now = $derived(views.find((view) => view.key === route.view) ?? views[0])
   let searching = $state(false)
-  let theme = $state(localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
-  $effect(() => {
-    document.documentElement.dataset.theme = theme
-  })
   $effect(() => {
     document.title = `${now.name}, Officina`
   })
-  function repaint() {
-    theme = theme === 'dark' ? 'light' : 'dark'
-    localStorage.setItem('theme', theme)
-  }
   data.follow()
 
   const running = $derived(data.live.filter((agent) => agent.state === 'running').length)
@@ -65,6 +58,12 @@
     const row = rows[at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + by))]
     row?.click()
     row?.scrollIntoView({ block: 'nearest' })
+  }
+  /** Where the keyboard is, is shown from the first key that moves it until the pointer is used again. */
+  const byHand = () => delete document.documentElement.dataset.keys
+  function byKeys({ key, target }: KeyboardEvent) {
+    const typing = target instanceof HTMLElement && target.matches('input, textarea')
+    if (key === 'Tab' || (!typing && (key === 'Enter' || key === 'Escape' || key === ' ' || key.startsWith('Arrow')))) document.documentElement.dataset.keys = ''
   }
   function key(event: KeyboardEvent) {
     const typing = event.target instanceof HTMLElement && event.target.matches('input, select, textarea')
@@ -85,7 +84,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} onclick={follow} />
+<svelte:window onkeydown={key} onclick={follow} onkeydowncapture={byKeys} onpointerdowncapture={byHand} />
 
 <div class="shell">
   <nav aria-label="Views">
@@ -98,9 +97,7 @@
         {#if key === 'agents' && running}<b data-tip="{running} running">{running}</b>{/if}
       </a>
     {/each}
-    <button class="way end" onclick={repaint} data-tip="Show it {theme === 'dark' ? 'light' : 'dark'}" aria-label="Show it {theme === 'dark' ? 'light' : 'dark'}">
-      <Icon name={theme === 'dark' ? 'light' : 'dark'} size={20} />
-    </button>
+    <div class="end"><Light /></div>
   </nav>
   <div class="main">
     <header>
@@ -114,9 +111,9 @@
       {#if copied.text || copied.wrong}
         <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'claimed'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
       {:else if picks.all.length}
-        <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} />
-          <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open together</button>
-          <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
+        <p class="note">{picks.all.length} selected<Copy all={lines} n={picks.all.length} />
+          <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open as a group</button>
+          <button class="pill tight" onclick={() => picks.clear()}>Clear selection</button></p>
       {:else if data.gone}
         <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: officina has stopped. What you see is as it was.</p>
       {:else if data.away.length}
