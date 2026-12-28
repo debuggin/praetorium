@@ -3,7 +3,7 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
   import { tones } from '../lib/tones.ts'
-  import { anew, brief, large, THREE, three, type Named, type Three } from '../lib/usage.ts'
+  import { brief, daysOf, large, NAMES, THREE, three, total, type Named, type Three } from '../lib/usage.ts'
   import { chosen, DAYS, usage } from '../lib/usage.svelte.ts'
   import { app, count, dayOf } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
@@ -13,9 +13,8 @@
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
   const TONES = tones(THREE.length)
-  const NAMES = { output: 'Output', uncached: 'Input, uncached', cached: 'Input, cached' }
   const used = $derived(usage.used)
-  const total = $derived(large(used ? anew(used.whole) : 0))
+  const whole = $derived(large(used ? total(used.whole) : 0))
   const name = (one: Named) => (one.name === '?' ? 'account unknown' : `${app(one.name.split('/')[0])}, ${one.name.split('/').slice(1).join('/')}`)
   const days = $derived(
     (used?.days ?? []).map(({ at, of }) => {
@@ -28,16 +27,25 @@
     }),
   )
   const at = $derived(days.findIndex((day) => day.at === chosen.day))
-  const since = $derived(at >= 0 ? days[at].at : (days.at(-Number(chosen.range))?.at ?? 0))
+  const since = $derived(at >= 0 ? days[at].at : (days.at(-chosen.range)?.at ?? 0))
   const end = $derived(at >= 0 ? (days[at + 1]?.at ?? Infinity) : Infinity)
-  const words: Record<string, string> = { '1': 'today', '7': 'in 7 days', [DAYS]: `in ${DAYS} days` }
+  /** Takes what stands in the field, put right, when it is another number of days. */
+  function take(field: HTMLInputElement, entered = false) {
+    const range = daysOf(field.value, chosen.most, chosen.range)
+    field.value = String(range)
+    if (range !== chosen.range || (entered && at >= 0)) show(range)
+  }
+  const show = (range: number) => route.set({ days: range === 7 ? '' : String(range), day: '' })
   const label = { account: (value: string) => value.split('/').slice(1).join('/'), model: (value: string) => value, project: (value: string) => value }
 </script>
 
 <section class="card tokens" data-move="card tokens">
   <header class="bar">
     <h2>Tokens</h2>
-    {#each ['1', '7', String(DAYS)] as range (range)}<button class="pill tight" aria-pressed={at < 0 && chosen.range === range} onclick={() => route.set({ days: range === '7' ? '' : range, day: '' })}>{range === '1' ? 'Today' : `${range} days`}</button>{/each}
+    {#each [1, 7, DAYS] as range (range)}<button class="pill tight" aria-pressed={at < 0 && chosen.range === range} onclick={() => show(range)}>{range === 1 ? 'Today' : `${range} days`}</button>{/each}
+    <label class={['pill tight days', { on: at < 0 && ![1, 7, DAYS].includes(chosen.range) }]}>
+      <input inputmode="numeric" aria-label="Number of days, from 1 to {chosen.most}" value={chosen.range} onfocus={(event) => event.currentTarget.select()} onblur={(event) => take(event.currentTarget)} onkeydown={(event) => event.key === 'Enter' && take(event.currentTarget, true)} />{chosen.range === 1 ? 'day' : 'days'}
+    </label>
     {#if at >= 0}<button class="pill tight on" onclick={() => route.set({ day: '' })}>{dayOf(chosen.day)}<Icon name="close" size={12} /></button>{/if}
     {#each chosen.filters as { name, value } (name)}<button class="pill tight on" aria-label="Show all again, not {value} alone" onclick={() => route.set({ [name]: '' })}><span class="cut">{value === '?' ? `${name} unknown` : label[name](value)}</span><Icon name="close" size={12} /></button>{/each}
     <span class="push"></span>
@@ -48,12 +56,12 @@
   {:else}
     <div class="both">
       <div>
-        <p class="number"><Num of={total.value} digits={total.digits} /></p>
-        <p>{total.word} new tokens {at >= 0 ? `on ${dayOf(chosen.day)}` : words[chosen.range] ?? ''}</p>
+        <p class="number"><Num of={whole.value} digits={whole.digits} /></p>
+        <p>{whole.word} tokens {at >= 0 ? `on ${dayOf(chosen.day)}` : chosen.range === 1 ? 'today' : `in ${chosen.range} days`}</p>
         <dl class="small quiet">
           {#each THREE as part (part)}<dt>{NAMES[part]}</dt><dd>{brief(three(used.whole)[part])}</dd>{/each}
-          <dt>Answers</dt><dd>{count(used.whole.answers)}</dd>
         </dl>
+        <dl class="small quiet"><dt>Answers</dt><dd>{count(used.whole.answers)}</dd></dl>
       </div>
       <div>
         <Key of={THREE.map((part, n) => [`${NAMES[part]} ${brief(three(used.whole)[part])}`, TONES[n], 'bar', part])} />
@@ -68,6 +76,18 @@
     min-width: 0;
     min-height: 268px;
     padding: 16px 20px;
+  }
+  .days input {
+    width: 2.6em;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: right;
+  }
+  .days:focus-within {
+    border-color: var(--ink-3);
   }
   .pill .cut {
     max-width: 200px;

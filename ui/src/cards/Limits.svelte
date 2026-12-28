@@ -4,7 +4,7 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { anew, brief, percent, span, stands, until, type Allowance, type Limit } from '../lib/usage.ts'
+  import { brief, percent, span, stands, told, total, until, type Allowance, type Limit } from '../lib/usage.ts'
   import { usage } from '../lib/usage.svelte.ts'
   import { app, many, when } from '../lib/words.ts'
   import Mark from '../parts/Mark.svelte'
@@ -42,7 +42,7 @@
         <div class="account" aria-current={own === one.key || undefined}>
           <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span class="cut">{one.account === one.app ? app(one.app) : one.account}</span></button>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <span class="tokens" role="note" tabindex="0" data-tip={sum ? many(sum.answers, 'answer') : 'no answer recorded'}>{sum ? brief(anew(sum)) : usage.used ? '0' : ''}</span>
+          <span class="tokens" role="note" tabindex="0" data-tip={sum ? `${told(sum)}\n${many(sum.answers, 'answer')}` : 'no answer recorded'}>{sum ? brief(total(sum)) : usage.used ? '0' : ''}</span>
           {#each one.limits as limit (`${limit.name} ${limit.minutes}`)}
             {const { over, passed } = $derived(stands(limit, clock.now))}
             <button class="limit" data-tip={more(limit, one, clock.now)} onclick={() => pick(one.key)}>

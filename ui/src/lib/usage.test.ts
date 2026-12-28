@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { brief, bytes, lastDays, linesOf, parts, percent, span, stands, sums, anew, tens, three, until } from './usage.ts'
+import { brief, bytes, daysOf, lastDays, linesOf, parts, percent, span, stands, sums, tens, three, total, until } from './usage.ts'
 
 test('large numbers are said in three figures', () => {
   assert.deepEqual([0, 7, 999, 1500, 45_670, 999_600, 1_152_000_000].map(brief), ['0', '7', '999', '1.50 k', '45.7 k', '1.00 M', '1.15 bn'])
   assert.deepEqual([3 * 2 ** 30, 200 * 2 ** 20].map(bytes), ['3.0 GB', '200 MB'])
   assert.deepEqual([0, 0.01, 0.4, 0.97, 54.4].map(percent), ['0%', '<0.1%', '0.4%', '1%', '54%'])
 })
-test('what came from the cache is told apart', () => {
+test('the large number is the sum of the three parts below it', () => {
   const sum = { fresh: 3, cached: 1000, written: 200, output: 50, answers: 1 }
-  assert.deepEqual(anew(sum), 253)
+  assert.equal(total(sum), 1253)
   assert.deepEqual(three(sum), { output: 50, uncached: 203, cached: 1000 })
+})
+test('a number of days is put right to the nearest that there is', () => {
+  assert.deepEqual(['12', ' 3.6 ', '0', '-4', '900', 'some', ''].map((text) => daysOf(text, 57, 7)), [12, 4, 1, 1, 57, 7, 7])
 })
 test('a part of a bar ends at the sum of all up to it', () => {
   assert.deepEqual(sums([50, 203, 1000]), [50, 253, 1253])

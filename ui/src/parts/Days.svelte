@@ -24,7 +24,7 @@
   const named = $derived(Math.max(1, Math.ceil((14 * range) / (height - B - T))))
   const said = (tick: number) => `${large(tick).value} ${large(tick).short}`
   const step = $derived((width - L) / Math.max(1, days.length))
-  const bar = $derived(Math.min(24, Math.max(3, step * 0.5)))
+  const bar = $derived(Math.min(24, Math.max(Math.min(3, step * 0.8), step * 0.5)))
   const round = $derived(Math.min(4, bar / 2))
   const every = $derived(Math.max(1, Math.ceil(64 / step)))
   const unknown = $derived(first === null ? days.length : days.filter((day) => day.at < first - 86_400_000).length)

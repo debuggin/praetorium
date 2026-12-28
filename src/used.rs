@@ -44,9 +44,9 @@ impl Sum {
         self.answers += one.answers;
     }
 
-    /// What did not come from the cache; the lists go by it.
-    fn uncached(&self) -> i64 {
-        self.fresh + self.written + self.output
+    /// All tokens; the lists go by it.
+    fn total(&self) -> i64 {
+        self.output + self.fresh + self.written + self.cached
     }
 }
 
@@ -122,18 +122,17 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
         Ok(())
     })?;
     let first: Option<i64> = index.read(|c| c.query_row("SELECT min(at) FROM used", [], |r| r.get(0)))?;
-    let day = |(at, sums): (&i64, HashMap<String, Sum>)| json!({"at": at, "of": listed(sums)});
+    let day = |(at, sums): (&i64, HashMap<String, Sum>)| json!({"at": at, "of": listed(sums, usize::MAX).0});
     let mut answer = json!({"whole": whole, "first": first, "days": days.iter().zip(by_day).map(day).collect::<Vec<_>>()});
     for (name, list) in PARTS.iter().zip(lists) {
         let count = list.len();
-        let mut all = listed(list);
-        all.truncate(LONGEST);
+        let (mut all, more) = listed(list, LONGEST);
         if *name == "agent" {
             for one in &mut all {
                 one["about"] = about(index, one["name"].as_str().unwrap_or_default())?;
             }
         }
-        answer[*name] = json!({"count": count, "all": all});
+        answer[*name] = json!({"count": count, "all": all, "more": more});
     }
     Ok(answer)
 }
@@ -145,11 +144,13 @@ fn add(to: &mut HashMap<String, Sum>, name: &str, sum: &Sum) {
     }
 }
 
-/// The largest first.
-fn listed(sums: HashMap<String, Sum>) -> Vec<Value> {
+/// The largest first, and the sum of those after so many.
+fn listed(sums: HashMap<String, Sum>, most: usize) -> (Vec<Value>, Sum) {
     let mut all: Vec<(String, Sum)> = sums.into_iter().collect();
-    all.sort_by(|a, b| b.1.uncached().cmp(&a.1.uncached()).then_with(|| a.0.cmp(&b.0)));
-    all.into_iter().map(|(name, sum)| json!({"name": name, "sum": sum})).collect()
+    all.sort_by(|a, b| b.1.total().cmp(&a.1.total()).then_with(|| a.0.cmp(&b.0)));
+    let mut more = Sum::default();
+    all.iter().skip(most).for_each(|(_, sum)| more.add(sum));
+    (all.into_iter().take(most).map(|(name, sum)| json!({"name": name, "sum": sum})).collect(), more)
 }
 
 /// The little of an agent that a row shows and a reference names; null for one that is not known.
@@ -238,4 +239,24 @@ pub fn allowances(index: &Index, homes: &[Home], asked: &limits::Asked, user: &P
         Ok(json!({"app": home.app, "account": home.account, "limits": known, "why": why}))
     });
     Ok(Value::Array(told.collect::<Result<_>>()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_goes_by_all_tokens_and_nothing_is_lost_where_it_is_cut_off() {
+        let one = |n: i64| Sum { fresh: 1, cached: 1000 * n, written: 2, output: 100 - n, answers: 1 };
+        let sums: HashMap<String, Sum> = (0..50).map(|n| (format!("boat {n}"), one(n))).collect();
+        let mut whole = Sum::default();
+        sums.values().for_each(|sum| whole.add(sum));
+        let (all, more) = listed(sums, 20);
+        assert_eq!((all.len(), &all[0]["name"], more.answers), (20, &json!("boat 49"), 30));
+        let shown: i64 = all
+            .iter()
+            .flat_map(|one| ["fresh", "cached", "written", "output"].map(|part| one["sum"][part].as_i64().unwrap()))
+            .sum();
+        assert_eq!(shown + more.total(), whole.total());
+    }
 }

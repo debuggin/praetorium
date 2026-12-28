@@ -23,15 +23,18 @@ export type Limit = { name: string; minutes: number; used: number; until: number
 export type Allowance = { app: string; account: string; limits: Limit[]; why: string | null }
 export type Sum = { fresh: number; cached: number; written: number; output: number; answers: number }
 export type Named = { name: string; sum: Sum; about?: About | null }
-export type List = { count: number; all: Named[] }
+export type List = { count: number; all: Named[]; /** The sum of those that are not in it. */ more: Sum }
 export type Used = { whole: Sum; first: number | null; days: { at: number; of: Named[] }[] } & Record<'account' | 'model' | 'project' | 'task' | 'agent', List>
 
-/** The tokens that did not come from the cache: input, cache writes and output. */
-export const anew = (sum: Sum) => sum.fresh + sum.written + sum.output
-/** The three parts that a day is shown by. */
+/** The three parts that tokens are shown by, wherever they are counted. */
 export const THREE = ['output', 'uncached', 'cached'] as const
+export const NAMES = { output: 'Output', uncached: 'Input, uncached', cached: 'Input, cached' }
 export type Three = Record<(typeof THREE)[number], number>
 export const three = (sum: Sum): Three => ({ output: sum.output, uncached: sum.fresh + sum.written, cached: sum.cached })
+/** All tokens: the three parts together. */
+export const total = (sum: Sum) => THREE.reduce((all, part) => all + three(sum)[part], 0)
+/** The three parts by their names, a line for each. */
+export const told = (sum: Sum) => THREE.map((part) => `${NAMES[part]}: ${brief(three(sum)[part])}`).join('\n')
 /** The sums of all numbers up to each. */
 export function sums(numbers: number[]) {
   let sum = 0
@@ -99,5 +102,11 @@ export function until(ms: number) {
   return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`
 }
 
+/** As many days as were asked for in a field or an address: a whole number from 1 to all that there are, or the nearest that is
+    one. What is no number is what was there before. */
+export function daysOf(text: string, most: number, before: number) {
+  const n = text.trim() ? Math.round(Number(text.trim().replace(',', '.'))) : NaN
+  return Number.isNaN(n) ? before : Math.max(1, Math.min(most, n))
+}
 /** The beginnings of the last days, that of today last. */
 export const lastDays = (now: number, n: number) => Array.from({ length: n }, (_, k) => further(startOf(now, 'day'), 'day', k + 1 - n))

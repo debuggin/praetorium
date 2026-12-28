@@ -48,6 +48,19 @@ fn of(told: &Value, list: &str, name: &str) -> Option<[i64; 5]> {
     Some(["fresh", "cached", "written", "output", "answers"].map(|part| one["sum"][part].as_i64().unwrap()))
 }
 
+/// Every list and the parts of the whole have as many tokens as the whole: what is not known and what is cut off as well.
+fn adds_up(told: &Value) {
+    let total =
+        |sum: &Value| ["output", "fresh", "written", "cached"].map(|part| sum[part].as_i64().unwrap()).iter().sum::<i64>();
+    let whole = total(&told["whole"]);
+    assert!(whole > 0);
+    for list in ["account", "model", "project", "task", "agent"] {
+        let all = told[list]["all"].as_array().unwrap();
+        assert!(all.is_sorted_by(|a, b| total(&a["sum"]) >= total(&b["sum"])), "{list}");
+        assert_eq!(all.iter().map(|one| total(&one["sum"])).sum::<i64>() + total(&told[list]["more"]), whole, "{list}");
+    }
+}
+
 #[test]
 fn each_answer_counts_once_and_accounts_are_told_apart() {
     let folder = Folder::new("once");
@@ -67,11 +80,11 @@ fn each_answer_counts_once_and_accounts_are_told_apart() {
     // One of the two records is longer than what is read of it at first.
     assert_eq!(of(&all, "account", "antigravity/antigravity-cli"), Some([2800, 1000, 0, 120, 4]));
     assert_eq!(of(&all, "agent", GULL), Some([1400, 500, 0, 60, 2]));
-    let lists = ["account", "model", "project", "task", "agent"];
-    for list in lists {
-        let sum: i64 = all[list]["all"].as_array().unwrap().iter().map(|one| one["sum"]["output"].as_i64().unwrap()).sum();
-        assert_eq!(sum, all["whole"]["output"].as_i64().unwrap(), "{list} has all of it");
-    }
+    adds_up(&all);
+    adds_up(&used(
+        &index,
+        Tokens { days: format!("{}", harbour.now - 86_400_000), since: harbour.now - 86_400_000, ..Default::default() },
+    ));
 }
 
 #[test]

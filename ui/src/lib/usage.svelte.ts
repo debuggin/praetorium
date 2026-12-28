@@ -4,11 +4,11 @@ import { data, get } from './data.svelte.ts'
 import { travel } from './move.ts'
 import { startOf } from './progress.ts'
 import { route } from './route.svelte.ts'
-import { lastDays, type Allowance, type Load, type Share, type Used } from './usage.ts'
+import { daysOf, lastDays, type Allowance, type Load, type Share, type Used } from './usage.ts'
 
 /** So often the tokens are added up anew while agents write. */
 const REST = 10_000
-/** How many days the chart shows. */
+/** How many days the chart shows at least. */
 export const DAYS = 30
 
 class Usage {
@@ -36,7 +36,12 @@ export const usage = new Usage()
 /** What the address says of the tokens: which days, and whose. */
 export const chosen = {
   get range() {
-    return route.ask('days') || '7'
+    return daysOf(route.ask('days'), this.most, 7)
+  },
+  /** For so many days there are records. Until that is told, for any number. */
+  get most() {
+    const first = usage.used?.first
+    return first ? Math.max(1, Math.round((startOf(clock.now, 'day') - startOf(first, 'day')) / 86_400_000) + 1) : 36_500
   },
   get day() {
     return Number(route.ask('day')) || 0
@@ -72,10 +77,10 @@ export function follow() {
   })
   const today = $derived(startOf(clock.now, 'day'))
   const query = $derived.by(() => {
-    const days = lastDays(today, DAYS)
     const { day, range, filters } = chosen
+    const days = lastDays(today, Math.max(DAYS, range))
     const at = days.indexOf(day)
-    const time = at >= 0 ? { since: day, until: days[at + 1] } : { since: days.at(-Number(range)) ?? days[0] }
+    const time = at >= 0 ? { since: day, until: days[at + 1] } : { since: days.at(-range) }
     return JSON.stringify({ days: days.join(), ...time, ...Object.fromEntries(filters.map(({ name, value }) => [name, value])) })
   })
   $effect(() => {
