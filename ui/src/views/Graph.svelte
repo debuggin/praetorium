@@ -10,7 +10,6 @@
   import { route, split, to } from '../lib/route.svelte.ts'
   import { many } from '../lib/words.ts'
   import { visits } from '../lib/store.ts'
-  import Again from '../parts/Again.svelte'
   import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
   import Graph, { type Dot, type Line } from '../parts/Graph.svelte'
@@ -221,7 +220,6 @@
         <div class="legend">
           {#if kind === 'task'}<States of={states} usual={USUAL} />{/if}
           <Key of={about.key} />
-          <Again />
         </div>
       </div>
 {/snippet}

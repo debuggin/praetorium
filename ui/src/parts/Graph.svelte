@@ -315,10 +315,8 @@
   function keepSeen(n: number) {
     // The place that one came back to, or into, is on its way and says itself where to look.
     if (restore || afresh) return
-    // Among those of a row that is shown whole, one is lit and nothing moves.
-    if (goal.k > 0.45 || (Array.isArray(aim) && aim.length > 1 && aim.includes(drawn.nodes[n].id))) {
-      if (sees(boxOfNode(n), goal, upright ? [{ x: 0, y: 0, w: size.w, h: size.h - covered }] : free(size, true), upright ? EDGE : undefined)) return
-    }
+    // One that is too small to read is not seen well, whatever else is shown with it.
+    if (goal.k > NEAR && sees(boxOfNode(n), goal, upright ? [{ x: 0, y: 0, w: size.w, h: size.h - covered }] : free(size, true), upright ? EDGE : undefined)) return
     bring(beside(drawn.nodes[n].id))
   }
   /** A node with all that is linked to it, when they can be read together; else the node alone. */
@@ -336,8 +334,10 @@
       const n = at.get(picked)
       if (restore) restored(!first)
       else if (first) begin(false)
+      // With less room, as beside the panel that has just opened, all of it could become too small to read. Then the
+      // chosen one is kept in view alone.
+      else if (n !== undefined && (!aim || (goal.k > NEAR && (aimed(aim)?.k ?? 1) <= NEAR))) (aim = null), keepSeen(n)
       else if (aim) bring(aim)
-      else if (n !== undefined) keepSeen(n)
     })
     watch.observe(box)
     const themes = new MutationObserver(() => theme++)
@@ -352,6 +352,8 @@
   })
 
   const WORDS = 0.62
+  /** So near one still sees well which node is which. */
+  const NEAR = 0.45
   /** So near to the edge of a phone a card may stand. */
   const EDGE = 4
   /** The size of a title that is read from far away, and half of what a line of it takes. */
