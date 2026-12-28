@@ -331,7 +331,7 @@ fn a_share_finds_new_folders_and_follows_appends_without_walking_again() {
     let next = share.poll(&seen.index, &seen.homes, true).unwrap();
     assert!(next.contains(&path) && next.contains(&sub) && next.contains(&day));
     assert_eq!(read(&next).files, 3);
-    let line = json!({"type":"assistant","timestamp":iso(when::now()),"message":{"id":"msg_tide","content":[{"type":"tool_use","id":"tide","name":"mcp__pensum__read","input":{}}]}});
+    let line = json!({"type":"assistant","timestamp":iso(when::now()),"message":{"role":"assistant","id":"msg_tide","content":[{"type":"tool_use","id":"tide","name":"mcp__pensum__read","input":{}}]}});
     std::fs::write(&path, format!("{line}\n")).unwrap();
     assert!(read(&share.poll(&seen.index, &seen.homes, false).unwrap()).calls);
     assert!(share.poll(&seen.index, &seen.homes, false).unwrap().contains(&path));
