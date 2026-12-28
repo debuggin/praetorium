@@ -15,6 +15,7 @@ pub mod readers;
 pub mod run;
 pub mod scan;
 pub mod settings;
+pub mod spoken;
 pub mod tools;
 pub mod used;
 pub mod web;

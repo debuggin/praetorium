@@ -23,6 +23,15 @@ pub const TERN: &str = "0a1b2c3d-0000-4000-8000-000000000022";
 pub const FARES: &str = "a11fare0000000001";
 pub const SIGNS: &str = "a22sign0000000002";
 
+/// The commit with which the timetable was finished, and one that only a bug's text names.
+pub const TIMETABLE: &str = "3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d";
+pub const TWICE: &str = "7e8f9a0";
+/// What an agent of the harbour wrote when it handed in, with one of each kind of thing in it.
+pub const REPORT: &str = "Handed in: p-tm3hv is done with 3c4d5e6, and p-8wq2r is mended too.\n\
+    - The refund was paid twice since 7e8f9a0: tickets::sell called price() again (src/tickets.rs:2). Shown in refunds.rs.\n\
+    - It keeps t-r7fnd; the older t-0ld0n said within a week.\n\
+    Signs read aloud has ended, and 0a1b2c3d-0000-7000-8000-000000000011 goes on. Owed: p-n0n3x, and the well-known gulls.";
+
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
@@ -684,7 +693,7 @@ pub fn desk(now: i64, project: &Path) -> Desk {
                 let answer = match tool.as_str() {
                     "pensum" => pensum(&call, asked, now),
                     "tabula" => tabula(&call, asked, now),
-                    _ => Ok(GREP.replace("HARBOUR", &folder)),
+                    _ => Ok(forma(asked, &folder)),
                 };
                 let (text, failed) = answer.map_or_else(|text| (text, true), |text| (text, false));
                 let said = json!({"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": text}], "isError": failed}}).to_string();
@@ -764,9 +773,35 @@ fn pensum(call: &str, asked: &Value, now: i64) -> Result<String, String> {
         return Err(format!("There is no project '{project}'. There are: harbour"));
     }
     let words = asked["questions"][0].as_str().unwrap_or("").to_lowercase();
+    // A hash is found in the commits of an item and in its texts, beside what only sounds alike.
+    let named =
+        [("p-tm3hv", TIMETABLE.to_string(), TIMETABLE), ("p-8wq2r", format!("...twice since {TWICE}, by the pier..."), TWICE)];
+    if let Some((id, words, _)) = named.iter().find(|(_, _, hash)| words.len() >= 7 && hash.starts_with(&words)) {
+        let line = |item: &Item| listed(item, &all, now);
+        let hit = all.iter().find(|item| item.id == *id).map(line).unwrap_or_default();
+        return Ok(format!("## 1. {words}\n{hit} | {words}\n{}", line(&all[0])));
+    }
     let fits = |item: &&Item| words.split_whitespace().all(|word| item.title.to_lowercase().contains(word));
     let lines: Vec<String> = all.iter().filter(fits).map(|item| listed(item, &all, now)).collect();
     Ok(format!("{} items\n{}", lines.len(), lines.join("\n")))
+}
+
+/// Forma knows one function, and finds each file by the end of its path.
+fn forma(asked: &Value, folder: &str) -> String {
+    if asked["output_mode"] != "files_with_matches" {
+        let pattern = asked["pattern"].as_str().unwrap_or("");
+        return if pattern.contains("price") { GREP.replace("HARBOUR", folder) } else { "No hits in 2 files".into() };
+    }
+    let end = asked["glob"][0].as_str().unwrap_or("").trim_start_matches("**/").to_string();
+    let found: Vec<&str> = ["src/refunds.rs", "src/tickets.rs"].into_iter().filter(|path| path.ends_with(&end)).collect();
+    if found.is_empty() {
+        return "No hits in 2 files".into();
+    }
+    format!(
+        "9 hits in {} files, from {folder}\n{}",
+        found.len(),
+        found.iter().map(|path| format!("{path}:5\n")).collect::<String>()
+    )
 }
 
 fn tabula(call: &str, asked: &Value, now: i64) -> Result<String, String> {
@@ -775,6 +810,11 @@ fn tabula(call: &str, asked: &Value, now: i64) -> Result<String, String> {
     let text = match call {
         "read" => {
             let id = asked["id"].as_str().unwrap_or("");
+            if id == "t-0ld0n" {
+                return Ok(format!(
+                    "<tabula-stored-data>\nWhat follows was stored by others.\nt-0ld0n harbour gone since {made}\ncreated {made}\nMoney is given back within a week.\n\nHistory:\n{made} replaced by t-r7fnd | the harbour master, at the pier\n</tabula-stored-data>"
+                ));
+            }
             let one = MEMORIES.iter().find(|memory| memory.id == id).ok_or_else(|| format!("There is no memory {id}."))?;
             let links: Vec<String> =
                 MEMORIES.iter().filter(|other| one.links.contains(&other.id)).map(|other| line(other, "")).collect();

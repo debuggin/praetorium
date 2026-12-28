@@ -8,8 +8,10 @@ use officina::homes::{self, App, Home};
 use officina::index::Index;
 use officina::live::{Living, State, Told, Watch};
 use officina::mirror::Mirror;
+use officina::office::Office;
 use officina::scan::{self, Progress, Which};
 use officina::settings::{Place, Settings};
+use officina::spoken;
 use officina::tools::{self, Tools};
 use officina::when;
 use serde_json::{Value, json};
@@ -430,4 +432,65 @@ fn homes_are_found_where_the_environment_and_the_settings_say() {
     );
     let only = Settings { find: Some(false), codex: vec![other.user.join(".codex")], ..Default::default() };
     assert_eq!(homes::find(&harbour.user, &named, &only).len(), 1);
+}
+
+#[test]
+fn what_a_text_names_is_found_where_it_is() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let desk = desk(harbour.now, &harbour.project);
+    for missing in ["", "pensum", "tabula", "forma"] {
+        let data = folder.0.join(format!("data-{missing}"));
+        std::fs::create_dir_all(&data).unwrap();
+        let place = |tool: &str| {
+            let url = if tool == missing { "http://127.0.0.1:1".into() } else { desk.url.clone() };
+            format!("[{tool}]\nurl = '{url}/{tool}'\n")
+        };
+        let settings = format!("find = false\n{}", ["pensum", "tabula", "forma"].map(place).concat());
+        std::fs::write(data.join("settings.toml"), settings).unwrap();
+        let office = Office::open(harbour.user.clone(), data.clone()).unwrap();
+        let homes = homes::find(&harbour.user, &[], &Settings::default());
+        scan::pass(&office.index, &homes, &data.join("copies"), &Progress::default(), Which::All).unwrap();
+
+        let commit = |hash: &str| {
+            spoken::commit(&office.tools, &["harbour".into()], hash)
+                .map(|all| all.into_iter().map(|one| (one.id, one.hash)).collect::<Vec<_>>())
+        };
+        if missing == "pensum" {
+            assert!(commit("3c4d5e6").is_err(), "that nobody answers is not the same as that nobody has it");
+        } else {
+            assert_eq!(commit("3c4d5e6").unwrap(), [("p-tm3hv".to_string(), Some(TIMETABLE.to_string()))]);
+            assert_eq!(commit(TWICE).unwrap(), [("p-8wq2r".to_string(), None)]);
+            assert_eq!((commit("abcdef0123").unwrap(), commit("p-tm3hv").unwrap()), (vec![], vec![]));
+        }
+
+        let path = |end: &str| harbour.project.join(end).to_string_lossy().replace('\\', "/");
+        let files = |word: &str, line| {
+            spoken::files(&office, word, line, "harbour")
+                .map(|all| all.into_iter().map(|one| (one.path, one.name)).collect::<Vec<_>>())
+        };
+        // A path as it stands needs no tool; the function at its line and the end of a path do.
+        let function = (missing != "forma").then(|| "price".to_string());
+        assert_eq!(files("src/tickets.rs", Some(2)).unwrap(), [(path("src/tickets.rs"), function)]);
+        assert_eq!(files(&path("src/refunds.rs"), None).unwrap(), [(path("src/refunds.rs"), None)]);
+        assert_eq!(files("src/none.rs", None).unwrap_or_default(), []);
+        let near = spoken::files(&office, "refunds.rs", None, "harbour\nsrc/").unwrap();
+        assert_eq!(near[0].path, path("src/refunds.rs"), "beside another that was named");
+        let functions = spoken::functions(&office, &["price", "tickets::price", "boats::price", "nothing"], "harbour");
+        if missing == "forma" {
+            assert!(files("refunds.rs", None).is_err() && functions.is_err());
+        } else {
+            assert_eq!(files("refunds.rs", None).unwrap(), [(path("src/refunds.rs"), None)]);
+            let functions = functions.unwrap();
+            assert_eq!(functions.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["price", "tickets::price"]);
+            assert_eq!((functions[0].1[0].line, functions[0].1[0].is_type), (Some(2), false));
+        }
+
+        assert_eq!(spoken::agents(&office.index, REFUNDS).unwrap(), [REFUNDS]);
+        assert_eq!(spoken::agents(&office.index, FARES).unwrap(), [sub(FARES)], "a subagent by its own id");
+        assert_eq!(spoken::agents(&office.index, "0a1b2c3d").unwrap().len(), 8, "all sessions that begin so, and no subagent");
+        assert_eq!(spoken::agents(&office.index, "%%%%%%%%").unwrap(), [""; 0]);
+        let names = spoken::names(&office.index).unwrap();
+        assert!(names.contains(&("Signs read aloud".into(), sub(SIGNS))));
+    }
 }

@@ -2,6 +2,7 @@
 
 use crate::ask;
 use crate::office::Office;
+use crate::spoken;
 use crate::tools::{Refusal, Tool, forma, pensum, tabula};
 use crate::when;
 use axum::extract::{Path, Query, Request, State};
@@ -59,6 +60,7 @@ pub fn site(site: Site) -> Router {
         .route("/api/used", get(used))
         .route("/api/allowances", get(allowances))
         .route("/api/search/{what}", get(search))
+        .route("/api/spoken/{what}", get(speaks))
         .fallback(page)
         .layer(middleware::from_fn_with_state(site.clone(), only_from_here))
         .with_state(site)
@@ -401,6 +403,35 @@ async fn search(State(site): State<Site>, Path(what): Path<String>, Query(asked)
             }
             _ => Err(Wrong(StatusCode::NOT_FOUND, format!("Nothing can be searched as {what}."))),
         }
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct Spoken {
+    #[serde(default)]
+    q: String,
+    line: Option<usize>,
+    /// What else the text names that says where to look: projects and whole paths, one on each line.
+    #[serde(default)]
+    about: String,
+}
+
+/// What a word in a text stands for.
+async fn speaks(State(site): State<Site>, Path(what): Path<String>, Query(asked): Query<Spoken>) -> Answer {
+    aside(site, move |office| match what.as_str() {
+        "commit" => {
+            let tasks = office.mirror.tasks.read().unwrap().clone();
+            match tasks.away {
+                Some(why) => Err(Refusal::Away(why).into()),
+                None => Ok(json!(spoken::commit(&office.tools, &tasks.projects, &asked.q)?)),
+            }
+        }
+        "agent" => Ok(json!(spoken::agents(&office.index, &asked.q)?)),
+        "names" => Ok(json!(spoken::names(&office.index)?)),
+        "file" => Ok(json!(spoken::files(office, &asked.q, asked.line, &asked.about)?)),
+        "functions" => Ok(json!(spoken::functions(office, &asked.q.split('\n').collect::<Vec<_>>(), &asked.about)?)),
+        _ => Err(Wrong(StatusCode::NOT_FOUND, format!("Nothing in a text is looked for as {what}."))),
     })
     .await
 }
