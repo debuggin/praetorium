@@ -3,6 +3,7 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
+  import { phone } from '../lib/phone.ts'
   import { tones } from '../lib/tones.ts'
   import { brief, briefly, daysOf, large, NAMES, THREE, three, total, type Named, type Three } from '../lib/usage.ts'
   import { chosen, DAYS, usage } from '../lib/usage.svelte.ts'
@@ -68,7 +69,8 @@
         <dl class="small quiet"><dt>Answers</dt><dd>{count(used.whole.answers)}</dd></dl>
       </div>
       <div>
-        <Key of={THREE.map((part, n) => [`${NAMES[part]} ${parts?.[part]}`, TONES[n], 'bar', part])} />
+        <!-- On a phone the numbers stand right above it, and without them it takes one line. -->
+        <Key of={THREE.map((part, n) => [phone.current ? NAMES[part] : `${NAMES[part]} ${parts?.[part]}`, TONES[n], 'bar', part])} />
         <Days {days} {since} until={end} first={used.first} pick={(day) => route.set({ day: chosen.day === day ? '' : String(day) })} />
       </div>
     </div>

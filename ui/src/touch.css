@@ -78,7 +78,7 @@
   #app .key {
     row-gap: 0;
   }
-  #app .key > * {
+  #app .key > button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -226,6 +226,14 @@
   }
   #app .start > .stand:has(.fill, .today) {
     height: 400px;
+  }
+  /* The legend stands close above its picture. */
+  #app .key:not(#side .key) {
+    column-gap: 10px;
+    margin-bottom: 0;
+  }
+  #app .key:not(#side .key) > * {
+    gap: 5px;
   }
   /* A long line of code goes on in the next one, so that nothing is out of sight at the right. */
   #app pre {
