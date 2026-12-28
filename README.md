@@ -143,7 +143,8 @@ cargo test
 cd ui && npm run check && npm test
 ```
 
-Selecting and copying text is tested with a real mouse in Google Chrome, which has to be installed:
+Selecting and copying text, the pages on phones and tablets, and the graphs are tested in Google Chrome, which has to be
+installed. The wide pages are compared, picture by picture, with those before the branch one is on:
 
 ```sh
 cargo build --bin officina --example harbour

@@ -12,14 +12,16 @@ const isCut = (element: Element) => {
 }
 const textOf = (element: Element) => (element.textContent ?? '').trim()
 
-/** What an element has to say beyond what is seen of it; with `whole` also what stands in it. */
-function about(target: Element, whole: boolean) {
+/** What an element has to say beyond what is seen of it; with `whole` also what stands in it, and by a finger, which cannot
+    point at one of its small parts, what each of them says. */
+function about(target: Element, whole: boolean, finger: boolean) {
   const near = target.closest(CUT)
   // The parts of a text that is cut in its middle are one text.
   const cut = near?.closest('.middle') ?? near
   const all = whole ? [target, ...target.querySelectorAll(CUT)].filter((one) => one.matches(CUT) && !one.parentElement?.closest('.middle')) : cut ? [cut] : []
   const noted = target.closest<HTMLElement>('[data-tip]')
-  const says = [...all.filter(isCut).map(textOf), noted?.dataset.tip ?? '']
+  const parts = finger ? [...target.querySelectorAll<HTMLElement>('[data-tip]')].filter((one) => one.checkVisibility()) : []
+  const says = [...all.filter(isCut).map(textOf), noted?.dataset.tip ?? '', ...parts.map((one) => one.dataset.tip!)]
   const text = [...new Set(says.filter(Boolean))].join('\n')
   return text ? { text, by: whole ? target : cut && isCut(cut) ? cut : noted! } : null
 }
@@ -43,8 +45,8 @@ class Tip {
     if (this.box) this.#last = performance.now()
     this.#on = this.box = null
   }
-  #beside(target: Element, whole = false) {
-    const found = target.isConnected && about(target, whole)
+  #beside(target: Element, whole = false, finger = false) {
+    const found = target.isConnected && about(target, whole, finger)
     if (!found) return
     // It stands below the whole row, so that it covers none of it.
     const [own, row] = [boxOf(found.by), boxOf(found.by.closest('.row, button, a') ?? found.by)]
@@ -68,7 +70,7 @@ class Tip {
     // A finger is not as exact as a pointer: what it is on is the row.
     const row = target.closest('.row, button, a')
     this.#timer = window.setTimeout(() => {
-      this.#beside(row ?? target, !!row)
+      this.#beside(row ?? target, !!row, !!row)
       this.#touched = !!this.box
     }, TOUCH)
   }

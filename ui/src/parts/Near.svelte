@@ -10,7 +10,8 @@
 </script>
 
 <section class="card near" aria-label="The chosen one" bind:offsetHeight={height}>
-  <div class="top"><Chip {state} /><span class="id">{id}</span>
+  <!-- Another thing has a chip of its own, or its glyph would cool from the state of the one before. -->
+  <div class="top">{#key id}<Chip {state} />{/key}<span class="id">{id}</span>
     <button class="pill tight push" onclick={() => route.set({ whole: 'yes' })}>Open</button>
     <button class="out" onclick={() => route.back(0)} aria-label="Close"><Icon name="close" /></button></div>
   <div class="scroll">

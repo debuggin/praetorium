@@ -112,7 +112,9 @@
       border-right: 1px solid var(--line);
     }
     .to {
-      height: auto;
+      flex: 0 1 62px;
+      align-self: stretch;
+      min-height: 44px;
     }
     .to[aria-current]::before {
       top: calc(50% - 17px);

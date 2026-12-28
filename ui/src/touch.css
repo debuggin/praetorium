@@ -14,7 +14,14 @@
     -webkit-touch-callout: none;
     touch-action: manipulation;
   }
-  #app :is(.small, .id, .code, .chip, .copy, .pill, .key, .states button, .kinds button, .kinds b, .tip, .link, .task > i, .way b, svg text) {
+  #app :is(.small, .id, .code, .chip, .copy, .pill, .key, .states button, .kinds button, .kinds b, .tip, .link, .task > i, .way b, svg text, .label) {
+    font-size: 14px;
+  }
+  /* Keys are named where one has them. */
+  #app kbd {
+    display: none;
+  }
+  #app .account .cut {
     font-size: 14px;
   }
   /* What is smaller by its share of the text around it. */
@@ -25,7 +32,7 @@
   #app :is(input, select) {
     font-size: 16px;
   }
-  #app :is(.row, .field, .part, .tools button, summary) {
+  #app :is(.row, .field, button.part, .tools button, .loom, .command, summary) {
     min-height: 44px;
   }
   #app summary {
@@ -36,7 +43,7 @@
     height: 44px;
   }
   /* These look lighter than what a finger needs, which reaches over their edge. */
-  #app :is(.pill, .states button, .key button, .kinds button) {
+  #app :is(.pill, .states button, .kinds button) {
     position: relative;
     min-height: 36px;
   }
@@ -44,7 +51,7 @@
     position: absolute;
     min-height: 0;
   }
-  #app :is(.pill, .states button, .key button, .kinds button)::after {
+  #app :is(.pill, .states button, .kinds button)::after {
     content: '';
     position: absolute;
     inset: 50% 0 auto;
@@ -53,6 +60,20 @@
   }
   #app .hold > .row {
     padding-right: 52px !important;
+  }
+  /* Where they stand in several lines, each has its 44. */
+  #app :is(.bar, .states, .walk) {
+    row-gap: 8px;
+  }
+  #app .key {
+    row-gap: 0;
+  }
+  #app .key > * {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #app .stand > header {
+    min-height: 44px;
   }
 }
 
@@ -150,6 +171,52 @@
     flex-direction: column;
     white-space: normal;
   }
+  /* A card is as high as what it says, and a long list scrolls within it: its last rows fade, so that one sees it goes on.
+     Its name is whole. */
+  #app .stand:has(> .scroll > :is(.hold, .row)) {
+    height: auto;
+    min-height: 0;
+    max-height: 480px;
+    container-type: inline-size;
+  }
+  #app .stand > .scroll:has(> :is(.hold, .row)) {
+    margin-bottom: -12px;
+    padding-bottom: 20px;
+    mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+  }
+  #app .stand > header > h2 {
+    white-space: normal;
+  }
+  #app .start {
+    grid-auto-rows: max-content;
+  }
+  #app .start > :not(.asked) {
+    min-height: 0;
+  }
+  #app .start .row .lines {
+    --n: 4;
+    display: -webkit-box;
+    line-height: 1.35;
+    white-space: normal;
+  }
+  #app .start .task > :is(i, svg) {
+    align-self: flex-start;
+  }
+  #app .agent {
+    padding-block: 8px;
+  }
+  #app .agent .last .cut {
+    white-space: normal;
+  }
+  /* Before its rows are there a card has room for the words that say so, and a chart has a height of its own. */
+  #app .start > :not(.asked) .stand,
+  #app .start > .stand {
+    min-height: 180px;
+    container-type: inline-size;
+  }
+  #app .start > .stand:has(.fill, .today) {
+    height: 400px;
+  }
   /* The panel has the whole width already. */
   #app .panel .widen {
     display: none;
@@ -197,13 +264,24 @@
     margin-left: 41px;
   }
   #app .agent {
-    grid-template-columns: 12px minmax(0, 1fr) max-content;
-    gap: 10px;
+    grid-template-columns: 12px minmax(0, 1fr);
+    gap: 2px 10px;
     margin-left: calc(var(--d) * 14px);
     padding: 8px 10px;
   }
-  #app .agent .cut {
-    overflow: visible;
+  /* How long it is silent stands below its name, which has the whole width so. */
+  #app .agent .lines {
+    --n: 4;
+  }
+  #app .agent > svg {
+    align-self: start;
+    margin-top: 4px;
+  }
+  #app .agent .last {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 2;
+    gap: 0 12px;
   }
   #app .call {
     flex-wrap: wrap;

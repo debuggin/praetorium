@@ -75,7 +75,7 @@ function answer(path: string, asked: URLSearchParams): unknown {
     case 'calls': return { total: 12_204, facets: Object.fromEntries((['tool', 'name', 'app', 'account', 'model', 'project', 'outcome'] as const).map((key) => [key, facet(key)])), times: { from: NOW - 30 * DAY, step: Math.round((30 * DAY) / 121), counts: Array.from({ length: 121 }, (_, n) => [n, 'pensum', Math.round(some(n + 9) * 240)]) }, more: false, calls: asked.get('agent') ? calls.slice(0, 12) : calls }
     case 'call': return calls.find((call) => call.n === Number(id)) ?? calls[1]
     case 'counts': return { agents: 1257, calls: 12_204, callers: 1100, started: 840, starters: 210 }
-    case 'flow': return live.flatMap((one, n) => ['pensum', 'tabula', 'forma'].map((tool, k) => ({ app: one.app, account: one.account, model: n > 11 ? `${one.model}-mini` : one.model, tool, count: 20 + ((n * 131 + k * 57) % 460), fresh: (n * k) % 30 })))
+    case 'flow': return APPS.flatMap(([app, account, model], n) => [model, `${model}-mini`].flatMap((model, m) => ['pensum', 'tabula', 'forma'].map((tool, k) => ({ app, account, model, tool, count: 20 + (((n * 7 + m) * 331 + k * 157) % 1460), fresh: (n * k + m) % 30 }))))
     case 'code': return code
     case 'network': return { listen: 'loopback', wrong: null, qr: null, links: [] }
     case 'load': {

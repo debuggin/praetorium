@@ -26,6 +26,7 @@
   import { across, LETTERS } from '../lib/cards.ts'
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
+  import { many } from '../lib/words.ts'
   import { drawn as places, intoPanel, keeps } from '../lib/route.svelte.ts'
   import { tip, TOUCH } from '../lib/tip.svelte.ts'
   import { picks } from '../lib/picks.svelte.ts'
@@ -48,7 +49,7 @@
     round = false,
     by = '',
     near = null,
-    under: covered = 0,
+    under: sheet = 0,
   }: {
     nodes: Dot[]
     lines: Line[]
@@ -75,6 +76,9 @@
   } = $props()
 
   const upright = $derived(near !== null)
+  /** Below the picture on a phone: how much there is, and the button that shows all of it. */
+  let foot = $state(0)
+  const covered = $derived(Math.max(0, sheet - foot))
   let box: HTMLDivElement
   let canvas: HTMLCanvasElement
   let map: HTMLCanvasElement
@@ -988,13 +992,17 @@
       <button class="pill tight solid" onclick={() => show()}>Show all</button>
       <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
       <Again opened />
-    {:else if !covered}
-      <button class="pill tight solid" onclick={() => (far ? show([near!]) : show())}>{far ? 'Back to the start' : 'Show all'}</button>
     {/if}
   </div>
   <canvas class="map" style:visibility={mapped ? undefined : 'hidden'} bind:this={map} width="400" height="240" onpointerdown={mapDown} onpointermove={mapMove} onpointerup={() => (frameGrip = null)} onwheel={mapWheel} aria-hidden="true"></canvas>
   {#if !laid && nodes.length}<div class="wait"><Nothing kind="loading" says="Laying out {nodes.length} nodes" /></div>{/if}
 </div>
+{#if upright}
+  <div class="foot small quiet" bind:offsetHeight={foot}>
+    {many(nodes.length, 'card')}, {many(lines.length, 'link')}
+    <button class="pill tight push" onclick={() => (far ? show([near!]) : show())}>{far ? 'Back to the start' : 'Show all'}</button>
+  </div>
+{/if}
 
 <style>
   .graph {
@@ -1051,6 +1059,15 @@
     bottom: 14px;
     display: flex;
     gap: 6px;
+  }
+  .foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: 48px;
+    padding: 0 14px;
+    border-top: 1px solid var(--line);
+    background: var(--ground);
   }
   .solid {
     background: var(--card);

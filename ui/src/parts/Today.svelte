@@ -6,7 +6,14 @@
   let { hours, days, now, height: given }: { hours: Hours; days: number; now: number; height?: number } = $props()
   let width = $state(400)
   let room = $state(150)
-  const height = $derived(given ?? Math.max(90, room - 30))
+  let chart = $state<HTMLElement>()
+  /** The legend takes one line, or more where it is narrow. */
+  let above = $state(30)
+  $effect(() => {
+    void width
+    if (chart) above = Math.max(30, chart.offsetTop - (chart.previousElementSibling as HTMLElement).offsetTop)
+  })
+  const height = $derived(given ?? Math.max(90, room - above))
   const [L, R, T, B] = [26, 10, 10, 20]
   const most = $derived(Math.max(4, hours.now, hours.mean[24]))
   const x = (hour: number) => L + (hour / 24) * (width - L - R)
@@ -21,7 +28,7 @@
 
 <div class="today" bind:clientHeight={room}>
 <Key of={[['today', 'ember', 'line', 'today'], [days ? `mean of the last ${days === 1 ? 'day' : `${days} days`}` : 'no day before it', 'ash', 'line', 'usual']]} />
-<div bind:clientWidth={width}>
+<div bind:this={chart} bind:clientWidth={width}>
   <svg {width} {height} role="img" aria-label="Finished today by the hour, beside the days before">
     {#each [0, Math.round(most)] as tick (tick)}<path d="M{L} {y(tick)}H{width}" stroke="var(--line)" /><text x={L - 8} y={y(tick) + 4} text-anchor="end">{tick}</text>{/each}
     {#each [0, 6, 12, 18] as hour (hour)}<text x={x(hour)} y={height - 3}>{hour}:00</text>{/each}
