@@ -27,7 +27,7 @@
   ]
 </script>
 
-<Card {list} title="Load by agent" all={() => usage.shares.map((share) => write.agent(about(share)))} n={usage.shares.length} says="agents that load this machine">
+<Card {list} title="Who loads this machine" all={() => usage.shares.map((share) => write.agent(about(share)))} n={usage.shares.length} says="agents that load this machine">
   {#if load && rest}
     {#each list.all as share (share.agent)}
       {const agent = $derived(about(share))}
@@ -36,7 +36,7 @@
         {#snippet lead()}<Glyph state={data.liveById.get(share.agent)?.state ?? 'ended'} />{/snippet}
       </ShareRow>
     {:else}<p class="quiet none">No program here was started by an agent.</p>{/each}
-    <ShareRow part={rest.cpu / 100} name="Everything else" note="Programs not started by an agent, or not traced to one" columns={columns(rest.cpu, rest.memory, null)} />
+    <ShareRow part={rest.cpu / 100} name="Everything else" note="Programs that no agent started, and those that ended before they were seen" columns={columns(rest.cpu, rest.memory, null)} />
     {#each load.untold as why (why)}<p class="small quiet none">{why}</p>{/each}
   {:else}<Nothing kind="loading" says="Measuring" />{/if}
 </Card>

@@ -50,7 +50,7 @@
   const ghost = $derived(exact ? 'Search memories by exact text' : 'Search memories by meaning')
   const rows = steady(() => shown, (memory) => memory.id, () => [found, place])
   const groups = $derived.by((): Group[] => {
-    const ways = [{ key: 'meaning', name: 'By meaning', on: !exact, pick: () => route.set({ exact: '' }) }, { key: 'words', name: 'By exact text', on: exact, pick: () => route.set({ exact: 'yes' }) }]
+    const ways = [{ key: 'meaning', name: 'By meaning', on: !exact, pick: () => route.set({ exact: '' }) }, { key: 'words', name: 'By exact words', on: exact, pick: () => route.set({ exact: 'yes' }) }]
     return [{ name: 'Search', parts: ways }]
   })
 </script>
@@ -76,13 +76,13 @@
             <p class="lines">{memory.text}</p>
             <span class="small facts">
               <span class="id">{memory.id}</span><span class="place">{memory.place}</span>
-              {#if data.resting.get(memory.id)}<span class="quiet">{many(data.resting.get(memory.id)!.length, 'item uses it', 'items use it')}</span>{/if}
+              {#if data.resting.get(memory.id)}<span class="quiet">{many(data.resting.get(memory.id)!.length, 'item rests on it', 'items rest on it')}</span>{/if}
               {#if data.links[memory.id]}<span class="quiet">{many(data.links[memory.id].length, 'link')}</span>{/if}
-              {#if memory.near !== null}<span class="quiet" data-tip="Similarity to the search, from 0 to 1">{memory.near.toFixed(2)}</span>{/if}
+              {#if memory.near !== null}<span class="quiet" data-tip="How near it is to what was asked, of 1">{memory.near.toFixed(2)}</span>{/if}
             </span>
           </a></Hold>
         {:else}
-          <Nothing kind={data.has.memories ? 'empty' : 'loading'} says={!data.has.memories ? 'Loading memories' : exact ? 'No memory contains this text. Search by meaning to find other wordings.' : 'No memories found. Try other words, or all memories.'} />
+          <Nothing kind={data.has.memories ? 'empty' : 'loading'} says={!data.has.memories ? 'Asking tabula' : exact ? 'No memory has these words. A search by meaning also finds other words for the same.' : 'No memory was found. Try other words, or search everywhere.'} />
         {/each}
         </div>
         {#if shown.length > most.is}<button class="pill more" onclick={() => (most.is += 300)}>Show 300 more</button>{/if}

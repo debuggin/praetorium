@@ -16,14 +16,14 @@
   const whole = $derived(route.ask('whole') === 'yes')
 </script>
 
-<aside class={['panel', { whole }]} aria-label="Selected {split(route.last)[0]}">
+<aside class={['panel', { whole }]} aria-label="The chosen {split(route.last)[0]}">
   <div class="card base"></div>
   <div class="card surface"></div>
   <div class="words">
     <div class="tools">
       {#if here.line}<Copy line={here.line} />{/if}
-      <button onclick={() => route.set({ whole: whole ? '' : 'yes' })} aria-label={whole ? 'Exit full width' : 'Full width'} data-tip={whole ? 'Exit full width' : 'Full width'}><Icon name={whole ? 'less' : 'more'} /></button>
-      <button onclick={() => route.back(route.way.length - 1)} aria-label="Close" data-tip="Close (Escape)"><Icon name="close" /></button>
+      <button onclick={() => route.set({ whole: whole ? '' : 'yes' })} aria-label={whole ? 'Beside the view' : 'Over the whole width'} data-tip={whole ? 'Beside the view' : 'Over the whole width'}><Icon name={whole ? 'less' : 'more'} /></button>
+      <button onclick={() => route.back(route.way.length - 1)} aria-label="One step out" data-tip="One step out, Escape"><Icon name="close" /></button>
     </div>
     {#key route.last}
       {const [kind, id] = $derived(split(route.last))}

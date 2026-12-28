@@ -23,8 +23,8 @@
   // Tabula does not say who changed a memory, but the calls do.
   const changes = $derived((calls.is?.calls ?? []).filter((call) => !['recall', 'read', 'list'].includes(call.name) && call.outcome === 'answered').slice(0, 6))
   const ways = $derived([
-    { name: 'Show in graph', href: to('graph', { by: 'memories' }, [`memory:${id}`]) },
-    { name: 'Show connections', href: to('objects', { from: `memory:${id}` }) },
+    { name: 'In the graph', href: to('graph', { by: 'memories' }, [`memory:${id}`]) },
+    { name: 'Its objects', href: to('objects', { from: `memory:${id}` }) },
     ...(calls.is?.total ? [{ name: many(calls.is.total, 'call'), href: to('history', { q: id, tool: 'tabula' }) }] : []),
   ])
 </script>
@@ -35,9 +35,9 @@
   <Head line={() => write.memory({ id, place, text })} {id} title={place === 'global' ? 'Memory for all projects' : `Memory of ${place}`} {ways} />
   <p class="says"><Rich {text} /></p>
   <p class="small quiet">{#if whole.is}Saved {when(Date.parse(whole.is.created))}{whole.is.source ? `, from: ${whole.is.source}` : ''}{:else}&nbsp;{/if}</p>
-  {#if resting.length}<h2 class="copies">Used by {many(resting.length, 'item')}<Copy all={() => resting.map(write.task)} n={resting.length} says="items that use {id}" /></h2><div class="rows">{#each resting as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
-  {#if whole.is?.links.length}<h2>Linked memories</h2><div class="rows">{#each whole.is.links as other (other.id)}<MemoryLink id={other.id} text={other.text} />{/each}</div>{/if}
-  {#if whole.is && changes.length}<h2>Saved and changed by</h2><div class="rows">{#each changes as call (call.n)}<CallRow {call} what={false} />{/each}</div>{/if}
+  {#if resting.length}<h2 class="copies">{many(resting.length, 'item')} {resting.length === 1 ? 'rests' : 'rest'} on it<Copy all={() => resting.map(write.task)} n={resting.length} says="items resting on {id}" /></h2><div class="rows">{#each resting as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
+  {#if whole.is?.links.length}<h2>Linked to</h2><div class="rows">{#each whole.is.links as other (other.id)}<MemoryLink id={other.id} text={other.text} />{/each}</div>{/if}
+  {#if whole.is && changes.length}<h2>Who saved or changed it</h2><div class="rows">{#each changes as call (call.n)}<CallRow {call} what={false} />{/each}</div>{/if}
   {#if calls.is && whole.is?.history.length}
     <h2>History</h2>
     {#each whole.is.history as event, n (n)}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Call } from '../lib/data.svelte.ts'
+  import type { Call } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
   import { app, asked, lasting, when, whole } from '../lib/words.ts'

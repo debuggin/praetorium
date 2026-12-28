@@ -9,10 +9,10 @@
   const hidden = $derived(route.hides(usual))
 </script>
 
-<div class="states" role="group" aria-label="Show or hide">
+<div class="states" role="group" aria-label="What is shown">
   {#each of as { state, n, name } (state)}
     {const off = $derived(hidden.has(state))}
-    <button class={{ off }} aria-pressed={!off} onclick={() => route.flip(state, usual)} data-tip={off ? 'Hidden, click to show' : 'Click to hide'}>
+    <button class={{ off }} aria-pressed={!off} onclick={() => route.flip(state, usual)} data-tip={off ? 'Hidden. A click shows them again' : 'A click hides them'}>
       <Glyph {state} /><span class="name">{name ?? look(state).word}</span><b>{count(n)}</b>
     </button>
   {/each}

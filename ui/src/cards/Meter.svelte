@@ -35,7 +35,7 @@
   {/snippet}
   <div class="fill" bind:clientHeight={height}>
     {#if now !== null}<Hour {points} now={Math.max(clock.now, load?.at ?? 0)} says={titles[of]} part={by === null ? undefined : 'agents'} height={Math.max(70, height)} />
-    {:else}<Nothing kind={whole ? 'empty' : 'loading'} says={whole ? 'Not available on this machine.' : 'Measuring'} />{/if}
+    {:else}<Nothing kind={whole ? 'empty' : 'loading'} says={whole ? 'This is not told here.' : 'Measuring'} />{/if}
   </div>
 </Card>
 

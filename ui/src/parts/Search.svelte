@@ -1,6 +1,6 @@
 <script lang="ts">
   // One box over everything. Each kind answers by itself, so that a slow one holds up no other.
-  import { get, stage, titleOf, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
+  import { get, stage, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
   import { route, to } from '../lib/route.svelte.ts'
   import { boxOf } from '../lib/move.ts'
   import { named, wayTo } from '../lib/named.svelte.ts'
@@ -23,7 +23,7 @@
   const kinds: Record<string, [string, (all: never[]) => Row[]]> = {
     tasks: ['Tasks', (all: Item[]) => all.map((i) => ({ key: i.id, thing: `task:${i.id}`, id: i.id, title: i.title, note: i.project, state: stage(i) }))],
     memories: ['Memories', (all: Memory[]) => all.map((m) => ({ key: m.id, thing: `memory:${m.id}`, id: m.id, title: line(m.text), note: m.place }))],
-    agents: ['Agents', (all: Agent[]) => all.map((a) => ({ key: a.id, thing: `agent:${a.id}`, id: a.id.slice(0, 8), title: titleOf(a), note: app(a.app), state: a.state }))],
+    agents: ['Agents', (all: Agent[]) => all.map((a) => ({ key: a.id, thing: `agent:${a.id}`, id: a.id.slice(0, 8), title: line(a.name ?? a.prompt), note: app(a.app), state: a.state }))],
     calls: ['Calls', (all: Call[]) => all.map((c) => ({ key: String(c.n), thing: `call:${c.n}`, id: `${c.tool}.${c.name}`, title: line(c.args), note: when(c.at) }))],
   }
 
@@ -91,10 +91,10 @@
 <dialog bind:this={dialog} onclose={close} onclick={(event) => event.target === dialog && close()} aria-label="Search">
   <div class="card box">
     <label class="ask"><Icon name="search" /><input bind:value={q} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" /></label>
-    <div class="scroll" role="listbox" aria-label="Results">
+    <div class="scroll" role="listbox" aria-label="Found">
       {#if names.length}{@render found(rows[0])}{/if}
-      {#if lost.length}<p class="small wrong" role="alert">Not found: {lost.join(', ')}</p>{/if}
-      {#if missing}<p class="quiet small wrong" role="alert">Nothing on this machine matches this reference.</p>{/if}
+      {#if lost.length}<p class="small wrong" role="alert">Not known here: {lost.join(', ')}</p>{/if}
+      {#if missing}<p class="quiet small wrong" role="alert">This names something that is not known on this machine.</p>{/if}
       {#each shown as part (part.name)}
         {#if part.rows.length || part.wrong}
           <h2>{part.name}</h2>
@@ -102,7 +102,7 @@
           {#each part.rows as row (row.key)}{@render found(row)}{/each}
         {/if}
       {:else}
-        <p class="tell">Type a word, a phrase or an id, or paste a copied reference to go straight to it. Tasks and memories are also found by meaning. Arrow keys select, Enter opens. Outside this box, 1 to 9 and 0 switch the view, j and k move through a list, c copies a reference to the selected item, and Ctrl or Shift with a click selects several.</p>
+        <p class="tell">Tasks and memories are found by what they mean as well as by their words. A copied reference, one or a whole group, goes straight to what it names. Arrow keys choose, Enter opens. Outside this box the keys 1 to 9 change the view, j and k go through a list, and c copies a reference to what is chosen; Ctrl and Shift with a click choose several.</p>
       {/each}
       {#if rows.at(-1)?.key === 'code'}{@render found(rows.at(-1)!)}{/if}
     </div>

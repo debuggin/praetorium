@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { clock } from '../lib/clock.svelte.ts'
-  import { data, get, titleOf, type Agent } from '../lib/data.svelte.ts'
+  import { data, get, type Agent } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
   import { keep, keeps, route } from '../lib/route.svelte.ts'
@@ -61,7 +61,7 @@
     (!filter.app || agent.app === filter.app) &&
     (!filter.project || agent.project === filter.project) &&
     (!filter.account || agent.account === filter.account) &&
-    words.every((word) => `${agent.id} ${agent.name} ${titleOf(agent)} ${agent.role} ${agent.model} ${agent.prompt}`.toLowerCase().includes(word))
+    words.every((word) => `${agent.id} ${agent.name} ${agent.role} ${agent.model} ${agent.prompt}`.toLowerCase().includes(word))
   // Those that live, each below the one that started it. Who has ended is among them only when somebody below still lives.
   const tree = $derived.by(() => {
     const shown = data.live.filter((agent) => fits(agent) && !hidden.has(agent.state))
@@ -108,7 +108,7 @@
       <States of={[...['running', 'idle', 'unknown'].filter((state) => state !== 'unknown' || states[state]).map((state) => ({ state, n: states[state] ?? 0 })), { state: 'ended', n: total }]} />
       {#if filter.since}<button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>began {when(Number(filter.since))} to {when(Number(filter.until))}<Icon name="close" size={12} /></button>{/if}
       <Again />
-      <Copy all={async () => [...tree.map(({ agent }) => agent), ...(hidden.has('ended') ? [] : await everyone())].map(write.agent)} n={tree.length + (hidden.has('ended') ? 0 : total)} says="agents{filtered ? ' that match the filter' : ''}" />
+      <Copy all={async () => [...tree.map(({ agent }) => agent), ...(hidden.has('ended') ? [] : await everyone())].map(write.agent)} n={tree.length + (hidden.has('ended') ? 0 : total)} says="agents{filtered ? ' that fit the filter' : ''}" />
       <input class="field push" placeholder="Filter agents by name, prompt, model or id" aria-label="Filter agents by name, prompt, model or id" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
     <Times bins={times} what="agent" now={clock.now} since={filter.since} until={filter.until} narrow={(since, until) => route.set({ since, until })} />

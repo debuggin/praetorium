@@ -32,17 +32,17 @@
   const calls = thing<{ total: number }>(() => 'calls', () => ({ q: id }), () => data.calls)
   const task = $derived(whole.is)
   const holder = $derived(known && holderOf(known))
-  const names: Record<string, string> = { failing_before: 'Failing before', passing_after: 'Passing after', purpose: 'Purpose', acceptance: 'Done when' }
+  const names: Record<string, string> = { failing_before: 'Failing before', passing_after: 'Passing after', purpose: 'What it is for', acceptance: 'Done when' }
   const nice = (name: string) => names[name] ?? name[0].toUpperCase() + name.slice(1).replaceAll('_', ' ')
   const project = $derived(known?.project ?? task?.places.at(-1)?.id ?? '')
   const row = (item: Item) => data.byId.get(item.id) ?? { ...item, project, place: null, needs: [], memories: [], created: null, states: [] }
-  const says = (title: string, n: number) => `${n === 1 ? 'item' : 'items'}: ${title === 'Waits for' ? `what ${id} waits for` : title === 'Blocks' ? `what waits for ${id}` : `what ${id} contains`}`
+  const says = (title: string, n: number) => `${n === 1 ? 'item' : 'items'}: ${title === 'Waits for' ? `what ${id} waits for` : title === 'Makes possible' ? `what waits for ${id}` : `what ${id} holds`}`
   /** What holds for it through its epics and its project, by where it comes from. */
   const above = $derived(known ? [...Map.groupBy(inherited(known), ({ via }) => via)] : [])
   const claim = $derived(data.claims.find((claim: Claim) => claim.id === id))
   const ways = $derived([
-    { name: 'Show in graph', href: to('graph', { project }, [`task:${id}`]) },
-    { name: 'Show connections', href: to('objects', { from: `task:${id}` }) },
+    { name: 'In the graph', href: to('graph', { project }, [`task:${id}`]) },
+    { name: 'Its objects', href: to('objects', { from: `task:${id}` }) },
     ...(calls.is?.total ? [{ name: many(calls.is.total, 'call'), href: to('history', { q: id }) }] : []),
   ])
 </script>
@@ -62,20 +62,20 @@
     {#snippet facts()}{#if known}{known.kind}{#if known.priority !== null}, priority {known.priority}: {priorities[known.priority]?.toLowerCase()}{/if}{/if}{/snippet}
   </Head>
   {#if holder}
-    <h2>Claimed by</h2>
+    <h2>Has it now</h2>
     <div class="rows"><AgentLink id={holder} note="since {when(Date.parse(known!.holder!.split(' since ')[1]?.replace(' ', 'T')))}" /></div>
-    {#if claim}<p class="small quiet">{claim.seen ? `That agent was last active ${lasting(Date.now() - claim.seen)} ago. ` : ''}{claim.named ? `This item was last mentioned in a call ${lasting(Date.now() - claim.named)} ago.` : 'No call has mentioned this item.'}</p>{/if}
+    {#if claim}<p class="small quiet">{claim.seen ? `That agent gave its last sign ${lasting(Date.now() - claim.seen)} ago. ` : ''}{claim.named ? `A call named this item ${lasting(Date.now() - claim.named)} ago.` : 'No call has named it.'}</p>{/if}
   {/if}
   {#if task}
     {@render items('Waits for', task.needs)}
-    {@render items('Blocks', task.makes_possible)}
+    {@render items('Makes possible', task.makes_possible)}
     {#each task.texts as text (text.name)}<h2>{nice(text.name)}</h2><p class="text"><Rich text={text.text} /></p>{/each}
     {#if task.memories.length}
-      <h2>Memories</h2>
+      <h2>Rests on</h2>
       <div class="rows">{#each task.memories as id (id)}<MemoryLink {id} />{/each}</div>
     {/if}
     {#if above.length}
-      <h2>Inherited memories</h2>
+      <h2>Holds here too, from what it stands in</h2>
       {#each above as [via, all] (via)}
         <details>
           <summary>{all.length} from {data.byId.get(via)?.title ?? via}</summary>
@@ -83,8 +83,8 @@
         </details>
       {/each}
     {/if}
-    {@render items(`Contains ${many(task.holds.length, 'item')}`, task.holds)}
-    <h2>Part of</h2>
+    {@render items(`Holds ${many(task.holds.length, 'item')}`, task.holds)}
+    <h2>Stands in</h2>
     <div class="rows">
       {#each task.places as place (place.id)}
         <a class="row who" {...into(data.byId.has(place.id) ? `task:${place.id}` : `project:${place.id}`)}><span class="lines">{place.title}</span></a>
@@ -94,6 +94,6 @@
     {#if task.notes.length}<h2>Notes</h2>{#each task.notes as note (note)}<p class="text small quiet"><Rich text={note} /></p>{/each}{/if}
     <Entries title="History" all={task.history} />
   {:else}
-    <Nothing kind={whole.wrong ? 'failed' : 'loading'} says={whole.wrong || 'Loading'} />
+    <Nothing kind={whole.wrong ? 'failed' : 'loading'} says={whole.wrong || 'Asking pensum'} />
   {/if}
 {/if}

@@ -14,7 +14,7 @@
   }
 </script>
 
-<nav class="path" aria-label="Breadcrumb">
+<nav class="path" aria-label="The way here">
   {#if route.way.length}<button onclick={() => route.back(0)}>{view}</button>{:else}<h1>{view}</h1>{/if}
   {#each route.way as thing, n (thing)}
     <svg width="26" height="8" aria-hidden="true"><path d="M0 4h20" stroke="var(--line-strong)" stroke-width="1.500" /><circle cx="22" cy="4" r="3" fill="var(--{n === route.way.length - 1 ? 'ember' : 'ash'})" /></svg>

@@ -30,10 +30,10 @@
   {#if part}
     <Sites title="Called by {many(part.called_by.length, 'function')}" all={part.called_by} {root} />
     <Sites title="Calls {many(part.calls.length, 'function')}" all={part.calls} {root} />
-    <h2>Source</h2>
+    <h2>Its lines</h2>
     <div class="said"><Lines lines={part.lines} /></div>
     {#each part.notes as note (note)}<p class="small quiet">{note}</p>{/each}
   {:else}
-    <Nothing kind={whole.is ? 'empty' : 'loading'} says={whole.is ? `No function ${name} found in this file.` : 'Searching'} />
+    <Nothing kind={whole.is ? 'empty' : 'loading'} says={whole.is ? `Forma finds no function ${name} in this file.` : 'Asking forma'} />
   {/if}
 {/if}

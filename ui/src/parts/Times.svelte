@@ -58,7 +58,7 @@
 
 <div class="times" bind:clientWidth={width}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <svg {width} height="66" role="img" tabindex="0" aria-label="{what}s over time. Drag to select a time range. Arrow keys move through the bars, Enter selects one." onkeydown={key} onblur={() => ((on = -1), tip.gone())} onpointerdown={pull} onpointermove={pull} onpointerup={pull}>
+  <svg {width} height="66" role="img" tabindex="0" aria-label="{what}s over time. Draw over a part to see only that; the arrow keys go through the bars, Enter chooses one." onkeydown={key} onblur={() => ((on = -1), tip.gone())} onpointerdown={pull} onpointermove={pull} onpointerup={pull}>
     <path d="M0 47.500H{width}" stroke="var(--line)" />
     {#each bars as bar (bar.column)}
       <rect x={(bar.column / STEPS) * width} y={47 - bar.h} width={Math.max(1.5, width / STEPS - 1.5)} height={bar.h} rx="1.500" fill="var(--{cooled(now - bar.at - (bins?.step ?? 0))})" data-tip="{when(bar.at)}: {many(bar.n, what)}" />

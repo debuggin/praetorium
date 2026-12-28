@@ -65,9 +65,9 @@
   <Side name="Progress" {groups} />
   <div class="page scroll" bind:this={page} {@attach keep('page')}>
     {#if data.tasksAway || !data.has.tasks}
-      <section class="card wide away"><Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Loading tasks'} /></section>
+      <section class="card wide away"><Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Asking pensum'} /></section>
     {:else}
-      <div class="bar wide"><Choice of={projects()} /><h2>Pace and remaining work</h2><Again /></div>
+      <div class="bar wide"><Choice of={projects()} /><h2>How fast work is finished, and how much is left</h2><Again /></div>
       <section class="card">
         <h2 class="lines">{epic ? data.byId.get(epic)?.title : project || 'All projects'}</h2>
         <p class="number"><Num of={left} /></p>
@@ -75,24 +75,24 @@
       </section>
       <section class="card">
         {const done = $derived(present ? present.done + present.dropped : 0)}
-        <h2>Finished {last.length ? `per ${step}` : now}</h2>
+        <h2>Finished {last.length ? `in a ${step}` : now}</h2>
         <p class="number"><Num of={last.length ? pace : done} digits={last.length ? digits(pace) : 0} /></p>
-        <p class="quiet">{last.length ? `average of the last ${many(last.length, `full ${step}`)}; ${now} ${count(done)} so far` : unusual}</p>
+        <p class="quiet">{last.length ? `mean of the last ${many(last.length, `whole ${step}`)}; ${now} ${count(done)} until now` : unusual}</p>
       </section>
       <section class="card">
-        <h2>Opened {last.length ? `per ${step}` : now}</h2>
+        <h2>Opened {last.length ? `in a ${step}` : now}</h2>
         <p class="number"><Num of={last.length ? opened : (present?.opened ?? 0)} digits={last.length ? digits(opened) : 0} /></p>
-        <p class="quiet">{#if !left}everything is finished{:else if last.length < 3}{last.length ? `too few full ${step}s to estimate how long the rest takes` : unusual}{:else if pace > opened}at this pace the rest takes {many(Math.ceil(left / (pace - opened)), step)}{:else}as much is opened as finished, so no end is in sight{/if}</p>
+        <p class="quiet">{#if !left}all is finished{:else if last.length < 3}{last.length ? `too few whole ${step}s are known to tell how long the rest takes` : unusual}{:else if pace > opened}at this pace what is left takes {many(Math.ceil(left / (pace - opened)), step)}{:else}no less comes in than is finished, so no end can be told{/if}</p>
       </section>
       <section class="card wide">
-        <h2>Remaining and total work</h2>
-        {#if line.length}<Course periods={line} since={data.since} />{:else}<Nothing kind="empty" says="No items here yet." />{/if}
+        <h2>What is left, beside all there is</h2>
+        {#if line.length}<Course periods={line} since={data.since} />{:else}<Nothing kind="empty" says="There is no item here yet." />{/if}
       </section>
-      {#if told.length}<section class="card wide"><h2>Opened and finished per {step}</h2><Pace periods={told} {step} since={data.since} /></section>{/if}
+      {#if told.length}<section class="card wide"><h2>Finished in each {step}, and opened</h2><Pace periods={told} {step} since={data.since} /></section>{/if}
       {#if epics.length}
         <section class="card wide">
-          <h2>Epics by remaining work</h2>
-          <Key of={[['remaining', 'ink-3', 'bar'], [data.since ? `finished since ${dayOf(data.since)}` : 'finished', 'line-strong', 'bar']]} />
+          <h2>Epics, by what is left in them</h2>
+          <Key of={[['left', 'ink-3', 'bar'], [data.since ? `finished since ${dayOf(data.since)}` : 'finished', 'line-strong', 'bar']]} />
           <div>
             {#each epics as one (one.id)}
               <button class="row epic" aria-current={one.id === epic || undefined} onclick={() => pick(one.id)}>
@@ -105,11 +105,11 @@
           </div>
         </section>
       {/if}
-      <section class="card wide heat"><h2>Tool calls by weekday and hour, all projects, last 90 days</h2><Heat marks={data.marks} /></section>
+      <section class="card wide heat"><h2>When agents ask the tools, in all projects, the last 90 days</h2><Heat marks={data.marks} /></section>
       <p class="wide small quiet note">
-        Every item counts as one, large or small. Epics are not counted.
-        {#if data.since}Finished items are recorded since {when(data.since)}; for the time before, only what was still open is known.{/if}
-        More than {AT_ONCE} items created within one minute are treated as an import: they count in the total, but not as opened.
+        Items are counted, large and small alike, because pensum has no estimates. Epics are left out: they end by themselves.
+        {#if data.since}Pensum tells what became of its items since {when(data.since)}. What was finished before that is not known: of that time it has only what was still left.{/if}
+        More than {AT_ONCE} items made within one minute are an import: they count as there, but not as opened.
       </p>
     {/if}
   </div>

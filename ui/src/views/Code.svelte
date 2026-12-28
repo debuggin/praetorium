@@ -41,8 +41,8 @@
   const ghost = $derived(asked.lang ? 'Search code by pattern, as in price($A)' : 'Search code by regular expression')
   const groups = $derived.by((): Group[] => {
     const folders = data.roots.map((path) => ({ key: path, name: plain(path).split('/').at(-1)!, title: path, on: plain(asked.path) === plain(path), pick: () => route.set({ path }) }))
-    const ways = ['', 'bash', 'c', 'cpp', 'cs', 'go', 'java', 'js', 'lua', 'py', 'rust', 'ts'].map((lang) => ({ key: lang, name: lang ? `Syntax: ${lang}` : 'Text', on: asked.lang === lang, pick: () => route.set({ lang }) }))
-    return [{ name: 'Recent folders', parts: folders }, { name: 'Search by', parts: ways }]
+    const ways = ['', 'bash', 'c', 'cpp', 'cs', 'go', 'java', 'js', 'lua', 'py', 'rust', 'ts'].map((lang) => ({ key: lang, name: lang ? `Syntax of ${lang}` : 'Text', on: asked.lang === lang, pick: () => route.set({ lang }) }))
+    return [{ name: 'Where agents worked', parts: folders }, { name: 'Search by', parts: ways }]
   })
 </script>
 
@@ -53,7 +53,7 @@
       <input class="field code" placeholder={ghost} aria-label={ghost} bind:value={form.pattern} />
       <input class="field code" placeholder="Folder or file" aria-label="Folder or file" bind:value={form.path} />
       <input class="field code glob" placeholder="Only files like *.rs !tests" aria-label="Only files like *.rs !tests" bind:value={form.glob} />
-      {#if !asked.lang}<button type="button" class="pill" aria-pressed={asked.ignore_case} onclick={() => route.set({ ...form, case: asked.ignore_case ? '' : 'any' })}>Ignore case</button>{/if}
+      {#if !asked.lang}<button type="button" class="pill" aria-pressed={asked.ignore_case} onclick={() => route.set({ ...form, case: asked.ignore_case ? '' : 'any' })}>Any case</button>{/if}
       <button class="pill on">Search</button>
     </form>
     <div class={['scroll rows', { busy }]} {@attach keep('list')}>
@@ -72,8 +72,8 @@
             </div>
           {/each}
         {/each}
-      {:else if busy}<Nothing kind="loading" says="Searching" />
-      {:else}<Nothing kind="empty" says="Search any folder on this machine. Click a function to see its callers and what it calls." />{/if}
+      {:else if busy}<Nothing kind="loading" says="Asking forma" />
+      {:else}<Nothing kind="empty" says="Forma searches any folder on this machine. When only a few functions are found it also knows who calls them and what they call: a click on one opens it." />{/if}
     </div>
   </section>
 </div>

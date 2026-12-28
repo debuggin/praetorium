@@ -168,26 +168,26 @@
     }
     const start = (thing: string) => () => route.go(to('objects', { from: thing }))
     const agents = data.live.filter((agent) => agent.state === 'running').slice(0, 6).map((agent) => ({ key: agent.id, name: titleOf(agent), state: agent.state, on: from === `agent:${agent.id}`, pick: start(`agent:${agent.id}`) }))
-    return [{ name: 'Start from a project', parts: data.projects.map((name) => ({ key: name, name, on: from === `project:${name}`, pick: start(`project:${name}`) })) }, { name: 'Or from a running agent', parts: agents }]
+    return [{ name: 'Start from a project', parts: data.projects.map((name) => ({ key: name, name, on: from === `project:${name}`, pick: start(`project:${name}`) })) }, { name: 'Or from an agent at work', parts: agents }]
   })
 </script>
 
 <div class="view">
-  <Side name="Objects" {groups}>{#snippet first()}<h2 class="small quiet kinds">Types and links</h2><Kinds on={list ?? ''} pick={(next) => route.set({ list: next === list ? '' : next, find: '' })} light={(kind) => (pointed = kind)} />
+  <Side name="Objects" {groups}>{#snippet first()}<h2 class="small quiet kinds">All kinds and their links</h2><Kinds on={list ?? ''} pick={(next) => route.set({ list: next === list ? '' : next, find: '' })} light={(kind) => (pointed = kind)} />
     {#if list}<input class="field find" placeholder={lists[list].filter} aria-label={lists[list].filter} value={find} oninput={(event) => route.set({ find: event.currentTarget.value }, false)} />{/if}{/snippet}
     {#if list && starts}<p class="small quiet rest">{!starts.all.length ? 'Nothing found.' : starts.total > Math.min(MOST, starts.all.length) ? `The first ${Math.min(MOST, starts.all.length)} of ${count(starts.total)}. Filter to find others.` : ''}</p>{/if}
   </Side>
   <section class="card picture">
     {#if nodes.length}
       <div class="facts bar">
-        <p><b>{about(from).title}</b> <span class="quiet">and its connections: {many(shown.things.length, 'object')}, {many(shown.lines.length, 'link')}</span></p>
+        <p><b>{about(from).title}</b> <span class="quiet">and what hangs on it: {many(shown.things.length, 'object')}, {many(shown.lines.length, 'link')}</span></p>
         <Copy all={() => shown.things.map(lineOf)} n={shown.things.length} says="things around {split(from)[1]}" />
         <States of={kinds} />
-        <span class="small quiet push">Click a node to expand it, click again to collapse. Dashed links are inherited.</span>
+        <span class="small quiet push">A click opens what hangs on a node, a second one folds it away. Dashed is what it has from the one above it.</span>
       </div>
       <Graph by={[...drawn.opened, route.ask('more'), route.ask('hide')].join(' ')} {nodes} {lines} {lit} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick} />
     {:else}
-      <Nothing kind={wrong ? 'failed' : data.has.agents && data.has.tasks && !from ? 'empty' : 'loading'} says={wrong || (from ? 'Loading links' : 'No projects or agents found yet.')} />
+      <Nothing kind={wrong ? 'failed' : data.has.agents && data.has.tasks && !from ? 'empty' : 'loading'} says={wrong || (from ? 'Gathering its links' : 'There is nothing to start from yet: no project and no agent is known.')} />
     {/if}
   </section>
 </div>

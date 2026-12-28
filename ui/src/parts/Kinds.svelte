@@ -31,7 +31,7 @@
   <button class="link" aria-pressed={on === way} style:left="{x}px" style:top="{y}px" onclick={() => pick(way)} data-tip={tip(way)}>{says}</button>
 {/snippet}
 
-<div class="kinds" role="group" aria-label="Types of objects and the links between them" style:height="{5 * STEP + H + 2}px">
+<div class="kinds" role="group" aria-label="Kinds of things and the links between them" style:height="{5 * STEP + H + 2}px">
   <svg width="218" height={5 * STEP + H + 2} aria-hidden="true" stroke="var(--line-strong)" stroke-width="1.5" fill="none">
     {#each rows as { own, next }, n (n)}
       <!-- The one below the memories comes from the items, past them. -->
