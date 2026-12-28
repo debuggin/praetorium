@@ -13,6 +13,8 @@ pub const PORT: u16 = 8790;
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     pub port: Option<u16>,
+    /// `false`: only the homes and tools that are named here are looked at, and nothing is searched for.
+    pub find: Option<bool>,
     /// More home folders of the three apps.
     pub claude: Vec<PathBuf>,
     pub codex: Vec<PathBuf>,
@@ -32,6 +34,10 @@ pub struct Place {
 }
 
 impl Settings {
+    pub fn finds(&self) -> bool {
+        self.find != Some(false)
+    }
+
     pub fn read(data: &Path) -> Result<Self, String> {
         let file = data.join("settings.toml");
         match std::fs::read_to_string(&file) {

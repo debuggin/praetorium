@@ -55,11 +55,13 @@ fn folders(of: &Path, start: &str) -> Vec<PathBuf> {
 /// program or in a running agent), and where the settings say.
 pub fn find(user: &Path, named: &[(App, PathBuf)], settings: &Settings) -> Vec<Home> {
     let mut places: Vec<(App, PathBuf)> = Vec::new();
-    places.extend(folders(user, ".claude").into_iter().map(|p| (App::Claude, p)));
-    places.push((App::Claude, user.join(".config/claude")));
-    places.extend(folders(user, ".codex").into_iter().map(|p| (App::Codex, p)));
-    places.extend(folders(&user.join(".gemini"), "antigravity").into_iter().map(|p| (App::Antigravity, p)));
-    places.extend(named.iter().cloned());
+    if settings.finds() {
+        places.extend(folders(user, ".claude").into_iter().map(|p| (App::Claude, p)));
+        places.push((App::Claude, user.join(".config/claude")));
+        places.extend(folders(user, ".codex").into_iter().map(|p| (App::Codex, p)));
+        places.extend(folders(&user.join(".gemini"), "antigravity").into_iter().map(|p| (App::Antigravity, p)));
+        places.extend(named.iter().cloned());
+    }
     for (app, set) in [(App::Claude, &settings.claude), (App::Codex, &settings.codex), (App::Antigravity, &settings.antigravity)]
     {
         places.extend(set.iter().map(|p| (app, p.clone())));

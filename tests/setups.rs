@@ -1,0 +1,380 @@
+//! Officina on made-up homes: every mixture of apps and accounts, each tool missing, and nothing changed in any home.
+
+mod harbour;
+
+use harbour::*;
+use officina::ask::{self, AgentsAsked, CallsAsked};
+use officina::homes::{self, App, Home};
+use officina::index::Index;
+use officina::live::{Living, State, Told, Watch};
+use officina::mirror::Mirror;
+use officina::scan::{self, Progress};
+use officina::settings::{Place, Settings};
+use officina::tools::{self, Tools};
+use officina::when;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// A folder of its own for each test, gone when the test is over.
+struct Folder(PathBuf);
+impl Folder {
+    fn new() -> Self {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let name = format!("setup-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        Self(folder)
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+struct Seen {
+    index: Index,
+    homes: Vec<Home>,
+    living: Living,
+}
+
+fn look(folder: &Folder, harbour: &Harbour, watch: Option<&mut Watch>) -> Seen {
+    let data = folder.0.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let index = Index::open(&data).unwrap();
+    let homes = homes::find(&harbour.user, &[], &Settings::default());
+    let (_, wrong) = scan::pass(&index, &homes, &data.join("copies"), &Progress::default()).unwrap();
+    assert!(wrong.is_empty(), "{wrong:?}");
+    let living = watch.map_or_else(Living::new, |watch| {
+        watch.look();
+        watch.living(&index, &homes).unwrap()
+    });
+    Seen { index, homes, living }
+}
+
+impl Seen {
+    fn agents(&self) -> Value {
+        ask::agents(&self.index, &self.living, &AgentsAsked::default()).unwrap()
+    }
+    fn agent(&self, id: &str) -> Value {
+        ask::agent(&self.index, &self.living, id).unwrap()
+    }
+    fn calls(&self, asked: CallsAsked) -> Value {
+        ask::calls(&self.index, &asked).unwrap()
+    }
+    fn total(&self, app: &str) -> i64 {
+        self.calls(CallsAsked { app: app.into(), ..Default::default() })["total"].as_i64().unwrap()
+    }
+}
+
+fn sub(id: &str) -> String {
+    format!("{MAIN}/{id}")
+}
+
+/// Every file below a folder with its size, its time of change and what is in it.
+fn all_of(folder: &Path) -> BTreeMap<PathBuf, (std::time::SystemTime, Vec<u8>)> {
+    let mut found = BTreeMap::new();
+    for entry in std::fs::read_dir(folder).unwrap().flatten() {
+        if entry.path().is_dir() {
+            found.extend(all_of(&entry.path()));
+        } else {
+            found.insert(
+                entry.path(),
+                (entry.metadata().unwrap().modified().unwrap(), std::fs::read(entry.path()).unwrap_or_default()),
+            );
+        }
+    }
+    found
+}
+
+#[test]
+fn all_apps_together_and_who_started_whom() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let seen = look(&folder, &harbour, None);
+    let accounts: Vec<(App, &str)> = seen.homes.iter().map(|home| (home.app, home.account.as_str())).collect();
+    assert_eq!(
+        accounts,
+        [(App::Claude, "claude"), (App::Claude, "claude-night"), (App::Codex, "codex"), (App::Antigravity, "antigravity-cli")]
+    );
+    assert_eq!(seen.agents()["total"], 10);
+    assert_eq!((seen.total("claude"), seen.total("codex"), seen.total("antigravity")), (7, 3, 3));
+
+    // A Codex agent below a Claude main, with a Codex subagent of its own; and a Claude agent below a Codex main.
+    for (child, parent) in [
+        (sub(FARES), MAIN),
+        (sub(SIGNS), MAIN),
+        (REFUNDS.into(), MAIN),
+        (READER.into(), REFUNDS),
+        (HELPED.into(), KEEPER),
+        (TERN.into(), GULL),
+    ] {
+        assert_eq!(seen.agent(&child)["agent"]["parent"], parent, "{child}");
+    }
+    let main = seen.agent(MAIN);
+    assert_eq!((main["agent"]["children"].as_u64(), &main["parent"]), (Some(3), &Value::Null));
+    assert_eq!(main["agent"]["name"], "Spring at the ticket office");
+    assert_eq!((&main["agent"]["model"], &main["agent"]["project"]), (&json!("claude-opus-5-6"), &json!("harbour")));
+    assert_eq!(seen.agent(GULL)["agent"]["model"], "Gemini Helium");
+    assert_eq!(seen.agent(GULL)["agent"]["prompt"], "Keep the gulls off the roof");
+    assert_eq!(seen.agent(READER)["agent"]["name"], "Rule reader");
+    assert_eq!(seen.agent(REFUNDS)["agent"]["model"], "gpt-6.3-astra");
+
+    // Each app marks a failure in its own way.
+    let failed = seen.calls(CallsAsked { outcome: "failed".into(), ..Default::default() });
+    let mut failed: Vec<(&str, &str)> = failed["calls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|call| (call["app"].as_str().unwrap(), call["name"].as_str().unwrap()))
+        .collect();
+    failed.sort();
+    assert_eq!(failed, [("antigravity", "recall"), ("claude", "claim"), ("codex", "recall")]);
+    let gulls = seen.calls(CallsAsked { q: "gulls moved".into(), ..Default::default() });
+    assert_eq!((&gulls["total"], &gulls["calls"][0]["answer"]), (&json!(1), &json!("Tabula could not be reached.")));
+}
+
+#[test]
+fn a_call_is_found_again_by_the_line_it_stands_in() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let seen = look(&folder, &harbour, None);
+    for call in seen.calls(CallsAsked::default())["calls"].as_array().unwrap() {
+        let (agent, line, name) =
+            (call["agent"].as_str().unwrap(), call["line"].as_i64().unwrap(), call["name"].as_str().unwrap());
+        assert_eq!(ask::call_at(&seen.index, agent, line).unwrap()["n"], call["n"]);
+        if call["app"] != "antigravity" {
+            let text = std::fs::read_to_string(call["file"].as_str().unwrap()).unwrap();
+            assert!(text.lines().nth(line as usize - 1).unwrap().contains(name), "{agent}:{line}");
+        }
+    }
+}
+
+#[test]
+fn what_was_read_in_two_parts_is_the_same_as_in_one() {
+    let whole = Folder::new();
+    let now = when::now();
+    let once = look(&whole, &Harbour::make(&whole.0, now, &ALL), None);
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, now, &ALL);
+    let files: Vec<PathBuf> =
+        all_of(&harbour.user).into_keys().filter(|file| file.extension().is_some_and(|end| end == "jsonl")).collect();
+    let texts: Vec<String> = files.iter().map(|file| std::fs::read_to_string(file).unwrap()).collect();
+    for part in [0.2, 0.45, 0.7, 0.9] {
+        // Cut in the middle of a line, as a program that is just writing leaves it.
+        for (file, text) in files.iter().zip(&texts) {
+            std::fs::write(file, &text.as_bytes()[..(text.len() as f64 * part) as usize]).unwrap();
+        }
+        look(&folder, &harbour, None);
+    }
+    for (file, text) in files.iter().zip(&texts) {
+        std::fs::write(file, text).unwrap();
+    }
+    let parts = look(&folder, &harbour, None);
+    let table = |seen: &Seen, sql: &str| -> Vec<String> {
+        seen.index
+            .read(|c| {
+                let mut all = c.prepare(sql)?;
+                let count = all.column_count();
+                all.query_map([], |r| {
+                    (0..count)
+                        .map(|n| r.get::<_, rusqlite::types::Value>(n).map(|v| format!("{v:?}")))
+                        .collect::<Result<Vec<_>, _>>()
+                        .map(|row| row.join(" | "))
+                })?
+                .collect()
+            })
+            .unwrap()
+    };
+    for sql in [
+        "SELECT id, agent, tool, name, at, took, state, args, answer, line FROM call ORDER BY id",
+        "SELECT id, sub, parent, name, role, model, prompt, latest, started, updated, turn FROM agent ORDER BY id",
+        "SELECT child, agent FROM told ORDER BY 1",
+        "SELECT line, doing FROM file ORDER BY path",
+    ] {
+        assert_eq!(table(&once, sql), table(&parts, sql));
+    }
+}
+
+#[test]
+fn one_app_alone_or_none_at_all() {
+    for (parts, agents, calls) in [
+        (&[Part::Claude, Part::ClaudeNight][..], 5, 7),
+        (&[Part::Codex][..], 3, 3),
+        (&[Part::Antigravity][..], 2, 3),
+        (&[][..], 0, 0),
+    ] {
+        let folder = Folder::new();
+        let harbour = Harbour::make(&folder.0, when::now(), parts);
+        let seen = look(&folder, &harbour, None);
+        assert_eq!(seen.agents()["total"], agents);
+        assert_eq!(seen.calls(CallsAsked::default())["total"], calls);
+        if parts == [Part::Codex] {
+            // Its main is known only by an id that no home here has: the agent stands alone and nothing breaks.
+            assert_eq!(seen.agent(REFUNDS)["agent"]["parent"], Value::Null);
+        }
+    }
+}
+
+/// Not a test: another program that `a_running_an_idle_and_an_ended_agent` starts, which holds a file open.
+#[test]
+#[ignore = "started by another test"]
+fn holds_a_file_open() {
+    let _file = std::env::var_os("HELD").map(|file| std::fs::File::open(file).unwrap());
+    println!("holding");
+    let _ = std::io::stdin().read_line(&mut String::new());
+}
+
+#[test]
+fn a_running_an_idle_and_an_ended_agent() {
+    use std::io::BufRead;
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    harbour.runs(".claude", MAIN, "Spring at the ticket office", std::process::id(), "busy");
+    harbour.runs(".claude-night", NIGHT, "Night", std::process::id(), "idle");
+    // A program that has ended leaves its file behind now and then.
+    harbour.runs(".claude", HELPED, "Gone", u32::MAX - 7, "busy");
+    let file = all_of(&harbour.user).into_keys().find(|file| file.to_string_lossy().contains(REFUNDS)).unwrap();
+    let mut holder = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "holds_a_file_open", "--ignored", "--nocapture"])
+        .env("HELD", &file)
+        .env("CLAUDE_CODE_SESSION_ID", NIGHT)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = std::io::BufReader::new(holder.stdout.take().unwrap()).lines();
+    while !said.next().unwrap().unwrap().contains("holding") {}
+
+    let seen = look(&folder, &harbour, Some(&mut Watch::new().unwrap()));
+    let state = |id: &str| seen.agent(id)["agent"]["state"].as_str().unwrap().to_string();
+    let doing = |id: &str| seen.agent(id)["agent"]["doing"][0].clone();
+    assert_eq!((state(MAIN), state(NIGHT), state(HELPED)), ("running".into(), "idle".into(), "ended".into()));
+    assert_eq!((state(&sub(FARES)), state(&sub(SIGNS))), ("running".into(), "ended".into()));
+    assert_eq!((state(REFUNDS), state(KEEPER)), ("running".into(), "ended".into()));
+
+    // What it is in, since when, and nothing for one that has ended in the middle.
+    let fares = doing(&sub(FARES));
+    assert_eq!(
+        (&fares["tool"], &fares["text"], &fares["note"]),
+        (&json!("Bash"), &json!("cargo test fares"), &json!("Run the tests of the fares"))
+    );
+    assert!((harbour.now - fares["at"].as_i64().unwrap() - 12 * 60_000).abs() < 10_000);
+    assert_eq!(doing(REFUNDS)["text"], "cargo build --release");
+    assert_eq!(doing(MAIN), Value::Null, "all its steps have a result");
+    // The command that printed its id comes after what the running program itself says about who started it.
+    assert_eq!(seen.agent(REFUNDS)["agent"]["parent"], NIGHT);
+
+    drop(holder.stdin.take());
+    holder.wait().unwrap();
+    let seen = look(&folder, &harbour, Some(&mut Watch::new().unwrap()));
+    assert_eq!(seen.agent(REFUNDS)["agent"]["state"], "ended");
+    assert_eq!(seen.agent(REFUNDS)["agent"]["doing"], json!([]));
+}
+
+#[test]
+fn no_home_is_changed_by_reading_it() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let before = all_of(&harbour.user);
+    assert!(
+        before.keys().any(|file| file.to_string_lossy().ends_with(".db-wal")),
+        "one conversation has its last steps in the log"
+    );
+    let seen = look(&folder, &harbour, None);
+    // The step that stands only in the log was read all the same.
+    let mut living = seen.living.clone();
+    living.insert(GULL.into(), Told { state: State::Running, why: String::new() });
+    assert_eq!(ask::agent(&seen.index, &living, GULL).unwrap()["agent"]["doing"][0]["text"], "count-gulls --roof");
+    let after = all_of(&harbour.user);
+    assert_eq!(before.keys().collect::<Vec<_>>(), after.keys().collect::<Vec<_>>(), "no file came or went");
+    assert!(before == after, "no file was written");
+}
+
+fn asks(harbour: &Harbour, tools: &str, missing: &str) -> Tools {
+    let place = |tool: &str| {
+        let url = if tool == missing { "http://127.0.0.1:1/mcp".to_string() } else { format!("{tools}/{tool}") };
+        Some(Place { url: Some(url), token_file: None })
+    };
+    let settings = Settings {
+        find: Some(false),
+        pensum: place("pensum"),
+        tabula: place("tabula"),
+        forma: place("forma"),
+        ..Default::default()
+    };
+    Tools::new(tools::locate(&harbour.user, &[], &[], &settings).unwrap())
+}
+
+#[test]
+fn each_tool_may_be_missing_and_only_reading_calls_are_sent() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let seen = look(&folder, &harbour, None);
+    let desk = desk(harbour.now, &harbour.project);
+    for missing in ["", "pensum", "tabula", "forma"] {
+        let tools = asks(&harbour, &desk.url, missing);
+        let mirror = Mirror::default();
+        mirror.sync_tasks(&tools, &seen.index, true, &|| {});
+        mirror.sync_memories(&tools, &seen.index, &|| {});
+        let (tasks, memories) = (mirror.tasks.read().unwrap(), mirror.memories.read().unwrap());
+        assert_eq!((tasks.away.is_some(), tasks.items.len()), (missing == "pensum", if missing == "pensum" { 0 } else { 14 }));
+        assert_eq!((memories.away.is_some(), memories.all.len()), (missing == "tabula", if missing == "tabula" { 0 } else { 7 }));
+        for away in tasks.away.iter().chain(memories.away.iter()) {
+            assert!(away.contains(missing) && away.contains("does not answer"), "{away}");
+        }
+        let code = tools.ask(tools::Tool::Forma, "grep", json!({"pattern": "price"}));
+        assert_eq!(code.is_err(), missing == "forma");
+        assert_eq!(seen.agents()["total"], 10, "the agents are there without any tool");
+    }
+    let mut heard = desk.heard.lock().unwrap().clone();
+    heard.sort();
+    heard.dedup();
+    assert_eq!(heard, ["forma grep", "pensum find", "pensum read", "tabula list", "tabula read"]);
+}
+
+#[test]
+fn tasks_have_their_links_and_claims_their_holders() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let seen = look(&folder, &harbour, None);
+    let desk = desk(harbour.now, &harbour.project);
+    let mirror = Mirror::default();
+    mirror.sync_tasks(&asks(&harbour, &desk.url, ""), &seen.index, true, &|| {});
+    let tasks = mirror.tasks.read().unwrap();
+    assert_eq!((&tasks.projects[..], tasks.unread), (&["harbour".to_string()][..], 0));
+    let of = |id: &str| tasks.items.iter().find(|task| task.item.id == id).unwrap();
+    let ticket = of("p-5tb8e");
+    assert_eq!(
+        (ticket.links.place.as_deref(), &ticket.links.needs[..], &ticket.item.waits[..]),
+        (Some("p-0ff1c"), &["p-fa4es".to_string()][..], &["p-fa4es".to_string()][..])
+    );
+    assert_eq!(ticket.links.memories, ["t-x2k9d", "t-0nc3a"], "those of its epic are not its own");
+    assert_eq!(of("p-tm3hv").links.states.last().unwrap().1, "completed");
+
+    let claimed: Vec<_> = ["p-fa4es", "p-8wq2r"].map(|id| (id.to_string(), of(id).item.holder_id())).into();
+    let claims = ask::claims(&seen.index, &seen.living, &claimed).unwrap();
+    assert_eq!((&claims[0]["holder"], &claims[1]["holder"]), (&json!(sub(FARES)), &json!(REFUNDS)));
+    assert!(claims[1]["named"].as_i64().unwrap() < claims[1]["seen"].as_i64().unwrap());
+    assert_eq!((&claims[0]["named"], &claims[0]["state"]), (&Value::Null, &json!("ended")));
+}
+
+#[test]
+fn homes_are_found_where_the_environment_and_the_settings_say() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Claude, Part::Codex]);
+    let elsewhere = Folder::new();
+    let other = Harbour::make(&elsewhere.0, when::now(), &[Part::Claude, Part::Codex]);
+    let named = homes::named_by(|name| (name == "CODEX_HOME").then(|| other.user.join(".codex").to_string_lossy().to_string()));
+    let settings = Settings { claude: vec![other.user.join(".claude"), harbour.user.join(".claude")], ..Default::default() };
+    let homes = homes::find(&harbour.user, &named, &settings);
+    let found: Vec<(App, &str)> = homes.iter().map(|home| (home.app, home.account.as_str())).collect();
+    assert_eq!(
+        found,
+        [(App::Claude, "claude"), (App::Codex, "codex"), (App::Codex, "codex in home"), (App::Claude, "claude in home")]
+    );
+    let only = Settings { find: Some(false), codex: vec![other.user.join(".codex")], ..Default::default() };
+    assert_eq!(homes::find(&harbour.user, &named, &only).len(), 1);
+}

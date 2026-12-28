@@ -150,7 +150,10 @@ pub fn locate(user: &Path, homes: &[Home], projects: &[PathBuf], settings: &Sett
     files.extend([user.join(".gemini/config/mcp_config.json"), user.join(".gemini/settings.json")]);
     files.extend(homes.iter().filter(|h| h.app == App::Antigravity).map(|h| h.path.join("mcp_config.json")));
     files.extend(projects.iter().map(|p| p.join(".mcp.json")));
-    for home in homes.iter().filter(|h| h.app == App::Codex) {
+    if !settings.finds() {
+        files.clear();
+    }
+    for home in homes.iter().filter(|h| h.app == App::Codex && settings.finds()) {
         from_codex(&home.path.join("config.toml"), &mut known);
     }
     for file in files {
@@ -166,7 +169,15 @@ pub fn locate(user: &Path, homes: &[Home], projects: &[PathBuf], settings: &Sett
         // One with a token before one without.
         let found =
             known.iter().filter(of_tool).max_by_key(|(_, seat)| seat.authorization.is_some()).map(|(_, seat)| seat.clone());
-        let mut seat = found.unwrap_or(Seat { url: tool.usual().into(), authorization: None });
+        let Some(url) = found
+            .as_ref()
+            .map(|seat| seat.url.clone())
+            .or_else(|| settings.finds().then(|| tool.usual().into()))
+            .or_else(|| set.as_ref()?.url.clone())
+        else {
+            continue;
+        };
+        let mut seat = found.unwrap_or(Seat { url, authorization: None });
         if let Some(Place { url, token_file }) = set {
             seat.url = url.clone().unwrap_or(seat.url);
             if let Some(file) = token_file {
