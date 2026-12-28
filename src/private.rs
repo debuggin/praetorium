@@ -48,6 +48,9 @@ impl Names {
         for (name, stand_in) in &office.settings.private {
             self.add(name, stand_in);
         }
+        if let Some(domain) = &office.settings.domain {
+            self.add(domain, "localhost");
+        }
         if let Some(user) = office.user.file_name() {
             self.add(&user.to_string_lossy(), "username");
         }
@@ -128,9 +131,6 @@ impl Names {
             .map_err(|_| ())?;
         if let Some(key) = network.key() {
             self.add(&key, "samplelink");
-        }
-        if let Some(domain) = &office.settings.domain {
-            self.add(domain, "studio");
         }
         if self.words.is_none() {
             // Take whole ids first. Even a one-letter login must not change a link in the middle of a sentence.

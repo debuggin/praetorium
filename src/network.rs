@@ -62,6 +62,19 @@ pub struct Door {
 /// Opens the door on 127.0.0.1, and on `all` as well when that is the setting. That it cannot be opened there is said
 /// and ends nothing.
 pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4Addr) -> Result<(Door, Arc<Network>), String> {
+    open_with(data, port, settings, all, |domain| {
+        (domain, 0).to_socket_addrs().map(|found| found.map(|a| a.ip()).collect()).unwrap_or_default()
+    })
+    .await
+}
+
+pub async fn open_with(
+    data: &Path,
+    port: Option<u16>,
+    settings: &Settings,
+    all: Ipv4Addr,
+    resolve: impl FnOnce(&str) -> Vec<IpAddr>,
+) -> Result<(Door, Arc<Network>), String> {
     // Docker forwards the host's 127.0.0.1 to a separate port. Even the gateway needs a key on the LAN port.
     let published = std::env::var("OFFICINA_PUBLISH").ok();
     let port = port.or_else(|| published.as_ref().map(|_| settings::PORT));
@@ -101,7 +114,7 @@ pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4
     let (ordering, orders) = mpsc::channel(1);
     let cut = watch::Sender::new(());
     let listen = settings.network;
-    let https = Https::configured(settings).map(Arc::new);
+    let https = Https::configured(settings, resolve).map(Arc::new);
     let mut door = Door {
         port,
         all,
@@ -213,14 +226,18 @@ impl Network {
             (now.listen, now.wrong.clone(), now.key.clone())
         };
         if let Some(https) = &self.https {
-            let mut links = Vec::new();
-            if let Err(why) = https.acceptor() {
-                wrong = Some(why);
-            } else if let Some(key) = key.filter(|_| listen == Listen::All) {
-                let url = format!("https://{}/?key={key}", https.authority(self.port));
-                links.push(json!({"address": https.domain, "qr": drawn(&url), "url": url}));
+            let fault = https.acceptor().err();
+            if !https.loopback {
+                let mut links = Vec::new();
+                if fault.is_none()
+                    && let Some(key) = key.filter(|_| listen == Listen::All)
+                {
+                    let url = format!("https://{}/?key={key}", https.authority(self.port));
+                    links.push(json!({"address": https.domain, "qr": drawn(&url), "url": url}));
+                }
+                return json!({"listen": listen, "wrong": fault.or(wrong), "links": links});
             }
-            return json!({"listen": listen, "wrong": wrong, "links": links});
+            wrong = fault.or(wrong);
         }
         let Some(key) = key.filter(|_| listen == Listen::All) else {
             return json!({"listen": listen, "wrong": wrong, "links": []});
@@ -312,13 +329,13 @@ impl Listener for Door {
                 let mut cut = self.cut.subscribe();
                 Box::pin(async move { drop(cut.changed().await) }) as Cut
             });
-            let Some(https) = self.https.clone() else {
+            let Some(https) = self.https.clone().filter(|https| here || !https.loopback) else {
                 return (Line { stream: Box::new(stream), cut }, ends);
             };
             // A browser can open a socket long before using it. Don't make other connections or the switch wait.
             self.handshakes.spawn(async move {
                 let connect = async {
-                    // Only loopback still takes HTTP. A TLS handshake starts with record type 22.
+                    // Locally we take both. A TLS handshake starts with record type 22.
                     if here {
                         let mut first = [0];
                         if stream.peek(&mut first).await.ok()? == 0 {

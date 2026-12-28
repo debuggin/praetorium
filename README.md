@@ -215,8 +215,10 @@ certificate = "/srv/officina-tls/fullchain.pem"
 key = "/srv/officina-tls/key.pem"
 ```
 
-Point the name at 127.0.0.1 on this machine and at its LAN address on other devices. With **All**, scan the new QR code.
-Other devices now need HTTPS. Local HTTP still works. For Docker, edit `/data/officina/settings.toml` on the volume and
+If the name points only to this machine (127.0.0.1 or ::1), **All** keeps the HTTP QR code with the machine's LAN address.
+If the name also points to a LAN address, other devices use the HTTPS QR code with that name.
+On this machine HTTP at that name leads to HTTPS when the certificate works. HTTP on 127.0.0.1 and localhost stays available.
+For Docker, edit `/data/officina/settings.toml` on the volume and
 recreate the container with `deploy/run.sh`. It mounts the files' dedicated Linux folders read-only. Renewals need no restart.
 
 ## Look at it without data of your own

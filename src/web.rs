@@ -96,7 +96,13 @@ async fn only_who_may(
     next: Next,
 ) -> Response {
     let port = site.network.port;
-    let own = if ends.tls {
+    let headers = request.headers();
+    let text = |name| headers.get(name).map(|value: &header::HeaderValue| value.to_str().unwrap_or("?").to_lowercase());
+    let host = text(header::HOST).unwrap_or_default();
+    let domain = site.network.https.as_ref().filter(|https| ends.here() && !ends.tls && https.http_host(port, &host));
+    let own = if domain.is_some() {
+        vec![host.clone()]
+    } else if ends.tls {
         vec![site.network.https.as_ref().unwrap().authority(port)]
     } else if ends.here() {
         vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")]
@@ -108,15 +114,21 @@ async fn only_who_may(
     };
     let path = request.uri().path();
     let private = private(request.uri());
-    let headers = request.headers();
-    let text = |name| headers.get(name).map(|value: &header::HeaderValue| value.to_str().unwrap_or("?").to_lowercase());
-    let host_fits = text(header::HOST).is_some_and(|host| own.contains(&host));
+    let host_fits = own.contains(&host);
     let scheme = if ends.tls { "https" } else { "http" };
     let origin_fits = text(header::ORIGIN).is_none_or(|origin| own.iter().any(|own| origin == format!("{scheme}://{own}")));
     let site_fits =
         headers.get("sec-fetch-site").is_none_or(|from| from == "same-origin" || from == "none") || !path.starts_with("/api/");
     if !(host_fits && origin_fits && site_fits) {
         return (StatusCode::FORBIDDEN, "Officina answers only its own pages.").into_response();
+    }
+    if let Some(https) = domain
+        && https.acceptor().is_ok()
+    {
+        let path = request.uri().path_and_query().map_or("/", |part| part.as_str());
+        let url = format!("https://{}{path}", https.authority(port));
+        return (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, url.as_str()), (header::CACHE_CONTROL, "no-store")])
+            .into_response();
     }
     if !ends.here() {
         // A cookie belongs to a host with all its ports, and another officina may run there.
