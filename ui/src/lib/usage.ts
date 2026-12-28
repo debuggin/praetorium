@@ -1,5 +1,6 @@
 // What the page on usage is told, and how its numbers are said.
 import type { Agent } from './data.svelte.ts'
+import { tones } from './tones.ts'
 import { further, startOf } from './progress.ts'
 
 export type About = Pick<Agent, 'id' | 'app' | 'account' | 'project' | 'name' | 'role' | 'model' | 'prompt' | 'started' | 'file'>
@@ -87,7 +88,8 @@ export const percent = (n: number) => (n > 0 && n < 0.95 ? `${n < 0.05 ? '<0.1' 
 /** The disks' lines of the last hour, one for each that was there at any time, in the order of their names. */
 export function linesOf(hour: Point[], now: string[] = []) {
   const names = [...new Set([...now, ...hour.flatMap((point) => Object.keys(point.disks))])].sort()
-  return names.map((name) => ({ name, points: hour.map((point) => ({ at: point.at, value: point.disks[name] ?? null })) }))
+  const own = tones(names.length)
+  return names.map((name, n) => ({ name, colour: `var(--${own[n]})`, points: hour.map((point) => ({ at: point.at, value: point.disks[name] ?? null })) }))
 }
 /** The parts of a line that hang together: where nothing was told there is a gap. */
 export function parts<T extends { value: number | null }>(points: T[]) {

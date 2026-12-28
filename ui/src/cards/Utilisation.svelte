@@ -17,13 +17,12 @@
     if (!load) return []
     const { whole, hour } = load
     const metric = (name: string, key: 'cpu' | 'memory' | 'gpu', value: number | null) =>
-      ({ name, value, points: hour.map((point) => ({ at: point.at, value: point[key] })) })
+      ({ name, value, lines: [{ name, points: hour.map((point) => ({ at: point.at, value: point[key] })) }] })
     const disks = linesOf(hour, whole.disks.map((disk) => disk.name))
     return [
       metric('Processors', 'cpu', whole.cpu),
       metric('Memory', 'memory', whole.memory && whole.memory[1] ? 100 * whole.memory[0] / whole.memory[1] : null),
-      ...disks.map(({ name, points }) => ({ name: `Disk · ${name}`, value: whole.disks.find((d) => d.name === name)?.busy ?? null, points })),
-      ...(!disks.length ? [{ name: 'Disk', value: null, points: [] }] : []),
+      { name: 'Disks', value: null, lines: disks },
       metric('Graphics card', 'gpu', whole.gpu?.busy ?? null),
     ]
   })
@@ -43,9 +42,18 @@
       <div class="meters" style:--columns={columns}>
         {#each meters as meter, n (meter.name)}
           <div class="reading">
-            <p>{meter.name}<span>{meter.value === null ? 'Unknown' : percent(meter.value)}</span></p>
-            {#if meter.points.some((p) => p.value !== null)}
-              <Hour lines={[meter]} now={Math.max(clock.now, load.at)} says={meter.name} {height} bare={n + columns < meters.length} />
+            {#if meter.name === 'Disks' && meter.lines.length}
+              <p class="disks">
+                {#each meter.lines as disk (disk.name)}
+                  {const now = $derived(load.whole.disks.find((d) => d.name === disk.name))}
+                  <span class="cut" style:color={disk.colour}>{disk.name} {now ? percent(now.busy) : '–'}</span>
+                {/each}
+              </p>
+            {:else}
+              <p>{meter.name}<span>{meter.value === null ? 'Unknown' : percent(meter.value)}</span></p>
+            {/if}
+            {#if meter.lines.some((line) => line.points.some((p) => p.value !== null))}
+              <Hour lines={meter.lines} now={Math.max(clock.now, load.at)} says={meter.name} {height} bare={n + columns < meters.length} />
             {/if}
           </div>
         {/each}
@@ -54,7 +62,7 @@
         {#if most && agent && most.cpu > 0 && load.whole.cpu !== null}
           <Hold thing="agent:{agent.id}" line={() => write.agent(agent!)}>
             <a class="row top" {...into(`agent:${agent.id}`)}>
-              <span><Glyph state={data.liveById.get(agent.id)?.state ?? 'unknown'} size={16} />{titleOf(agent)}</span>
+              <span><Glyph state={data.liveById.get(agent.id)?.state ?? 'unknown'} size={16} /><span class="cut">{titleOf(agent)}</span></span>
               <span class="quiet">Most CPU among agents · {percent(most.cpu)}{most.most ? ` · ${most.most[0]}` : ''} · {bytes(most.memory)}</span>
             </a>
           </Hold>
@@ -80,6 +88,7 @@
   }
   .reading p { font-size: max(14px, 0.85em); color: var(--ink-2) }
   .reading span { display: block; color: var(--ink); font-size: clamp(22px, 5.5cqi, 34px); line-height: 1.15 }
+  .disks span { font-size: clamp(14px, 3.5cqi, 20px); line-height: 1.3 }
   .top {
     display: grid;
     padding: 10px 0;

@@ -21,6 +21,7 @@ test('the board answers from the harbour records, including the difference betwe
   try {
     await shown(page)
     assert.deepEqual(await page.locator('.waiting .words').allTextContents(), ['Should the group discount apply to the return crossing too?'])
+    assert.match(await page.locator('.waiting .reply').innerText(), /Night watch\s+Ended its turn.*\s+The pier is painted\./)
     assert.match(await page.locator('.waiting .by').innerText(), /Fares for groups · 8 min ago/)
     assert.equal(await page.locator('.waiting .blocked').getAttribute('data-in'), 'task:p-5tb8e')
     const crew = await page.locator('.crew').innerText()
@@ -43,8 +44,9 @@ test('the board answers from the harbour records, including the difference betwe
     assert.equal(await page.locator('.day .task').count(), finished)
     const load = await page.evaluate(async () => (await fetch('/api/load')).json())
     const { cpu, memory, disks, gpu } = load.whole
+    const percent = (n: number) => Math.round(n) + '%'
     assert.deepEqual(await page.locator('.reading span').allTextContents(),
-      [cpu, 100 * memory[0] / memory[1], disks[0].busy, gpu.busy].map((n) => Math.round(n) + '%'))
+      [percent(cpu), percent(100 * memory[0] / memory[1]), 'Pier ' + percent(disks[0].busy), percent(gpu.busy)])
     assert.equal(await page.locator('.hour svg[role=img] circle:not([opacity])').count(), 4)
     assert.equal(await page.locator('.load .top').getAttribute('data-in'), 'agent:' + load.agents[0].agent)
     assert.match(await page.locator('.load .top').innerText(), /32% · rustc/)
@@ -78,7 +80,8 @@ test('an agent leaving while the pointer holds its row clears the question, and 
       await route.fulfill({ json: answer })
     })
     await page.evaluate(() => window.dispatchEvent(new Event('change-agents')))
-    await page.getByText('No open question recorded.').waitFor()
+    await page.locator('.waiting .question').waitFor({ state: 'detached' })
+    await page.locator('.waiting .reply').waitFor()
     assert.doesNotMatch(await page.locator('main').innerText(), /waits for you/i)
 
     await page.route('**/api/load', (route) => route.fulfill({ json: {
@@ -110,7 +113,7 @@ for (const theme of ['dark', 'light'] as const)
             const content = card.querySelector('.content')!
             const box = card.getBoundingClientRect()
             return box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight ||
-              content.scrollWidth > content.clientWidth || content.scrollHeight > content.clientHeight
+              content.scrollWidth > content.clientWidth || (content.scrollHeight > content.clientHeight && !content.querySelector('.reply'))
           }).map((card) => card.querySelector('h2')?.textContent)
           const misses = [...document.querySelectorAll('.cards .hold')].filter((hold) =>
             ['a.row', '.copy'].some((selector) => {

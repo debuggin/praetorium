@@ -2,7 +2,6 @@
   // How busy the disks are, now and over the last hour: a line for each, and its name and number in the tone of its line.
   import { clock } from '../lib/clock.svelte.ts'
   import { phone } from '../lib/phone.ts'
-  import { tones } from '../lib/tones.ts'
   import { bytes, linesOf, percent } from '../lib/usage.ts'
   import { usage } from '../lib/usage.svelte.ts'
   import Hour from '../parts/Hour.svelte'
@@ -10,11 +9,7 @@
   import Card from './Card.svelte'
   const load = $derived(usage.load?.at ? usage.load : null)
   const now = $derived(load?.whole.disks ?? [])
-  const lines = $derived.by(() => {
-    const all = linesOf(load?.hour ?? [], now.map(({ name }) => name))
-    const own = tones(all.length)
-    return all.map((line, n) => ({ ...line, colour: `var(--${own[n]})` }))
-  })
+  const lines = $derived(linesOf(load?.hour ?? [], now.map(({ name }) => name)))
   const of = (name: string) => now.find((one) => one.name === name)
   /** With one colon, also when its name ends with one. */
   const called = (name: string) => `${name.replace(/:$/, '')}:`
