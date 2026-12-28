@@ -17,16 +17,17 @@ that read. In Pensum these are `read` and `find`, in Tabula `recall`, `read` and
 keeping the machine busy. When it can't tell who started a program, it looks at the environment variables of that program, as
 far as the system lets it. That can be any program you have running, and environment variables often hold keys, so it matters
 what happens to them: Praetorium takes the ids of the conversation from Claude Code, Codex and Antigravity,
-`CLAUDE_CONFIG_DIR` and `CODEX_HOME`, and drops everything else on the spot. If you run it inside WSL, it also keeps a Windows
-PowerShell open in the background, because only Windows can say how busy the whole machine is and what's running on it.
+`CLAUDE_CONFIG_DIR` and `CODEX_HOME`, and drops everything else on the spot. If you run it in WSL or in a container, it can't
+see all that by itself, so a small script tells it, and ends again each time. [Run it with
+Docker](docker.md#how-it-sees-your-agents) says how, and what that allows.
 
 **The apps themselves.** Two things only the apps can tell, so Praetorium runs their command lines to ask. When it meets an
-account for the first time, it asks the app for its version and who is signed in, with `claude auth status --json`, `codex app-server` or
-`agy login --status`, and remembers the answer. And while **Usage** is open, it asks each app at most once every five minutes
-how much of your limits is used, with `claude -p /usage`, `codex app-server` and `agy usage --json`. None of this starts a
-conversation or uses a model. For the limits, the app asks its maker with your own sign-in, and Praetorium only sees the
-answer. That needs Claude Code 2.1.273 or newer, or Antigravity 1.5.22 or newer. If you don't want Praetorium to run the apps
-at all, set [`find = false`](settings.md#where-the-apps-and-tools-are).
+account for the first time, it asks the app for its version and who is signed in, with `claude auth status --json`, `codex
+app-server` or `agy login --status`, and remembers the answer. And while **Usage** is open, it asks each app at most once
+every five minutes how much of your limits is used, with `claude -p /usage`, `codex app-server` and `agy usage --json`. None
+of this starts a conversation or uses a model. For the limits, the app asks its maker with your own sign-in, and Praetorium
+only sees the answer. That needs Claude Code 2.1.273 or newer, or Antigravity 1.5.22 or newer. If you don't want Praetorium
+to run the apps at all, set [`find = false`](settings.md#where-the-apps-and-tools-are).
 
 ## What it never does
 

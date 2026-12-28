@@ -8,12 +8,12 @@ them whenever you like.
 
 ## Build it
 
-Praetorium is one program with everything in it. To build it you need Git, Rust 1.101 or newer and Node 22.18 or newer,
-which brings npm. You only need Node for building.
+Praetorium is one program with everything in it. To build it you need Git, Rust 1.101 or newer and Node 22.18 or newer, which
+brings npm. You only need Node for building.
 
-Rust also needs a C compiler. On Windows, install Rust with the MSVC toolchain, which is its default, and then Visual
-Studio Build Tools with the workload *Desktop development with C++*, including a Windows SDK. On Debian and Ubuntu you need
-the package `build-essential`, and on macOS `xcode-select --install` gets you a compiler.
+Rust also needs a C compiler. On Windows, install Rust with the MSVC toolchain, which is its default, and then Visual Studio
+Build Tools with the workload *Desktop development with C++*, including a Windows SDK. On Debian and Ubuntu you need the
+package `build-essential`, and on macOS `xcode-select --install` gets you a compiler.
 
 The commands are the same in PowerShell, Git Bash and any other shell, except that the PowerShell that comes with Windows
 wants each command on a line of its own instead of `&&`.
@@ -43,8 +43,8 @@ praetorium board NAME   # opens one of your boards in a window of its own
 praetorium stop         # stops it, just like Ctrl+C
 ```
 
-The page is at `http://127.0.0.1:8790`, unless something else already has that port or you
-[set another one](settings.md#the-port).
+The page is at `http://127.0.0.1:8790`, unless something else already has that port or you [set another
+one](settings.md#the-port).
 
 The first time, Praetorium reads all the conversations it can find. You don't have to wait for that. The page opens straight
 away, shows how far it has got, and fills up as it reads. After that it only reads what's new.
@@ -53,12 +53,12 @@ We build and test it on Windows and Linux. We haven't tried it on macOS.
 
 ## What you should see
 
-The start page lists the agents that are working, with the command each of them is running and how long it has been quiet.
-If one of your agents is running but isn't on the list, its app probably keeps its files in an unusual place, and you can
-[tell Praetorium where](settings.md#where-the-apps-and-tools-are).
+The start page lists the agents that are working, with the command each of them is running and how long it has been quiet. If
+one of your agents is running but isn't on the list, its app probably keeps its files in an unusual place, and you can [tell
+Praetorium where](settings.md#where-the-apps-and-tools-are).
 
-You don't have to tell Praetorium about the three tools either. It looks in the settings of your apps for the address and
-the token your agents use, and only ever uses them to read.
+You don't have to tell Praetorium about the three tools either. It looks in the settings of your apps for the address and the
+token your agents use, and only ever uses them to read.
 
 If you'd like to look around before you have any agents, visit our harbour. It's made up, it sells ferry tickets, and it has
 agents, tasks and memories of its own. This command builds it in the folder `demo`:
@@ -67,8 +67,8 @@ agents, tasks and memories of its own. This command builds it in the folder `dem
 cargo run --example harbour -- demo
 ```
 
-It then prints the folder that Praetorium should use, as `PRAETORIUM_DATA=` and a path. In a second window, put that in
-front of the command that starts Praetorium. In PowerShell, set it on a line of its own first:
+It then prints the folder that Praetorium should use, as `PRAETORIUM_DATA=` and a path. In a second window, put that in front
+of the command that starts Praetorium. In PowerShell, set it on a line of its own first:
 
 ```powershell
 $env:PRAETORIUM_DATA = 'C:\the\path\it\printed'

@@ -4,9 +4,9 @@ Praetorium usually needs no settings, because it finds the apps and tools by its
 different, goes into a file called `settings.toml` in its data folder. The file isn't there until you create it, or until you
 switch on something in the page that Praetorium has to remember. If you change it by hand, restart Praetorium.
 
-Two things about the file. Lines that belong to a table, such as `[pensum]` or `[private]`, come after all the others, because
-in this format everything below a table's name belongs to that table. And if a line is misspelt or in the wrong place,
-Praetorium doesn't start, and tells you which one it is.
+Two things about the file. Lines that belong to a table, such as `[pensum]` or `[private]`, come after all the others,
+because in this format everything below a table's name belongs to that table. And if a line is misspelt or in the wrong
+place, Praetorium doesn't start, and tells you which one it is.
 
 ## The data folder
 
@@ -66,8 +66,8 @@ token_file = "/home/you/.pensum/read-token.txt"
 ## Other devices
 
 `network` is what you choose with the network button, `"loopback"` or `"all"`, and Praetorium writes it for you. The four
-settings for a domain of your own, `domain`, `lan_domain`, `certificate` and `key`, are explained under
-[Your own domain and certificate](other-devices.md#your-own-domain-and-certificate).
+settings for a domain of your own, `domain`, `lan_domain`, `certificate` and `key`, are explained under [Your own domain and
+certificate](other-devices.md#your-own-domain-and-certificate).
 
 ## Words to hide in pictures
 

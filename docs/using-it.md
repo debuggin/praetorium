@@ -1,16 +1,16 @@
 # Using Praetorium
 
 Praetorium has eleven views, in the menu on the left. Most of the time you'll come with a question, so this page is sorted by
-questions and says which view answers them. The one it leaves out is **Boards**, which has
-[a page to itself](boards.md). The last part covers what works the same everywhere.
+questions and says which view answers them. The one it leaves out is **Boards**, which has [a page to itself](boards.md). The
+last part covers what works the same everywhere.
 
 ## What is everybody doing, and is anything stuck?
 
 **Start** is the page for this. At the top is everyone who's working, with the command they're running and how long it has
 been running, and whoever has been quiet the longest comes first. Praetorium never says that an agent is stuck, because it
-can't know that. What it does know is one click away: what the agent is doing right now, what it was asked, which tasks it has
-claimed and what it last asked the three tools. At the very bottom is the path of the file with the whole conversation, in
-case you want to read all of it.
+can't know that. What it does know is one click away: what the agent is doing right now, what it was asked, which tasks it
+has claimed and what it last asked the three tools. At the very bottom is the path of the file with the whole conversation,
+in case you want to read all of it.
 
 Below that you see whether today is faster or slower than usual, what comes next and what it's waiting for, what was
 finished, and which tasks somebody claimed and then left lying.
@@ -30,9 +30,9 @@ of the chart.
 
 **Graph** draws the tasks from left to right, starting at the root of the project, and each task is to the right of the ones
 it's waiting for. Click one, and everything it waits for and everything that waits for it lights up. Finished tasks are
-hidden at first. The buttons above the picture bring them back, one for what was done today, one for what was done before that,
-and one for what was closed without being done. **Longest open chain** picks out the longest line of tasks that can only be
-done one after another. If you're in a hurry, those are the ones to hurry with.
+hidden at first. The buttons above the picture bring them back, one for what was done today, one for what was done before
+that, and one for what was closed without being done. **Longest open chain** picks out the longest line of tasks that can
+only be done one after another. If you're in a hurry, those are the ones to hurry with.
 
 ![Finding what holds a task up](images/what-holds-it-up.gif)
 
@@ -49,8 +49,8 @@ gives you the same numbers for that epic alone.
 
 ## What do we know about this?
 
-**Memories** searches Tabula, by meaning or by exact words. Open a memory and you see its history, the memories it's linked to
-and the tasks that rely on it.
+**Memories** searches Tabula, by meaning or by exact words. Open a memory and you see its history, the memories it's linked
+to and the tasks that rely on it.
 
 ![A question is typed, and the memories that answer it light up](images/memories-by-meaning.gif)
 
@@ -77,14 +77,14 @@ looking at. From there you can click on to the next thing. The back button of yo
 you back the same way, and if something is open on top of the page, they close that first. Go to another view and come back,
 and it's just as you left it, filters included. Every place has its own address that you can keep.
 
-**Search.** `Ctrl+K` or `/` opens the search from anywhere. Type a few words, or paste a piece of a chat, and Praetorium lists the
-tasks, memories, commits, files, functions and agents it mentions, as they are now. Nothing opens until you choose it, and
-what you typed is still there the next time you open the search.
+**Search.** `Ctrl+K` or `/` opens the search from anywhere. Type a few words, or paste a piece of a chat, and Praetorium
+lists the tasks, memories, commits, files, functions and agents it mentions, as they are now. Nothing opens until you choose
+it, and what you typed is still there the next time you open the search.
 
 ![A line from a chat is pasted into the search, and the tasks and the memory it names are listed](images/paste-search.gif)
 
-**Copying a reference.** Point at a row, and the copy button at its end gives you a line like this one, which you can paste to
-an agent:
+**Copying a reference.** Point at a row, and the copy button at its end gives you a line like this one, which you can paste
+to an agent:
 
 ```
 pensum:harbour/p-5tb8e "Sell a ticket in one step"
@@ -94,22 +94,22 @@ Paste the line into the search and you'll find the thing again. To copy several 
 click them.
 
 **Hiding what you don't need.** Most numbers with a label are also switches. Click "running 5" and the running agents
-disappear; click it again and they're back. The states above a board or graph work the same way, and so does the legend of the
-tokens.
+disappear; click it again and they're back. The states above a board or graph work the same way, and so does the legend of
+the tokens.
 
 **Lists that stand still.** Everything stays up to date without reloading, but a list never moves while your pointer is on
 it. New rows wait at the top until you click for them or move the pointer away.
 
-**Keys.** `1` to `9` and `0` change the view, `j` and `k` go through a list, `Enter` opens something and `Escape` closes it again.
-`c` copies a reference to whatever is open. A graph has keys of its own once you've clicked into it: the arrow keys go from
-one thing to the next, `+` and `-` zoom, and `0` shows all of it.
+**Keys.** `1` to `9` and `0` change the view, `j` and `k` go through a list, `Enter` opens something and `Escape` closes it
+again. `c` copies a reference to whatever is open. A graph has keys of its own once you've clicked into it: the arrow keys go
+from one thing to the next, `+` and `-` zoom, and `0` shows all of it.
 
 ## Showing it to others
 
-Put `?private=1` before the `#` in the address, as in `http://127.0.0.1:8790/?private=1#/usage`, and Praetorium replaces
-your name, your accounts, your mail addresses, the name of your machine and the addresses of your network before anything
-reaches the page. It stays that way in that tab until you close it. That's how we made the pictures on these pages.
+Put `?private=1` before the `#` in the address, as in `http://127.0.0.1:8790/?private=1#/usage`, and Praetorium replaces your
+name, your accounts, your mail addresses, the name of your machine and the addresses of your network before anything reaches
+the page. It stays that way in that tab until you close it. That's how we made the pictures on these pages.
 
 It's a plain search and replace for screenshots, so look at a picture before you send it to anyone. The names of your
-projects are still in it, and so is whatever your agents wrote about. You can
-[add words of your own](settings.md#words-to-hide-in-pictures).
+projects are still in it, and so is whatever your agents wrote about. You can [add words of your
+own](settings.md#words-to-hide-in-pictures).

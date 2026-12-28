@@ -1,22 +1,22 @@
 # Boards, second screens and widgets
 
 A board is a page of cards that you put together yourself, for a screen you look at but don't work on. It has no menu, it
-keeps itself up to date, and the cards stay where you put them. You make and arrange boards on the machine Praetorium runs on.
-Your phone or tablet can show them, but not change them.
+keeps itself up to date, and the cards stay where you put them. You make and arrange boards on the machine Praetorium runs
+on. Your phone or tablet can show them, but not change them.
 
 ## Make a board
 
 Open **Boards** in the menu. There's one already, with five cards: what's waiting for you, the agents, what comes next,
 today, and how busy the machine is. To make your own, click **Boards** at the top right and then **New board**.
 
-Click **Arrange** to change it. Drag a card by its handle to move it and by its corner to resize it, or use the arrow keys for
-both. The other cards make room. **Add card** has the cards that aren't on the board yet, and **Done** saves it. If you've
-moved something and leave without saving, Praetorium asks first.
+Click **Arrange** to change it. Drag a card by its handle to move it and by its corner to resize it, or use the arrow keys
+for both. The other cards make room. **Add card** has the cards that aren't on the board yet, and **Done** saves it. If
+you've moved something and leave without saving, Praetorium asks first.
 
 ![A card is dragged to another place, and the others make room](images/drag-a-card.gif)
 
-**Auto** arranges the cards for you so that they fill the board. Press it once and each card gets the size its content
-needs; press it again and they're all the same size.
+**Auto** arranges the cards for you so that they fill the board. Press it once and each card gets the size its content needs;
+press it again and they're all the same size.
 
 ![A board is arranged, and Auto fills it](images/arrange.gif)
 
