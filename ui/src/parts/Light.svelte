@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Light or dark: as the machine has it, unless one of the two is chosen. The button shows what is set and opens the
+  // Light or dark: as the system has it, unless one of the two is chosen. The button shows what is set and opens the
   // three that there are.
   import Icon from './Icon.svelte'
   const ways = [
-    { key: 'system', name: 'As the machine' },
+    { key: 'system', name: 'System' },
     { key: 'light', name: 'Light' },
     { key: 'dark', name: 'Dark' },
   ]
@@ -28,7 +28,7 @@
   const name = $derived(ways.find(({ key }) => key === set)!.name)
 </script>
 
-<button class="open" popovertarget="light" data-tip="Light or dark: {name.toLowerCase()}" aria-label="Light or dark: {name.toLowerCase()}"><Icon name={set} size={20} /></button>
+<button class="open" popovertarget="light" data-tip="Light or dark: {name}" aria-label="Light or dark: {name}"><Icon name={set} size={20} /></button>
 <div class="card menu" id="light" popover bind:this={menu} role="group" aria-label="Light or dark">
   {#each ways as { key, name } (key)}
     <button class="row" aria-pressed={set === key} aria-current={set === key || undefined} onclick={() => choose(key)}><Icon name={key} size={16} />{name}</button>
