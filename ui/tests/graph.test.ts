@@ -17,6 +17,34 @@ const open = items.filter(({ state }) => !['completed', 'closed'].includes(state
 const followers = (id: string) => open.filter((item) => item.needs.includes(id))
 const hub = open.toSorted((a, b) => followers(b.id).length - followers(a.id).length)[0]
 
+for (const [width, height] of [[1920, 950], [390, 844]]) {
+  test(`${width} by ${height}: changing the root keeps the chosen task and remembers the choice`, async () => {
+    const phone = width === 390
+    const { page, go, close, wrong } = await still(browser, dist, { viewport: { width, height }, isMobile: phone, hasTouch: phone }, 'dark')
+    const menu = page.getByRole('button', { name: 'Parts of Graph' })
+    const first = page.getByRole('button', { name: phone ? 'Root at top' : 'Root on left' })
+    const last = page.getByRole('button', { name: phone ? 'Root at bottom' : 'Root on right' })
+    try {
+      await go(`${STILL.graph}&way=task:${hub.id}`)
+      if (phone) await menu.tap()
+      assert.equal(await first.getAttribute('aria-pressed'), 'true')
+      await last.click()
+      await page.getByText('leads to its epic').waitFor()
+      assert.ok(page.url().endsWith(`way=task:${hub.id}`))
+      await page.reload()
+      if (phone) await menu.tap()
+      assert.equal(await last.getAttribute('aria-pressed'), 'true')
+      await first.click()
+      await page.getByText('from its epic').waitFor()
+      await go(STILL['graph of epics'])
+      assert.equal(await page.getByRole('group', { name: 'Root epic' }).count(), 0)
+      assert.deepEqual(wrong, [])
+    } finally {
+      await close()
+    }
+  })
+}
+
 test('two chains start at the harbour root without changing the counts, filters or longest chain', async () => {
   const { page, go, close, wrong } = await still(browser, dist, { viewport: { width: 1920, height: 950 } }, 'light')
   try {

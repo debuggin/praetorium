@@ -29,6 +29,10 @@ test('an epic leads to the visible starts, even when the rest of a chain belongs
     links: [{ from: 'boats', to: 'a' }, { from: 'root', to: 'boats' }, { from: 'root', to: 'pier' }],
   })
   assert.ok(fromEpics([b], byId).links.some(({ from, to }) => from === pier.id && to === b.id), 'a hidden prerequisite does not count')
+  assert.deepEqual(fromEpics([a, b, c], byId, true), {
+    epics: [pier, root],
+    links: [{ from: 'b', to: 'pier' }, { from: 'pier', to: 'root' }, { from: 'c', to: 'pier' }],
+  })
   const { epics, links } = fromEpics(all, byId)
   assert.deepEqual(epics, [])
   assert.ok(links.some(({ from, to }) => from === boats.id && to === alone.id))
@@ -42,17 +46,21 @@ test('every link runs right from the root, down on a phone, and every item can b
     { id: 'next', kind: 'task', place: 'pier', needs: ['first'] },
   ]
   const all = [...shown, ...['pier', 'boats', 'root'].map((id) => ({ id, kind: 'epic', place: id === 'root' ? null : 'root', needs: [] }))]
-  const { epics, links } = fromEpics(shown, new Map(all.map((item) => [item.id, item])))
-  const edges = [...links, ...shown.flatMap(({ id, needs }) => needs.map((from) => ({ from, to: id })))]
-  const nodes = [...shown, ...epics].map(({ id }) => ({ id, w: 220, h: 62 }))
-  const at = new Map(nodes.map(({ id }, n) => [id, n]))
-  for (const across of [undefined, 2]) {
-    const { x, y } = lay({ kind: 'order', nodes, edges, across })
-    const start = (id: string) => (across ? y : x)[at.get(id)!]
-    assert.equal(start('root'), 0)
-    for (const { from, to } of edges) assert.ok(start(from) + (across ? 62 : 220) < start(to), `${from} before ${to}`)
+  const byId = new Map(all.map((item) => [item.id, item]))
+  for (const rootLast of [false, true]) {
+    const { epics, links } = fromEpics(shown, byId, rootLast)
+    const edges = [...shown.flatMap(({ id, needs }) => needs.map((from) => ({ from, to: id }))), ...links]
+    const nodes = [...shown, ...epics].map(({ id }) => ({ id, w: 220, h: 62 }))
+    const at = new Map(nodes.map(({ id }, n) => [id, n]))
+    for (const across of [undefined, 2]) {
+      const { x, y } = lay({ kind: 'order', nodes, edges, across, rootLast })
+      const along = across ? y : x
+      const start = (id: string) => along[at.get(id)!]
+      assert.equal(start('root'), rootLast ? Math.max(...along) : 0)
+      for (const { from, to } of edges) assert.ok(start(from) + (across ? 62 : 220) < start(to), `${from} before ${to}`)
+    }
+    assert.equal(nodes.length, at.size)
+    const reached = reach('root', (id) => edges.filter((line) => (rootLast ? line.to : line.from) === id).map((line) => rootLast ? line.from : line.to))
+    assert.equal(reached.size, nodes.length)
   }
-  assert.equal(nodes.length, all.length)
-  const reached = reach('root', (id) => edges.filter(({ from }) => from === id).map(({ to }) => to))
-  for (const { id } of all) assert.ok(reached.has(id), id)
 })
