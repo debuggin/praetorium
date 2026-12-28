@@ -237,8 +237,11 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
         // Its steps have numbers and no lines, so that place keeps how many of its requests to the model were read.
         let mut names = HashMap::new();
         let line = requests(c, from.line, &mut batch, &mut names)?;
+        // Two missing model numbers do not identify the same model.
+        names.insert(0, "?".into());
         // A step can change models before the next generation. Match its number, even on a later scan.
-        if from.line > 0 && extra.iter().any(|(id, _)| !names.contains_key(id)) {
+        let missing = |names: &HashMap<_, _>| extra.iter().any(|(id, _)| !names.contains_key(id));
+        if from.line > 0 && missing(&names) {
             let mut previous =
                 c.prepare("SELECT data FROM gen_metadata WHERE idx < ?1 AND data IS NOT NULL ORDER BY idx DESC")?;
             let mut rows = previous.query([from.line])?;
@@ -247,7 +250,7 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
                 if let (Some(usage), Some(name)) = (told(record), model(record)) {
                     names.entry(number(usage, 1)).or_insert(name);
                 }
-                if extra.iter().all(|(id, _)| names.contains_key(id)) {
+                if !missing(&names) {
                     break;
                 }
             }
@@ -271,7 +274,7 @@ fn requests(c: &Connection, from: i64, batch: &mut Batch, names: &mut HashMap<u6
     let rows = rows.query_map([from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?.collect::<Result<Vec<_>>>()?;
     let mut at = batch.agent.started;
     for (row, index) in rows {
-        // The numbers stand near the beginning, and the whole prompt may follow: only when they do not, all is read.
+        // The prompt can be long. Only read the rest if the tokens or the model are still missing.
         let blob = c.blob_open(rusqlite::MAIN_DB, "gen_metadata", "data", row, true)?;
         let mut record = vec![0; blob.len().min(8192)];
         blob.read_at_exact(&mut record, 0)?;

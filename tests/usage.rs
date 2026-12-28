@@ -94,12 +94,15 @@ fn antigravity_counts_a_step_even_when_the_generation_log_omits_it() {
         let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
         let db = harbour.open.as_ref().unwrap();
         let step = |idx, kind, model, name: &str, log: bool| {
-            let usage = [vec![8, model, 16, 12, 24, 7, 40, 80], field(7, &[b'a' + idx])].concat();
+            let model = if model == 0 { vec![] } else { vec![8, model] };
+            let usage = [model, vec![16, 12, 24, 7, 40, 80], field(7, &[b'a' + idx])].concat();
             let time = [vec![8], number(harbour.now as u64 / 1000)].concat();
             let metadata = [field(1, &time), field(9, &usage)].concat();
             db.execute("INSERT INTO steps(idx,step_type,status,metadata) VALUES(?1,?2,3,?3)", (idx, kind, metadata)).unwrap();
             if log {
-                let request = [field(4, &usage), field(21, name.as_bytes())].concat();
+                // The name of the second model can be beyond the first read of the record.
+                let padding = if idx == 6 { field(3, &vec![b'x'; 9000]) } else { vec![] };
+                let request = [field(4, &usage), padding, field(21, name.as_bytes())].concat();
                 let record = [field(2, &[idx]), field(1, &request)].concat();
                 db.execute("INSERT INTO gen_metadata(data) VALUES(?1)", [record]).unwrap();
             }
@@ -108,16 +111,20 @@ fn antigravity_counts_a_step_even_when_the_generation_log_omits_it() {
         step(5, 23, 2, "Wind", logged);
         step(6, 15, 2, "Wind", true);
         step(7, 15, 1, "Tide", true);
+        // Neither the last model nor a generation with no model number identifies this answer.
+        step(8, 23, 0, "", false);
         let (index, homes) = read(&folder, &harbour);
         let recent = || used(&index, Tokens { since: harbour.now - 600_000, ..Default::default() });
         assert_eq!(of(&recent(), "model", "Tide"), Some([24, 160, 0, 14, 2]));
         assert_eq!(of(&recent(), "model", "Wind"), Some([24, 160, 0, 14, 2]), "logged = {logged}");
+        assert_eq!(of(&recent(), "model", "?"), Some([12, 80, 0, 7, 1]));
 
         // In the step-only case a later pass has no new generation from which to learn the model.
-        step(8, 23, 2, "Wind", logged);
+        step(9, 23, 2, "Wind", logged);
         let pass = scan::pass(&index, &homes, &folder.0.join("copies"), &Progress::default(), Which::All).unwrap();
         assert!(pass.wrong.is_empty());
         assert_eq!(of(&recent(), "model", "Wind"), Some([36, 240, 0, 21, 3]));
+        assert_eq!(of(&recent(), "model", "?"), Some([12, 80, 0, 7, 1]));
     }
 }
 
