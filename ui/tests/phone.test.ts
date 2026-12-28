@@ -154,12 +154,12 @@ test('phone: one finger moves the graph, two zoom it, a tap opens, a long touch 
     const canvas = page.locator('.graph canvas').first()
     const area = (await canvas.boundingBox())!
     const picture = () => canvas.evaluate((canvas: HTMLCanvasElement) => {
-      // Where what is in work stands: its colour is the only ember in the picture.
+      // Where what is in work stands: its colour is the only ember in the picture, stronger or weaker as the boxes are smaller or larger.
       const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
       let [left, right, top, bottom] = [width, 0, height, 0]
       for (let y = 0; y < height; y += 2) for (let x = 0; x < width; x += 2) {
         const n = (y * width + x) * 4
-        if (data[n] > 190 && data[n + 1] < 135 && data[n + 2] < 70 && data[n + 3] > 250) (left = Math.min(left, x)), (right = Math.max(right, x)), (top = Math.min(top, y)), (bottom = Math.max(bottom, y))
+        if (data[n] - data[n + 1] > 25 && data[n] - data[n + 2] > 45 && data[n + 3] > 250) (left = Math.min(left, x)), (right = Math.max(right, x)), (top = Math.min(top, y)), (bottom = Math.max(bottom, y))
       }
       const by = canvas.clientWidth / width
       return { left: left * by, top: top * by, width: (right - left) * by, height: (bottom - top) * by }
