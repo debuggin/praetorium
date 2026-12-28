@@ -10,6 +10,9 @@
   /** That of the chosen monitor; before one is chosen, the one it will be chosen with. */
   let picked = $state(1)
   const scale = $derived((screen && scaleOf(screen)) ?? picked)
+  /** Only of a monitor is the size known in its own points, of which a scale leaves the browser fewer. All other sizes are
+      what the browser has already. Before a screen is chosen, it is the scale a monitor will be chosen with. */
+  const scaled = $derived(!screen || scaleOf(screen) !== null)
   const system = /Win/.test(navigator.userAgent) ? 'Scale set in Windows' : 'Scale of the system'
   function enlarge(by: number) {
     picked = by
@@ -49,7 +52,7 @@
   </div>
   <div class="more" role="group" aria-label={system}>
     <span class="what">{system}</span>
-    {#each scales as by (by)}<button class="pill" aria-pressed={scale === by} onclick={() => enlarge(by)}>{by * 100}%</button>{/each}
+    {#each scales as by (by)}<button class="pill" disabled={!scaled} aria-pressed={scaled && scale === by} onclick={() => enlarge(by)}>{by * 100}%</button>{/each}
   </div>
 </div>
 {#if screen}

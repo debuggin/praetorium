@@ -181,6 +181,35 @@ for (const touch of [false, true])
     }
   })
 
+test('a scale can be set where it changes something, and no button looks set that did nothing', async () => {
+  const { page, context, wrong } = await arranging()
+  try {
+    const scales = () => page.locator('#size .more').last().getByRole('button').evaluateAll((all) => all.map((one) => `${one.textContent}${one.getAttribute('aria-pressed') === 'true' ? ' set' : ''}${(one as HTMLButtonElement).disabled ? ' off' : ''}`))
+    const open = () => page.getByRole('button', { name: /^Lay out for/ }).click()
+    const row = (name: string) => page.locator('#size .row').filter({ hasText: name }).first()
+    await open()
+    // Before a screen is chosen it is the one that a monitor will be chosen with, and the list says its size.
+    await page.getByRole('button', { name: '125%', exact: true }).click()
+    assert.deepEqual(await scales(), ['100%', '125% set', '150%'])
+    assert.match(await row('Corsair Xeneon Edge').innerText(), /2048 × 576/)
+    await page.getByLabel('Own width', { exact: true }).fill('1500')
+    await page.keyboard.press('Tab')
+    assert.deepEqual(await scales(), ['100% off', '125% off', '150% off'], 'a size of one\'s own is what the browser has')
+    await row('Tablet').click()
+    await open()
+    assert.deepEqual(await scales(), ['100% off', '125% off', '150% off'])
+    await row('Corsair Xeneon Edge').click()
+    await open()
+    assert.deepEqual(await scales(), ['100%', '125% set', '150%'])
+    await page.getByRole('button', { name: '150%', exact: true }).click()
+    assert.deepEqual(await scales(), ['100%', '125%', '150% set'])
+    assert.match(await page.getByRole('button', { name: /^Lay out for/ }).innerText(), /1707 × 480/)
+    assert.deepEqual(wrong, [])
+  } finally {
+    await context.close()
+  }
+})
+
 const tiles = (frame: Frame) => frame.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.tile')].map((tile) => {
   const { x, y, width, height } = tile.querySelector('.sheet')!.getBoundingClientRect()
   return [tile.dataset.glide!, [x, y, width, height].map((n) => Math.round(n * 10) / 10)]
