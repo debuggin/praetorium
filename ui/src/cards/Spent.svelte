@@ -4,7 +4,7 @@
   import { write } from '../lib/reference.ts'
   import { route } from '../lib/route.svelte.ts'
   import { steady } from '../lib/steady.svelte.ts'
-  import { brief, percent, size, type Named } from '../lib/usage.ts'
+  import { brief, percent, anew, type Named } from '../lib/usage.ts'
   import { chosen, usage } from '../lib/usage.svelte.ts'
   import { count, many } from '../lib/words.ts'
   import Glyph from '../parts/Glyph.svelte'
@@ -18,11 +18,11 @@
   const told = $derived(usage.used?.[by])
   // What is not known stands last and beside the scale, or it would make all the others small.
   const found = $derived(told && { count: told.count, all: [...told.all.filter((one) => one.name !== '?'), ...told.all.filter((one) => one.name === '?')] })
-  const list = steady(() => found?.all ?? [], (one) => one.name, () => JSON.stringify([chosen.filters, chosen.range, chosen.day, chosen.cache]))
-  const of = (one: Named) => size(one.sum, chosen.cache)
+  const list = steady(() => found?.all ?? [], (one) => one.name, () => JSON.stringify([chosen.filters, chosen.range, chosen.day]))
+  const of = (one: Named) => anew(one.sum)
   const most = $derived(Math.max(1, ...(found?.all ?? []).filter((one) => one.name !== '?').map(of)))
   // Beside the one that is chosen the list still has the others, so the whole is that of the list.
-  const whole = $derived(Math.max(1, usage.used ? size(usage.used.whole, chosen.cache) : 0))
+  const whole = $derived(Math.max(1, usage.used ? anew(usage.used.whole) : 0))
   const own = $derived(by === 'model' || by === 'project' ? route.ask(by) : '')
   const task = (one: Named) => (by === 'task' ? data.byId.get(one.name) : undefined)
   const title = (one: Named) => (one.name === '?' ? unknown[by] : by === 'agent' && one.about ? titleOf(one.about) : (task(one)?.title ?? one.name))

@@ -1,22 +1,28 @@
 <script lang="ts">
-  // The tokens of the last days. What came from the cache is told apart: it is nearly all, and says little of the work.
+  // The tokens of the last days: output, uncached input and cached input. A click on a name in the legend hides its part.
   import { clock } from '../lib/clock.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { brief, large, size, type Named } from '../lib/usage.ts'
+  import { anew, brief, large, THREE, three, type Named, type Three } from '../lib/usage.ts'
   import { chosen, DAYS, usage } from '../lib/usage.svelte.ts'
   import { app, count, dayOf } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
-  import Days from '../parts/Days.svelte'
+  import Days, { COLOURS } from '../parts/Days.svelte'
   import Icon from '../parts/Icon.svelte'
+  import Key from '../parts/Key.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
+  const NAMES = { output: 'Output', uncached: 'Input, uncached', cached: 'Input, cached' }
   const used = $derived(usage.used)
-  const total = $derived(large(used ? size(used.whole, chosen.cache) : 0))
+  const total = $derived(large(used ? anew(used.whole) : 0))
   const name = (one: Named) => (one.name === '?' ? 'account unknown' : `${app(one.name.split('/')[0])}, ${one.name.split('/').slice(1).join('/')}`)
   const days = $derived(
     (used?.days ?? []).map(({ at, of }) => {
-      const value = of.reduce((sum, one) => sum + size(one.sum, chosen.cache), 0)
-      return { at, value, says: value ? `${brief(value)}\n${of.map((one) => `${name(one)}: ${brief(size(one.sum, chosen.cache))}`).join('\n')}` : 'nothing recorded' }
+      const sum = (part: (one: Named) => number) => of.reduce((sum, one) => sum + part(one), 0)
+      const all: Three = { output: sum((one) => three(one.sum).output), uncached: sum((one) => three(one.sum).uncached), cached: sum((one) => three(one.sum).cached) }
+      const each = of.map((one) => `${name(one)}: ${THREE.map((part) => brief(three(one.sum)[part])).join(', ')}`)
+      const parts = `(input ${brief(sum((one) => one.sum.fresh))}, cache writes ${brief(sum((one) => one.sum.written))})`
+      const says = [...THREE.map((part) => `${NAMES[part]}: ${brief(all[part])}${part === 'uncached' ? ` ${parts}` : ''}`), ...each].join('\n')
+      return { at, of: all, says: all.output + all.uncached + all.cached ? `\n${says}` : 'nothing recorded' }
     }),
   )
   const at = $derived(days.findIndex((day) => day.at === chosen.day))
@@ -34,7 +40,6 @@
     {#each chosen.filters as { name, value } (name)}<button class="pill tight on" aria-label="Show all again, not {value} alone" onclick={() => route.set({ [name]: '' })}><span class="cut">{value === '?' ? `${name} unknown` : label[name](value)}</span><Icon name="close" size={12} /></button>{/each}
     <span class="push"></span>
     <Again />
-    <button class="pill tight" aria-pressed={chosen.cache} data-tip="An agent sends its whole conversation with every step; nearly all of it comes from the cache" onclick={() => route.set({ cache: chosen.cache ? '' : 'with' })}>With the cache</button>
   </header>
   {#if usage.wrong}<Nothing kind="failed" says={usage.wrong} />
   {:else if !used}<Nothing kind="loading" says="Adding up the tokens" />
@@ -42,16 +47,16 @@
     <div class="both">
       <div>
         <p class="number"><Num of={total.value} digits={total.digits} /></p>
-        <p>{total.word} {chosen.cache ? 'tokens' : 'new tokens'} {at >= 0 ? `on ${dayOf(chosen.day)}` : words[chosen.range] ?? ''}</p>
+        <p>{total.word} new tokens {at >= 0 ? `on ${dayOf(chosen.day)}` : words[chosen.range] ?? ''}</p>
         <dl class="small quiet">
-          <dt>written by models</dt><dd>{brief(used.whole.output)}</dd>
-          <dt>read anew</dt><dd>{brief(used.whole.fresh)}</dd>
-          <dt>put into the cache</dt><dd>{brief(used.whole.written)}</dd>
-          <dt>read from the cache</dt><dd>{brief(used.whole.cached)}</dd>
-          <dt>answers</dt><dd>{count(used.whole.answers)}</dd>
+          {#each THREE as part (part)}<dt>{NAMES[part]}</dt><dd>{brief(three(used.whole)[part])}</dd>{/each}
+          <dt>Answers</dt><dd>{count(used.whole.answers)}</dd>
         </dl>
       </div>
-      <Days {days} {since} until={end} first={used.first} pick={(day) => route.set({ day: chosen.day === day ? '' : String(day) })} />
+      <div>
+        <Key of={THREE.map((part) => [`${NAMES[part]} ${brief(three(used.whole)[part])}`, COLOURS[part], 'bar', part])} />
+        <Days {days} {since} until={end} first={used.first} pick={(day) => route.set({ day: chosen.day === day ? '' : String(day) })} />
+      </div>
     </div>
   {/if}
 </section>

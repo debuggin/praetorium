@@ -33,16 +33,13 @@ class Usage {
 }
 export const usage = new Usage()
 
-/** What the address says of the tokens: which days, whose, and whether what came from the cache counts. */
+/** What the address says of the tokens: which days, and whose. */
 export const chosen = {
   get range() {
     return route.ask('days') || '7'
   },
   get day() {
     return Number(route.ask('day')) || 0
-  },
-  get cache() {
-    return route.ask('cache') === 'with'
   },
   get filters() {
     return (['account', 'model', 'project'] as const).map((name) => ({ name, value: route.ask(name) })).filter(({ value }) => value)
@@ -76,10 +73,10 @@ export function follow() {
   const today = $derived(startOf(clock.now, 'day'))
   const query = $derived.by(() => {
     const days = lastDays(today, DAYS)
-    const { day, range, cache, filters } = chosen
+    const { day, range, filters } = chosen
     const at = days.indexOf(day)
     const time = at >= 0 ? { since: day, until: days[at + 1] } : { since: days.at(-Number(range)) ?? days[0] }
-    return JSON.stringify({ days: days.join(), ...time, cache, ...Object.fromEntries(filters.map(({ name, value }) => [name, value])) })
+    return JSON.stringify({ days: days.join(), ...time, ...Object.fromEntries(filters.map(({ name, value }) => [name, value])) })
   })
   $effect(() => {
     if (!turn) return

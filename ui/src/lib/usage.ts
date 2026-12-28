@@ -26,8 +26,24 @@ export type Named = { name: string; sum: Sum; about?: About | null }
 export type List = { count: number; all: Named[] }
 export type Used = { whole: Sum; first: number | null; days: { at: number; of: Named[] }[] } & Record<'account' | 'model' | 'project' | 'task' | 'agent', List>
 
-/** Tokens: those that a model had to read anew or wrote, or all of them with what came from the cache. */
-export const size = (sum: Sum, cache: boolean) => sum.fresh + sum.written + sum.output + (cache ? sum.cached : 0)
+/** The tokens that did not come from the cache: input, cache writes and output. */
+export const anew = (sum: Sum) => sum.fresh + sum.written + sum.output
+/** The three parts that a day is shown by. */
+export const THREE = ['output', 'uncached', 'cached'] as const
+export type Three = Record<(typeof THREE)[number], number>
+export const three = (sum: Sum): Three => ({ output: sum.output, uncached: sum.fresh + sum.written, cached: sum.cached })
+/** The sums of all numbers up to each. */
+export function sums(numbers: number[]) {
+  let sum = 0
+  return numbers.map((n) => (sum += n))
+}
+/** The powers of ten that a scale has lines at, from the last one under the smallest number to the last one within the largest. */
+export function tens(numbers: number[]) {
+  const some = numbers.filter((n) => n > 0)
+  if (!some.length) return []
+  const low = Math.ceil(Math.log10(Math.min(...some)) - 1e-9) - 1
+  return Array.from({ length: Math.floor(Math.log10(Math.max(...some)) + 1e-9) - low + 1 }, (_, k) => 10 ** (low + k))
+}
 
 const steps: [number, string, string][] = [
   [1e9, 'bn', 'billion'],

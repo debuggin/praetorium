@@ -15,7 +15,7 @@
 {/snippet}
 
 <div class="key small">
-  {#each of as [says, colour, shape, name] (says)}
+  {#each of as [says, colour, shape, name] (name ?? says)}
     {#if name}<button aria-pressed={!route.hides().has(name)} onclick={() => route.flip(name)}>{@render part(says, colour, shape)}</button>
     {:else}<span>{@render part(says, colour, shape)}</span>{/if}
   {/each}

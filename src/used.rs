@@ -23,8 +23,6 @@ pub struct Asked {
     pub project: String,
     pub task: String,
     pub agent: String,
-    /// Whether the lists go by all tokens, or by those that did not come from the cache.
-    pub cache: bool,
 }
 
 /// Tokens: read anew, from the cache, put into the cache, and written by the model; and in how many answers.
@@ -46,8 +44,9 @@ impl Sum {
         self.answers += one.answers;
     }
 
-    fn size(&self, cache: bool) -> i64 {
-        self.fresh + self.written + self.output + if cache { self.cached } else { 0 }
+    /// What did not come from the cache; the lists go by it.
+    fn uncached(&self) -> i64 {
+        self.fresh + self.written + self.output
     }
 }
 
@@ -123,11 +122,11 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
         Ok(())
     })?;
     let first: Option<i64> = index.read(|c| c.query_row("SELECT min(at) FROM used", [], |r| r.get(0)))?;
-    let day = |(at, sums): (&i64, HashMap<String, Sum>)| json!({"at": at, "of": listed(sums, asked.cache)});
+    let day = |(at, sums): (&i64, HashMap<String, Sum>)| json!({"at": at, "of": listed(sums)});
     let mut answer = json!({"whole": whole, "first": first, "days": days.iter().zip(by_day).map(day).collect::<Vec<_>>()});
     for (name, list) in PARTS.iter().zip(lists) {
         let count = list.len();
-        let mut all = listed(list, asked.cache);
+        let mut all = listed(list);
         all.truncate(LONGEST);
         if *name == "agent" {
             for one in &mut all {
@@ -147,9 +146,9 @@ fn add(to: &mut HashMap<String, Sum>, name: &str, sum: &Sum) {
 }
 
 /// The largest first.
-fn listed(sums: HashMap<String, Sum>, cache: bool) -> Vec<Value> {
+fn listed(sums: HashMap<String, Sum>) -> Vec<Value> {
     let mut all: Vec<(String, Sum)> = sums.into_iter().collect();
-    all.sort_by(|a, b| b.1.size(cache).cmp(&a.1.size(cache)).then_with(|| a.0.cmp(&b.0)));
+    all.sort_by(|a, b| b.1.uncached().cmp(&a.1.uncached()).then_with(|| a.0.cmp(&b.0)));
     all.into_iter().map(|(name, sum)| json!({"name": name, "sum": sum})).collect()
 }
 

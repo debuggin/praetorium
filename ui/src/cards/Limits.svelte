@@ -4,7 +4,7 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { brief, percent, size, span, stands, until, type Limit } from '../lib/usage.ts'
+  import { brief, percent, anew, span, stands, until, type Limit } from '../lib/usage.ts'
   import { chosen, usage } from '../lib/usage.svelte.ts'
   import { app, count, when } from '../lib/words.ts'
   import Mark from '../parts/Mark.svelte'
@@ -45,7 +45,7 @@
         {/each}
         {#if one.limits.length && one.why}<span class="lines small quiet wrong">Not newer: {one.why}</span>{/if}
       </span>
-      <span class="tokens">{sum ? brief(size(sum, chosen.cache)) : usage.used ? '0' : ''}<span class="small quiet">{sum ? `${count(sum.answers)} answers` : usage.used ? 'no answer recorded' : ''}</span></span>
+      <span class="tokens">{sum ? brief(anew(sum)) : usage.used ? '0' : ''}<span class="small quiet">{sum ? `${count(sum.answers)} answers` : usage.used ? 'no answer recorded' : ''}</span></span>
     </button>
   {:else}
     <Nothing kind={usage.limits ? 'empty' : 'loading'} says={usage.limits && data.state ? 'No home folder of Claude Code, Codex or Antigravity was found on this machine.' : 'Looking which accounts there are'} />

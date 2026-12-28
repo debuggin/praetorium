@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { apart, brief, bytes, lastDays, linesOf, parts, percent, size, span, stands, until } from './usage.ts'
+import { apart, brief, bytes, lastDays, linesOf, parts, percent, span, stands, sums, anew, tens, three, until } from './usage.ts'
 
 test('large numbers are said in three figures', () => {
   assert.deepEqual([0, 7, 999, 1500, 45_670, 999_600, 1_152_000_000].map(brief), ['0', '7', '999', '1.50 k', '45.7 k', '1.00 M', '1.15 bn'])
@@ -9,7 +9,16 @@ test('large numbers are said in three figures', () => {
 })
 test('what came from the cache is told apart', () => {
   const sum = { fresh: 3, cached: 1000, written: 200, output: 50, answers: 1 }
-  assert.deepEqual([size(sum, false), size(sum, true)], [253, 1253])
+  assert.deepEqual(anew(sum), 253)
+  assert.deepEqual(three(sum), { output: 50, uncached: 203, cached: 1000 })
+})
+test('a part of a bar ends at the sum of all up to it', () => {
+  assert.deepEqual(sums([50, 203, 1000]), [50, 253, 1253])
+})
+test('a scale begins a power of ten under the smallest number', () => {
+  assert.deepEqual(tens([0, 25_000, 3_000_000]), [10_000, 100_000, 1_000_000])
+  assert.deepEqual(tens([1000]), [100, 1000])
+  assert.deepEqual(tens([0, 0]), [])
 })
 test('a limit says how long it counts and how much of its time is over', () => {
   const week = { name: 'codex', minutes: 10080, used: 42, plan: null, at: 0, about: null }
