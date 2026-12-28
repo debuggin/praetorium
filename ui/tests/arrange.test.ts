@@ -101,7 +101,12 @@ async function drag(page: Page, handle: Locator, dx: number, dy: number, touch: 
   if (touch) {
     const session = await page.context().newCDPSession(page)
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y: y + dy }] })
+    // Give the gesture a duration. An instantaneous displacement is a fling and Chrome eats the tap after it.
+    for (let n = 1; n <= 8; n++) {
+      await page.waitForTimeout(25)
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + n * dx / 8, y: y + n * dy / 8 }] })
+    }
+    await page.waitForTimeout(130)
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await session.detach()
   } else {
