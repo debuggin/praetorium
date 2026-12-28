@@ -19,8 +19,8 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::convert::Infallible;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::sync::{Mutex, Notify};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
@@ -201,11 +201,7 @@ async fn picture(site: Site, pictures: Pictures, mut request: Request, next: Nex
             names.learn(&site.office, &site.network)?;
             names.hide(&mut value, "");
         }
-        if json {
-            serde_json::to_vec(&value).map_err(|_| ())
-        } else {
-            Ok(value.as_str().ok_or(())?.as_bytes().to_vec())
-        }
+        if json { serde_json::to_vec(&value).map_err(|_| ()) } else { Ok(value.as_str().ok_or(())?.as_bytes().to_vec()) }
     })
     .await
     .map_err(|_| ())??;
