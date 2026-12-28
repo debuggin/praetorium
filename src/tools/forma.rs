@@ -361,6 +361,17 @@ mod tests {
     }
 
     #[test]
+    fn what_is_not_read_yet_is_said_before_what_is_known() {
+        let found = found(
+            "1 hit in 1 file, from C:/harbour\nnot read yet: 1 source; what stands here can change with src/pier.rs\nsrc/pier.rs\n in open 4-5\n4:fn open() {\n5-}\n\
+             not read yet: 1 source; what stands here can change with src/pier.rs\nwithout that, called by 1:\n src/pier.rs:9-12 pier::sell @10\n",
+        );
+        let behind = "not read yet: 1 source; what stands here can change with src/pier.rs";
+        assert_eq!(found.notes, ["1 hit in 1 file", behind]);
+        assert_eq!(read(of(&found, "open")), [behind, "without that, called by 1", "  src/pier.rs | 9-12 | pier::sell at 10"]);
+    }
+
+    #[test]
     fn a_search_by_syntax_has_its_command_above_it() {
         let found = found(
             "$ ast-grep -p 'price($A)' -l rust 'C:/harbour'\n1 hit in 1 file, from C:/harbour\na.rs\n in sell 1-3\n2:price(1)\n",
