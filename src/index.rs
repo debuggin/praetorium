@@ -218,19 +218,29 @@ fn attach(c: &Connection, index: &Path) -> Result<()> {
 fn open_accounts(writer: &Connection, file: &Path) -> Result<()> {
     attach(writer, file)?;
     writer.execute_batch(&format!("PRAGMA apps.journal_mode=WAL; {ACCOUNTS}"))?;
+    let changes = writer.unchecked_transaction()?;
     let has_reason = "SELECT count(*) > 0 FROM pragma_table_info('called', 'apps') WHERE name = 'wrong'";
-    if !writer.query_row(has_reason, [], |r| r.get::<_, bool>(0))? {
-        writer.execute_batch("ALTER TABLE apps.called ADD COLUMN wrong TEXT")?;
+    let mut older = !changes.query_row(has_reason, [], |r| r.get::<_, bool>(0))?;
+    if older {
+        changes.execute_batch("ALTER TABLE apps.called ADD COLUMN wrong TEXT")?;
     }
     for (table, columns) in [("allowance", ""), ("called", "(app, account, at, name)")] {
         let there = "SELECT count(*) > 0 FROM main.sqlite_master WHERE type = 'table' AND name = ?1";
-        if writer.query_row(there, [table], |r| r.get(0))? {
-            writer.execute_batch(&format!(
-                "BEGIN; INSERT OR IGNORE INTO apps.{table}{columns} SELECT * FROM main.{table}; DROP TABLE main.{table}; COMMIT;"
+        if changes.query_row(there, [table], |r| r.get(0))? {
+            changes.execute_batch(&format!(
+                "INSERT OR IGNORE INTO apps.{table}{columns} SELECT * FROM main.{table}; DROP TABLE main.{table};"
             ))?;
+            older |= table == "called";
         }
     }
-    Ok(())
+    if older {
+        changes.execute_batch(
+            "UPDATE apps.called SET wrong = 'The result of the last limits check was not recorded.'
+             WHERE at > 0 AND wrong IS NULL AND NOT EXISTS
+             (SELECT 1 FROM apps.allowance WHERE app = called.app AND account = called.account)",
+        )?;
+    }
+    changes.commit()
 }
 
 impl Index {

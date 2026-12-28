@@ -186,6 +186,13 @@ fn the_reason_limits_could_not_be_read_survives_a_restart() {
     second.index.write(|c| index::put_asked(c, App::Codex, "codex", when::now(), None, None)).unwrap();
     drop(second);
     assert_eq!(open().allowances().unwrap()[0]["why"], "This account has no limits, by its app.");
+
+    // A database that kept just the time cannot tell an empty reply from a failed check.
+    let old = rusqlite::Connection::open(data.join("accounts.db")).unwrap();
+    old.execute_batch("ALTER TABLE called DROP COLUMN wrong").unwrap();
+    drop(old);
+    let unknown = open().allowances().unwrap();
+    assert_eq!(unknown[0]["why"], "The result of the last limits check was not recorded.");
 }
 
 #[test]
