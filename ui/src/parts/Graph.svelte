@@ -185,17 +185,19 @@
   let inside = false
   let changed = $state.raw<{ graph: typeof drawn; form: string } | null>(null)
   let news = $state(0)
+  const height = $derived(kind === 'order' && !upright ? size.h : undefined)
   function layOut(graph: typeof drawn, own: string) {
     changed = null
     form = own
     waiting = graph
     const plain = graph.nodes.map(({ id, w, h, group }) => ({ id, w, h, group }))
     const gap = graph.lines.some((line) => line.name) ? 190 : undefined
-    worker.postMessage({ n: ++asked, kind: graph.kind, gap, across: upright ? across() : undefined, nodes: plain, edges: graph.lines.map(({ from, to, name }) => ({ from, to, name })) })
+    worker.postMessage({ n: ++asked, kind: graph.kind, gap, height, across: upright ? across() : undefined, nodes: plain, edges: graph.lines.map(({ from, to, name }) => ({ from, to, name })) })
   }
   $effect(() => {
     const graph = { nodes, lines, kind }
-    const own = `${kind}${upright ? across() : ''} ${nodes.map((node) => `${node.id}:${node.w}${upright ? `:${node.h}` : ''}`).join()} ${lines.map((line) => `${line.from}>${line.to}`).join()}`
+    if (height === 0) return
+    const own = `${kind}${upright ? across() : height ?? ''} ${nodes.map((node) => `${node.id}:${node.w}${upright ? `:${node.h}` : ''}`).join()} ${lines.map((line) => `${line.from}>${line.to}`).join()}`
     const wanted = by
     untrack(() => {
       const same = wanted === asking
