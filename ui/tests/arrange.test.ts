@@ -94,3 +94,75 @@ test('a phone reaches Boards through More', async () => {
     await page.close()
   }
 })
+
+async function drag(page: Page, handle: Locator, dx: number, dy: number, touch: boolean) {
+  const box = (await handle.boundingBox())!
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  if (touch) {
+    const session = await page.context().newCDPSession(page)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y: y + dy }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await session.detach()
+  } else {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y + dy, { steps: 8 })
+    await page.mouse.up()
+  }
+}
+
+for (const device of ['mouse', 'touch', 'keyboard']) {
+  test(`only Arrange allows a move, resize, removal and addition by ${device}`, async () => {
+    const touch = device === 'touch'
+    const page = await site.browser.newPage({ viewport: { width: 2560, height: 720 }, hasTouch: touch, reducedMotion: 'reduce' })
+    const { button, reach, press } = controls(page, touch)
+    const use = (name: string) => device === 'mouse' ? button(name).click() : press(name)
+    const id = ['aa', 'bb', 'cc'][['mouse','touch','keyboard'].indexOf(device)]
+    const save = await page.request.post(site.url + 'api/boards/change', { data: { board: { id, name: device } } })
+    assert.ok(save.ok())
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const turn = async (name: string, key: string, dx: number, dy: number) => {
+      const handle = button(name)
+      if (device === 'keyboard') {
+        await reach(handle)
+        await page.keyboard.press(key)
+      } else await drag(page, handle, dx, dy, touch)
+    }
+    const rectangle = () => page.locator('.tile.crew').boundingBox()
+    try {
+      await page.goto(site.url + '#/board/' + id)
+      await page.locator('.waiting .blocked').waitFor()
+      const before = await rectangle()
+      assert.equal(await button('Move Agents').count(), 0)
+      await use('Arrange')
+      await use('Take off Agents')
+      assert.equal(await rectangle(), null)
+      await use('Add card')
+      await use('Agents')
+      assert.ok(await rectangle())
+      await use('Cancel')
+      assert.deepEqual(await rectangle(), before)
+      await use('Arrange')
+      const initial = (await rectangle())!
+      const neighbour = (await page.locator('.tile.queue').boundingBox())!
+      await turn('Move Agents', 'ArrowRight', 212, 0)
+      const moved = (await rectangle())!
+      assert.ok(moved.x > initial.x + 180)
+      assert.notDeepEqual(await page.locator('.tile.queue').boundingBox(), neighbour)
+      await turn('Resize Agents', 'ArrowUp', 0, -56)
+      const resized = (await rectangle())!
+      assert.ok(resized.height < moved.height - 40)
+      await use('Done')
+      await button('Arrange').waitFor({ timeout: 5000 })
+      await page.reload()
+      await page.locator('.crew .entry').first().waitFor()
+      assert.deepEqual(await rectangle(), resized)
+      assert.equal(await button('Resize Agents').count(), 0)
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
+}
