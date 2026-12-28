@@ -1,7 +1,7 @@
 import { add, alone, land, onward, preset, same, shape, titles, unitOf, type Held, type Shape, type Unit } from './grid.ts'
 import { glide, type Box } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
-import type { Screen } from './screens.ts'
+import { roomOn, type Screen } from './screens.ts'
 import { route, to } from './route.svelte.ts'
 import { visits } from './store.ts'
 
@@ -21,14 +21,14 @@ export const fresh = (name: string): Board => ({
 })
 
 function shapeFor({ id, screen }: Board): Shape {
-  if (screen) return shape(screen.width, screen.height - 66)
+  if (screen) return shape(...roomOn(screen))
   const last = visits.getItem('board.shape.' + id)
   if (last === 'wide' || last === 'across' || last === 'narrow' || last === 'tall') return last
   return shape(innerWidth, innerHeight - 66)
 }
 
 /** The room a board has on its screen, or in this window. */
-const unitFor = ({ screen }: Board) => unitOf((screen?.width ?? innerWidth) - 28, (screen?.height ?? innerHeight) - 66)
+const unitFor = ({ screen }: Board) => unitOf(...roomOn(screen ?? { name: '', width: innerWidth, height: innerHeight }))
 
 export function filtered(view: string, extra: Record<string, string> = {}) {
   const { way, whole, ...filter } = Object.fromEntries(route.now.words)

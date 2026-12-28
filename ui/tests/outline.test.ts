@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import type { Frame, Page } from 'playwright-core'
-import { choose, known, turn, type Screen } from '../src/lib/screens.ts'
+import { choose, isWidget, known, turn, type Screen } from '../src/lib/screens.ts'
 import { officina, type Officina } from './officina.ts'
 
 let site: Officina
@@ -75,7 +75,7 @@ for (const one of known)
         await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor()
         const there = await context.newPage()
         await there.setViewportSize({ width: screen.width, height: screen.height })
-        await there.goto(`${site.url}#/board/${id}`)
+        await there.goto(`${site.url}#/${isWidget(screen) ? 'widget' : 'board'}/${id}`)
         await there.locator('.waiting .question').waitFor()
         await there.locator('.load .reading').first().waitFor()
         assert.deepEqual(outline, await picture(there))
@@ -154,6 +154,29 @@ for (const touch of [false, true])
       await context.close()
     }
   })
+
+test('from a screen to a widget and back the arrangement stays, without the bar in the widget', async () => {
+  const { page, context, wrong } = await arranging()
+  try {
+    await pick(page, 'Corsair Xeneon Edge')
+    let frame = await inside(page)
+    const off = (await frame.locator('.crew .off').boundingBox())!
+    await page.mouse.click(off.x + off.width / 2, off.y + off.height / 2)
+    await pick(page, 'Widget, Large')
+    await page.locator('iframe[src*="widget"].shown').waitFor()
+    frame = await inside(page)
+    assert.equal(await frame.locator('.line').count(), 0)
+    assert.equal(await frame.locator('.tile').count(), 4)
+    await pick(page, 'Corsair Xeneon Edge')
+    await page.locator('iframe[src*="board"].shown').waitFor()
+    frame = await inside(page)
+    assert.equal(await frame.locator('.line').count(), 1)
+    assert.equal(await frame.locator('.tile').count(), 4)
+    assert.deepEqual(wrong, [])
+  } finally {
+    await context.close()
+  }
+})
 
 test('by key alone: a screen is chosen and turned, a card moved, put back, taken off and added, and all is undone', async () => {
   const { page, context, wrong } = await arranging()

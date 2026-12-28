@@ -26,6 +26,9 @@ export function upright(screen: Screen) {
   const one = known.find(({ name }) => name === screen.name)
   return one ? is(screen, one.upright) : screen.height > screen.width
 }
+/** A widget is filled by the board alone. On a whole screen officina's bar stands over it, and there is a margin. */
+export const isWidget = (screen: Screen) => known.some(({ name, short }) => short && name === screen.name)
+export const roomOn = (screen: Screen): Size => isWidget(screen) ? [screen.width, screen.height] : [screen.width - 28, screen.height - 66]
 /** A screen of the list, standing as the one before it did, or as it mostly stands. */
 export function choose(one: Known, before?: Screen | null): Screen {
   const [width, height] = (before ? upright(before) : one.stands) ? one.upright : one.across
