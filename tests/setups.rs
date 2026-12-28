@@ -500,6 +500,30 @@ fn each_tool_may_be_missing_and_only_reading_calls_are_sent() {
 }
 
 #[test]
+fn a_first_empty_answer_reaches_the_page() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[]);
+    let seen = look(&folder, &harbour, None);
+    let desk = desk(harbour.now, &harbour.project);
+    let place = |tool| Some(Place { url: Some(format!("{}/empty-{tool}", desk.url)), token_file: None });
+    let settings = Settings { find: Some(false), pensum: place("pensum"), tabula: place("tabula"), ..Default::default() };
+    let tools = Tools::new(tools::locate(&harbour.user, &[], &[], &settings).unwrap());
+    let mirror = Mirror::default();
+    let sent = AtomicUsize::new(0);
+    let changed = || {
+        sent.fetch_add(1, Ordering::Relaxed);
+    };
+    mirror.sync_tasks(&tools, &seen.index, false, &changed);
+    mirror.sync_memories(&tools, &seen.index, &changed);
+    assert_eq!(sent.load(Ordering::Relaxed), 2);
+    let tasks = mirror.tasks.read().unwrap();
+    let memories = mirror.memories.read().unwrap();
+    assert!(tasks.items.is_empty() && memories.all.is_empty());
+    assert_eq!(json!(*tasks)["ready"], true);
+    assert_eq!(json!(*memories)["ready"], true);
+}
+
+#[test]
 fn one_tool_at_its_own_address_without_any_app() {
     for only in tools::Tool::ALL {
         let folder = Folder::new();

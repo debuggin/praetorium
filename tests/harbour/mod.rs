@@ -685,6 +685,8 @@ pub fn desk(now: i64, project: &Path) -> Desk {
                 let (call, asked) = (body["params"]["name"].as_str().unwrap_or("").to_string(), &body["params"]["arguments"]);
                 list.lock().unwrap().push(format!("{tool} {call}"));
                 let answer = match tool.as_str() {
+                    "empty-pensum" => Err("There is no project '?'.".into()),
+                    "empty-tabula" => Ok("0 memories, here 0 from offset 0".into()),
                     "pensum" => pensum(&call, asked, now),
                     "tabula" => tabula(&call, asked, now),
                     _ => Ok(forma(asked, &folder)),

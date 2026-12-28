@@ -25,6 +25,8 @@ pub struct Mirror {
 
 #[derive(Default, Clone, Serialize)]
 pub struct Tasks {
+    /// The first answer has arrived, even if the list was empty.
+    pub ready: bool,
     /// Why pensum cannot be asked, and since when. What was known stays.
     pub away: Option<String>,
     pub since: Option<i64>,
@@ -47,6 +49,7 @@ pub struct Task {
 
 #[derive(Default, Clone, Serialize)]
 pub struct Memories {
+    pub ready: bool,
     pub away: Option<String>,
     pub since: Option<i64>,
     pub all: Vec<Memory>,
@@ -117,6 +120,7 @@ impl Mirror {
         if let Err(e) = self.tasks_from(tools, index, epics, changed) {
             let mut tasks = self.tasks.write().unwrap();
             if tasks.away.as_ref() != Some(&e) {
+                tasks.ready = true;
                 tasks.since = tasks.since.or(Some(crate::when::now()));
                 tasks.away = Some(e);
                 drop(tasks);
@@ -204,9 +208,20 @@ impl Mirror {
             })
             .collect();
         let mut tasks = self.tasks.write().unwrap();
-        let is_new =
-            tasks.away.is_some() || tasks.projects != projects || tasks.items != items || tasks.held_by_all != *held_by_all;
-        *tasks = Tasks { away: None, since: None, projects: projects.to_vec(), held_by_all: held_by_all.clone(), items, unread };
+        let is_new = !tasks.ready
+            || tasks.away.is_some()
+            || tasks.projects != projects
+            || tasks.items != items
+            || tasks.held_by_all != *held_by_all;
+        *tasks = Tasks {
+            ready: true,
+            away: None,
+            since: None,
+            projects: projects.to_vec(),
+            held_by_all: held_by_all.clone(),
+            items,
+            unread,
+        };
         drop(tasks);
         if is_new {
             changed();
@@ -224,6 +239,7 @@ impl Mirror {
             Err(e) => {
                 let mut memories = self.memories.write().unwrap();
                 if memories.away.is_none() {
+                    memories.ready = true;
                     (memories.away, memories.since) = (Some(e.to_string()), Some(crate::when::now()));
                     drop(memories);
                     changed();
@@ -235,7 +251,12 @@ impl Mirror {
         {
             // The newest come first, and one that changed keeps its place, so the first page alone does not tell.
             let before = self.memories.read().unwrap();
-            if before.away.is_none() && before.all.len() == total && before.all.starts_with(&all) && before.unread == 0 && !due()
+            if before.ready
+                && before.away.is_none()
+                && before.all.len() == total
+                && before.all.starts_with(&all)
+                && before.unread == 0
+                && !due()
             {
                 return;
             }
@@ -258,7 +279,8 @@ impl Mirror {
             .map(|memory| (memory.id.clone(), stamp(memory)))
             .filter(|(id, stamp)| before.get(id).is_none_or(|(known, _)| known != stamp))
             .collect();
-        *self.memories.write().unwrap() = Memories { away: None, since: None, all, links: links(&before), unread: wanted.len() };
+        *self.memories.write().unwrap() =
+            Memories { ready: true, away: None, since: None, all, links: links(&before), unread: wanted.len() };
         changed();
         if wanted.is_empty() {
             return;

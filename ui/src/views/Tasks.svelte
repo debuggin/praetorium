@@ -153,7 +153,7 @@
               <span class="share small">{count(all - done)} left</span>
             {:else}<span class="share"></span>{/if}
           </div>
-        {/each}
+        {:else}<Nothing kind="empty" says={filtering ? 'No item fits these filters.' : 'There is no item here yet.'} />{/each}
       </div>
     {:else}
       <div class="board" style:--columns={columns.length}>

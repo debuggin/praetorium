@@ -227,23 +227,23 @@ class Data {
     if (all) get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
     get<State>('state').then((state) => (this.state = state), quiet)
     if (all || what === 'tasks') {
-      get<{ away: string | null; since: number | null; projects: string[]; held_by_all: Record<string, string[]>; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
+      get<{ ready: boolean; away: string | null; since: number | null; projects: string[]; held_by_all: Record<string, string[]>; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
         this.tasksAway = tasks.items.length ? null : tasks.away
         this.#away('pensum', tasks)
         this.projects = tasks.projects
         this.heldByAll = tasks.held_by_all
         this.tasks = tasks.items
         this.unread = tasks.unread
-        this.has.tasks = !!tasks.away || tasks.projects.length > 0 || this.has.tasks
+        this.has.tasks = tasks.ready
       }), quiet)
     }
     if (all || what === 'memories') {
-      get<{ away: string | null; since: number | null; all: Memory[]; links: Record<string, string[]> }>('memories').then((memories) => {
+      get<{ ready: boolean; away: string | null; since: number | null; all: Memory[]; links: Record<string, string[]> }>('memories').then((memories) => {
         this.memoriesAway = memories.all.length ? null : memories.away
         this.#away('tabula', memories)
         this.memories = memories.all
         this.links = memories.links
-        this.has.memories = !!memories.away || memories.all.length > 0 || this.has.memories
+        this.has.memories = memories.ready
       }, quiet)
     }
     if (all || what === 'agents' || what === 'calls' || what === 'limits') {
