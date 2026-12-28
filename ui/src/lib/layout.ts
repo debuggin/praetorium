@@ -200,6 +200,8 @@ function one(
   const into = new Set(edges.map((e) => pairs[e][1]))
   const walk = rootLast ? new Map<number, number[]>(part.map((n) => [n, []])) : next
   if (rootLast) for (const e of edges) walk.get(pairs[e][1])!.push(pairs[e][0])
+  // The forward walk is reversed below. Visit siblings last to first so the first branch gets the nearest space.
+  if (first) for (const children of next.values()) children.reverse()
   const roots = rootLast ? part.filter((n) => !next.get(n)!.length) : first ? part.filter((n) => !into.has(n)) : []
   const column = new Map<number, number>()
   const seen = new Map<number, 1 | 2>()
@@ -223,37 +225,21 @@ function one(
   }
   if (!rootLast) order.reverse()
   const rank = new Map(order.map((n, k) => [n, k]))
-  const limit = Math.ceil(Math.sqrt(part.length))
+  // Keep a column that fits at full size. In a large picture spread branches across the screen.
+  const fit = Math.floor((height + GAP.y) / (nodes[part[0]].h + GAP.y))
+  const limit = first || rootLast ? Math.max(first ? fit : 0, Math.ceil(Math.sqrt(part.length))) : Infinity
   const rows: number[] = []
   for (const n of order) {
     let own = column.get(n) ?? 0
-    if (rootLast) {
-      while (rows[own] >= limit) own++
-      rows[own] = (rows[own] ?? 0) + 1
-    }
+    while (rows[own] >= limit) own++
+    rows[own] = (rows[own] ?? 0) + 1
     column.set(n, own)
     for (const to of next.get(n)!) if (rank.get(to)! > rank.get(n)!) column.set(to, Math.max(column.get(to) ?? 0, own + 1))
   }
-  const within = new Set<number>()
-  if (first) {
-    // Keep a step together. Only a tall one needs several columns, close to one another.
-    const fit = Math.floor((height + GAP.y) / (nodes[part[0]].h + GAP.y))
-    const steps = Map.groupBy(order, (n) => column.get(n)!)
-    let left = 0
-    for (let k = 0; k < steps.size; k++) {
-      const step = steps.get(k)!
-      const count = Math.ceil(step.length / Math.max(fit, limit))
-      const rows = Math.ceil(step.length / count)
-      step.forEach((n, i) => column.set(n, left + Math.floor(i / rows)))
-      for (let c = 1; c < count; c++) within.add(left + c)
-      left += count
-    }
-  } else {
-    // A node without anything before it stands right beside what needs it.
-    for (const n of part) {
-      const tos = next.get(n)!.filter((to) => rank.get(to)! > rank.get(n)!)
-      if (!into.has(n) && tos.length) column.set(n, Math.min(...tos.map((to) => column.get(to)!)) - 1)
-    }
+  // A start may stand beside what needs it, unless it is the root that belongs at the left.
+  if (!first) for (const n of part) {
+    const tos = next.get(n)!.filter((to) => rank.get(to)! > rank.get(n)!)
+    if (!into.has(n) && tos.length) column.set(n, Math.min(...tos.map((to) => column.get(to)!)) - 1)
   }
   const spot = (n: number, h: number): Spot => ({ n, h, before: [], after: [], x: 0, y: 0, place: 0 })
   const columns: Spot[][] = Array.from({ length: Math.max(...part.map((n) => column.get(n)!)) + 1 }, () => [])
@@ -271,14 +257,10 @@ function one(
     const through: Spot[] = []
     let last = spots.get(a)!
     for (let c = column.get(a)! + 1; c < column.get(b)!; c++) {
-      // Links from the same item can share the way through a long step until they part.
-      let between = first ? last.after.find((s) => s.n < 0) : undefined
-      if (!between) {
-        between = spot(-1, first ? 0 : 6)
-        columns[c].push(between)
-        join(last, between)
-      }
+      const between = spot(-1, 6)
+      columns[c].push(between)
       through.push(between)
+      join(last, between)
       last = between
     }
     if (column.get(a) !== column.get(b)) join(last, spots.get(b)!)
@@ -295,7 +277,8 @@ function one(
   const number = (spots: Spot[]) => spots.forEach((spot, k) => (spot.place = k))
   columns.forEach(number)
   for (let sweep = 0; sweep < 10; sweep++) {
-    const down = sweep % 2 === 0
+    // Sort from the work towards the root first.
+    const down = sweep % 2 === (first ? 1 : 0)
     for (const spots of down ? columns : columns.toReversed()) {
       // Neighbours are in the next column, so this column can hold its own sort keys.
       for (const spot of spots) {
@@ -312,7 +295,7 @@ function one(
     let top = 0
     return spots.map((spot) => {
       spot.y = top
-      top += first && spot.n < 0 ? 4 : spot.h + GAP.y
+      top += spot.h + GAP.y
       return { spot, offset: spot.y, near: [...spot.before, ...spot.after] }
     })
   })
@@ -337,8 +320,7 @@ function one(
   }
   const widths = columns.map((spots) => Math.max(0, ...spots.map((spot) => (spot.n < 0 ? 0 : nodes[spot.n].w))))
   const lefts: number[] = []
-  // Even within one step the curve needs 18 at either end.
-  widths.reduce((left, width, c) => (lefts.push(left), left + width + (within.has(c + 1) ? 36 : gap)), 0)
+  widths.reduce((left, width) => (lefts.push(left), left + width + gap), 0)
   const top = Math.min(...columns.flat().map((spot) => spot.y))
   let bottom = 0
   columns.forEach((spots, c) => {
@@ -354,9 +336,7 @@ function one(
   for (const spot of columns.flat()) if (spot.n >= 0) (x[spot.n] = spot.x), (right = Math.max(right, spot.x + nodes[spot.n].w))
   for (const [e, through] of passing) {
     if (!through.length) continue
-    // Cross a column between cards. The curves on either side stay in the gaps.
-    const half = nodes[part[0]].w / 2
-    ways[e] = Float64Array.from(through.flatMap((spot) => first ? [spot.x - half, spot.y, spot.x + half, spot.y] : [spot.x, spot.y + spot.h / 2]))
+    ways[e] = Float64Array.from(through.flatMap((spot) => [spot.x, spot.y + spot.h / 2]))
     if (column.get(pairs[e][0])! > column.get(pairs[e][1])!) ways[e] = turned(ways[e]!)
   }
   return { width: right, height: bottom }
