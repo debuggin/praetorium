@@ -1,4 +1,7 @@
 <script lang="ts" module>
+  /** What a graph showed that has just given its place to another one: that begins with it, and is never blank while it is
+      still being laid out. */
+  let last: { canvas: HTMLCanvasElement; map: HTMLCanvasElement | null } | null = null
   export type Dot = {
     id: string
     w: number
@@ -326,7 +329,18 @@
     return all.length > 1 && (aimed(all)?.k ?? 0) >= WORDS ? all : [id]
   }
 
+  /** Whether the small map of the graph before stands here still. */
+  let mapStays = $state(false)
   onMount(() => {
+    // One that stood where there was no room has no picture to leave.
+    if (last?.canvas.width && last.canvas.height) {
+      const dense = Math.min(devicePixelRatio || 1, 2)
+      Object.assign(canvas, { width: Math.round(box.clientWidth * dense), height: Math.round(box.clientHeight * dense) })
+      canvas.getContext('2d')!.drawImage(last.canvas, 0, 0)
+      if (last.map) map.getContext('2d')!.drawImage(last.map, 0, 0)
+      mapStays = !!last.map
+    }
+    const mine = { canvas, map }
     const watch = new ResizeObserver(() => {
       const first = !size.w
       size = { w: box.clientWidth, h: box.clientHeight }
@@ -348,7 +362,12 @@
       return n === undefined || !laid ? null : boxAt(n)
     }
     places.add(tell)
-    return () => (watch.disconnect(), themes.disconnect(), worker.terminate(), places.delete(tell), cancelAnimationFrame(clock))
+    return () => {
+      const own = (last = { canvas: mine.canvas, map: mapped ? mine.map : null })
+      // Only for the one that comes in the same moment.
+      queueMicrotask(() => last === own && (last = null))
+      watch.disconnect(), themes.disconnect(), worker.terminate(), places.delete(tell), cancelAnimationFrame(clock)
+    }
   })
 
   const WORDS = 0.62
@@ -940,7 +959,7 @@
   const far = $derived(eye.k < WORDS)
   /** Where all is in sight, no map is needed. */
   const whole = $derived(!!laid && eye.x <= 0 && eye.y <= 0 && eye.x + size.w / eye.k >= laid.width && eye.y + size.h / eye.k >= laid.height)
-  const mapped = $derived(!whole && !upright && hasMap(size))
+  const mapped = $derived((laid ? !whole : mapStays) && !upright && hasMap(size))
   // The copy glyph stands at the right end of the node under the pointer, or of the chosen one.
   const marked = $derived.by(() => {
     void [eye, laid, t]
