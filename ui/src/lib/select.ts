@@ -44,7 +44,10 @@ export function down(event: MouseEvent) {
   if (event.shiftKey && target.closest('.hold > a')) return event.preventDefault()
   if (event.button) return
   if (event.detail < 2) {
-    const caret = target.closest('a, button.row') && document.caretPositionFromPoint?.(event.clientX, event.clientY)
+    const row = target.closest('a, button.row')
+    // A press on text that is selected would let go of it only at the end of the click, with what two clicks took since.
+    if (row) getSelection()!.removeAllRanges()
+    const caret = row && document.caretPositionFromPoint?.(event.clientX, event.clientY)
     met = caret && caret.offsetNode instanceof Text ? { node: caret.offsetNode, at: letterAt(caret.offsetNode, caret.offset, event.clientX) } : null
   } else if (met && !target.contains(met.node)) {
     // The first click opened something, and that stands under the pointer now. What was meant is the text from before,

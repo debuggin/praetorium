@@ -37,7 +37,7 @@ const rowOf = (page: Page, title: string) => page.locator('.hold', { has: page.l
 
 test('a title in the agents list is selected by a drag and copied', () =>
   onPage('#/agents', async (page) => {
-    const title = titles(page).filter({ hasText: 'Fares for groups' })
+    const title = titles(page).filter({ hasText: 'Fares for groups' }).first()
     await over(page, title)
     assert.equal(await selected(page), 'Fares for groups')
     assert.doesNotMatch(page.url(), WAY, 'the click that ended it opened nothing')
@@ -77,7 +77,7 @@ test('a drag goes over three rows', () =>
 
 test('two clicks take a word and three the whole text, though the first one opens the panel', () =>
   onPage('#/agents', async (page) => {
-    const title = titles(page).filter({ hasText: 'Fares for groups' })
+    const title = titles(page).filter({ hasText: 'Fares for groups' }).first()
     for (const [clicks, text] of [[2, 'Fares'], [3, 'Fares for groups']] as const) {
       const { left, y } = await ends(title)
       await page.mouse.click(left + 10, y, { clickCount: clicks })
