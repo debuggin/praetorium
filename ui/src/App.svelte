@@ -102,14 +102,17 @@
       <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
   {:else if data.gone}
     <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: officina has stopped. What you see is as it was.</p>
-  {:else if data.away.length}
+  {:else if data.away.length && !data.state?.wrong.length}
     <p class="note" data-tip={data.away.map(({ why }) => why).join('\n')}><Glyph state="failed" />{data.away.map(({ tool, since }) => `${tool} does not answer since ${timeOf(since)}`).join(', ')}{data.tasks.length || data.memories.length ? '; what it said before still stands here' : ''}</p>
   {:else if reading && reading.total > 50}
     <p class="note"><Glyph state="running" />Reading what agents wrote, {count(reading.done)} of {count(reading.total)}</p>
   {:else if data.state?.wrong.length}
     <details class="note">
-      <summary>{data.state.wrong.length} could not be read</summary>
-      <div class="card small">{#each data.state.wrong.slice(0, 8) as wrong (wrong)}<p>{wrong}</p>{/each}</div>
+      <summary>{data.state.wrong.length} could not be read{#if data.away.length} · {data.away.map(({ tool }) => tool).join(', ')} unavailable{/if}</summary>
+      <div class="card small">
+        {#each data.state.wrong.slice(0, 8) as wrong (wrong)}<p>{wrong}</p>{/each}
+        {#each data.away as one (one.tool)}<p>{one.why}</p>{/each}
+      </div>
     </details>
   {/if}
 {/snippet}
