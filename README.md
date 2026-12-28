@@ -112,6 +112,8 @@ Open `http://127.0.0.1:8790`. Docker restarts `officina` unless you stop it. The
 `/data/officina`, including the index, the last hour of load, `settings.toml` and the pairing key. To upgrade,
 stop and remove the container, then run the new image with the same volume.
 
+The first start can take a few minutes. Open the page or run `docker logs -f officina` to follow the count.
+
 ```sh
 docker stop officina
 docker start officina
@@ -124,6 +126,9 @@ sh deploy/run.sh officina:NEW_TAG
 The script mounts the app folders under your home read-only at `/records` (`.claude*`, `.config/claude`,
 `.codex*` and `.gemini/antigravity*`). Leave discovery on to use the tools configured there. Databases are
 copied to the volume before opening.
+
+The image contains no agent programs. On Linux and macOS, Docker shows the last limits in Codex records, if any,
+and marks Claude Code and Antigravity limits as unknown.
 
 On Windows, Git Bash hands the launch to WSL. From WSL itself, set `OFFICINA_HOME` to the Windows home as WSL sees it.
 For limits, sign in to the Linux apps in WSL first. Officina shares their folders (`~/.claude`, `~/.codex`,
