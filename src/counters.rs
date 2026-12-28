@@ -1,7 +1,6 @@
 //! What the system itself counts of its disks and its graphics card, for all programs together.
 
 use crate::load::{Disk, Gpu};
-#[cfg(any(windows, target_os = "linux"))]
 use std::collections::HashMap;
 
 /// Reads the counters that Windows keeps, those that its own monitor shows. The graphics card itself is not asked: a program
@@ -97,7 +96,6 @@ impl Drop for Counters {
 
 /// How busy a card is, from the parts of it that each program keeps busy, as in `pid_12_luid_0x0_0x1_phys_0_eng_3_engtype_3D`.
 /// A card is as busy as its busiest part, which is also how the monitor of Windows sees it.
-#[cfg(any(windows, target_os = "linux"))]
 pub fn gpu(engines: impl IntoIterator<Item = (String, f64)>, memory: Option<u64>) -> Gpu {
     let mut parts: HashMap<String, f64> = HashMap::new();
     let mut by: HashMap<u32, f64> = HashMap::new();
@@ -146,7 +144,7 @@ impl Counters {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", test))]
 fn disks(text: &str) -> impl Iterator<Item = (String, [u64; 3])> {
     text.lines().filter_map(|line| {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -155,7 +153,7 @@ fn disks(text: &str) -> impl Iterator<Item = (String, [u64; 3])> {
     })
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", test))]
 fn busiest(before: &HashMap<String, [u64; 3]>, now: &HashMap<String, [u64; 3]>, seconds: f64) -> Option<Disk> {
     if seconds <= 0.0 {
         return None;
@@ -206,5 +204,29 @@ impl Counters {
 impl Default for Counters {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_kernels_table_of_disks_is_read() {
+        let before =
+            disks("   8       0 sda 100 0 2000 50 10 0 4000 20 0 500 70\n 259 0 nvme0n1 1 0 8 1 1 0 8 1 0 100 2\n").collect();
+        let now =
+            disks("   8       0 sda 200 0 4048 90 10 0 4000 20 0 1500 70\n 259 0 nvme0n1 1 0 8 1 9 0 2056 1 0 200 2\n").collect();
+        let disk = busiest(&before, &now, 2.0).unwrap();
+        assert_eq!(disk, Disk { name: "sda".into(), busy: 50.0, read: 524_288.0, written: 524_288.0 });
+        assert_eq!(busiest(&HashMap::new(), &now, 2.0), None, "one look alone says nothing");
+    }
+
+    #[test]
+    fn a_card_is_as_busy_as_its_busiest_part() {
+        let engine = |pid: u32, part: &str, busy: f64| (format!("pid_{pid}_luid_0x0_0x1_phys_0_eng_{part}"), busy);
+        let all = [engine(7, "0_engtype_3D", 30.0), engine(9, "0_engtype_3D", 25.0), engine(9, "5_engtype_Copy", 40.0)];
+        let gpu = gpu(all, Some(1));
+        assert_eq!((gpu.busy, gpu.by[&7], gpu.by[&9]), (55.0, 30.0, 40.0));
     }
 }
