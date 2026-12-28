@@ -36,21 +36,43 @@ fn running(data: &Path) -> Option<Running> {
     answer.body_mut().read_to_string().ok()?.contains("\"officina\"").then_some(running)
 }
 
-pub fn start(open: bool) -> Result<(), String> {
+pub enum Open {
+    Quiet,
+    Browser,
+    Board(String),
+}
+
+impl Open {
+    fn show(self, data: &Path, url: &str) {
+        match self {
+            Self::Quiet => (),
+            Self::Browser => browse(url),
+            Self::Board(id) => crate::window::open(data, url, &id),
+        }
+    }
+}
+
+pub fn start(mut open: Open) -> Result<(), String> {
     let (user, data) = places()?;
+    if let Open::Board(name) = &open {
+        let board = crate::boards::Boards::read(&data)?
+            .boards
+            .into_iter()
+            .find(|b| b.name.trim().to_lowercase() == name.trim().to_lowercase())
+            .ok_or_else(|| format!("No board named {name}. Open Boards to make one."))?;
+        open = Open::Board(board.id);
+    }
     if let Some(running) = running(&data) {
         let url = format!("http://127.0.0.1:{}", running.port);
         println!("Officina runs already at {url}");
-        if open {
-            browse(&url);
-        }
+        open.show(&data, &url);
         return Ok(());
     }
     serve(Office::open(user, data)?, open, None)
 }
 
 /// Run the server with all programs in view, or just those of an invented setup.
-pub fn serve(office: Arc<Office>, open: bool, only: Option<Vec<u32>>) -> Result<(), String> {
+pub fn serve(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Result<(), String> {
     let runtime =
         tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
     runtime.block_on(listen(office, open, only))?;
@@ -59,7 +81,7 @@ pub fn serve(office: Arc<Office>, open: bool, only: Option<Vec<u32>>) -> Result<
     Ok(())
 }
 
-async fn listen(office: Arc<Office>, open: bool, only: Option<Vec<u32>>) -> Result<(), String> {
+async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Result<(), String> {
     let (door, network) =
         network::open(&office.data, office.settings.port, office.settings.network, Ipv4Addr::UNSPECIFIED).await?;
     let port = network.port;
@@ -74,9 +96,7 @@ async fn listen(office: Arc<Office>, open: bool, only: Option<Vec<u32>>) -> Resu
     if let Some(wrong) = network.wrong() {
         println!("Only this machine can reach it. {wrong}");
     }
-    if open {
-        browse(&url);
-    }
+    open.show(&office.data, &url);
     let site = web::site(Site { office, network, secret: secret.into(), stop: stop.clone() });
     let served = tokio::select! {
         served = async { axum::serve(door, site).await } => served.map_err(|e| e.to_string()),
@@ -122,7 +142,7 @@ fn secret() -> Result<String, getrandom::Error> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn browse(url: &str) {
+pub(crate) fn browse(url: &str) {
     let (program, words): (&str, &[&str]) = if cfg!(windows) {
         ("rundll32", &["url.dll,FileProtocolHandler"])
     } else if cfg!(target_os = "macos") {

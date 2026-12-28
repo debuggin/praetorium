@@ -72,7 +72,7 @@ pub fn serve(folder: &Path) {
     // so a freshly opened session does not count as something the agent just said.
     pass(&office.index, &office.homes.read().unwrap(), &office.data.join("copies"), &office.progress, Which::All).unwrap();
     *office.load.write().unwrap() = readings(officina::when::now());
-    officina::run::serve(office, false, Some(vec![std::process::id()])).unwrap();
+    officina::run::serve(office, officina::run::Open::Quiet, Some(vec![std::process::id()])).unwrap();
 }
 
 /// The ticket office's machine, with a build in progress. No counters from the host.

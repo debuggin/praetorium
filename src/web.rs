@@ -46,6 +46,7 @@ pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
         .route("/api/network", get(network).post(listen))
         .route("/api/network/forget", post(forget))
         .route("/api/boards", get(boards))
+        .route("/api/boards/screen", post(screen))
         .route("/api/boards/change", post(change_board))
         .route("/api/news", get(news))
         .route("/api/state", get(state))
@@ -77,7 +78,7 @@ pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
 }
 
 /// What only the machine itself may ask, and the only things that change anything.
-const OWN: [&str; 4] = ["/api/boards/change", "/api/stop", "/api/network", "/api/network/forget"];
+const OWN: [&str; 5] = ["/api/boards/screen", "/api/boards/change", "/api/stop", "/api/network", "/api/network/forget"];
 
 type Pictures = Arc<Mutex<Names>>;
 
@@ -236,6 +237,14 @@ async fn stop(State(site): State<Site>, headers: HeaderMap) -> StatusCode {
 
 async fn boards(State(site): State<Site>) -> Answer {
     aside(site, |office| Boards::read(&office.data).map(|all| json!(all)).map_err(|why| Wrong(StatusCode::CONFLICT, why))).await
+}
+
+async fn screen(State(site): State<Site>, Json(screen): Json<crate::window::Screen>) -> Answer {
+    aside(site, move |office| {
+        screen.save(&office.data).map_err(|why| Wrong(StatusCode::BAD_REQUEST, why))?;
+        Ok(json!({}))
+    })
+    .await
 }
 
 async fn change_board(State(site): State<Site>, Json(change): Json<Change>) -> Answer {

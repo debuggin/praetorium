@@ -123,7 +123,7 @@ fn another_device_needs_the_key_for_everything() {
     assert_eq!(with(&[("Host", &format!("{HERE}:{port}"))]), 403, "it does not pass for the machine itself");
     assert_eq!(with(&[("Host", &host), ("Origin", "http://harbour.example")]), 403);
     assert_eq!(with(&[("Host", &host), ("Sec-Fetch-Site", "cross-site")]), 403);
-    for path in ["/api/network", "/api/network/forget", "/api/boards/change", "/api/stop"] {
+    for path in ["/api/network", "/api/network/forget", "/api/boards/change", "/api/boards/screen", "/api/stop"] {
         let headers = [("Host", host.as_str()), ("Cookie", kept.as_str()), ("Officina-Secret", "known")];
         assert_eq!(from(&format!("POST {path}"), &headers), 403, "{path}");
     }
