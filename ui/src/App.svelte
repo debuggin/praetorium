@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { boards, followWindows, inMain } from './lib/boards.svelte.ts'
+  import Boards from './parts/Boards.svelte'
   import { data } from './lib/data.svelte.ts'
   import { follow, route, to } from './lib/route.svelte.ts'
   import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
@@ -42,14 +44,16 @@
     { key: 'memories', name: 'Memories', view: Memories },
     { key: 'code', name: 'Code', view: Code },
     { key: 'usage', name: 'Usage', view: Usage },
+    { key: 'board', name: 'Boards', view: Board },
   ]
-  const board = $derived(route.view === 'board')
-  const now = $derived(board ? { key: 'board', name: 'Board', view: Board } : views.find((view) => view.key === route.view) ?? views[0])
+  const board = $derived(route.view === 'board' || !!boards.id)
+  const now = $derived(board ? { key: route.view, name: boards.current?.name ?? 'Board', view: Board } : views.find((view) => view.key === route.view) ?? views[0])
   let searching = $state(false)
   $effect(() => {
     document.title = `${now.name}, Officina`
   })
   data.follow()
+  followWindows()
 
   const running = $derived(data.live.filter((agent) => agent.state === 'running').length)
   const reading = $derived(data.state?.reading)
@@ -75,6 +79,7 @@
     if (key === 'Tab' || (!typing && (key === 'Enter' || key === 'Escape' || key === ' ' || key.startsWith('Arrow')))) document.documentElement.dataset.keys = ''
   }
   function key(event: KeyboardEvent) {
+    if (document.querySelector('dialog[open]') && !searching) return
     const typing = event.target instanceof HTMLElement && event.target.matches('input, select, textarea')
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey
     if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing)) {
@@ -93,7 +98,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} onclick={follow} onkeydowncapture={byKeys} onpointerdowncapture={(event) => (byHand(), press(event))} onpointerupcapture={release} onpointercancelcapture={release} onmousedowncapture={down} onclickcapture={letGo} />
+<svelte:window onkeydown={key} onclick={(event) => { inMain(event); follow(event) }} onkeydowncapture={byKeys} onpointerdowncapture={(event) => (byHand(), press(event))} onpointerupcapture={release} onpointercancelcapture={release} onmousedowncapture={down} onclickcapture={letGo} />
 
 {#snippet note()}
   {#if copied.text || copied.wrong}
@@ -128,7 +133,7 @@
         {const again = $derived(now.key === key && !route.way.length)}
         {const bar = $derived(again && turns())}
         <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-expanded={bar ? side.open : undefined} aria-label={name}
-          data-tip="{name}, key {(n + 1) % 10}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}"
+          data-tip="{name}{n < 10 ? `, key ${(n + 1) % 10}` : ''}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}"
           onclick={(event) => again && (event.preventDefault(), bar && turn())}>
           {#if now.key === key}<i data-move="view"></i>{/if}
           <Icon name={key} size={20} />
@@ -146,6 +151,7 @@
         <Path view={now.name} />
         {@render note()}
         <span class="push"></span>
+        <Boards />
         <Light />
       </div>
     {:else if phone.current}
@@ -333,6 +339,7 @@
   .screen .way, .screen :global(.open), .screen :global(.tools button) { width: 44px; height: 44px }
   .screen :global(.path h1), .screen :global(.path button) { font-size: 18px }
   .screen :global(.path button) { min-height: 44px }
+  .screen :global(.path h1), .screen :global(.path button) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .screen :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
   /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */

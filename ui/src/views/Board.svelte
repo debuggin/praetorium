@@ -1,12 +1,19 @@
 <script lang="ts">
+  import { boards, rememberScreen } from '../lib/boards.svelte.ts'
   import Crew from '../cards/Crew.svelte'
   import Day from '../cards/Day.svelte'
   import Queue from '../cards/Queue.svelte'
   import Utilisation from '../cards/Utilisation.svelte'
   import Waiting from '../cards/Waiting.svelte'
+  $effect(() => rememberScreen(boards.current?.id ?? ''))
 </script>
 
 <div class="room">
+  {#if boards.error}
+    <p role="alert">{boards.error}</p>
+  {:else if boards.id && !boards.current}
+    <p>{boards.ready ? 'This board no longer exists. Choose another in Boards.' : 'Opening board'}</p>
+  {:else}
   <div class="cards">
     <div class="waiting"><Waiting /></div>
     <div class="crew"><Crew /></div>
@@ -14,6 +21,7 @@
     <div class="day"><Day /></div>
     <div class="load"><Utilisation /></div>
   </div>
+  {/if}
 </div>
 
 <style>

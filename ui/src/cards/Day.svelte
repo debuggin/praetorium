@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { boards } from '../lib/boards.svelte.ts'
   import { clock } from '../lib/clock.svelte.ts'
   import { data, finished } from '../lib/data.svelte.ts'
   import { pace, startOf } from '../lib/progress.ts'
@@ -14,7 +15,7 @@
   const usual = (mean: number) => speed.days ? `usual by now ${Math.round(mean * 10) / 10}` : 'no full day yet'
 
   // A visit ends when this tab leaves the board or is put away. A first visit has no earlier comparison.
-  const key = 'board.lastVisit'
+  const key = 'board.lastVisit.' + boards.id
   let left = $state(Number(sessionStorage.getItem(key)))
   onMount(() => {
     const leave = () => {

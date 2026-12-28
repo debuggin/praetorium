@@ -137,6 +137,7 @@ class Data {
   limits = $state(0)
   /** Goes up when it was changed where the program listens. */
   network = $state(0)
+  boards = $state(0)
 
   byId = $derived(new Map(this.tasks.map((item) => [item.id, item])))
   held = $derived(gather(this.tasks, (item) => (item.place ? [item.place] : [])))
@@ -227,6 +228,8 @@ class Data {
     if (all || what === 'limits') this.limits++
     if (all || what === 'network') this.network++
     if (what === 'network') return
+    if (all || what === 'boards') this.boards++
+    if (what === 'boards') return
     if (all || what === 'tasks' || what === 'calls') get<Claim[]>('claims').then((claims) => travel(() => (this.claims = claims)), quiet)
     if (all) get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
     get<State>('state').then((state) => (this.state = state), quiet)
