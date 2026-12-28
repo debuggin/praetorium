@@ -34,6 +34,12 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_Performance", "Win32_System_RestartManager", "Win32_System_Threading"] }
 
+[dev-dependencies]
+aho-corasick = "1"
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Storage_FileSystem"] }
+
 [profile.dev]
 trim-paths = "object"
 
