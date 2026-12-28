@@ -243,12 +243,12 @@ fn only_an_outstanding_request_asks_the_user() {
     let input = json!({"questions":[{"question":"Which pier?"},{"question":"When?"}]});
     let said = |part: Value, stop: &str| {
         json!({"type":"assistant","timestamp":at,"message":{
-            "id":format!("msg_{}", part["name"]),"role":"assistant","content":[part],"stop_reason":stop
+            "id":format!("msg_{}", part["name"].as_str().unwrap_or("end")),"role":"assistant","content":[part],"stop_reason":stop
         }})
     };
-    let ask = |name: &str| said(json!({"type":"tool_use","id":"pier","name":name,"input":input}), "tool_use");
-    assert!(append(MAIN, ask("mcp__tabula__recall"))["doing"][0]["questions"].is_null());
-    let agent = append(MAIN, ask("AskUserQuestion"));
+    let ask = |name: &str, id: &str| said(json!({"type":"tool_use","id":id,"name":name,"input":input}), "tool_use");
+    assert!(append(MAIN, ask("mcp__tabula__recall", "memory"))["doing"][0]["questions"].is_null());
+    let agent = append(MAIN, ask("AskUserQuestion", "pier"));
     assert_eq!(agent["doing"][0]["questions"], json!(["Which pier?", "When?"]));
     let answered = json!({"type":"user","timestamp":at,"message":{"role":"user",
         "content":[{"type":"tool_result","tool_use_id":"pier","content":"North, tomorrow"}]}});
