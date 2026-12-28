@@ -15,7 +15,7 @@
     /** Its title broken into lines, when the node is made for it. */
     lines?: string[]
   }
-  export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; name?: string; /** Its name is read from `to` to `from`. */ back?: boolean; ends?: [string, string] }
+  export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; /** From a chain end to its epic, outside the dependencies. */ epic?: boolean; name?: string; /** Its name is read from `to` to `from`. */ back?: boolean; ends?: [string, string] }
 </script>
 
 <script lang="ts">
@@ -320,7 +320,7 @@
   /** A node with all that is linked to it, when they can be read together; else the node alone. */
   function beside(id: string) {
     if (upright) return [id]
-    const all = [id, ...drawn.lines.flatMap(({ from, to }) => (from === id ? to : to === id ? from : []))]
+    const all = [id, ...drawn.lines.flatMap(({ from, to, epic }) => (epic ? [] : from === id ? to : to === id ? from : []))]
     return all.length > 1 && (aimed(all)?.k ?? 0) >= WORDS ? all : [id]
   }
 
@@ -425,7 +425,7 @@
     const [x, y] = spots ? [spots.map((spot) => spot.x), spots.map((spot) => spot.y)] : [laid.x, laid.y]
 
     // Links, gathered by their look so that each look is one stroke.
-    const strokes = new Map<string, { path: Path2D; colour: string; dashed: boolean; bright: boolean }>()
+    const strokes = new Map<string, { path: Path2D; colour: string; dashed: boolean; epic: boolean; bright: boolean }>()
     const names: { line: Line; ax: number; ay: number; bx: number; by: number; tag?: [number, number] }[] = []
     drawn.lines.forEach((line, e) => {
       const [a, b] = [at.get(line.from), at.get(line.to)]
@@ -439,9 +439,9 @@
       if (!way && (Math.max(ay, by) < top - 40 || Math.min(ay, by) > bottom + 40)) return
       const own = line.from === picked || line.to === picked
       // Of a row that is shown only the links from step to step are lit.
-      const bright = lit ? lit.has(line.from) && lit.has(line.to) && (from.step === undefined || to.step === from.step + 1) : own
-      const key = `${line.colour ?? ''}|${line.dashed ?? ''}|${bright}`
-      if (!strokes.has(key)) strokes.set(key, { path: new Path2D(), colour: line.colour ?? 'line-strong', dashed: !!line.dashed, bright })
+      const bright = !line.epic && (lit ? lit.has(line.from) && lit.has(line.to) && (from.step === undefined || to.step === from.step + 1) : own)
+      const key = line.epic ? 'epic' : `${line.colour ?? ''}|${line.dashed ?? ''}|${bright}`
+      if (!strokes.has(key)) strokes.set(key, { path: new Path2D(), colour: line.epic ? 'steel' : line.colour ?? 'line-strong', dashed: !!line.dashed, epic: !!line.epic, bright })
       const { path } = strokes.get(key)!
       path.moveTo(ax, ay)
       if (round) path.lineTo(bx, by)
@@ -463,13 +463,13 @@
       const tag = spots ? undefined : laid!.tags?.[e]
       if (line.name && k > 0.55 && tag !== null) names.push({ line, ax, ay, bx, by, tag })
     })
-    for (const { path, colour: name, dashed, bright } of strokes.values()) {
+    for (const { path, colour: name, dashed, epic, bright } of strokes.values()) {
       // Many links seen at once are a texture, not lines to follow.
-      c.globalAlpha = bright ? 1 : lit ? 0.14 : round && drawn.lines.length > 600 ? Math.min(1, 0.25 + k * 0.5) : 1
+      c.globalAlpha = bright ? 1 : lit ? 0.14 : epic ? 0.48 : round && drawn.lines.length > 600 ? Math.min(1, 0.25 + k * 0.5) : 1
       c.strokeStyle = colour(bright ? 'ember' : name)
       c.lineWidth = (bright ? 1.8 : 1.2) / Math.min(1, Math.max(k, 0.3))
       // Far out dashes would only be noise.
-      c.setLineDash(dashed && k > 0.4 ? [5, 5] : [])
+      c.setLineDash(k <= 0.4 ? [] : epic ? [1.5, 3] : dashed ? [5, 5] : [])
       c.stroke(path)
     }
     c.setLineDash([])
@@ -543,6 +543,7 @@
       const joints = new Path2D()
       const hot = new Path2D()
       for (const line of drawn.lines) {
+        if (line.epic) continue
         const [a, b] = [at.get(line.from), at.get(line.to)]
         if (a === undefined || b === undefined) continue
         const [from, to] = [drawn.nodes[a], drawn.nodes[b]]

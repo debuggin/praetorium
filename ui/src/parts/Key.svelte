@@ -1,13 +1,14 @@
 <script lang="ts">
   // Says which line, bar or dot of a chart is what. With a name of its own a part is a switch: a click hides it.
   import { route } from '../lib/route.svelte.ts'
-  let { of }: { of: [says: string, colour: string, shape: 'line' | 'dashed' | 'dot' | 'bar' | 'hollow' | 'hatch', name?: string][] } = $props()
+  let { of }: { of: [says: string, colour: string, shape: 'line' | 'dashed' | 'dotted' | 'dot' | 'bar' | 'hollow' | 'hatch', name?: string][] } = $props()
 </script>
 
 {#snippet part(says: string, colour: string, shape: string)}
   <svg width="16" height="12" aria-hidden="true">
     {#if shape === 'line'}<path d="M0 6h16" stroke="var(--{colour})" stroke-width="1.500" /><circle cx="8" cy="6" r="3" fill="var(--{colour})" />
     {:else if shape === 'dashed'}<path d="M0 6h16" stroke="var(--{colour})" stroke-width="1.500" stroke-dasharray="4 2" />
+    {:else if shape === 'dotted'}<path d="M0 6h16" stroke="var(--{colour})" stroke-width="1.500" stroke-dasharray="1.5 3" />
     {:else if shape === 'dot'}<circle cx="4" cy="6" r="2" fill="var(--{colour})" /><circle cx="12" cy="6" r="4" fill="var(--{colour})" />
     {:else if shape === 'hatch'}<path d="M1 10l4-8M6 10l4-8M11 10l4-8" stroke="var(--{colour})" />
     {:else}<rect x="3.500" y="1.500" width="9" height="9" rx="2.500" stroke="var(--{colour})" fill={shape === 'bar' ? `var(--${colour})` : 'none'} />{/if}
