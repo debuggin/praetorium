@@ -213,6 +213,7 @@
     font-weight: 300;
   }
   h2 {
+    flex: none;
     padding: 12px 12px 4px;
     color: var(--ink-3);
     font-size: 12.5px;

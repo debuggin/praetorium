@@ -30,7 +30,9 @@ for (const phone of [false, true]) {
     await page.locator('dialog input').fill('ticket')
     await page.locator('dialog .row').filter({ hasText: 'p-5tb8e' }).waitFor()
     await page.locator('dialog .row').filter({ hasText: 't-x2k9d' }).waitFor()
-    await page.locator('dialog h2').filter({ hasText: 'harbour' }).waitFor({ timeout: 3000 })
+    const heading = page.locator('dialog h2').filter({ hasText: 'harbour' })
+    await heading.waitFor({ timeout: 3000 })
+    assert.ok(await heading.evaluate((h) => h.scrollHeight <= h.clientHeight), 'the whole project name fits above the list')
     assert.equal(await page.locator('dialog .row').getByText('harbour', { exact: true }).count(), 0)
   })
 
