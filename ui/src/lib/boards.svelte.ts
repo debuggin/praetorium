@@ -15,11 +15,10 @@ export const fresh = (name: string): Board => ({
 
 class Boards {
   all = $state.raw<Board[]>([])
-  shape = $state<Shape>('wide')
+  shape: Shape = $state('wide')
   draft = $state.raw<Board | null>(null)
   original: Board | null = null
   warning = $state('')
-  cards = $derived(this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
 
   arrange() {
     if (!this.current) return
@@ -64,6 +63,7 @@ class Boards {
   saving = $state(false)
   id = $derived(route.view.startsWith('board/') ? route.view.slice(6) : '')
   current = $derived(this.all.find((b) => b.id === this.id))
+  cards = $derived(this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
   #read = 0
 
   async read() {

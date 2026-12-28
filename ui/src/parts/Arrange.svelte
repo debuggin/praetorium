@@ -1,7 +1,7 @@
 <script lang="ts">
   import { boards, local } from '../lib/boards.svelte.ts'
   import { titles } from '../lib/grid.ts'
-  let tray: HTMLDivElement
+  let tray = $state<HTMLDivElement>()
   const available = $derived([...Object.keys(titles), ...(boards.draft?.shelf ?? [])]
     .filter((source) => !boards.cards.some((card) => card.source === source)))
 </script>
@@ -11,7 +11,7 @@
   <button class="pill" popovertarget="tray">Add card</button>
   <div class="menu card" id="tray" popover bind:this={tray}>
     {#each available as source (source)}
-      <button class="row" onclick={() => { boards.add(source); tray.hidePopover() }}>{titles[source] ?? source}</button>
+      <button class="row" onclick={() => { boards.add(source); tray?.hidePopover() }}>{titles[source] ?? source}</button>
     {:else}<p class="quiet">Every card is on the board. Pin more from a list or a detail.</p>{/each}
   </div>
   <button class="pill" disabled={boards.saving} onclick={() => boards.cancel()}>Cancel</button>

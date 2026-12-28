@@ -8,7 +8,7 @@
   import Queue from '../cards/Queue.svelte'
   import Utilisation from '../cards/Utilisation.svelte'
   import Waiting from '../cards/Waiting.svelte'
-  const kinds: Record<string, typeof Crew> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
+  const kinds: Partial<Record<string, typeof Crew>> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
   let width = $state(0)
   let height = $state(0)
   const fixed = $derived(!!(boards.draft ?? boards.current)?.cards)
