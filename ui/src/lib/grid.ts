@@ -3,6 +3,9 @@ import type { Card } from './boards.svelte.ts'
 export const titles: Record<string, string> = {
   waiting: 'Waiting for you', crew: 'Agents', queue: 'Next', day: 'Today', load: 'Utilisation',
 }
+/** The cards by the names they have in an address of their own, as in `#/card/agents`. These never change. */
+export const alone: Record<string, string> = { waiting: 'waiting', agents: 'crew', next: 'queue', today: 'day', utilisation: 'load' }
+
 export function shape(width: number, height: number) {
   return width <= 680 ? 'narrow' : width >= 2 * height ? 'wide' : width >= height ? 'across' : 'tall'
 }

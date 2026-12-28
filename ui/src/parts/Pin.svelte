@@ -10,7 +10,7 @@
   }
 </script>
 
-{#if local && !route.view.startsWith('board')}
+{#if local && !route.view.startsWith('board') && !boards.bare}
   <button class="pin" type="button" aria-label="Pin to a board" data-tip="Pin to a board" onclick={pin}><Icon name="pin" size={16} /></button>
 {/if}
 

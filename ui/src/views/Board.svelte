@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
-  import { shape } from '../lib/grid.ts'
+  import { alone, shape, titles } from '../lib/grid.ts'
   import Handles from '../parts/Handles.svelte'
   import { boards, outlined, rememberScreen, type Card } from '../lib/boards.svelte.ts'
   import { followLoad } from '../lib/usage.svelte.ts'
@@ -19,7 +19,7 @@
   let height = $state(0)
   const area = (card: Card) => `${card.y + 1} / ${card.x + 1} / span ${card.h} / span ${card.w}`
   const landing = $derived(boards.grip?.now.find((card) => card.source === boards.grip!.source))
-  const fixed = $derived(!!(boards.draft ?? boards.current)?.cards)
+  const fixed = $derived(boards.alone !== null || !!(boards.draft ?? boards.current)?.cards)
   const screen = $derived(outlined ? null : boards.draft?.screen)
   $effect(() => {
     if (screen || !width || !height) return
@@ -41,10 +41,15 @@
     <p role="alert">{boards.error}</p>
   {:else if boards.id && !boards.current}
     <p>{boards.ready ? 'This board no longer exists. Choose another in Boards.' : 'Opening board'}</p>
+  {:else if boards.alone === ''}
+    <div class="none">
+      <p>There is no card of this name.</p>
+      {#each Object.entries(alone) as [name, source] (name)}<a class="row" href="#/card/{name}">{titles[source]}</a>{/each}
+    </div>
   {:else if screen}
     <Outline {screen} />
   {:else}
-    <div class={['cards', { fixed }]} style:--grow={boards.grow} bind:clientWidth={width} bind:clientHeight={height}>
+    <div class={['cards', { fixed, alone: boards.alone }]} style:--grow={boards.grow} bind:clientWidth={width} bind:clientHeight={height}>
       {#each boards.cards as card (card.source)}
         {const Kind = $derived(kinds[card.source])}
         {const held = $derived(boards.grip?.source === card.source ? boards.grip.box : null)}
@@ -109,6 +114,8 @@
     padding: 12px 16px;
     pointer-events: none;
   }
+  .none { padding: 20px }
+  .none .row { display: flex; align-items: center; min-height: 44px; padding: 0 12px }
   .empty { grid-area: 1 / 1 / -1 / -1; place-self: center }
   .tile, .sheet, .body {
     display: grid;
@@ -159,8 +166,8 @@
     }
   }
   @container room (max-width: 680px) {
+    .cards:not(.alone) { min-height: 1250px }
     .cards {
-      min-height: 1250px;
       grid-template:
         "waiting" 1fr
         "crew"    1.5fr

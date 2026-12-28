@@ -3,6 +3,7 @@
   import Arrange from './parts/Arrange.svelte'
   import PinTo from './parts/PinTo.svelte'
   import Boards from './parts/Boards.svelte'
+  import { titles } from './lib/grid.ts'
   import { data } from './lib/data.svelte.ts'
   import { follow, route, to } from './lib/route.svelte.ts'
   import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
@@ -48,8 +49,13 @@
     { key: 'usage', name: 'Usage', view: Usage },
     { key: 'board', name: 'Boards', view: Board },
   ]
-  const board = $derived(route.view === 'board' || !!boards.id)
-  const now = $derived(board ? { key: route.view, name: boards.current?.name ?? 'Boards', view: Board } : views.find((view) => view.key === route.view) ?? views[0])
+  const board = $derived(route.view === 'board' || !!boards.id || boards.bare)
+  const now = $derived(board ? { key: route.view, name: boards.alone ? titles[boards.alone] : (boards.current?.name ?? 'Boards'), view: Board } : views.find((view) => view.key === route.view) ?? views[0])
+  /** A link in a widget can lead to another view, and a widget has no button to go back. So the way back stands there. */
+  let widget = $state.raw<{ name: string; hash: string } | null>(null)
+  $effect(() => {
+    if (boards.bare) widget = { name: now.name, hash: to(route.view) }
+  })
   let searching = $state(false)
   $effect(() => {
     document.title = `${now.name}, Officina`
@@ -106,6 +112,10 @@
 
 <svelte:window onkeydown={key} onclick={(event) => { inMain(event); follow(event) }} onkeydowncapture={byKeys} onpointerdowncapture={(event) => (byHand(), press(event))} onpointerupcapture={release} onpointercancelcapture={release} onmousedowncapture={down} onclickcapture={letGo} />
 
+{#snippet home()}
+  {#if widget}<a class="pill home" href={widget.hash}><Icon name="start" size={16} /><span class="cut">Back to {widget.name}</span></a>{/if}
+{/snippet}
+
 {#snippet note()}
   {#if boards.pinned}
     <p class="note" role="status"><Icon name="pin" /><span class="cut">Pinned to {boards.pinned}</span></p>
@@ -137,7 +147,7 @@
   {/if}
 {/snippet}
 
-<div class={['shell', { phone: phone.current, screen: board }]}>
+<div class={['shell', { phone: phone.current && !boards.bare, screen: board, bare: boards.bare }]}>
   {#if !phone.current && !board}
     <nav aria-label="Views">
       <a class="way brand" href="#/start" data-tip="Officina"><Mark name="officina" size={26} /></a>
@@ -158,9 +168,12 @@
     </nav>
   {/if}
   <div class="main">
-    {#if board}
+    {#if boards.bare}
+      {#if copied.text || copied.wrong || data.gone}<div class="said">{@render note()}</div>{/if}
+    {:else if board}
       <div class="line" inert={outlined}>
         {#if !phone.current}<a class="way" href="#/start" aria-label="Start"><Mark name="officina" size={26} /></a>{/if}
+        {@render home()}
         <Path view={now.name} />
         {#if !phone.current}{@render note()}{/if}
         <span class="push"></span>
@@ -170,6 +183,7 @@
       {#if phone.current}{@render note()}{/if}
     {:else if phone.current}
       <div class="line">
+        {@render home()}
         <Path view={now.name} />
         <span class="push"></span>
         {#if besides()}<button class="tool" popovertarget="side" aria-label="Parts of {now.name}"><Icon name="side" size={20} /></button>{/if}
@@ -184,6 +198,7 @@
         <Loom />
       </header>
       <div class="line">
+        {@render home()}
         <Path view={now.name} />
         {@render note()}
       </div>
@@ -193,7 +208,7 @@
       {#if route.way.length && !below}<Panel />{/if}
     </main>
   </div>
-  {#if phone.current}<Bar {views} now={board ? 'board' : now.key} {running}><Network /><Light /></Bar>{/if}
+  {#if phone.current && !boards.bare}<Bar {views} now={board ? 'board' : now.key} {running}><Network /><Light /></Bar>{/if}
 </div>
 <Tip />
 {#if boards.pin}<PinTo />{/if}
@@ -358,6 +373,12 @@
   .screen:not(.phone) :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
   .screen .line { flex: none }
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
+  .home { flex: none; max-width: 50%; height: 32px }
+  @media (pointer: coarse) { .home { height: 44px } }
+  .bare .main { position: relative; padding: 0; gap: 0 }
+  /* Only for the moment in which there is something to say. */
+  .bare .said { position: absolute; z-index: 4; inset: auto 12px 12px; padding: 0; border: 0; background: none }
+  .bare .said .note { width: fit-content; max-width: 100%; margin: 0; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-in); background: var(--raised) }
   /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */
   .phone {
     --page-left: 8px;

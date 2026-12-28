@@ -1,4 +1,4 @@
-import { add, land, onward, preset, same, shape, titles, unitOf, type Held, type Shape, type Unit } from './grid.ts'
+import { add, alone, land, onward, preset, same, shape, titles, unitOf, type Held, type Shape, type Unit } from './grid.ts'
 import { glide, type Box } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
 import type { Screen } from './screens.ts'
@@ -193,9 +193,13 @@ class Boards {
   ready = $state(false)
   error = $state('')
   saving = $state(false)
-  id = $derived(route.view.startsWith('board/') ? route.view.slice(6) : '')
+  id = $derived(/^(?:board|widget)\/(.*)/.exec(route.view)?.[1] ?? '')
   current = $derived(this.all.find((b) => b.id === this.id))
-  cards = $derived(this.grip?.now ?? this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
+  /** The card that an address asks for by itself; empty when there is none of that name. */
+  alone = $derived(route.view.startsWith('card/') ? (alone[route.view.slice(5)] ?? '') : null)
+  /** Whether nothing of officina stands around the board, or the card: so it fills a widget. */
+  bare = $derived(this.alone !== null || route.view === 'widget' || route.view.startsWith('widget/'))
+  cards = $derived(this.alone !== null ? (this.alone ? [{ source: this.alone, x: 0, y: 0, w: 12, h: 12 }] : []) : this.grip?.now ?? this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
   #read = 0
 
   async read() {
@@ -236,7 +240,7 @@ if (outlined) Object.assign(window, { officina: boards })
 const group = 'officina.main.' + (new URLSearchParams(location.search).get('private') === '1' ? 'private' : 'ordinary')
 const channel = new BroadcastChannel(group)
 const own = crypto.getRandomValues(new Uint32Array(2)).join('-')
-const onBoard = () => route.view === 'board' || !!boards.id
+const onBoard = () => route.view === 'board' || !!boards.id || boards.bare
 export function followWindows() {
   const focus = () => {
     if (!onBoard()) visits.setItem(group, own)
