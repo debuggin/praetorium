@@ -81,6 +81,10 @@ fn another_device_needs_the_key_for_everything() {
         "/api/tasks",
         "/api/news",
         "/api/spoken/names",
+        "/api/agents",
+        "/api/used",
+        "/api/load",
+        "/api/allowances",
         "/api/network",
         "/nothing",
     ];
