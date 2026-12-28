@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import type { Page } from 'playwright-core'
+import { officina, type Officina } from './officina.ts'
+
+let site: Officina
+before(async () => (site = await officina()))
+after(() => site?.stop())
+
+async function shown(page: Page) {
+  await page.goto(site.url + '#/board')
+  await page.locator('.waiting .blocked').waitFor()
+  await page.locator('.load .top').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+}
+
+test('the board answers from the harbour records, including the difference between a question and a last line', async () => {
+  const page = await site.browser.newPage({ viewport: { width: 2560, height: 720 }, reducedMotion: 'reduce', timezoneId: 'UTC' })
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+  try {
+    await shown(page)
+    assert.deepEqual(await page.locator('.waiting .words').allTextContents(), ['Should the group discount apply to the return crossing too?'])
+    assert.match(await page.locator('.waiting .by').innerText(), /Fares for groups · 8 min ago/)
+    assert.equal(await page.locator('.waiting .blocked').getAttribute('data-in'), 'task:p-5tb8e')
+    const crew = await page.locator('.crew').innerText()
+    assert.match(crew, /25 min\s+cargo build --release/)
+    assert.match(crew, /Ended its turn · The pier is painted\./)
+    assert.match(crew, /Ended its turn · Sunday is missing\./)
+    assert.equal(crew.match(/Waits for you/g)?.length, 1)
+    assert.deepEqual(await page.locator('.queue a').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-in'))), [
+      'task:p-b0ard', 'task:p-s1gns', 'task:p-be115', 'task:p-gu11s', 'task:p-8wq2r', 'task:p-fa4es',
+    ])
+    assert.match(await page.locator('.queue .claimed').first().innerText(), /Agent ended/)
+    assert.match(await page.locator('.queue .claimed').last().innerText(), /Fares for groups · waits for you/)
+    const finished = await page.evaluate(async () => {
+      const { items } = await (await fetch('/api/tasks')).json()
+      const midnight = new Date().setHours(0, 0, 0, 0)
+      return items.filter((item: { state: string; states: [number, string][] }) =>
+        ['completed', 'closed'].includes(item.state) && item.states.at(-1)![0] >= midnight).length
+    })
+    assert.deepEqual(await page.locator('.day .number').allTextContents(), [String(finished), '0'])
+    assert.equal(await page.locator('.day .task').count(), finished)
+    const load = await page.evaluate(async () => (await fetch('/api/load')).json())
+    const { cpu, memory, disks, gpu } = load.whole
+    assert.deepEqual(await page.locator('.reading span').allTextContents(),
+      [cpu, 100 * memory[0] / memory[1], disks[0].busy, gpu.busy].map((n) => Math.round(n) + '%'))
+    assert.equal(await page.locator('.hour svg[role=img] circle:not([opacity])').count(), 4)
+    assert.equal(await page.locator('.load .top').getAttribute('data-in'), 'agent:' + load.agents[0].agent)
+    assert.match(await page.locator('.load .top').innerText(), /32% · rustc/)
+    assert.ok(!asked.includes('/api/allowances') && !asked.includes('/api/used'))
+    await page.locator('.waiting .question').focus()
+    await page.keyboard.press('Enter')
+    await page.locator('.panel .inner').waitFor()
+    await page.keyboard.press('Escape')
+    await page.waitForURL(site.url + '#/board')
+  } finally {
+    await page.close()
+  }
+})
+
+for (const theme of ['dark', 'light'] as const)
+  test(`the harbour fits both screens at 100% and 125%, ${theme}, and opens in place by touch`, async () => {
+    const page = await site.browser.newPage({ hasTouch: true, colorScheme: theme, reducedMotion: 'reduce' })
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    try {
+      await shown(page)
+      for (const [width, height] of [[2560, 720], [2048, 576], [1080, 1920], [864, 1536]]) {
+        await page.setViewportSize({ width, height })
+        const result = await page.evaluate(async () => {
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+          const root = document.documentElement
+          const cards = [...document.querySelectorAll('.stand')]
+          const overflow = cards.filter((card) => {
+            const content = card.querySelector('.content')!
+            const box = card.getBoundingClientRect()
+            return box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight ||
+              content.scrollWidth > content.clientWidth || content.scrollHeight > content.clientHeight
+          }).map((card) => card.querySelector('h2')?.textContent)
+          const misses = [...document.querySelectorAll('.cards .hold')].filter((hold) =>
+            ['a.row', '.copy'].some((selector) => {
+              const box = hold.querySelector(selector)?.getBoundingClientRect()
+              return !box || box.width < 44 || box.height < 44
+            })).length
+          return { width: root.scrollWidth, height: root.scrollHeight, theme: root.dataset.theme, cards: cards.length, overflow, misses }
+        })
+        assert.deepEqual(result, { width, height, theme, cards: 5, overflow: [], misses: 0 })
+      }
+      await page.locator('.waiting .blocked').tap()
+      await page.waitForURL(/way=task:p-5tb8e/)
+      await page.getByRole('button', { name: 'One step out', exact: true }).tap()
+      await page.waitForURL(site.url + '#/board')
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  })
