@@ -243,3 +243,47 @@ for (const touch of [true, false]) {
     }
   })
 }
+
+test('a board of references reads the task, epic, agent, search, graph and chart it was given', async () => {
+  const page = await site.browser.newPage({ viewport: { width: 2560, height: 720 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(6000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const save = await page.request.post(site.url + 'api/boards/change', { data: { board: { id: 'a3', name: 'Office', cards: [] } } })
+  assert.ok(save.ok())
+  async function pin(which: Locator) {
+    await which.click()
+    await page.getByRole('button', { name: 'Office', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Pin to a board' }).waitFor({ state: 'hidden' })
+  }
+  try {
+    for (const id of ['p-5tb8e', 'p-0ff1c']) {
+      await page.goto(site.url + '#/tasks?project=all&way=task:' + id)
+      await pin(page.locator('.panel .tools .pin'))
+    }
+    await page.goto(site.url + '#/agents')
+    const agent = page.locator('.hold').filter({ hasText: 'Fares for groups' }).first()
+    await agent.hover()
+    await pin(agent.locator('.pin'))
+    await page.keyboard.press('Control+k')
+    await page.getByLabel('Search tasks, memories, agents and calls').fill('ticket')
+    await pin(page.locator('.ask .pin'))
+    await page.keyboard.press('Escape')
+    await page.goto(site.url + '#/objects?from=task:p-5tb8e')
+    await pin(page.locator('.facts .pin'))
+    await page.goto(site.url + '#/usage')
+    await pin(page.locator('.stand').filter({ hasText: 'Processors' }).locator('.pin'))
+    await page.goto(site.url + '#/board/a3')
+    const card = (name: string) => page.locator('.tile').filter({ has: page.getByRole('heading', { name, exact: true }) })
+    await card('Task').getByText('Sell a ticket in one step').waitFor()
+    await card('Epic progress').getByText(/of [1-9].*finished/).waitFor()
+    await card('Agent').getByText('Fares for groups').first().waitFor()
+    await card('Search').locator('.hold').first().waitFor()
+    await card('Around task:p-5tb8e').locator('.graph').waitFor()
+    await card('Processors').locator('.number').waitFor()
+    assert.equal(await page.locator('.tile').count(), 6)
+    assert.deepEqual(errors, [])
+  } finally {
+    await page.close()
+  }
+})
