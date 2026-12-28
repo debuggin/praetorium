@@ -17,6 +17,9 @@ const WINDOWS: &str = include_str!("programs/windows.ps1");
 /// The folder on a Mac in which the script answers, as deploy/run.sh mounts it.
 const FOLDER: &str = "/programs";
 
+/// Where WSL keeps the sockets over which it starts a program of Windows.
+const SOCKETS: &str = "/run/WSL";
+
 /// While somebody looks, it is asked again after so long: the curve of the last hour has one point for that time. That an
 /// agent has begun shows in the records, and then it is asked at once.
 const EVERY: Duration = Duration::from_secs(15);
@@ -107,12 +110,14 @@ impl Beyond {
         let is_here = came.is_some();
         self.has_answered |= is_here;
         if let Some(answer) = came {
+            // The page has the first line; what stands below it is for the log.
+            let short = answer.as_ref().err().and_then(|why| why.lines().next()).map(str::to_string);
             if let Err(why) = &answer
-                && self.seen.as_ref().err() != Some(why)
+                && self.seen.as_ref().err() != short.as_ref()
             {
                 println!("{why}");
             }
-            self.seen = answer.map(Arc::new);
+            self.seen = answer.map(Arc::new).map_err(|_| short.unwrap_or_default());
         }
         // Whoever is still being asked holds the place of the answer too.
         let rests = Arc::strong_count(&self.coming) == 1;
@@ -138,9 +143,8 @@ impl Way {
                     "Which programs run on Windows is not known: its folder System32 is not here. Start the container again with deploy/run.sh.",
                 )?;
                 run(&shell, WINDOWS).map_err(|why| {
-                    format!(
-                        "Which programs run on Windows is not known: {why}. It is tried again by itself; if this stays, start the container again with deploy/run.sh."
-                    )
+                    let (short, whole) = across(&why, Path::new(SOCKETS).read_dir().is_ok_and(|mut all| all.next().is_some()));
+                    format!("Which programs run on Windows is not known: {short}. It is tried again by itself; if this stays, start the container again with deploy/run.sh.{whole}")
                 })?
             }
             Way::Folder(folder) => answered(folder).map_err(|why| {
@@ -151,6 +155,16 @@ impl Way {
             read(&said, looked).map_err(|e| format!("Which programs run is not known: the answer cannot be read, {e}."))?;
         // At least the one that answers runs.
         if seen.programs.is_empty() { Err("Which programs run is not known: the answer names none.".into()) } else { Ok(seen) }
+    }
+}
+
+/// Why Windows was not reached, for the page, and what WSL itself says of it, for the log alone.
+fn across(why: &str, has_socket: bool) -> (&str, String) {
+    // As in "<3>WSL (10 - ) ERROR: UtilBindVsockAnyPort:307: socket failed 1".
+    match why.contains("WSL (") {
+        true if has_socket => ("WSL did not start its PowerShell", format!("\n{why}")),
+        true => ("WSL's connection to it, /run/WSL, is not here", format!("\n{why}")),
+        false => (why, String::new()),
     }
 }
 
@@ -380,6 +394,14 @@ function Get-CimInstance($Query) {
         assert_eq!((ferry.name.as_str(), ferry.parent, ferry.started, ferry.cpu), ("ferry", Some(1), 1_767_225_600, 93_784_000));
         assert_eq!(seen.open, [("open.jsonl".to_string(), 700), ("b.db".to_string(), 700)]);
         assert!(seen.whole.threads > 0 && seen.whole.cpu.is_none());
+    }
+
+    #[test]
+    fn what_wsl_says_stands_in_the_log_alone() {
+        let said = "<3>WSL (10 - ) ERROR: UtilBindVsockAnyPort:307: socket failed 1";
+        assert_eq!(across(said, true), ("WSL did not start its PowerShell", format!("\n{said}")));
+        assert_eq!(across(said, false).0, "WSL's connection to it, /run/WSL, is not here");
+        assert_eq!(across("no list", true), ("no list", String::new()));
     }
 
     #[test]
