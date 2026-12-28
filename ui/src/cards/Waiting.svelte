@@ -84,16 +84,6 @@
   }
   @container card (max-height: 215px) {
     .words { font-size: clamp(20px, 4.5cqi, 28px) }
-    .reply {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-    padding: 8px 0;
-    color: var(--ink-2);
-    border-radius: var(--radius-in);
-  }
-  .reply .cut { color: var(--ink) }
-  .reply .quiet { font-size: max(14px, 0.82em) }
-  .question { gap: 4px; padding-block: 0 4px }
+    .question { gap: 4px; padding-block: 0 4px }
   }
 </style>

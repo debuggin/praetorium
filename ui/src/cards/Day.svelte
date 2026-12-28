@@ -69,7 +69,7 @@
     .day { grid-template-columns: 43% minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px }
     .recent { min-height: 0; overflow: auto; scrollbar-gutter: stable }
     .day { height: 100% }
-    .chart { grid-area: 1 / 2 / 3 / 3; height: max(160px, 100cqh - 58px) }
+    .chart { grid-area: 1 / 2 / 3 / 3; height: max(120px, 100cqh - 58px) }
     .totals { gap: 16px }
     .number { font-size: clamp(36px, 5cqi, 56px) }
   }
