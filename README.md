@@ -66,8 +66,10 @@ It changes neither the records on disk nor who can open the ordinary pages.
 You need Rust 1.95 or newer, Node 22.18 or newer with npm for the pages, and the C compiler that Rust uses on your system.
 Node is needed for building only.
 
-On Windows, build in PowerShell or a command prompt. If `where.exe link.exe` lists Git's `usr\bin\link.exe` first,
-remove that directory from this shell's PATH before building. Rust needs the Microsoft linker.
+On Windows, use the MSVC toolchain of Rust and install **Desktop development with C++** in Visual Studio Build Tools,
+including the MSVC C++ tools and a Windows SDK. Officina uses Rust's own linker, so PowerShell and Git Bash both work.
+If `rust-lld` cannot open `kernel32.lib` or `libcmt.lib`, check that the SDK and MSVC libraries are installed
+and that your shell's `LIB` points to them if set.
 
 ```sh
 git clone https://github.com/debuggin/officina.git && cd officina
