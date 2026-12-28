@@ -30,6 +30,9 @@ mouse, go the same way. The small glyph on every row copies a line such as
 `pensum:harbour/p-5tb8e "Sell a ticket in one step"` that you can paste to an agent, and the search box finds the thing
 again from such a line, or from an id in the middle of a sentence.
 
+Every page shows the present by itself: a call stands there a moment after it was made, and a list you have your pointer
+in keeps its order until you leave it.
+
 None of it is required: without one of the tools, or without one of the apps, only its own view is empty, and says why.
 
 ## Build and start it

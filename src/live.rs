@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -39,12 +40,38 @@ pub struct Watch {
     system: System,
     /// What the environment of each program said, so that it is read once.
     marks: HashMap<(u32, u64), HashMap<String, String>>,
+    held: Held,
+}
+
+/// Who held which file when it was last asked: the question takes the system long.
+#[derive(Default)]
+struct Held {
+    at: Option<Instant>,
+    asked: HashSet<PathBuf>,
+    by: Vec<(PathBuf, u32)>,
 }
 
 impl Watch {
     pub fn new() -> Result<Self, String> {
         let system = System::new().map_err(|e| format!("the programs that run cannot be listed: {e}"))?;
-        Ok(Self { system, marks: HashMap::new() })
+        Ok(Self { system, marks: HashMap::new(), held: Held::default() })
+    }
+
+    /// Who holds these files open. A file that was not asked about yet is asked about at once, all of them every ten
+    /// seconds; that a program has ended shows without asking.
+    fn holders(&mut self, files: &[PathBuf]) -> Vec<(PathBuf, u32)> {
+        let known = self.held.at.is_some_and(|at| at.elapsed() < Duration::from_secs(10))
+            && files.iter().all(|file| self.held.asked.contains(file));
+        if !known {
+            // Those that were held probably still are: each is asked for by itself, so that the others are one question.
+            let (likely, others): (Vec<PathBuf>, Vec<PathBuf>) =
+                files.iter().cloned().partition(|file| self.held.by.iter().any(|(held, _)| held == file));
+            let mut by = crate::held::holders(&others);
+            by.extend(likely.chunks(1).flat_map(crate::held::holders));
+            self.held = Held { at: Some(Instant::now()), asked: files.iter().cloned().collect(), by };
+        }
+        let runs = |pid: &u32| self.system.process(Pid::from_u32(*pid)).is_some();
+        self.held.by.iter().filter(|(file, pid)| files.contains(file) && runs(pid)).cloned().collect()
     }
 
     pub fn look(&mut self) {
@@ -140,7 +167,7 @@ impl Watch {
                 owner.insert(file, agent);
             }
         }
-        for (file, pid) in crate::held::holders(&files) {
+        for (file, pid) in self.holders(&files) {
             let Some(agent) = owner.get(&file) else { continue };
             let (state, why) = match agent.turn.as_deref() {
                 Some("open") => (State::Running, "Its program holds the conversation open, and a turn is not over"),
