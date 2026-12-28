@@ -9,7 +9,7 @@
   import type { Snippet } from 'svelte'
   import { into } from '../lib/route.svelte.ts'
   import Hold from './Hold.svelte'
-  let { thing, line, pick, on = false, part, hot = false, tone, lead, name, note, columns }: {
+  let { thing, line, pick, on = false, part, hot = false, tone, lead, name, note, columns, under }: {
     /** What it opens, and how that is written for an agent. */
     thing?: string
     line?: () => string
@@ -24,6 +24,8 @@
     name: string
     note?: string
     columns: Column[]
+    /** A part of the row of this name. */
+    under?: string
   } = $props()
   const width = $derived(Math.max(0, Math.min(1, part ?? 0)))
 </script>
@@ -40,7 +42,7 @@
 {:else if pick}
   <button class="row share" aria-pressed={on} aria-current={on || undefined} onclick={pick} style:--c={columns.length} data-move="share {name}">{@render inside()}</button>
 {:else}
-  <div class="row share" style:--c={columns.length} data-move="share {name}">{@render inside()}</div>
+  <div class={['row share', under && 'under small quiet']} style:--c={columns.length} data-move={under ? `under ${under} ${name}` : `share ${name}`}>{@render inside()}</div>
 {/if}
 
 <style>
@@ -61,6 +63,9 @@
   }
   div.share:hover {
     background: none;
+  }
+  .under {
+    padding: 3px 38px 3px 30px;
   }
   .lead {
     display: grid;

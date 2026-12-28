@@ -46,6 +46,10 @@ export const chosen = {
   get day() {
     return Number(route.ask('day')) || 0
   },
+  time(days: number[]) {
+    const at = days.indexOf(this.day)
+    return at >= 0 ? { since: days[at], until: days[at + 1] } : { since: days.at(-this.range) }
+  },
   get filters() {
     return (['account', 'model', 'project'] as const).map((name) => ({ name, value: route.ask(name) })).filter(({ value }) => value)
   },
@@ -77,11 +81,9 @@ export function follow() {
   })
   const today = $derived(startOf(clock.now, 'day'))
   const query = $derived.by(() => {
-    const { day, range, filters } = chosen
+    const { range, filters } = chosen
     const days = lastDays(today, Math.max(DAYS, range))
-    const at = days.indexOf(day)
-    const time = at >= 0 ? { since: day, until: days[at + 1] } : { since: days.at(-range) }
-    return JSON.stringify({ days: days.join(), ...time, ...Object.fromEntries(filters.map(({ name, value }) => [name, value])) })
+    return JSON.stringify({ days: days.join(), ...chosen.time(days), ...Object.fromEntries(filters.map(({ name, value }) => [name, value])) })
   })
   $effect(() => {
     if (!turn) return
