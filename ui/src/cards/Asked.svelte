@@ -1,23 +1,28 @@
 <script lang="ts">
   import { data, get } from '../lib/data.svelte.ts'
   import { to } from '../lib/route.svelte.ts'
+  import type { Way } from '../lib/ways.ts'
   import { many } from '../lib/words.ts'
   import Flow from '../parts/Flow.svelte'
+  import FlowNarrow from '../parts/FlowNarrow.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Card from './Card.svelte'
   let { hours = 24, least = $bindable(0) }: { hours?: number; /** The height that the card needs to show all of it. */ least?: number } = $props()
   /** Beyond this the picture scrolls in its card. */
   const MOST = 460
-  type Way = { app: string; account: string | null; model: string | null; tool: string; count: number; fresh: number }
+  /** Below this, as on a phone, the boxes would leave the bands no room. There the page scrolls and not the card. */
+  const NARROW = 600
   let found = $state.raw<{ since: number; ways: Way[] } | null>(null)
   let height = $state(236)
+  let width = $state(900)
+  const narrow = $derived(width < NARROW)
   let flow = $state(0)
   let fill = $state<HTMLElement>()
   // What stands around the picture is always as high as it is now.
   $effect(() => {
     void height
     const [card, content] = [fill?.closest('section'), fill?.parentElement]
-    if (flow && card && content) least = Math.min(MOST, flow) + 8 + card.offsetHeight - content.clientHeight
+    if (flow && card && content) least = (narrow ? flow : Math.min(MOST, flow)) + 8 + card.offsetHeight - content.clientHeight
   })
   $effect(() => {
     void data.calls
@@ -28,8 +33,9 @@
 </script>
 
 <Card title="Who asked what, the last {hours} hours" link={{ name: many(calls, 'call'), href: to('history', { since: String(found?.since ?? '') }) }}>
-  <div class="fill" bind:this={fill} bind:clientHeight={height}>
-    {#if found?.ways.length}<Flow ways={found.ways} since={found.since} height={Math.max(190, height - 8)} bind:least={flow} />
+  <div class={['fill', { narrow }]} bind:this={fill} bind:clientHeight={height} bind:clientWidth={width}>
+    {#if found?.ways.length && narrow}<FlowNarrow ways={found.ways} since={found.since} bind:least={flow} />
+    {:else if found?.ways.length}<Flow ways={found.ways} since={found.since} height={Math.max(190, height - 8)} bind:least={flow} />
     {:else}<Nothing kind={found ? 'empty' : 'loading'} says={found ? 'No agent has asked pensum, tabula or forma in this time.' : 'Counting the calls'} />{/if}
   </div>
 </Card>
@@ -37,5 +43,8 @@
 <style>
   .fill {
     height: 100%;
+  }
+  .narrow {
+    height: auto;
   }
 </style>
