@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The kinds of things alone, and how many links there are between them.
+  // The kinds of things alone, and how many links there are between them: one below the other on the one line, with every
+  // word in free room to its right.
   import { data, get } from '../lib/data.svelte.ts'
   import { count } from '../lib/words.ts'
   type Counts = { agents: number; calls: number; callers: number; started: number; starters: number }
@@ -10,44 +11,43 @@
   })
   const sum = (all: Iterable<{ length: number }>) => [...all].reduce((sum, one) => sum + one.length, 0)
   const epics = $derived(data.tasks.filter((item) => item.kind === 'epic').length)
-  const links = $derived({
-    held: data.tasks.filter((item) => item.place && item.kind !== 'epic').length,
-    needs: sum(data.tasks.map((item) => item.needs)),
-    rests: sum(data.tasks.map((item) => item.memories)),
-    claimed: data.tasks.filter((item) => item.state === 'claimed').length,
-    linked: sum(Object.values(data.links)),
-  })
-  const boxes = $derived([
-    ['project', 8, 8, data.projects.length], ['epic', 116, 8, epics], ['item', 116, 92, data.tasks.length - epics],
-    ['memory', 8, 92, data.memories.length], ['agent', 116, 176, counts?.agents ?? 0], ['call', 8, 176, counts?.calls ?? 0],
-  ] as const)
+  /** Each kind with its links to others of its own kind, and the link that leads to the kind below it. */
+  const rows = $derived([
+    { name: 'project', n: data.projects.length, own: '', next: 'holds epics' },
+    { name: 'epic', n: epics, own: '', next: `holds ${count(data.tasks.filter((item) => item.place && item.kind !== 'epic').length)}` },
+    { name: 'item', n: data.tasks.length - epics, own: `depends on ${count(sum(data.tasks.map((item) => item.needs)))}`, next: `rests on ${count(sum(data.tasks.map((item) => item.memories)))}` },
+    { name: 'memory', n: data.memories.length, own: `linked ${count(sum(Object.values(data.links)))}`, next: '' },
+    { name: 'agent', n: counts?.agents ?? 0, own: `started ${count(counts?.started ?? 0)}`, next: `made ${count(counts?.calls ?? 0)}` },
+    { name: 'call', n: counts?.calls ?? 0, own: '', next: '' },
+  ])
+  const [H, STEP, L, W] = [28, 54, 14, 104]
 </script>
 
-<svg width="206" height="250" role="img" aria-label="Kinds of things and the links between them">
+<svg width="232" height={5 * STEP + H + 2} role="img" aria-label="Kinds of things and the links between them">
   <g stroke="var(--line-strong)" stroke-width="1.500" fill="none">
-    <path d="M94 26H116M160 44V92M94 110H116M160 128V176M94 194H116" /><path d="M202 100c14-22 -14-22 -14-8M202 184c14-22 -14-22 -14-8M20 92c-8-26 24-26 16 0" transform="translate(-6 0)" />
+    {#each rows as { own, next }, n (n)}
+      {#if next}<path d="M{L + 18} {n * STEP + H + 1}V{(n + 1) * STEP + 1}" />{/if}
+      {#if own}<path d="M{L + W} {n * STEP + 9}c14 -3 14 15 0 12" />{/if}
+    {/each}
+    <!-- From the item past the memories to the agent that has claimed it. -->
+    <path d="M{L} {2 * STEP + 15}H8a6 6 0 0 0-6 6V{4 * STEP + 9}a6 6 0 0 0 6 6H{L}" />
   </g>
-  {#each boxes as [name, x, y, n] (name)}
-    <g transform="translate({x} {y})"><rect width="86" height="36" rx="9" fill="var(--card)" stroke="var(--line-strong)" /><text x="10" y="15">{name}</text><text x="10" y="30" class="n">{count(n)}</text></g>
+  {#each rows as { name, n, own, next }, k (name)}
+    <rect x={L} y={k * STEP + 1} width={W} height={H} rx="8" fill="var(--card)" stroke="var(--line-strong)" />
+    <text x={L + 10} y={k * STEP + 19}>{name}</text><text x={L + W - 10} y={k * STEP + 19} text-anchor="end" class="n">{count(n)}</text>
+    {#if own}<text x={L + W + 18} y={k * STEP + 19}>{own}</text>{/if}
+    {#if next}<text x={L + 27} y={k * STEP + H + 18}>{next}</text>{/if}
   {/each}
-  <g class="on">
-    <text x="156" y="62" text-anchor="end">holds {count(links.held)}</text>
-    <text x="156" y="146" text-anchor="end">claimed by {count(links.claimed)}</text>
-    <text x="8" y="142">rests on {count(links.rests)}</text>
-    <text x="34" y="78">linked {count(links.linked)}</text>
-    <text x="206" y="75" text-anchor="end">needs {count(links.needs)}</text>
-    <text x="206" y="159" text-anchor="end">started {count(counts?.started ?? 0)}</text>
-    <text x="8" y="230">made by {count(counts?.callers ?? 0)} of the agents</text>
-  </g>
+  <text x={L + 1} y={3 * STEP + H + 18}>claimed by {count(data.tasks.filter((item) => item.state === 'claimed').length)}</text>
 </svg>
 
 <style>
   svg {
-    margin: 14px 0 0 2px;
+    margin: 12px 0 0;
   }
   .n {
     fill: var(--ink);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
   }
 </style>

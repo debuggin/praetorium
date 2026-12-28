@@ -1,11 +1,12 @@
 <script lang="ts">
   import { reach } from '../lib/chain.ts'
-  import { projects, settleProject } from '../lib/chosen.svelte.ts'
+  import { inChosen, projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
   import { keep, route } from '../lib/route.svelte.ts'
   import { count, many, priorities } from '../lib/words.ts'
+  import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
   import { steady } from '../lib/steady.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
@@ -22,7 +23,7 @@
   let q = $state(route.ask('q'))
   const as = $derived(route.ask('as') || 'board')
   const words = $derived(route.ask('q').toLowerCase().split(/\s+/).filter(Boolean))
-  const items = $derived(data.tasks.filter((item) => item.project === route.ask('project')))
+  const items = $derived(data.tasks.filter(inChosen))
   const hidden = $derived(route.hides())
   const columnOf = (item: Item) => (finished(item) ? 'completed' : stage(item))
   const fits = (item: Item) =>
@@ -72,7 +73,7 @@
   const groups = $derived.by((): Group[] => {
     const shapes = [{ key: 'board', name: 'Board', on: as === 'board', pick: () => route.set({ as: '' }) }, { key: 'tree', name: 'Tree of epics', on: as === 'tree', pick: () => route.set({ as: 'tree' }) }]
     const kinds = [...Map.groupBy(items, (item) => item.kind)].map(([kind, all]) => ({ key: kind, name: kind, count: all.length, on: route.ask('kind') === kind, pick: () => route.set({ kind: route.ask('kind') === kind ? '' : kind }) }))
-    return [{ parts: shapes }, projects(), { name: 'Kinds', parts: kinds }]
+    return [{ parts: shapes }, { name: 'Kinds', parts: kinds }]
   })
 
   // The tree: epics as they stand in each other, with their work below them when they are open.
@@ -121,6 +122,7 @@
   <Side name="Tasks" {groups} />
   <section class="card bench">
     <header class="bar">
+      <Choice of={projects()} all="all" />
       <span>{data.has.tasks ? many(filtering ? fitting.length : items.length, 'item') : ''}</span>
       <Copy all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that fit the filter' : ' in all'}" />
       {#if data.unread}<span class="small quiet">reading the links of {count(data.unread)} more</span>{/if}

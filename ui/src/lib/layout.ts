@@ -14,7 +14,7 @@ export function lay({ kind, nodes, edges, gap = GAP.x }: Asked): Laid {
   const at = new Map(nodes.map((node, n) => [node.id, n]))
   const pairs = edges.map((edge) => [at.get(edge.from) ?? -1, at.get(edge.to) ?? -1] as const)
   if (kind === 'web') web(nodes, pairs, x, y)
-  else if (kind === 'tree') tree(nodes, pairs, x, y)
+  else if (kind === 'tree') tree(nodes, pairs, x, y, ways)
   else layers(nodes, pairs, x, y, ways, gap)
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
   nodes.forEach((node, n) => {
@@ -245,32 +245,76 @@ function turned(way: Float64Array) {
   return back
 }
 
-/** Links lead from what holds to what it holds. What holds nothing itself stands in a block beside its holder. */
-function tree(nodes: Node[], pairs: (readonly [number, number])[], x: Float64Array, y: Float64Array) {
+/** Links lead from what holds to what it holds. What holds nothing itself stands in a block beside its holder; the blocks
+    of those that hold something stand below in as many columns as make the whole fit a screen best. */
+function tree(nodes: Node[], pairs: (readonly [number, number])[], x: Float64Array, y: Float64Array, ways: (Float64Array | null)[]) {
   const below: number[][] = nodes.map(() => [])
   const held = new Uint8Array(nodes.length)
-  for (const [a, b] of pairs) if (a >= 0 && b >= 0 && a !== b && !held[b]) below[a].push(b), (held[b] = 1)
-  const place = (n: number, left: number, top: number): number => {
+  const edge = new Map<number, number>()
+  pairs.forEach(([a, b], e) => a >= 0 && b >= 0 && a !== b && !held[b] && (below[a].push(b), (held[b] = 1), edge.set(b, e)))
+  /** Over a large part there is room for its name, to be read from far away. */
+  const NAME = 170
+  type Block = { count: number; width: number; height: number; put: (left: number, top: number) => void }
+  const block = (n: number): Block => {
+    const own = nodes[n]
     const leaves = below[n].filter((b) => !below[b].length)
-    const branches = below[n].filter((b) => below[b].length)
-    const inner = left + nodes[n].w + GAP.x
-    let bottom = top
-    if (leaves.length) {
-      const [w, h] = [Math.max(...leaves.map((b) => nodes[b].w)) + 14, Math.max(...leaves.map((b) => nodes[b].h)) + 8]
-      const columns = Math.max(1, Math.min(8, Math.round(Math.sqrt(leaves.length / 2.2))))
-      leaves.forEach((b, k) => ((x[b] = inner + (k % columns) * w), (y[b] = top + Math.floor(k / columns) * h)))
-      bottom += Math.ceil(leaves.length / columns) * h
+    const branches = below[n].filter((b) => below[b].length).map((b) => ({ b, ...block(b) }))
+    const inner = own.w + GAP.x
+    const [w, h] = [Math.max(0, ...leaves.map((b) => nodes[b].w)) + 14, Math.max(0, ...leaves.map((b) => nodes[b].h)) + 8]
+    const across = Math.max(1, Math.min(8, Math.round(Math.sqrt((leaves.length * h * SCREEN) / w))))
+    const leafy = leaves.length ? Math.ceil(leaves.length / across) * h : 0
+    const start = Math.max(own.h + 24, leaves.length ? leafy + 24 : 0)
+    // The branches run down one column after the other, in their order.
+    const fill = (most: number) => {
+      const columns: { width: number; height: number; of: { branch: (typeof branches)[number]; top: number }[] }[] = []
+      for (const branch of branches) {
+        let last = columns.at(-1)
+        if (!last || (last.height && last.height + branch.height > most)) columns.push((last = { width: 0, height: 0, of: [] }))
+        if (branch.count > Math.max(12, nodes.length * 0.025)) last.height += NAME
+        last.of.push({ branch, top: last.height })
+        last.height += branch.height + GAP.part
+        last.width = Math.max(last.width, branch.width)
+      }
+      const width = columns.reduce((sum, column) => sum + column.width + GAP.x, 0)
+      const height = Math.max(0, ...columns.map((column) => column.height))
+      return { columns, width, height, size: Math.max(width + inner, (height + start) * SCREEN) }
     }
-    for (const b of branches) bottom = place(b, inner, bottom + (bottom > top ? 12 : 0))
-    bottom = Math.max(bottom, top + nodes[n].h)
-    x[n] = left
-    y[n] = top
-    return bottom
+    const tall = branches.reduce((sum, { height }) => sum + height + GAP.part, 0)
+    const highest = Math.max(0, ...branches.map(({ height }) => height))
+    const tries = Array.from({ length: Math.min(12, branches.length) }, (_, n) => fill(Math.max(highest, (tall / (n + 1)) * 1.08)))
+    const best = tries.sort((a, b) => a.size - b.size)[0]
+    return {
+      count: branches.reduce((sum, { count }) => sum + count, 1 + leaves.length),
+      width: Math.max(own.w, leaves.length ? inner + Math.min(across, leaves.length) * w : 0, best ? inner + best.width - GAP.x : 0),
+      height: Math.max(own.h, leafy, best ? start + best.height - GAP.part : 0),
+      put(left, top) {
+        ;(x[n] = left), (y[n] = top)
+        leaves.forEach((b, k) => ((x[b] = left + inner + (k % across) * w), (y[b] = top + Math.floor(k / across) * h)))
+        let at = left + inner
+        for (const { width, of } of best?.columns ?? []) {
+          for (const { branch, top: down } of of) {
+            branch.put(at, top + start + down)
+            // Its line goes along under the leaves and comes down before its column.
+            ways[edge.get(branch.b)!] = Float64Array.of(at - GAP.x + 20, top + start - 12)
+          }
+          at += width + GAP.x
+        }
+      },
+    }
   }
-  let top = 0
   const roots = nodes.map((_, n) => n).filter((n) => !held[n])
-  for (const n of roots.filter((n) => below[n].length)) top = place(n, 0, top) + GAP.part
-  roots.filter((n) => !below[n].length).forEach((n, k) => ((x[n] = (k % 6) * (nodes[n].w + 14)), (y[n] = top + Math.floor(k / 6) * (nodes[n].h + 10))))
+  const blocks = roots.filter((n) => below[n].length).map(block)
+  const single = roots.filter((n) => !below[n].length)
+  if (single.length) {
+    const [w, h] = [Math.max(...single.map((n) => nodes[n].w)) + 14, Math.max(...single.map((n) => nodes[n].h)) + 10]
+    const across = Math.max(1, Math.round(Math.sqrt((single.length * h * SCREEN) / w)))
+    blocks.push({
+      count: single.length,
+      width: Math.min(across, single.length) * w, height: Math.ceil(single.length / across) * h,
+      put: (left, top) => single.forEach((n, k) => ((x[n] = left + (k % across) * w), (y[n] = top + Math.floor(k / across) * h))),
+    })
+  }
+  pack(blocks).forEach(([left, top], b) => blocks[b].put(left, top))
 }
 
 /** Things linked without an order: they push each other away, and links pull. Far ones are met by the cells of a grid. */

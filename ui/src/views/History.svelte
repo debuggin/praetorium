@@ -5,6 +5,7 @@
   import { write } from '../lib/reference.ts'
   import { keep, route } from '../lib/route.svelte.ts'
   import { app, count, many, when } from '../lib/words.ts'
+  import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
   import { steady } from '../lib/steady.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
@@ -80,7 +81,7 @@
   }
 
   const pickers: [string, string, (value: string) => string][] = [
-    ['app', 'Any app', app], ['account', 'Any account', (v) => v], ['model', 'Any model', (v) => v], ['project', 'Any project', (v) => v],
+    ['app', 'Any app', app], ['account', 'Any account', (v) => v], ['model', 'Any model', (v) => v],
   ]
   const spans: [string, number][] = [['Last hour', 1], ['24 hours', 24], ['7 days', 168]]
   const facet = (name: string) => page?.facets[name] ?? []
@@ -106,6 +107,7 @@
   <Side name="History" {groups} />
   <section class="card bench">
     <header class="bar">
+      <Choice of={facet('project').map(([key, n]) => ({ key: key ?? '?', n }))} />
       <span class="total">{page ? many(page.total, 'call') : ''}</span>
       <States of={outcomes} />
       <Copy all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />

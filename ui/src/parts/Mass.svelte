@@ -41,6 +41,12 @@
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     return () => themes.disconnect()
   })
+  /** Cut at the end of a word. */
+  function shorter(c: CanvasRenderingContext2D, name: string, room: number) {
+    const words = name.split(' ')
+    while (words.length > 1 && c.measureText(`${words.join(' ')} …`).width > room) words.pop()
+    return `${words.join(' ')} …`
+  }
   $effect(() => {
     void theme
     const c = canvas.getContext('2d')
@@ -64,12 +70,23 @@
       })
       c.globalAlpha = 1
       c.fillStyle = colour('ink-3')
-      c.font = '11px "Hanken Grotesk Variable"'
+      c.font = '11.5px "Hanken Grotesk Variable"'
+      // A name that has no room is not cut to a few letters: how many there are stands there, and the name comes on
+      // the line when one goes over the group.
+      if (over) return
       const room = (lefts[g + 1] ?? width) - lefts[g] - GAP
-      let name = group.name
-      while (name.length > 2 && c.measureText(name).width > room) name = `${name.replace(/…$/, '').slice(0, -1)}…`
-      if (room > 30) c.fillText(name, lefts[g], height - 3)
+      const [number] = group.name.split(' ')
+      if (c.measureText(group.name).width <= room) c.fillText(group.name, lefts[g], height - 3)
+      else if (room > 150) c.fillText(shorter(c, group.name, room), lefts[g], height - 3)
+      else if (c.measureText(number).width <= room + 6) c.fillText(number, lefts[g], height - 3)
     })
+    if (over) {
+      const g = groups.findIndex((group) => group.name === over!.group)
+      if (g < 0) return
+      c.fillStyle = colour('ink')
+      c.font = '11.5px "Hanken Grotesk Variable"'
+      c.fillText(over.group, Math.max(0, Math.min(lefts[g], width - c.measureText(over.group).width)), height - 3)
+    }
   })
   function at(event: MouseEvent) {
     const area = canvas.getBoundingClientRect()
@@ -85,7 +102,7 @@
     if (!over) return tip.gone()
     // Below the whole picture, so that it covers none of the cells one goes over.
     const area = canvas.getBoundingClientRect()
-    tip.show(`${over.cell.title}\n${over.group}`, { x: event.clientX, y: area.top, w: 0, h: area.height })
+    tip.show(over.cell.title, { x: event.clientX, y: area.top, w: 0, h: area.height })
   }
   function open(event: MouseEvent) {
     const hit = at(event)

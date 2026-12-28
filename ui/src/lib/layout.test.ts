@@ -45,3 +45,23 @@ test('parts are put together without covering each other, and in the shape of a 
   )
   assert.ok(Math.max(...places.map(([, y], n) => y + boxes[n].height)) < 4600)
 })
+
+test('a tree with many branches is as wide as a screen, and nothing in it covers anything', () => {
+  // A root with 14 branches, each with 3 of its own and work in them.
+  const nodes = [box('root')]
+  const edges: Edge[] = []
+  const add = (id: string, from: string) => (nodes.push(box(id)), edges.push({ from, to: id }))
+  for (let a = 0; a < 14; a++) {
+    add(`${a}`, 'root')
+    for (let b = 0; b < 3; b++) {
+      add(`${a}.${b}`, `${a}`)
+      for (let c = 0; c < 5 + ((a * b) % 9); c++) add(`${a}.${b}.${c}`, `${a}.${b}`)
+    }
+  }
+  const { x, y, width, height } = lay({ kind: 'tree', nodes, edges })
+  assert.ok(width / height > 0.9 && width / height < 3.5, `${width} by ${height}`)
+  const at = new Map(nodes.map((node, n) => [node.id, n]))
+  for (const { from, to } of edges) assert.ok(x[at.get(from)!] < x[at.get(to)!], `${from} is left of ${to}`)
+  for (let a = 0; a < nodes.length; a++)
+    for (let b = 0; b < a; b++) assert.ok(Math.abs(x[a] - x[b]) >= 100 || Math.abs(y[a] - y[b]) >= 30, `${nodes[a].id} and ${nodes[b].id} stand apart`)
+})

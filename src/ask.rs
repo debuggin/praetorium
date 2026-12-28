@@ -174,7 +174,12 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         })?
         .collect::<Result<Vec<_>>>()
     })?;
-    Ok(json!({"live": live, "ended": ended, "total": total, "homes": homes, "times": times}))
+    let projects = index.read(|c| {
+        let mut all =
+            c.prepare("SELECT project, count(*) FROM agent WHERE project IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 60")?;
+        all.query_map([], |r| Ok(json!({"key": r.get::<_, String>(0)?, "n": r.get::<_, i64>(1)?})))?.collect::<Result<Vec<_>>>()
+    })?;
+    Ok(json!({"live": live, "ended": ended, "total": total, "homes": homes, "projects": projects, "times": times}))
 }
 
 /// How the agents that fit fall on the time in which they began, in at most 120 steps.

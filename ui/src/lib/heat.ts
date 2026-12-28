@@ -11,6 +11,8 @@ const looks: Record<string, Look> = {
   fresh: { shape: 'dot', colour: 'warm', word: 'done today' },
   completed: { shape: 'dot', colour: 'ash', word: 'done' },
   closed: { shape: 'bar', colour: 'ash', word: 'closed' },
+  /** Nothing waits for it and it waits for nothing. */
+  alone: { shape: 'ring', colour: 'ash', word: 'not linked' },
   // agents
   running: { shape: 'live', colour: 'ember', word: 'running' },
   idle: { shape: 'half', colour: 'warm', word: 'idle' },

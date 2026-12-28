@@ -79,13 +79,13 @@
   const lineOf = (thing: string) => lineFor(thing, known)
   const nodes = $derived.by((): Dot[] => {
     void links
-    const things = shown.things.map((thing) => ({ id: thing, w: 220, h: 46, ...about(thing), weight: thing === from ? 9 : 1 }))
-    return [...things, ...shown.rest.map(({ id, left }) => ({ id: `more ${id}`, w: 220, h: 30, title: `${left} more`, state: 'waiting' }))]
+    const things = shown.things.map((thing) => ({ id: thing, w: 280, h: 62, ...about(thing), weight: thing === from ? 9 : 1 }))
+    return [...things, ...shown.rest.map(({ id, left }) => ({ id: `more ${id}`, w: 280, h: 30, title: `${left} more`, state: 'waiting' }))]
   })
   // What holds, comes before or is rested on stands left of what hangs on it.
   const lines = $derived.by((): Line[] => [
-    ...shown.lines.map(({ name, from, to, ends, via }) => ({ from: to, to: from, name: via ? `${name}, from ${via}` : name, dashed: !!via, ends: ends.toReversed().map((n) => (n ? String(n) : '?')) as [string, string] })),
-    ...shown.rest.map(({ id, thing, name, out }) => (out ? { from: `more ${id}`, to: thing, name, dashed: true } : { from: thing, to: `more ${id}`, name, dashed: true })),
+    ...shown.lines.map(({ name, from, to, ends, via }) => ({ from: to, to: from, back: true, name: via ? `${name}, from ${via}` : name, dashed: !!via, ends: ends.toReversed().map((n) => (n ? String(n) : '?')) as [string, string] })),
+    ...shown.rest.map(({ id, thing, name, out }) => (out ? { from: `more ${id}`, to: thing, name, back: true, dashed: true } : { from: thing, to: `more ${id}`, name, back: true, dashed: true })),
   ])
   function pick(id: string, box: Parameters<typeof route.open>[1]) {
     if (!id) return route.back(0)
@@ -99,7 +99,7 @@
   }
   const groups = $derived.by((): Group[] => {
     const start = (thing: string) => () => route.go(to('objects', { from: thing }))
-    const agents = data.live.filter((agent) => agent.state === 'running').slice(0, 9).map((agent) => ({ key: agent.id, name: titleOf(agent), state: agent.state, on: from === `agent:${agent.id}`, pick: start(`agent:${agent.id}`) }))
+    const agents = data.live.filter((agent) => agent.state === 'running').slice(0, 6).map((agent) => ({ key: agent.id, name: titleOf(agent), state: agent.state, on: from === `agent:${agent.id}`, pick: start(`agent:${agent.id}`) }))
     return [{ name: 'Start from a project', parts: data.projects.map((name) => ({ key: name, name, on: from === `project:${name}`, pick: start(`project:${name}`) })) }, { name: 'Or from an agent at work', parts: agents }]
   })
 </script>

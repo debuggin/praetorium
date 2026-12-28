@@ -8,6 +8,7 @@
   import { steady } from '../lib/steady.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
   import AgentRow from '../parts/AgentRow.svelte'
+  import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
   import Icon from '../parts/Icon.svelte'
   import States from '../parts/States.svelte'
@@ -18,15 +19,16 @@
   let ended = $state.raw<Agent[]>([])
   let total = $state(0)
   let times = $state.raw<{ from: number; step: number; counts: [number, string, number][] } | null>(null)
+  let projects = $state.raw<{ key: string; n: number }[]>([])
   /** The filter that the ended ones were asked for with. */
   let of = $state('')
   let q = $state(route.ask('q'))
-  const filter = $derived({ q: route.ask('q'), app: route.ask('app'), account: route.ask('account'), since: route.ask('since'), until: route.ask('until') })
+  const filter = $derived({ q: route.ask('q'), app: route.ask('app'), account: route.ask('account'), project: route.ask('project'), since: route.ask('since'), until: route.ask('until') })
   const key = $derived(JSON.stringify(filter))
   $effect(() => {
     void data.ends
     const stop = new AbortController()
-    get<{ ended: Agent[]; total: number; times: typeof times }>('agents', JSON.parse(key), stop.signal).then((found) => travel(() => ((ended = found.ended), (total = found.total), (of = key), (times = found.times))), () => {})
+    get<{ ended: Agent[]; total: number; times: typeof times; projects: typeof projects }>('agents', JSON.parse(key), stop.signal).then((found) => travel(() => ((ended = found.ended), (total = found.total), (of = key), (times = found.times), (projects = found.projects))), () => {})
     return () => stop.abort()
   })
   async function more() {
@@ -54,6 +56,7 @@
     (!filter.since || (agent.started ?? 0) >= Number(filter.since)) &&
     (!filter.until || (agent.started ?? 0) < Number(filter.until)) &&
     (!filter.app || agent.app === filter.app) &&
+    (!filter.project || agent.project === filter.project) &&
     (!filter.account || agent.account === filter.account) &&
     words.every((word) => `${agent.id} ${agent.name} ${agent.role} ${agent.model} ${agent.prompt}`.toLowerCase().includes(word))
   // Those that live, each below the one that started it. Who has ended is among them only when somebody below still lives.
@@ -87,7 +90,7 @@
     }
     return [{ name: 'Homes', parts }]
   })
-  const filtered = $derived(!!(filter.q || filter.app || filter.since))
+  const filtered = $derived(!!(filter.q || filter.app || filter.project || filter.since))
 </script>
 
 <div class="view">
@@ -98,6 +101,7 @@
   </Side>
   <section class="card bench">
     <header class="bar">
+      <Choice of={projects} />
       <States of={[...['running', 'idle', 'unknown'].filter((state) => state !== 'unknown' || states[state]).map((state) => ({ state, n: states[state] ?? 0 })), { state: 'ended', n: total }]} />
       <Copy all={async () => [...tree.map(({ agent }) => agent), ...(hidden.has('ended') ? [] : await everyone())].map(write.agent)} n={tree.length + (hidden.has('ended') ? 0 : total)} says="agents{filtered ? ' that fit the filter' : ''}" />
       {#if filter.since}<button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>began {when(Number(filter.since))} to {when(Number(filter.until))}<Icon name="close" size={12} /></button>{/if}

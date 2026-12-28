@@ -11,7 +11,7 @@
     weight?: number
     group?: string
   }
-  export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; name?: string; ends?: [string, string] }
+  export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; name?: string; /** Its name is read from `to` to `from`. */ back?: boolean; ends?: [string, string] }
 </script>
 
 <script lang="ts">
@@ -190,7 +190,7 @@
 
   export function fit(moving = true) {
     if (!laid || !size.w) return
-    const k = Math.min(1.15, (size.w - 60) / Math.max(1, laid.width), (size.h - 60) / Math.max(1, laid.height))
+    const k = Math.min(1.15, (size.w - 2 * SIDE - 8) / Math.max(1, laid.width), (size.h - 60) / Math.max(1, laid.height))
     lead({ k, x: (laid.width - size.w / k) / 2, y: (laid.height - size.h / k) / 2 }, moving)
   }
   export function show(id: string, k = Math.max(eye.k, 0.8), moving = true) {
@@ -233,6 +233,9 @@
     return () => (watch.disconnect(), themes.disconnect(), worker.terminate(), places.delete(tell), cancelAnimationFrame(clock))
   })
 
+  const WORDS = 0.62
+  /** Room at the sides of the whole picture, for the titles of what stands at its edge: in layers that is what comes first. */
+  const SIDE = $derived(kind === 'layers' ? 212 : 130)
   let frame = 0
   $effect(() => {
     void [laid, news, size.w, size.h, eye, t, hover, theme, picked, lit, picks.has]
@@ -257,6 +260,24 @@
       cuts.set(key, short)
     }
     return short
+  }
+
+  /** A title on two lines, the second cut when it must be. */
+  function lines2(c: CanvasRenderingContext2D, text: string, width: number): string[] {
+    if (c.measureText(text).width <= width) return [text]
+    let end = 0
+    for (let at = text.indexOf(' '); at > 0 && c.measureText(text.slice(0, at)).width <= width; at = text.indexOf(' ', at + 1)) end = at
+    return end ? [text.slice(0, end), cut(c, text.slice(end + 1), width)] : [cut(c, text, width)]
+  }
+  const wraps = new Map<string, { lines: string[]; width: number }>()
+  function wrapped(c: CanvasRenderingContext2D, text: string, width: number) {
+    const key = `${width}|${text}`
+    if (!wraps.has(key)) {
+      if (wraps.size > 20_000) wraps.clear()
+      const lines = lines2(c, text, width)
+      wraps.set(key, { lines, width: Math.max(...lines.map((line) => c.measureText(line).width)) })
+    }
+    return wraps.get(key)!
   }
 
   function draw() {
@@ -329,8 +350,8 @@
     c.setLineDash([])
     c.globalAlpha = 1
 
-    const words = k > 0.45
-    const far: { node: Dot; n: number; rank: number }[] = []
+    // Below this size a title in its box could not be read.
+    const words = k > WORDS
     c.textBaseline = 'middle'
     drawn.nodes.forEach((node, n) => {
       const [nx, ny] = [x[n], y[n]]
@@ -369,7 +390,6 @@
           c.lineWidth = Math.min(8, 2 / k)
           c.stroke()
         }
-        if (!faint) far.push({ node, n, rank: own ? 1e9 : n === hover ? 1e8 : (shape === 'live' ? 1e6 : 0) + (node.weight ?? 0) })
         return
       }
       c.beginPath()
@@ -385,10 +405,11 @@
         c.fillStyle = colour('ink-3')
         c.fillText(cut(c, node.sub, node.w - 40), nx + 28, ny + 15)
       }
-      c.font = '500 13px "Hanken Grotesk Variable"'
+      c.font = '500 12.5px "Hanken Grotesk Variable"'
       c.fillStyle = colour(shape === 'dot' || shape === 'bar' ? 'ink-2' : 'ink')
-      const inset = node.sub === undefined ? 28 : 11
-      c.fillText(cut(c, node.title, node.w - inset - 10), nx + inset, node.sub === undefined ? ny + node.h / 2 : ny + 33)
+      if (node.sub === undefined) c.fillText(cut(c, node.title, node.w - 38), nx + 28, ny + node.h / 2)
+      else if (node.h < 60) c.fillText(cut(c, node.title, node.w - 21), nx + 11, ny + 33)
+      else wrapped(c, node.title, node.w - 21).lines.forEach((text, n) => c.fillText(text, nx + 11, ny + 32 + n * 16))
     })
     c.globalAlpha = 1
     // The joints where lines meet a node.
@@ -412,9 +433,14 @@
       c.fillStyle = colour('ember')
       c.fill(hot)
     }
-    titles(c, far, colour)
+    if (round || !words) titles(c, colour, x, y)
     c.globalAlpha = 1
     c.textAlign = 'center'
+    if (!names.length) {
+      c.textAlign = 'start'
+      drawMap(colour)
+      return void performance.measure('graph', { start: began })
+    }
     const ends = new Map<string, number>()
     const counts = new Map<string, Set<string>>()
     for (const { from, to, ends: own } of drawn.lines)
@@ -434,6 +460,7 @@
         c.fill()
         c.fillStyle = colour(strong ? 'ink' : 'ink-2')
         c.fillText(text, middle, ty + 0.5)
+        return tx + side * (width + 2)
       }
       // The name stands at the end where fewer links meet, so that a bundle of them stays readable.
       const [atFrom, way] = [ends.get(line.from)! <= ends.get(line.to)!, Math.sign(bx - ax || 1)]
@@ -446,8 +473,9 @@
       if (own !== '') tag(own, sx + side * 7, sy, true)
       const far = atFrom ? toCount : fromCount
       const next = sx + (own === '' ? 0 : side * (14 + 7 * own.length))
-      tag(line.name!, next, sy, false, side)
-      if (!alike && far !== '') tag(far, next + side * c.measureText(line.name!).width, sy, true, side)
+      // The arrow says which way the name is read: from what it speaks of to what it names.
+      const beyond = tag(line.back ? `← ${line.name}` : `${line.name} →`, next, sy, false, side)
+      if (!alike && far !== '') tag(far, beyond, sy, true, side)
     }
     c.textAlign = 'start'
     drawMap(colour)
@@ -478,27 +506,84 @@
     if (shape === 'half') c.beginPath(), c.arc(gx, gy, 3.4, -Math.PI / 2, Math.PI / 2), c.fill()
   }
 
-  /** Titles at a size that can be read, the weightiest first, as many as fit without covering each other. */
-  function titles(c: CanvasRenderingContext2D, far: { node: Dot; n: number; rank: number }[], colour: (name: string) => string) {
-    if (!laid || !far.length) return
+  /** A title that is read from far away: the node it belongs to, and how far from its corner it stands on the screen. */
+  type Title = { n: number; lines: string[]; dx: number; dy: number; inside: boolean }
+  let placed: { titles: Title[]; of: unknown[] } = { titles: [], of: [] }
+  /** Where titles have room, the weightiest first: one stands only where it covers neither a node nor another title, so
+      that far out there are few and they become more as one comes nearer. It depends on the size and not on where one
+      looks, so they are placed once and stay still while the picture is moved. */
+  function placeTitles(c: CanvasRenderingContext2D): Title[] {
+    const { k } = eye
+    const of = [laid, drawn, k, picked, lit, theme]
+    if (of.every((one, n) => one === placed.of[n])) return placed.titles
+    type Area = [left: number, top: number, right: number, bottom: number]
+    // What is taken, by the cells of a grid that it touches.
+    const CELL = 64
+    const taken = new Map<number, Area[]>()
+    const take = (area: Area) => {
+      for (let i = Math.floor(area[0] / CELL); i <= area[2] / CELL; i++)
+        for (let j = Math.floor(area[1] / CELL); j <= area[3] / CELL; j++) {
+          const own = taken.get(i * 100_003 + j)
+          own ? own.push(area) : taken.set(i * 100_003 + j, [area])
+        }
+    }
+    const [most, high] = [laid!.width * k + SIDE, laid!.height * k + 24]
+    const free = (left: number, top: number, right: number, bottom: number) => {
+      if (left < -SIDE || top < -24 || right > most || bottom > high) return false
+      for (let i = Math.floor(left / CELL); i <= right / CELL; i++)
+        for (let j = Math.floor(top / CELL); j <= bottom / CELL; j++)
+          for (const area of taken.get(i * 100_003 + j) ?? []) if (left < area[2] && right > area[0] && top < area[3] && bottom > area[1]) return false
+      return true
+    }
+    const ranked: { n: number; rank: number; box: Area }[] = []
+    drawn.nodes.forEach((node, n) => {
+      const [a, b] = [laid!.x[n] * k, laid!.y[n] * k]
+      const box: Area = [a, b, a + node.w * k, b + node.h * k]
+      // Round nodes are many and small: only the larger ones keep titles off.
+      if (!round || node.w * k > 5) take(box)
+      if (!lit || lit.has(node.id)) ranked.push({ n, box, rank: node.id === picked ? 1e9 : (look(node.state).shape === 'live' ? 1e6 : 0) + (node.weight ?? 0) })
+    })
+    const titles: Title[] = []
+    for (const { n, box: [a, b, right, bottom] } of ranked.sort((a, b) => b.rank - a.rank)) {
+      const { title } = drawn.nodes[n]
+      const [middle, centre] = [(b + bottom) / 2, (a + right) / 2]
+      // A box that is wide enough holds its title itself.
+      if (!round && right - a > 90 && bottom - b > 15) {
+        titles.push({ n, lines: [cut(c, title, Math.floor(right - a) - 12)], dx: 6, dy: middle - b, inside: true })
+        continue
+      }
+      // Whole on two lines where there is room for that, else on one and cut.
+      for (const form of [wrapped(c, title, 200), wrapped(c, cut(c, title, 200), 220)]) {
+        const [w, h] = [form.width, form.lines.length * 8 + 1]
+        const spots = [[a, b - 3 - h], [right + 6, middle], [a - 6 - w, middle], [centre - w / 2, bottom + 3 + h]]
+        const spot = spots.find(([x, y]) => free(x - 3, y - h, x + w + 3, y + h))
+        if (!spot) continue
+        take([spot[0] - 3, spot[1] - h, spot[0] + w + 3, spot[1] + h])
+        titles.push({ n, lines: form.lines, dx: spot[0] - a, dy: spot[1] - b, inside: false })
+        break
+      }
+    }
+    placed = { titles, of }
+    return titles
+  }
+  function titles(c: CanvasRenderingContext2D, colour: (name: string) => string, x: ArrayLike<number>, y: ArrayLike<number>) {
     const { k } = eye
     c.save()
     c.setTransform(canvas.width / size.w, 0, 0, canvas.height / size.h, 0, 0)
-    c.font = '500 12px "Hanken Grotesk Variable"'
-    const taken: [number, number, number, number][] = []
-    for (const { node, n } of far.sort((a, b) => b.rank - a.rank).slice(0, 260)) {
-      const [sx, sy] = [(laid.x[n] + node.w - eye.x) * k + 5, (laid.y[n] + node.h / 2 - eye.y) * k]
-      const text = cut(c, node.title, 170)
-      const width = c.measureText(text).width
-      if (taken.some(([a, b, right, bottom]) => sx < right && sx + width > a && sy - 9 < bottom && sy + 9 > b)) continue
-      taken.push([sx - 4, sy - 9, sx + width + 8, sy + 9])
-      c.lineWidth = 4
-      c.lineJoin = 'round'
-      c.strokeStyle = colour('well')
-      c.strokeText(text, sx, sy)
-      c.fillStyle = colour(node.id === picked ? 'ink' : 'ink-2')
-      c.fillText(text, sx, sy)
-      if (taken.length >= 60) break
+    c.font = '500 12.5px "Hanken Grotesk Variable"'
+    c.lineWidth = 4
+    c.lineJoin = 'round'
+    c.strokeStyle = colour('well')
+    for (const { n, lines, dx, dy, inside } of placeTitles(c)) {
+      const [tx, ty] = [(x[n] - eye.x) * k + dx, (y[n] - eye.y) * k + dy]
+      if (tx > size.w || tx < -220 || ty < -20 || ty > size.h + 20) continue
+      const node = drawn.nodes[n]
+      c.fillStyle = colour(inside ? (look(node.state).shape === 'live' ? 'on-ember' : 'ink-2') : node.id === picked || (node.weight ?? 0) >= 100 ? 'ink' : 'ink-2')
+      lines.forEach((line, m) => {
+        const at = ty + (m - (lines.length - 1) / 2) * 15
+        if (!inside) c.strokeText(line, tx, at)
+        c.fillText(line, tx, at)
+      })
     }
     c.restore()
   }
@@ -536,14 +621,38 @@
     c.roundRect(fx, fy, tx - fx, ty - fy, 6)
     c.stroke()
   }
-  function byMap(event: PointerEvent) {
-    if (!laid || !(event.buttons & 1)) return
-    map.setPointerCapture(event.pointerId)
+  /** The place of the graph that lies under the pointer in the small map. */
+  function under(event: MouseEvent) {
     const area = map.getBoundingClientRect()
-    const s = Math.min(map.width / laid.width, map.height / laid.height)
-    const px = (((event.clientX - area.left) / area.width) * map.width - (map.width - laid.width * s) / 2) / s
-    const py = (((event.clientY - area.top) / area.height) * map.height - (map.height - laid.height * s) / 2) / s
-    hand({ ...eye, x: px - size.w / eye.k / 2, y: py - size.h / eye.k / 2 })
+    const s = Math.min(map.width / laid!.width, map.height / laid!.height)
+    const px = (((event.clientX - area.left) / area.width) * map.width - (map.width - laid!.width * s) / 2) / s
+    const py = (((event.clientY - area.top) / area.height) * map.height - (map.height - laid!.height * s) / 2) / s
+    return { px, py }
+  }
+  const sees = ({ px, py }: { px: number; py: number }) => px >= eye.x && py >= eye.y && px <= eye.x + size.w / eye.k && py <= eye.y + size.h / eye.k
+  const middleAt = ({ px, py }: { px: number; py: number }, k = eye.k) => ({ k, x: px - size.w / k / 2, y: py - size.h / k / 2 })
+  /** Where the frame was taken hold of, from its corner. */
+  let frameGrip: { x: number; y: number } | null = null
+  function mapDown(event: PointerEvent) {
+    if (!laid || event.button) return
+    map.setPointerCapture(event.pointerId)
+    const at = under(event)
+    // A click beside the frame goes there; the frame itself is dragged from where it was taken.
+    if (!sees(at)) lead(middleAt(at))
+    frameGrip = { x: at.px - goal.x, y: at.py - goal.y }
+  }
+  function mapMove(event: PointerEvent) {
+    if (!laid || !frameGrip || !(event.buttons & 1) || (!event.movementX && !event.movementY)) return
+    const { px, py } = under(event)
+    hand({ ...eye, x: px - frameGrip.x, y: py - frameGrip.y })
+  }
+  /** The wheel over the map zooms the picture at the place one aims at, and goes there first when it is not in sight. */
+  function mapWheel(event: WheelEvent) {
+    event.preventDefault()
+    if (!laid) return
+    const at = under(event)
+    if (!sees(at)) hand(middleAt(at))
+    zoom(wheeled(event), (at.px - eye.x) * eye.k, (at.py - eye.y) * eye.k, false)
   }
 
   function hit(event: MouseEvent) {
@@ -606,18 +715,42 @@
     if (moving) lead(next)
     else hand(next)
   }
+  const wheeled = (event: WheelEvent) => Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : 0.0016))
   function wheel(event: WheelEvent) {
     event.preventDefault()
     const area = canvas.getBoundingClientRect()
-    zoom(Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : 0.0016)), event.clientX - area.left, event.clientY - area.top, false)
+    zoom(wheeled(event), event.clientX - area.left, event.clientY - area.top, false)
+  }
+  /** From the node the keyboard is on to the nearest one in a direction; the first is the one nearest to the middle. */
+  function onward(dx: number, dy: number) {
+    if (!laid) return
+    const centre = (n: number) => [laid!.x[n] + drawn.nodes[n].w / 2, laid!.y[n] + drawn.nodes[n].h / 2]
+    const own = hover >= 0 ? hover : (at.get(picked) ?? -1)
+    const [ox, oy] = own >= 0 ? centre(own) : [goal.x + size.w / goal.k / 2, goal.y + size.h / goal.k / 2]
+    let [best, least] = [-1, Infinity]
+    drawn.nodes.forEach((_, n) => {
+      if (n === own) return
+      const [cx, cy] = centre(n)
+      const [ahead, aside] = [(cx - ox) * dx + (cy - oy) * dy, Math.abs((cx - ox) * dy) + Math.abs((cy - oy) * dx)]
+      const far = own < 0 ? Math.hypot(cx - ox, cy - oy) : ahead > 1 ? ahead + aside * 2.5 : Infinity
+      if (far < least) (best = n), (least = far)
+    })
+    if (best < 0) return
+    const [cx, cy] = centre(best)
+    const edge = 60 / goal.k
+    const there = cx > goal.x + edge && cy > goal.y + edge && cx < goal.x + size.w / goal.k - edge && cy < goal.y + size.h / goal.k - edge
+    if (!there) hand(middleAt({ px: cx, py: cy }, goal.k))
+    hover = best
   }
   function key(event: KeyboardEvent) {
     const step = 140 / goal.k
+    const arrow = (dx: number, dy: number) => () => (event.shiftKey ? lead({ ...goal, x: goal.x + dx * step, y: goal.y + dy * step }) : onward(dx, dy))
     const ways: Record<string, () => void> = {
-      ArrowLeft: () => lead({ ...goal, x: goal.x - step }),
-      ArrowRight: () => lead({ ...goal, x: goal.x + step }),
-      ArrowUp: () => lead({ ...goal, y: goal.y - step }),
-      ArrowDown: () => lead({ ...goal, y: goal.y + step }),
+      ArrowLeft: arrow(-1, 0),
+      ArrowRight: arrow(1, 0),
+      ArrowUp: arrow(0, -1),
+      ArrowDown: arrow(0, 1),
+      Enter: () => hover >= 0 && onpick(drawn.nodes[hover].id, boxAt(hover)),
       '+': () => zoom(1.25),
       '=': () => zoom(1.25),
       '-': () => zoom(0.8),
@@ -640,12 +773,13 @@
     class={{ over: hover >= 0 }}
     tabindex="0"
     role="application"
-    aria-label="Graph of {nodes.length} things and {lines.length} links. Arrow keys move, plus and minus zoom, 0 shows all."
+    aria-label="Graph of {nodes.length} things and {lines.length} links. Arrow keys go from one to the next, Enter opens it, Shift with the arrows moves the picture, plus and minus zoom, 0 shows all."
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
     onpointerleave={(event) => (event.relatedTarget as Element | null)?.closest?.('.mark') || (hover = -1)}
     onwheel={wheel}
+    onblur={() => (hover = -1)}
     onkeydown={key}
   ></canvas>
   {#if marked}<div class="mark" style:transform="translate({marked.x}px, {marked.y}px)"><Copy line={() => lineOf(marked!.id)} /></div>{/if}
@@ -654,7 +788,7 @@
     <button class="pill tight solid" onclick={() => fit()}>Show all</button>
     <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
   </div>
-  <canvas class="map" style:visibility={whole ? 'hidden' : undefined} bind:this={map} width="400" height="240" onpointerdown={byMap} onpointermove={byMap} aria-hidden="true"></canvas>
+  <canvas class="map" style:visibility={whole ? 'hidden' : undefined} bind:this={map} width="400" height="240" onpointerdown={mapDown} onpointermove={mapMove} onpointerup={() => (frameGrip = null)} onwheel={mapWheel} aria-hidden="true"></canvas>
   {#if !laid && nodes.length}<div class="wait"><Nothing kind="loading" says="Laying out {nodes.length} nodes" /></div>{/if}
 </div>
 
@@ -703,6 +837,9 @@
     left: -34px;
     border-radius: 8px;
     background: var(--raised);
+  }
+  .mark > :global(.copy) {
+    height: 22px;
   }
   .tools {
     position: absolute;
