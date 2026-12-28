@@ -13,6 +13,8 @@ Click **Arrange** to change it. Drag a card by its handle to move it and by its 
 both. The other cards make room. **Add card** has the cards that aren't on the board yet, and **Done** saves it. If you've
 moved something and leave without saving, Praetorium asks first.
 
+![A card is dragged to another place, and the others make room](images/drag-a-card.gif)
+
 **Auto** arranges the cards for you so that they fill the board. Press it once and each card gets the size its content
 needs; press it again and they're all the same size.
 

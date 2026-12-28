@@ -13,7 +13,10 @@ one agent and watch it work, you don't need Praetorium, because you're already l
 
 A *praetorium* was the commander's tent in a Roman camp, where the reports came in.
 
-<!-- picture: start -->
+<a href="docs/images/start-dark.webp"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/start-light.webp">
+  <img src="docs/images/start-dark.webp" alt="The start page: who is at work and for how long each has been silent, today beside a usual day, and what comes next">
+</picture></a>
 
 ## Start it
 
@@ -40,32 +43,44 @@ of this more slowly.
 **Agents.** You see who is at work, in which command, and how long each has been silent, with the longest silence at the top.
 Click an agent and you see its prompt and what it is doing right now. None of this needs the three tools.
 
-<!-- picture: agents -->
+<a href="docs/images/agents-dark.webp"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/agents-light.webp">
+  <img src="docs/images/agents-dark.webp" alt="All agents with the command each is running, its model and account, and how long it has been silent">
+</picture></a>
 
 **Usage.** You see how busy your machine is and which agents keep it busy, how much of each subscription is used, and where
 the tokens went. This doesn't need them either.
 
-<!-- picture: usage -->
+<a href="docs/images/usage-dark.webp"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/usage-light.webp">
+  <img src="docs/images/usage-dark.webp" alt="The load of the machine and who causes it, how much of each account is used, and the tokens of each day">
+</picture></a>
 
 **Calls.** Every question an agent asks one of the three tools appears the moment it's asked. A point runs along the line of
 that tool at the top of the page, and the call lands in the list with who asked and what the answer was.
 
-<!-- moving picture: calls-live -->
+![Calls come in: a point runs along the line of the tool, and a new row slides into the list](docs/images/calls-live.gif)
 
 **Tasks.** Pensum knows which task waits for which, and Praetorium draws it. Click a task and everything it waits for and
 everything that waits for it lights up. One button shows the longest chain of tasks that can only be done one after another,
 which is the one worth hurrying.
 
-<!-- moving picture: longest-chain -->
+![One button picks the longest chain out of 756 tasks, and one goes along it step by step](docs/images/longest-chain.gif)
 
 **Memories.** Look for a decision in Tabula by what it means, and read it with what it replaced, what it is linked to, and
 which tasks rest on it.
 
-<!-- picture: memories -->
+<a href="docs/images/memories-dark.webp"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/memories-light.webp">
+  <img src="docs/images/memories-dark.webp" alt="A search in Tabula by meaning, and one memory opened with the tasks that rest on it and the memories it is linked to">
+</picture></a>
 
 **Code.** A search with Forma shows each hit in its function, with who calls that function and what it calls.
 
-<!-- picture: code -->
+<a href="docs/images/code-dark.webp"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/code-light.webp">
+  <img src="docs/images/code-dark.webp" alt="A search with Forma, and a function opened with who calls it">
+</picture></a>
 
 You don't need all three. Without one of the tools, or without one of the apps, everything else works in full. Only its own
 view is empty, and says in one line what is missing and where to add it.

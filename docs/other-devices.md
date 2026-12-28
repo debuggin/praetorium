@@ -13,6 +13,8 @@ The first time, Windows asks whether other devices may reach Praetorium. Allow i
 you've said no before, Windows won't ask again, and you'll have to change the rule in its firewall settings. The rule is tied
 to where the program is, so if you move it, Windows asks again.
 
+![An agent is opened on a phone, and then the usage](images/phone-task.gif)
+
 The QR code contains a key, and nobody sees anything without that key. **Forget all devices** makes a new one, and every
 device has to scan again. Only the machine itself can change any of this. A phone can look, but it can't let anyone else in.
 

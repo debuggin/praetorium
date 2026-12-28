@@ -52,6 +52,8 @@ gives you the same numbers for that epic alone.
 **Memories** searches Tabula, by meaning or by exact words. Open a memory and you see its history, the memories it's linked to
 and the tasks that rely on it.
 
+![A question is typed, and the memories that answer it light up](images/memories-by-meaning.gif)
+
 **Code** searches any folder on your machine with Forma, as text or as syntax, and shows each hit inside its function. When
 the search comes down to a few functions, you also see how many others call them, and a click tells you which. Searching by
 syntax needs a Forma from 28 December 2026 or later.
@@ -78,6 +80,8 @@ and it's just as you left it, filters included. Every place has its own address 
 **Search.** `Ctrl+K` or `/` opens the search from anywhere. Type a few words, or paste a piece of a chat, and Praetorium lists the
 tasks, memories, commits, files, functions and agents it mentions, as they are now. Nothing opens until you choose it, and
 what you typed is still there the next time you open the search.
+
+![A line from a chat is pasted into the search, and the tasks and the memory it names are listed](images/paste-search.gif)
 
 **Copying a reference.** Point at a row, and the copy button at its end gives you a line like this one, which you can paste to
 an agent:
