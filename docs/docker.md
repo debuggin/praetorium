@@ -1,13 +1,13 @@
 # Run it with Docker
 
-Praetorium also runs in a container. It then keeps its own data in a volume, and reads the files of your agents' apps through
-read-only mounts. It starts with an empty index, so it reads your conversations once more, and it doesn't take over the
-settings or boards of a Praetorium you ran before.
+Praetorium also runs in a container. It keeps its own data in a volume there and can only read the files of your agents' apps,
+not change them. It starts from scratch, so it reads all your conversations again, and it knows nothing of the settings or
+boards of a Praetorium you ran without Docker.
 
 ## Start it
 
-You need Git, a shell and Docker, either on Linux, on Windows with Docker in WSL, or on a Mac with Docker Desktop. On Windows,
-run the commands in Git Bash or in WSL.
+You need Git, a shell and Docker, on Linux, on Windows with Docker in WSL, or on a Mac with Docker Desktop. On Windows, run
+the commands in Git Bash or in WSL.
 
 ```sh
 git clone https://github.com/debuggin/praetorium.git && cd praetorium
@@ -16,48 +16,68 @@ sh deploy/build.sh "$commit"
 sh deploy/run.sh "praetorium:$(printf '%s' "$commit" | cut -c1-12)"
 ```
 
-The build runs all tests before it makes the image, so it takes a while. Open `http://127.0.0.1:8790` when it's done, or follow
-the first reading with `docker logs -f praetorium`. Docker starts the container again after a restart, unless you stopped it.
+The build runs all the tests before it makes the image, so give it a while. When it's done, open `http://127.0.0.1:8790`. You
+can watch the first reading with `docker logs -f praetorium`. After a reboot, Docker starts the container again, unless you
+had stopped it.
 
-To change to a newer version, build it, remove the old container, and start the new image. The volume `praetorium-data` keeps
-your settings, boards and index.
+To get a newer version, fetch it, build it, and swap the container. Your settings, boards and index are in the volume
+`praetorium-data` and stay there.
 
 ```sh
+git pull
+commit=$(git rev-parse HEAD)
+sh deploy/build.sh "$commit"
 docker stop praetorium && docker rm praetorium
-sh deploy/run.sh praetorium:NEW_TAG
+sh deploy/run.sh "praetorium:$(printf '%s' "$commit" | cut -c1-12)"
 ```
 
-If you add an account to one of the apps, recreate the container in the same way, since the folders are mounted when it starts.
+If you add an account to one of the apps, swap the container too, because its folders are only mounted when it starts.
 
 ## What it can and can't see
 
 The conversations, tasks, memories and calls are all there, just as without a container. Two things are not:
 
-- **How much of your limits is used.** Only the apps can tell, and the image doesn't contain them. On Linux and macOS you see
-  what Codex last wrote down, and nothing for the other two. On Windows, sign in to the Linux versions of the apps in WSL,
-  and Praetorium asks those.
-- **How loaded the machine is.** On Linux you see your machine and which agent loads it. On Windows and macOS you see the
-  small Linux machine that Docker runs in, not the whole computer.
+- **How much of your limits is used.** Only the apps can tell, and they aren't in the image. On Linux and macOS you see what
+  Codex last wrote down, and nothing for the other two. On Windows, sign in to the Linux versions of the apps in WSL, and
+  Praetorium asks those.
+- **How busy the machine is.** On Linux you see your machine and which agent keeps it busy. On Windows and macOS you see the
+  small Linux machine that Docker runs in, and not the whole computer.
+
+## Change its settings
+
+The [settings](settings.md) of the container are in its volume, as `/data/praetorium/settings.toml`. Write the file on your own
+machine, then put it into the running container and restart it:
+
+```sh
+docker exec -i praetorium sh -c 'cat > /data/praetorium/settings.toml' < settings.toml
+docker restart praetorium
+```
+
+Most people need this for one of two things. The first is a tool that refuses to answer. The container shares the network of
+the machine on Linux and in WSL, so it usually finds the three tools by itself, but it doesn't see every file in which an app
+keeps a token. If a tool refuses, put a file with the token into the volume in the same way, and name the tool's `url` and
+that `token_file` in the settings, for example `/data/praetorium/pensum-token.txt`.
+
+The second is [your own domain](other-devices.md#your-own-domain-and-certificate), which works with Docker on Linux and in WSL,
+but not on a Mac. For `certificate` and `key`, write the paths they have on your machine, not in the container. Keep both files
+in a folder of their own, in WSL on the Linux side, and swap the container afterwards, because that folder has to be mounted.
 
 ## Where things are mounted
 
-The script mounts the folders of the apps in your home at `/records`, read-only. In WSL it also shares the
-folders of the Linux apps (`~/.claude`, `~/.codex` and `~/.gemini`), and these are writable, because the apps have to renew
-their sign-in there. The apps themselves are mounted read-only from `~/.local/bin`. The container runs as your own user.
+The script mounts the folders of the apps in your home at `/records`, read-only. In WSL it also shares the folders of the Linux
+versions of the apps, `~/.claude`, `~/.codex` and `~/.gemini`, and those of further accounts, such as `~/.claude2`. The
+container can write to these, because the apps have to renew their sign-in there. The apps themselves come from
+`~/.local/bin`, read-only. The container runs as your own user.
 
-On Linux and in WSL the container shares the network of the host, so it finds the tools where they are and the
-[switch for other devices](other-devices.md#let-your-phone-in) works as usual. On a Mac the script publishes the port, on
-the machine itself and for other devices separately.
+On Linux and in WSL the [switch for other devices](other-devices.md#let-your-phone-in) works as usual. On a Mac, Docker can't
+share the network like that, so the script opens the port once for the Mac itself and once for other devices.
 
-These variables change what the scripts do:
+You can change what the scripts do with these variables:
 
 | Variable | For | What it sets |
 |---|---|---|
-| `PRAETORIUM_PORT` | `run.sh` | the port, 8790 if it isn't set |
+| `PRAETORIUM_PORT` | `run.sh` | the port, 8790 if you don't set it |
 | `PRAETORIUM_NAME` | `run.sh` | the name of the container |
 | `PRAETORIUM_HOME` | `run.sh` | the home folder with the apps' files; in WSL, your Windows home as WSL sees it |
-| `PRAETORIUM_PUBLISH` | `run.sh` | the addresses on which other devices may reach it, separated by spaces |
+| `PRAETORIUM_PUBLISH` | `run.sh` | on a Mac, the addresses for other devices, separated by spaces; leave it alone on Linux and in WSL |
 | `PRAETORIUM_REMOTE` | `build.sh` | another repository to build from, by its address or path |
-
-For [your own domain](other-devices.md#your-own-domain-and-certificate), edit `/data/praetorium/settings.toml` in the volume
-and recreate the container. Keep the certificate and its key in a folder of their own on the Linux side.
