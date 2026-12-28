@@ -9,6 +9,7 @@
   import { lookUp, type Learned } from '../lib/spoken.ts'
   import { isReference, type Spoken } from '../lib/text.ts'
   import { app, when } from '../lib/words.ts'
+  import { touch } from '../lib/phone.ts'
   import Chip from './Chip.svelte'
   import Middle from './Middle.svelte'
   import Icon from './Icon.svelte'
@@ -156,7 +157,7 @@
           {#each part.rows as row (row.key)}{@render found(row)}{/each}
         {/if}
       {:else}
-        {#if !pasted}<p class="tell">Tasks and memories are found by what they mean as well as by their words. A copied reference, one or a whole group, goes straight to what it names. Arrow keys choose, Enter opens. Outside this box the keys 1 to 9 change the view, j and k go through a list, and c copies a reference to what is chosen; Ctrl and Shift with a click choose several.</p>{/if}
+        {#if !pasted}<p class="tell">Tasks and memories are found by what they mean as well as by their words. A copied reference, one or a whole group, goes straight to what it names.{touch ? '' : ' Arrow keys choose, Enter opens. Outside this box the keys 1 to 9 change the view, j and k go through a list, and c copies a reference to what is chosen; Ctrl and Shift with a click choose several.'}</p>{/if}
       {/each}
       {#if rows.at(-1)?.key === 'code'}{@render found(rows.at(-1)!)}{/if}
     </div>

@@ -19,13 +19,14 @@
 <script lang="ts">
   // Draws a graph on a canvas and lets one move in it. The nodes are drawn again only when something moved or changed.
   import { onMount, untrack } from 'svelte'
-  import { around, frame, free, sees } from '../lib/frame.ts'
+  import { around, frame, free, hasMap, sees } from '../lib/frame.ts'
   import { look } from '../lib/heat.ts'
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
   import { drawn as places, intoPanel, keeps } from '../lib/route.svelte.ts'
-  import { tip } from '../lib/tip.svelte.ts'
+  import { tip, TOUCH } from '../lib/tip.svelte.ts'
   import { picks } from '../lib/picks.svelte.ts'
+  import { touch } from '../lib/phone.ts'
   import Again from './Again.svelte'
   import Copy from './Copy.svelte'
   import Fresh from './Fresh.svelte'
@@ -320,6 +321,8 @@
   })
 
   const WORDS = 0.62
+  /** The size of a title that is read from far away, and half of what a line of it takes. */
+  const [TITLE, HALF] = touch ? [14, 9] : [12.5, 8]
   /** Room at the sides of the whole picture, for the titles of what stands at its edge: in layers that is what comes first. */
   const SIDE = $derived(Math.min(kind === 'layers' ? 212 : 130, size.w * 0.23))
   let due = 0
@@ -648,7 +651,7 @@
       // Whole where there is room for that, on two lines or three or wider ones; else cut, on two lines or on one.
       const forms = [wrapped(c, title, 200), wrapped(c, title, 200, 3), wrapped(c, title, 300), wrapped(c, title, 300, 3)].filter((form) => form.whole)
       for (const form of [...forms, wrapped(c, title, 200), wrapped(c, title, 200, 1)]) {
-        const [w, h] = [form.width, form.lines.length * 8 + 1]
+        const [w, h] = [form.width, form.lines.length * HALF + 1]
         const spots = [[a, b - 3 - h], [right + 6, middle], [a - 6 - w, middle], [centre - w / 2, bottom + 3 + h]]
         // A title of a row that is lit may stand further off; a fine line leads to it.
         if (step) for (let far = 1; far < 6; far++) spots.push([a, b - 3 - h - far * 34], [a, bottom + 3 + h + far * 34])
@@ -666,7 +669,7 @@
     const { k } = eye
     c.save()
     c.setTransform(canvas.width / size.w, 0, 0, canvas.height / size.h, 0, 0)
-    c.font = '500 12.5px "Hanken Grotesk Variable"'
+    c.font = `500 ${TITLE}px "Hanken Grotesk Variable"`
     c.lineWidth = 4
     c.lineJoin = 'round'
     c.strokeStyle = colour('well')
@@ -675,7 +678,7 @@
       if (tx > size.w || tx < -220 || ty < -20 || ty > size.h + 20) continue
       const node = drawn.nodes[n]
       if (node.step && !inside && Math.abs(dy) > 60) {
-        const [from, to] = dy < 0 ? [ty + lines.length * 8, ty - dy] : [ty - dy + node.h * k, ty - lines.length * 8]
+        const [from, to] = dy < 0 ? [ty + lines.length * HALF, ty - dy] : [ty - dy + node.h * k, ty - lines.length * HALF]
         c.save()
         c.lineWidth = 1
         c.strokeStyle = colour('ink-3')
@@ -687,7 +690,7 @@
       }
       c.fillStyle = colour(inside ? (look(node.state).shape === 'live' ? 'on-ember' : 'ink-2') : node.id === picked || (node.weight ?? 0) >= 100 ? 'ink' : 'ink-2')
       lines.forEach((line, m) => {
-        const at = ty + (m - (lines.length - 1) / 2) * 15
+        const at = ty + (m - (lines.length - 1) / 2) * (2 * HALF - 1)
         if (!inside) c.strokeText(line, tx, at)
         c.fillText(line, tx, at)
       })
@@ -776,6 +779,7 @@
 
   /** Where all is in sight, no map is needed. */
   const whole = $derived(!!laid && eye.x <= 0 && eye.y <= 0 && eye.x + size.w / eye.k >= laid.width && eye.y + size.h / eye.k >= laid.height)
+  const mapped = $derived(!whole && hasMap(size))
   // The copy glyph stands at the right end of the node under the pointer, or of the chosen one.
   const marked = $derived.by(() => {
     void [eye, laid, t]
@@ -795,14 +799,49 @@
   })
 
   let grip: { x: number; y: number; moved: boolean } | null = null
+  /** The fingers on the picture, by where they are. Two of them take it as one takes a sheet of paper. */
+  const fingers = new Map<number, { x: number; y: number }>()
+  let pressed = 0
+  function pinch(event: PointerEvent) {
+    const area = canvas.getBoundingClientRect()
+    const both = () => {
+      const [a, b] = [...fingers.values()]
+      return { x: (a.x + b.x) / 2 - area.left, y: (a.y + b.y) / 2 - area.top, far: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) }
+    }
+    const was = both()
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    const is = both()
+    const k = Math.min(2.5, Math.max(0.03, (eye.k * is.far) / was.far))
+    hand({ k, x: eye.x + was.x / eye.k - is.x / k, y: eye.y + was.y / eye.k - is.y / k })
+  }
+  /** A finger that is gone opens nothing any more; one that stays goes on moving the picture. */
+  function leave(event: PointerEvent) {
+    clearTimeout(pressed)
+    fingers.delete(event.pointerId)
+    const [left] = fingers.values()
+    grip = left ? { ...left, moved: true } : null
+  }
   function down(event: PointerEvent) {
-    grip = { x: event.clientX, y: event.clientY, moved: false }
+    clearTimeout(pressed)
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY })
     canvas.setPointerCapture(event.pointerId)
+    if (fingers.size > 1) return void (grip = null)
+    if (event.pointerType === 'touch') {
+      hover = -1
+      // A long touch says the whole title, as the pointer does by standing there.
+      pressed = window.setTimeout(() => {
+        hover = hit(event)
+        if (grip && hover >= 0) grip.moved = true
+      }, TOUCH)
+    }
+    grip = { x: event.clientX, y: event.clientY, moved: false }
   }
   function move(event: PointerEvent) {
-    if (!grip) return void (hover = hit(event))
+    if (fingers.size === 2 && fingers.has(event.pointerId)) return pinch(event)
+    if (!grip) return void (event.pointerType === 'touch' || (hover = hit(event)))
     const [dx, dy] = [event.clientX - grip.x, event.clientY - grip.y]
-    if (!grip.moved && Math.hypot(dx, dy) < 4) return
+    if (!grip.moved && Math.hypot(dx, dy) < (event.pointerType === 'touch' ? 10 : 4)) return
+    clearTimeout(pressed)
     grip = { x: event.clientX, y: event.clientY, moved: true }
     hand({ ...eye, x: eye.x - dx / eye.k, y: eye.y - dy / eye.k })
   }
@@ -812,7 +851,7 @@
       if (n >= 0 && (event.ctrlKey || event.metaKey || event.shiftKey)) picks.turn({ thing: thingOf(drawn.nodes[n].id), line: () => lineOf(drawn.nodes[n].id) })
       else onpick(n < 0 ? '' : drawn.nodes[n].id, n < 0 ? null : boxAt(n))
     }
-    grip = null
+    leave(event)
   }
   function moved(to: typeof eye) {
     aim = restore = null
@@ -886,19 +925,20 @@
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
-    onpointerleave={(event) => (event.relatedTarget as Element | null)?.closest?.('.mark') || (hover = -1)}
+    onpointercancel={leave}
+    onpointerleave={(event) => event.pointerType === 'touch' || (event.relatedTarget as Element | null)?.closest?.('.mark') || (hover = -1)}
     onwheel={wheel}
     onblur={() => (hover = -1)}
     onkeydown={key}
   ></canvas>
-  {#if marked}<div class="mark" style:transform="translate({marked.x}px, {marked.y}px)"><Copy line={() => lineOf(marked!.id)} /></div>{/if}
+  {#if marked && !touch}<div class="mark" style:transform="translate({marked.x}px, {marked.y}px)"><Copy line={() => lineOf(marked!.id)} /></div>{/if}
   <div class="tools">
     <button class="pill tight solid" onclick={() => zoom(0.8)} aria-label="Zoom out">−</button>
     <button class="pill tight solid" onclick={() => show()}>Show all</button>
     <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
     <Again opened />
   </div>
-  <canvas class="map" style:visibility={whole ? 'hidden' : undefined} bind:this={map} width="400" height="240" onpointerdown={mapDown} onpointermove={mapMove} onpointerup={() => (frameGrip = null)} onwheel={mapWheel} aria-hidden="true"></canvas>
+  <canvas class="map" style:visibility={mapped ? undefined : 'hidden'} bind:this={map} width="400" height="240" onpointerdown={mapDown} onpointermove={mapMove} onpointerup={() => (frameGrip = null)} onwheel={mapWheel} aria-hidden="true"></canvas>
   {#if !laid && nodes.length}<div class="wait"><Nothing kind="loading" says="Laying out {nodes.length} nodes" /></div>{/if}
 </div>
 

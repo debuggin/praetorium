@@ -5,6 +5,8 @@
   import { groupOf } from './lib/named.svelte.ts'
   import { down, isSelecting, letGo, press, release } from './lib/select.ts'
   import { count, timeOf } from './lib/words.ts'
+  import { phone } from './lib/phone.ts'
+  import Bar from './parts/Bar.svelte'
   import Copy from './parts/Copy.svelte'
   import Glyph from './parts/Glyph.svelte'
   import Icon from './parts/Icon.svelte'
@@ -16,7 +18,7 @@
   import Path from './parts/Path.svelte'
   import Search from './parts/Search.svelte'
   import Tip from './parts/Tip.svelte'
-  import { side, turn, turns } from './parts/Side.svelte'
+  import { besides, side, turn, turns } from './parts/Side.svelte'
   import Agents from './views/Agents.svelte'
   import Code from './views/Code.svelte'
   import Graph from './views/Graph.svelte'
@@ -88,57 +90,74 @@
 
 <svelte:window onkeydown={key} onclick={follow} onkeydowncapture={byKeys} onpointerdowncapture={(event) => (byHand(), press(event))} onpointerupcapture={release} onpointercancelcapture={release} onmousedowncapture={down} onclickcapture={letGo} />
 
-<div class="shell">
-  <nav aria-label="Views">
-    <a class="way brand" href="#/start" data-tip="Officina"><Mark name="officina" size={26} /></a>
-    {#each views as { key, name }, n (key)}
-      <!-- Another click on the view that is open shows or hides its side bar, and the arrow says so. -->
-      {const again = $derived(now.key === key && !route.way.length)}
-      {const bar = $derived(again && turns())}
-      <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-expanded={bar ? side.open : undefined} aria-label={name}
-        data-tip="{name}, key {(n + 1) % 10}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}"
-        onclick={(event) => again && (event.preventDefault(), bar && turn())}>
-        {#if now.key === key}<i data-move="view"></i>{/if}
-        <Icon name={key} size={20} />
-        {#if key === 'agents' && running}<b data-tip="{running} running">{running}</b>{/if}
-        {#if bar}<svg class="arrow" width="5" height="8" viewBox="0 0 5 8" aria-hidden="true"><path d={side.open ? 'M4.200 .8 1 4l3.200 3.200' : 'M.8 .8 4 4 .8 7.200'} /></svg>{/if}
-      </a>
-    {/each}
-    <div class="end"><Network /><Light /></div>
-  </nav>
+{#snippet note()}
+  {#if copied.text || copied.wrong}
+    <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'claimed'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
+  {:else if picks.all.length}
+    <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} />
+      <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open together</button>
+      <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
+  {:else if data.gone}
+    <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: officina has stopped. What you see is as it was.</p>
+  {:else if data.away.length}
+    <p class="note" data-tip={data.away.map(({ why }) => why).join('\n')}><Glyph state="failed" />{data.away.map(({ tool, since }) => `${tool} does not answer since ${timeOf(since)}`).join(', ')}{data.tasks.length || data.memories.length ? '; what it said before still stands here' : ''}</p>
+  {:else if reading && reading.total > 50}
+    <p class="note"><Glyph state="running" />Reading what agents wrote, {count(reading.done)} of {count(reading.total)}</p>
+  {:else if data.state?.wrong.length}
+    <details class="note">
+      <summary>{data.state.wrong.length} could not be read</summary>
+      <div class="card small">{#each data.state.wrong.slice(0, 8) as wrong (wrong)}<p>{wrong}</p>{/each}</div>
+    </details>
+  {/if}
+{/snippet}
+
+<div class={['shell', { phone: phone.current }]}>
+  {#if !phone.current}
+    <nav aria-label="Views">
+      <a class="way brand" href="#/start" data-tip="Officina"><Mark name="officina" size={26} /></a>
+      {#each views as { key, name }, n (key)}
+        <!-- Another click on the view that is open shows or hides its side bar, and the arrow says so. -->
+        {const again = $derived(now.key === key && !route.way.length)}
+        {const bar = $derived(again && turns())}
+        <a class="way" href="#/{key}" aria-current={now.key === key ? 'page' : undefined} aria-expanded={bar ? side.open : undefined} aria-label={name}
+          data-tip="{name}, key {(n + 1) % 10}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}"
+          onclick={(event) => again && (event.preventDefault(), bar && turn())}>
+          {#if now.key === key}<i data-move="view"></i>{/if}
+          <Icon name={key} size={20} />
+          {#if key === 'agents' && running}<b data-tip="{running} running">{running}</b>{/if}
+          {#if bar}<svg class="arrow" width="5" height="8" viewBox="0 0 5 8" aria-hidden="true"><path d={side.open ? 'M4.200 .8 1 4l3.200 3.200' : 'M.8 .8 4 4 .8 7.200'} /></svg>{/if}
+        </a>
+      {/each}
+      <div class="end"><Network /><Light /></div>
+    </nav>
+  {/if}
   <div class="main">
-    <header>
-      <button class="command" onclick={() => (searching = true)}>
-        <Icon name="search" size={16} /><span class="cut">Search tasks, memories, agents and calls</span><kbd>Ctrl K</kbd>
-      </button>
-      <Loom />
-    </header>
-    <div class="line">
-      <Path view={now.name} />
-      {#if copied.text || copied.wrong}
-        <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'claimed'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
-      {:else if picks.all.length}
-        <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} />
-          <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open together</button>
-          <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
-      {:else if data.gone}
-        <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: officina has stopped. What you see is as it was.</p>
-      {:else if data.away.length}
-        <p class="note" data-tip={data.away.map(({ why }) => why).join('\n')}><Glyph state="failed" />{data.away.map(({ tool, since }) => `${tool} does not answer since ${timeOf(since)}`).join(', ')}{data.tasks.length || data.memories.length ? '; what it said before still stands here' : ''}</p>
-      {:else if reading && reading.total > 50}
-        <p class="note"><Glyph state="running" />Reading what agents wrote, {count(reading.done)} of {count(reading.total)}</p>
-      {:else if data.state?.wrong.length}
-        <details class="note">
-          <summary>{data.state.wrong.length} could not be read</summary>
-          <div class="card small">{#each data.state.wrong.slice(0, 8) as wrong (wrong)}<p>{wrong}</p>{/each}</div>
-        </details>
-      {/if}
-    </div>
+    {#if phone.current}
+      <div class="line">
+        <Path view={now.name} />
+        <span class="push"></span>
+        {#if besides()}<button class="tool" popovertarget="side" aria-label="Parts of {now.name}"><Icon name="side" size={20} /></button>{/if}
+        <button class="tool" onclick={() => (searching = true)} aria-label="Search"><Icon name="search" size={20} /></button>
+      </div>
+      {@render note()}
+    {:else}
+      <header>
+        <button class="command" onclick={() => (searching = true)}>
+          <Icon name="search" size={16} /><span class="cut">Search tasks, memories, agents and calls</span><kbd>Ctrl K</kbd>
+        </button>
+        <Loom />
+      </header>
+      <div class="line">
+        <Path view={now.name} />
+        {@render note()}
+      </div>
+    {/if}
     <main class={{ chosen: route.way.length > 0 }}>
       <div class={["place", whole && "away"]}>{#key now.key}<now.view />{/key}</div>
       {#if route.way.length}<Panel />{/if}
     </main>
   </div>
+  {#if phone.current}<Bar {views} now={now.key} {running}><Network /><Light /></Bar>{/if}
 </div>
 <Tip />
 {#if searching}<Search close={() => (searching = false)} />{/if}
@@ -287,6 +306,44 @@
   }
   .away {
     display: none;
+  }
+  /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */
+  .phone {
+    display: flex;
+    flex-direction: column;
+  }
+  .phone .main {
+    flex: 1;
+    gap: 4px;
+    padding: 4px 8px 8px;
+    padding-top: max(4px, env(safe-area-inset-top));
+  }
+  .phone .line {
+    flex: none;
+    gap: 0;
+    height: 44px;
+  }
+  .phone .note {
+    flex-wrap: wrap;
+    padding: 0 4px 4px;
+    white-space: normal;
+  }
+  .tool {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-in);
+    color: var(--ink-2);
+  }
+  @media (min-width: 641px) {
+    .phone {
+      flex-direction: row-reverse;
+    }
+    .phone .main {
+      padding-right: max(8px, env(safe-area-inset-right));
+    }
   }
   @media (max-width: 1000px) {
     .chosen .place {

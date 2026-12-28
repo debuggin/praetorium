@@ -2,7 +2,7 @@
 import { boxOf, type Box } from './move.ts'
 
 const FIRST = 350
-const TOUCH = 450
+export const TOUCH = 450
 /** Text that may be cut: on one line, after some lines, or in the middle. */
 const CUT = '.cut, .lines, .middle'
 
@@ -30,6 +30,8 @@ class Tip {
   #timer = 0
   #on: Element | null = null
   #last = 0
+  /** Shown by a finger that is still there: lifting it is no tap. */
+  #touched = false
 
   /** Shows a text beside something that is drawn and has no element of its own. */
   show(text: string, box: Box) {
@@ -60,13 +62,28 @@ class Tip {
   }
   down = (event: PointerEvent) => {
     this.gone()
-    if (event.pointerType === 'touch') this.#timer = window.setTimeout(() => this.#beside(event.target as Element), TOUCH)
+    this.#touched = false
+    if (event.pointerType !== 'touch') return
+    const target = event.target as Element
+    // A finger is not as exact as a pointer: what it is on is the row.
+    const row = target.closest('.row, button, a')
+    this.#timer = window.setTimeout(() => {
+      this.#beside(row ?? target, !!row)
+      this.#touched = !!this.box
+    }, TOUCH)
   }
   move = (event: PointerEvent) => {
     if (event.pointerType === 'touch' && Math.hypot(event.movementX, event.movementY) > 6) this.gone()
   }
   up = (event: PointerEvent) => {
     if (event.pointerType === 'touch' && !this.box) clearTimeout(this.#timer)
+  }
+  /** The menu a browser has for a link would lie over the text, and the tap would open the link. */
+  instead = (event: Event) => {
+    if (!this.#touched) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.type === 'click') this.#touched = false
   }
   focus = (event: FocusEvent) => {
     const target = event.target as Element

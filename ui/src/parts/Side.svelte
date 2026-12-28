@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { MediaQuery } from 'svelte/reactivity'
+  import { phone } from '../lib/phone.ts'
   export type Part = { key: string; name: string; count?: number; on?: boolean; depth?: number; /** A quiet name on one line: whose the part above it is. */ short?: boolean; state?: string; mark?: string; pick: () => void; title?: string }
   export type Group = { name?: string; parts: Part[] }
   const narrow = new MediaQuery('max-width: 760px')
@@ -7,6 +8,8 @@
   export const side = $state({ open: localStorage.getItem('side') !== 'shut', there: 0 })
   /** Whether it can be shown or hidden now: the view has one, and the window has room for it. */
   export const turns = () => side.there > 0 && !narrow.current
+  /** Whether it comes over the view, by a button of its own. */
+  export const besides = () => side.there > 0 && phone.current
   export function turn() {
     side.open = !side.open
     localStorage.setItem('side', side.open ? 'open' : 'shut')
@@ -21,6 +24,7 @@
   import Glyph from './Glyph.svelte'
   import Mark from './Mark.svelte'
   let { name, groups, first, children }: { name: string; groups: Group[]; /** What stands above the groups. */ first?: Snippet; children?: Snippet } = $props()
+  let sheet = $state<HTMLElement>()
   // Each view that has one tells so by having it.
   $effect(() => {
     untrack(() => side.there++)
@@ -28,15 +32,14 @@
   })
 </script>
 
-{#if side.open && !narrow.current}
-  <aside class="scroll" aria-label="Parts of {name}" {@attach keep(`side ${name}`)}>
+{#snippet inside()}
     {@render first?.()}
     {#each groups as group, g (g)}
       {#if group.parts.length}
         {#if group.name}<h2 class="small quiet">{group.name}</h2>{/if}
         <div class="line">
           {#each group.parts as part (part.key)}
-            <button class="part" aria-pressed={!!part.on} onclick={part.pick} data-tip={part.title} style:--d={part.depth ?? 0}>
+            <button class="part" aria-pressed={!!part.on} onclick={() => (part.pick(), sheet?.hidePopover())} data-tip={part.title} style:--d={part.depth ?? 0}>
               {#if part.on}<i data-move="side {g}"></i>{/if}
               {#if part.mark}<Mark name={part.mark} size={15} />{/if}
               {#if part.state}<Glyph state={part.state} />{/if}
@@ -48,6 +51,13 @@
       {/if}
     {/each}
     {@render children?.()}
+{/snippet}
+
+{#if phone.current}
+  <aside class="card over" id="side" popover aria-label="Parts of {name}" bind:this={sheet}>{@render inside()}</aside>
+{:else if side.open && !narrow.current}
+  <aside class="scroll" aria-label="Parts of {name}" {@attach keep(`side ${name}`)}>
+    {@render inside()}
   </aside>
 {/if}
 
@@ -55,6 +65,20 @@
   aside {
     flex: 0 0 232px;
     padding: 2px 12px 16px 2px;
+  }
+  .over {
+    position: fixed;
+    inset: 8px 8px 8px auto;
+    width: min(320px, calc(100% - 56px));
+    height: auto;
+    max-height: none;
+    margin: 0;
+    padding: 12px;
+    overflow: auto;
+    color: var(--ink);
+  }
+  .over::backdrop {
+    background: color-mix(in srgb, var(--ground) 60%, transparent);
   }
   h2 {
     padding: 6px 8px 4px;
@@ -96,12 +120,12 @@
   }
   /* Beside an open panel the view needs the room; the way back brings the menu again. */
   @media (max-width: 1800px) {
-    :global(.chosen) aside {
+    :global(.chosen) aside:not(.over) {
       display: none;
     }
   }
   @media (max-width: 1000px) {
-    aside {
+    aside:not(.over) {
       flex-basis: 170px;
     }
   }

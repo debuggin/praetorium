@@ -9,10 +9,14 @@ export type Size = { w: number; h: number }
 export const BUTTONS = { w: 280, h: 48 }
 export const MAP = { w: 220, h: 140 }
 
+/** Whether the picture has room for the small map. */
+export const hasMap = ({ w, h }: Size) => w > 2 * MAP.w && h > 2 * MAP.h
+
 /** The free parts of the picture on the screen. With the small map there are two: beside it, and above it. */
-export function free({ w, h }: Size, map: boolean): Area[] {
+export function free(size: Size, map: boolean): Area[] {
+  const { w, h } = size
   const above = { x: 0, y: 0, w, h: h - BUTTONS.h }
-  return map && w > 2 * MAP.w && h > 2 * MAP.h ? [{ ...above, w: w - MAP.w }, { ...above, h: h - MAP.h }] : [above]
+  return map && hasMap(size) ? [{ ...above, w: w - MAP.w }, { ...above, h: h - MAP.h }] : [above]
 }
 
 /** The box around all of these. */

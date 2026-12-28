@@ -45,12 +45,28 @@ export const here = $state<{ line: (() => string) | null }>({ line: null })
 export const copied = $state({ text: '', wrong: '' })
 let timer = 0
 
+/** A browser gives a page the clipboard only from this machine or over https. Another device in the network opens these
+    pages without, and there the page copies as one does by hand. */
+function byHand(text: string) {
+  const field = Object.assign(document.createElement('textarea'), { value: text, readOnly: true })
+  field.style.cssText = 'position: fixed; top: 0; opacity: 0'
+  const held = document.activeElement
+  // While a dialog is open only what stands in it can be selected.
+  ;(document.querySelector('dialog[open]') ?? document.body).append(field)
+  field.select()
+  const done = document.execCommand('copy')
+  field.remove()
+  if (held instanceof HTMLElement) held.focus({ preventScroll: true })
+  if (!done) throw new Error('the browser refused')
+}
+
 /** Puts a text on the clipboard; one that has yet to be fetched may be promised. */
 export async function copy(text: string | Promise<string>) {
   clearTimeout(timer)
   try {
     const whole = Promise.resolve(text)
-    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': whole.then((text) => new Blob([text], { type: 'text/plain' })) })])
+    if (!navigator.clipboard) byHand(await whole)
+    else await navigator.clipboard.write([new ClipboardItem({ 'text/plain': whole.then((text) => new Blob([text], { type: 'text/plain' })) })])
     Object.assign(copied, { text: (await whole).split('\n')[0], wrong: '' })
   } catch (e) {
     Object.assign(copied, { text: '', wrong: `It could not be copied: ${(e as Error).message}` })

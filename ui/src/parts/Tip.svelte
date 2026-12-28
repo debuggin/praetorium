@@ -20,7 +20,7 @@
 
 <svelte:document
   onpointerover={tip.over} onpointerdown={tip.down} onpointerup={tip.up} onpointercancel={tip.gone} onpointermove={tip.move}
-  onfocusin={tip.focus} onfocusout={tip.gone} onkeydown={(event) => event.key === 'Escape' && tip.gone()} onscrollcapture={tip.gone} />
+  onfocusin={tip.focus} onfocusout={tip.gone} onkeydown={(event) => event.key === 'Escape' && tip.gone()} onscrollcapture={tip.gone} oncontextmenucapture={tip.instead} onclickcapture={tip.instead} />
 <div bind:this={element} popover="manual" role="tooltip" class="tip" bind:offsetHeight={high} bind:offsetWidth={wide} style:left="{place.x}px" style:top="{place.y}px">{tip.text}</div>
 
 <style>

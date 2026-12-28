@@ -7,6 +7,7 @@
   // Very many like things seen at once from above: a small cell for each, in groups. The shape shows where it is hot and
   // where it stands still; a cell is a way in like any row.
   import { route } from '../lib/route.svelte.ts'
+  import { touch } from '../lib/phone.ts'
   import { tip } from '../lib/tip.svelte.ts'
   import { many } from '../lib/words.ts'
   let { groups, what, height = 92 }: { groups: Mass[]; what: string; height?: number } = $props()
@@ -15,7 +16,8 @@
   let theme = $state(0)
   let over = $state<{ cell: Cell; group: string } | null>(null)
   const GAP = 10
-  const LABEL = 16
+  const LABEL = touch ? 19 : 16
+  const FONT = `${touch ? 14 : 11.5}px "Hanken Grotesk Variable"`
   const total = $derived(groups.reduce((sum, group) => sum + group.cells.length, 0))
   /** The largest cells with which all groups fit beside each other. */
   const form = $derived.by(() => {
@@ -37,7 +39,7 @@
   $effect(() => {
     const themes = new MutationObserver(() => theme++)
     document.fonts.ready.then(() => theme++)
-    document.fonts.load('11px "Hanken Grotesk Variable"').then(() => theme++)
+    document.fonts.load(FONT).then(() => theme++)
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     return () => themes.disconnect()
   })
@@ -70,7 +72,7 @@
       })
       c.globalAlpha = 1
       c.fillStyle = colour('ink-3')
-      c.font = '11.5px "Hanken Grotesk Variable"'
+      c.font = FONT
       // A name that has no room is not cut to a few letters: how many there are stands there, and the name comes on
       // the line when one goes over the group.
       if (over) return
@@ -84,7 +86,7 @@
       const g = groups.findIndex((group) => group.name === over!.group)
       if (g < 0) return
       c.fillStyle = colour('ink')
-      c.font = '11.5px "Hanken Grotesk Variable"'
+      c.font = FONT
       c.fillText(over.group, Math.max(0, Math.min(lefts[g], width - c.measureText(over.group).width)), height - 3)
     }
   })
