@@ -51,3 +51,16 @@ fn only_its_own_pages_are_answered() {
     drop(runtime);
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// Only who asks for the browser gets it, and what is not known is answered with what there is.
+#[test]
+fn an_unknown_option_starts_nothing() {
+    for option in ["--no-open", "open"] {
+        let folder = std::env::temp_dir().join(format!("officina-option-{}{option}", std::process::id()));
+        let mut program = std::process::Command::new(env!("CARGO_BIN_EXE_officina"));
+        let said = program.arg(option).env("OFFICINA_DATA", &folder).output().unwrap();
+        let why = String::from_utf8(said.stderr).unwrap();
+        assert!(!said.status.success() && said.stdout.is_empty() && why.contains("officina --open"), "{option}: {why}");
+        assert!(!folder.exists(), "{option}");
+    }
+}

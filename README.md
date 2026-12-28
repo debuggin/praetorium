@@ -58,9 +58,9 @@ On Windows, build in PowerShell or a command prompt: in Git Bash another program
 linker. The one program, `target/release/officina`, has everything in it and can be put anywhere.
 
 ```sh
-officina              # starts it and opens it in the browser; if it runs already, only opens it
-officina --no-open    # starts it without a browser
-officina stop         # ends it, as Ctrl+C does
+officina           # starts it and says its address
+officina --open    # opens it in the browser as well; if it runs already, only opens it
+officina stop      # ends it, as Ctrl+C does
 ```
 
 The first start reads all conversations once, which takes seconds to minutes; after that only what is new.
