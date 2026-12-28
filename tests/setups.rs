@@ -146,16 +146,19 @@ fn all_apps_together_and_who_started_whom() {
 
     // Each app marks a failure in its own way.
     let failed = seen.calls(CallsAsked { hide: "answered,unanswered".into(), ..Default::default() });
-    let mut failed: Vec<(&str, &str)> = failed["calls"]
+    let mut failed: Vec<[&str; 3]> = failed["calls"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|call| (call["app"].as_str().unwrap(), call["name"].as_str().unwrap()))
+        .map(|call| ["app", "name", "outcome"].map(|name| call[name].as_str().unwrap()))
         .collect();
     failed.sort();
-    assert_eq!(failed, [("antigravity", "recall"), ("claude", "claim"), ("codex", "recall")]);
+    assert_eq!(failed, [["antigravity", "recall", "failed"], ["claude", "claim", "refused"], ["codex", "recall", "failed"]]);
     let gulls = seen.calls(CallsAsked { q: "gulls moved".into(), ..Default::default() });
-    assert_eq!((&gulls["total"], &gulls["calls"][0]["answer"]), (&json!(1), &json!("Tabula could not be reached.")));
+    assert_eq!(
+        (&gulls["total"], &gulls["calls"][0]["answer"]),
+        (&json!(1), &json!("calling \"tools/call\": Tabula could not be reached."))
+    );
 }
 
 #[test]

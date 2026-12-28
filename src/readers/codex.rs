@@ -1,7 +1,7 @@
 //! Codex: a "rollout" file of JSON lines for each thread, subagents included.
 
 use super::{asked, conversations, doing, field, has, lines, may_launch, text_of, tool_of};
-use crate::index::{Agent, Allowance, Answer, Batch, Call, Doing, Stand, Turn, Used};
+use crate::index::{Agent, Allowance, Answer, Batch, Call, Doing, End, Stand, Turn, Used};
 use crate::when;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -201,9 +201,19 @@ fn ended(line: &Value, number: i64, at: i64, batch: &mut Batch, open: &mut HashS
         item["duration"]["secs"].as_i64().unwrap_or(0) * 1000 + item["duration"]["nanos"].as_i64().unwrap_or(0) / 1_000_000;
     let result = if item["result"]["Ok"].is_null() { &item["result"] } else { &item["result"]["Ok"] };
     let error = [&item["error"]["message"], &item["error"], &item["result"]["Err"]].into_iter().find_map(|text| text.as_str());
-    let failed = error.is_some() || result["isError"] == true || item["status"] == "failed";
+    let end = if error.is_some() {
+        // A call that Codex didn't make took no time at all.
+        let made = item["duration"].is_null() || item["duration"]["secs"] != 0 || item["duration"]["nanos"] != 0;
+        if made { End::Failed } else { End::NotRun }
+    } else if result["isError"] == true {
+        End::Refused
+    } else if item["status"] == "failed" {
+        End::Untold
+    } else {
+        End::Answered
+    };
     let text = error.map_or_else(|| text_of(&result["content"]), str::to_string);
-    let answer = Answer { at: Some(at), failed, text };
+    let answer = Answer { at: Some(at), end, text };
     let started = payload["started_at_ms"].as_i64().unwrap_or(at - took);
     if open.remove(id) {
         match batch.calls.iter_mut().find(|call| call.id == id) {
@@ -238,11 +248,11 @@ fn answered(line: &Value, at: Option<i64>, batch: &mut Batch, open: &HashSet<Str
     let Some(id) = payload["call_id"].as_str().filter(|id| open.contains(*id)) else { return };
     let output = &payload["output"];
     let text = text_of(if output["content"].is_null() { output } else { &output["content"] });
-    let failed = output["success"] == false;
+    let end = if output["success"] == false { End::Untold } else { End::Answered };
     if let Some(call) = batch.calls.iter_mut().find(|call| call.id == id) {
-        call.answer.get_or_insert(Answer { at, failed, text });
+        call.answer.get_or_insert(Answer { at, end, text });
     } else {
         batch.told.push((id.to_string(), at.unwrap_or_default(), conversations(text.as_bytes())));
-        batch.answers.push((id.to_string(), Answer { at, failed, text }));
+        batch.answers.push((id.to_string(), Answer { at, end, text }));
     }
 }

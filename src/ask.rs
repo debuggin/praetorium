@@ -305,7 +305,7 @@ pub struct CallsAsked {
     pub tool: String,
     pub name: String,
     pub project: String,
-    /// The outcomes that are left out, parted by commas: "failed", "answered", "unanswered".
+    /// The outcomes that are left out, parted by commas: those of `OUTCOMES`.
     pub hide: String,
     pub since: Option<i64>,
     pub until: Option<i64>,
@@ -357,12 +357,12 @@ impl CallsAsked {
 }
 
 /// What became of a call, by the number it has in the index.
-const OUTCOMES: [&str; 3] = ["unanswered", "answered", "failed"];
+const OUTCOMES: [&str; 6] = ["unanswered", "answered", "failed", "refused", "notrun", "untold"];
 const FROM: &str = "FROM call c LEFT JOIN agent a ON a.id = c.agent";
 const CALL: &str = "c.n, c.at, c.took, c.state, c.tool, c.name, c.agent, c.app, c.model, a.name, a.account, a.project, a.role, a.sub, c.line, a.file";
 
 fn call(r: &rusqlite::Row) -> Result<Value> {
-    let outcome = ["open", "answered", "failed"][r.get::<_, i64>(3)?.clamp(0, 2) as usize];
+    let outcome = OUTCOMES[r.get::<_, i64>(3)? as usize];
     let agent = r.get::<_, Option<String>>(9)?.or(r.get(12)?);
     Ok(json!({
         "n": r.get::<_, i64>(0)?, "at": r.get::<_, i64>(1)?, "took": r.get::<_, Option<i64>>(2)?, "outcome": outcome,
@@ -385,6 +385,8 @@ pub fn calls(index: &Index, asked: &CallsAsked) -> Result<Value> {
             .read(|c| c.query_row(&format!("SELECT count(*) {FROM} WHERE {filter}"), params_from_iter(&values), |r| r.get(0)))?;
         answer["total"] = total.into();
         let mut facets = json!({});
+        let outcome = OUTCOMES.iter().enumerate().map(|(state, name)| format!(" WHEN {state} THEN '{name}'"));
+        let outcome = format!("CASE c.state{} END", outcome.collect::<String>());
         for (name, column) in [
             ("tool", "c.tool"),
             ("name", "c.name"),
@@ -392,7 +394,7 @@ pub fn calls(index: &Index, asked: &CallsAsked) -> Result<Value> {
             ("account", "a.account"),
             ("model", "c.model"),
             ("project", "a.project"),
-            ("outcome", "CASE c.state WHEN 0 THEN 'unanswered' WHEN 1 THEN 'answered' ELSE 'failed' END"),
+            ("outcome", &outcome),
         ] {
             let (filter, values) = asked.filter(name);
             facets[name] = index.read(|c| {
@@ -477,7 +479,7 @@ pub fn claims(index: &Index, living: &Living, claimed: &[(String, Option<String>
     })
 }
 
-/// The calls since a time, one by one: when, to which tool, and whether they failed.
+/// The calls since a time, one by one: when, to which tool, and how they ended.
 pub fn strip(index: &Index, since: i64) -> Result<Value> {
     index.read(|c| {
         let mut all = c.prepare_cached("SELECT at, tool, state FROM call WHERE at >= ?1 ORDER BY at")?;

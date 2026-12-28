@@ -93,7 +93,7 @@
     }
     if (kind === 'call') {
       const call = known.calls.get(id)
-      return { title: call ? `${call.tool} ${call.name}` : `call ${id}`, sub: `${id}  call`, state: call ? (call.outcome === 'open' ? 'unanswered' : call.outcome) : 'unknown' }
+      return { title: call ? `${call.tool} ${call.name}` : `call ${id}`, sub: `${id}  call`, state: call?.outcome ?? 'unknown' }
     }
     if (kind === 'code') return { title: id.split('#')[1].split(':')[0], sub: `code  ${id.split('#')[0].split('/').at(-1)}`, state: 'thing' }
     return { title: id, sub: 'project', state: 'thing' }

@@ -104,7 +104,11 @@
     }
     return [...sums]
   }
-  const outcomes = $derived(['answered', 'failed', 'unanswered'].map((state) => ({ state, n: facet('outcome').find(([value]) => value === state)?.[1] ?? 0 })))
+  const outcomes = $derived(
+    ['answered', 'refused', 'notrun', 'untold', 'failed', 'unanswered']
+      .map((state) => ({ state, n: facet('outcome').find(([value]) => value === state)?.[1] ?? 0 }))
+      .filter(({ state, n }) => !['refused', 'notrun', 'untold'].includes(state) || n || route.hides().has(state)),
+  )
   const groups = $derived.by((): Group[] => {
     const all = facet('tool').reduce((sum, [, n]) => sum + n, 0)
     const parts: Part[] = [{ key: '', name: 'All three tools', count: all, on: !asked.tool, pick: () => route.set({ tool: '', name: '' }) }]

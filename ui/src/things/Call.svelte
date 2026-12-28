@@ -36,7 +36,7 @@
 {#if whole.wrong}
   <Nothing kind="failed" says={whole.wrong} />
 {:else if call}
-  <Head line={() => write.call(call)} state={call.outcome === 'open' ? 'unanswered' : call.outcome} id="call {id}" title="{call.tool} {call.name}" ways={[{ name: 'Its objects', href: to('objects', { from: `call:${id}` }) }]}>
+  <Head line={() => write.call(call)} state={call.outcome} id="call {id}" title="{call.tool} {call.name}" ways={[{ name: 'Its objects', href: to('objects', { from: `call:${id}` }) }]}>
     {#snippet facts()}{time(call.at)}{call.took !== null ? `, answered after ${lasting(call.took)}` : ''}{/snippet}
   </Head>
   <h2>Asked by</h2>
@@ -46,7 +46,7 @@
   <h2>What was asked</h2>
   <p class="said code"><Rich text={args} /></p>
   <h2>What was answered</h2>
-  {#if call.answer}<p class="said code"><Rich text={call.answer} /></p>{:else}<p class="quiet">{call.outcome === 'open' ? 'No answer is recorded.' : 'The answer was empty.'}</p>{/if}
+  {#if call.answer}<p class="said code"><Rich text={call.answer} /></p>{:else}<p class="quiet">{call.outcome === 'unanswered' ? 'No answer is recorded.' : 'The answer was empty.'}</p>{/if}
 {:else}
   <Nothing kind="loading" says="Looking it up" />
 {/if}

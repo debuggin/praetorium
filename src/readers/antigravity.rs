@@ -4,7 +4,7 @@
 //! that is left out, and shown as not known.
 
 use super::{asked, conversations, doing, may_launch, tool_of};
-use crate::index::{Agent, Answer, Batch, Call, Stand, Turn, Used};
+use crate::index::{Agent, Answer, Batch, Call, End, Stand, Turn, Used};
 use crate::when;
 use rusqlite::{Connection, OpenFlags, Result, params};
 use serde_json::Value;
@@ -196,7 +196,7 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<Opt
             at = index + 1;
             let status: i64 = row.get(1)?;
             let metadata: Vec<u8> = row.get::<_, Option<Vec<u8>>>(2)?.unwrap_or_default();
-            let over = matches!(status, 3 | 7 | 8);
+            let over = is_over(status);
             // Type 23 has its own model answer, usually absent from gen_metadata. Type 15 repeats a generation.
             if row.get::<_, i64>(5)? == 23 {
                 if !over {
@@ -218,8 +218,9 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<Opt
                 let answer = if over {
                     let error: Vec<u8> = row.get::<_, Option<Vec<u8>>>(3)?.unwrap_or_default();
                     let text = bytes(&error, &[2]).filter(|_| status != 3).map(words);
-                    let text = text.or_else(|| bytes(&payload().ok()?, &[140, 2, 1]).map(words)).unwrap_or_default();
-                    Some(Answer { at: time(&metadata, 8), failed: status != 3, text })
+                    let payload = payload()?;
+                    let text = text.or_else(|| bytes(&payload, &[140, 2, 1]).map(words)).unwrap_or_default();
+                    Some(Answer { at: time(&metadata, 8), end: end(status, &payload, &text), text })
                 } else {
                     None
                 };
@@ -239,7 +240,7 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<Opt
         let last = c.query_row("SELECT idx, status, metadata FROM steps ORDER BY idx DESC LIMIT 1", [], |r| {
             Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<Vec<u8>>>(2)?.unwrap_or_default()))
         });
-        let now = last.ok().filter(|(_, status, _)| !matches!(status, 3 | 7 | 8)).and_then(|(index, _, metadata)| {
+        let now = last.ok().filter(|(_, status, _)| !is_over(*status)).and_then(|(index, _, metadata)| {
             let step = step(&metadata)?;
             let input = serde_json::from_str(&step.args).unwrap_or_else(|_| Value::String(step.args.clone()));
             Some(doing(&index.to_string(), "", &step.name, &input, step.at))
@@ -349,6 +350,24 @@ fn used(told: &[u8], at: i64) -> Option<Used> {
     let id = bytes(told, &[7]).map(words).filter(|id| !id.is_empty())?;
     let [fresh, cached, output] = [2, 5, 3].map(|field| number(told, field) as i64);
     Some(Used { id: format!("agy_{id}"), at, fresh, cached, output, ..Default::default() })
+}
+
+/// A step is done, was asked for wrongly, was cut off, or ended with an error.
+fn is_over(status: i64) -> bool {
+    matches!(status, 3 | 4 | 6 | 7 | 8)
+}
+
+/// How a call ended. A call that was not made has no field for what came of it. Where that names the tool, it has the tool's
+/// answer as well, if there was one; elsewhere the app itself puts its own words before an error of the connection.
+fn end(status: i64, payload: &[u8], text: &str) -> End {
+    let made = bytes(payload, &[140, 2]);
+    match (status, made.map(|made| bytes(made, &[6, 2]))) {
+        (3, _) => End::Answered,
+        (6, _) | (_, None) => End::NotRun,
+        (_, Some(Some(tool))) if bytes(tool, &[3]).is_none() => End::Failed,
+        _ if text.starts_with("calling \"tools/call\": ") => End::Failed,
+        _ => End::Refused,
+    }
 }
 
 struct Step {

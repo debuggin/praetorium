@@ -30,7 +30,7 @@ test('a line goes from ash to the colour that its newest point has', async () =>
         const dots = [...svg.querySelectorAll('circle:not([opacity])')].map((dot) => getComputedStyle(dot).fill)
         return [...svg.querySelectorAll('path[stroke-linejoin]')].map((line, n) => ({ stops: stopsOf(line), newest: dots[n] }))
       })
-      const strip = [...document.querySelectorAll('.loom path[stroke-linecap]')].map(stopsOf)
+      const strip = [...document.querySelectorAll('.loom path[stroke-linecap]:not(.dull)')].map(stopsOf)
       return { ash: getComputedStyle(ash).color, hours, strip }
     })
     assert.equal(found.hours.length, 4, 'processors, memory and both disks')

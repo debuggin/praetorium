@@ -14,7 +14,7 @@
   let seed = 7
   const chance = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
   const now = Date.now()
-  const knots: Knot[] = Array.from({ length: 420 }, () => [now - chance() ** 1.6 * 11.8 * 3_600_000, ['pensum', 'tabula', 'forma'][Math.floor(chance() * 3)], chance() < 0.03 ? 2 : 1] as Knot).sort((a, b) => a[0] - b[0])
+  const knots: Knot[] = Array.from({ length: 420 }, () => [now - chance() ** 1.6 * 11.8 * 3_600_000, ['pensum', 'tabula', 'forma'][Math.floor(chance() * 3)], chance() < 0.06 ? 2 + Math.floor(chance() * 3) : 1] as Knot).sort((a, b) => a[0] - b[0])
   const week: Knot[] = Array.from({ length: 2600 }, () => {
     const at = new Date(now - chance() * 28 * 86_400_000)
     at.setHours(Math.min(23, Math.floor(8 + (chance() + chance()) * 7)))
@@ -43,7 +43,7 @@
     ['codex', 'codex', 'other model', 'forma', 70, 0], ['codex', 'codex', 'other model', 'pensum', 34, 0], ['antigravity', 'antigravity', 'third model', 'tabula', 52, 0],
   ].map(([app, account, model, tool, count, fresh]) => ({ app, account, model, tool, count, fresh })) as { app: string; account: string; model: string; tool: string; count: number; fresh: number }[]
   const colours: [string, string][] = [
-    ['ember', 'live now, or needs you'], ['warm', 'cooling: today'], ['ash', 'cold: finished'], ['steel', 'waits, or is linked'], ['red', 'failed'],
+    ['ember', 'live now, or needs you'], ['warm', 'cooling: today'], ['ash', 'cold: finished'], ['steel', 'waits, or is linked'], ['red', 'failed'], ['dull', 'refused, or not run'],
   ]
   const greys = ['ground', 'well', 'card', 'raised', 'line', 'line-strong', 'ink-3', 'ink-2', 'ink']
 </script>
@@ -66,7 +66,7 @@
     <h2>States have a shape as well</h2>
     <div class="bar">{#each ['claimed', 'open', 'waiting', 'fresh', 'completed', 'closed'] as state (state)}<Chip {state} />{/each}</div>
     <div class="bar">{#each ['running', 'idle', 'ended', 'unknown'] as state (state)}<Chip {state} />{/each}</div>
-    <div class="bar">{#each ['answered', 'unanswered', 'failed'] as state (state)}<Chip {state} />{/each}</div>
+    <div class="bar">{#each ['answered', 'unanswered', 'refused', 'notrun', 'untold', 'failed'] as state (state)}<Chip {state} />{/each}</div>
     <div class="bar gap"><button class="pill" aria-pressed="true">Board</button><button class="pill">Tree</button><input class="field" placeholder="Filter tasks by title" aria-label="Filter tasks by title" /></div>
     <div class="marks">{#each [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']] as [key, name] (key)}<span><Mark name={key} size={24} />{name}</span>{/each}</div>
   </section>

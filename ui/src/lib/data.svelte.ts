@@ -57,7 +57,7 @@ export type Call = {
   n: number
   at: number
   took: number | null
-  outcome: 'open' | 'answered' | 'failed'
+  outcome: 'unanswered' | 'answered' | 'failed' | 'refused' | 'notrun' | 'untold'
   tool: string
   name: string
   agent: string

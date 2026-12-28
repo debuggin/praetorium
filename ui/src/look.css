@@ -1,6 +1,6 @@
 /* The whole look stands here; nothing else names a colour.
    Colour is heat: ember is what is live now, it cools to warm and then to ash. Steel is what waits or is linked.
-   Red is failure alone. Every state also has a shape, drawn in parts/Glyph.svelte. */
+   Red is failure alone; what was refused or not run is dull. Every state also has a shape, drawn in parts/Glyph.svelte. */
 :root {
   color-scheme: dark;
   --ground: #0b0b0c;
@@ -19,6 +19,8 @@
   --ash: #6d6c6b;
   --steel: #93abc6;
   --red: #f2554d;
+  /* A call that was refused or not run: ember's own hue, dull and dark, so that it is seen and calls nobody. */
+  --dull: hsl(22 38% 29%);
   --on-ember: #1c0c02;
   /* Tones of ember, for what stands beside each other in one chart: the first differs most from the card. lib/tones.ts
      says which are taken for how many. */
@@ -72,6 +74,7 @@
   --ash: #98928a;
   --steel: #41658c;
   --red: #b51f2b;
+  --dull: hsl(20 30% 33%);
   --on-ember: #ffffff;
   --tone-1: #561d02;
   --tone-2: #8f3204;

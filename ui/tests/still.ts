@@ -44,7 +44,7 @@ const ASKED = [['pensum', 'read', { id: open[4].id }], ['tabula', 'recall', { qu
 const calls = Array.from({ length: 200 }, (_, n) => {
   const by = of(live, n * 3)
   const [tool, name, args] = of(ASKED, n)
-  return { n: 9000 - n, at: NOW - n * 7 * MINUTE - 20_000, took: 40 + ((n * 977) % 9000), outcome: n % 11 === 5 ? 'failed' : n === 0 ? 'open' : 'answered', tool, name, agent: by.id, app: by.app, model: by.model, by: by.name, account: by.account, project: 'harbour', sub: by.sub, line: 12, file: by.file, args: JSON.stringify(args), answer: n === 0 ? null : `${of(items, n).id} task P1: ${of(items, n).title}, open\nIt rests on ${of(memories, n).id}.` }
+  return { n: 9000 - n, at: NOW - n * 7 * MINUTE - 20_000, took: 40 + ((n * 977) % 9000), outcome: n % 11 === 5 ? 'failed' : n === 0 ? 'unanswered' : 'answered', tool, name, agent: by.id, app: by.app, model: by.model, by: by.name, account: by.account, project: 'harbour', sub: by.sub, line: 12, file: by.file, args: JSON.stringify(args), answer: n === 0 ? null : `${of(items, n).id} task P1: ${of(items, n).title}, open\nIt rests on ${of(memories, n).id}.` }
 })
 const facet = (key: 'tool' | 'name' | 'app' | 'account' | 'model' | 'project' | 'outcome') => [...Map.groupBy(calls, (call) => call[key])].map(([value, all]) => [value, all.length * 61])
 const sum = (n: number) => ({ fresh: Math.round(n * 0.011), written: Math.round(n * 0.022), cached: Math.round(n * 0.963), output: Math.round(n * 0.004), answers: Math.round(n / 190_000) })

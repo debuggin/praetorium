@@ -201,6 +201,10 @@ impl Harbour {
             false,
         );
         main.calls("mcp__pensum__claim", json!({"id": "p-8wq2r"}), "p-8wq2r is claimed by codex already.", true);
+        if example {
+            let skipped = "<tool_use_error>This call has not run, because a message for you came first.</tool_use_error>";
+            main.calls("mcp__pensum__comment", json!({"id": "p-8wq2r", "text": "Signs come first"}), skipped, true);
+        }
         main.starts("toolu_fares", "Work out the fares for groups");
         main.starts("toolu_signs", "Read all signs aloud");
         // Codex begins while the command runs that starts it.
@@ -348,7 +352,7 @@ impl Harbour {
                 status: 7,
                 name: "call_mcp_tool",
                 args: json!({"ServerName": "tabula", "ToolName": "recall", "Arguments": {"questions": ["may gulls be moved?"]}}),
-                answer: "Tabula could not be reached.",
+                answer: "calling \"tools/call\": Tabula could not be reached.",
                 at: 52,
             },
         ];
@@ -485,12 +489,15 @@ impl Talk {
         self.answers(json!({"type": "tool_use", "id": id, "name": name, "input": input}), "tool_use");
         id
     }
-    fn gets(&mut self, id: &str, text: &str, failed: bool) {
-        self.line("user", json!({"role": "user", "content": [{"tool_use_id": id, "type": "tool_result", "content": [{"type": "text", "text": text}], "is_error": failed}]}));
+    fn gets(&mut self, id: &str, text: &str, refused: bool) {
+        self.line("user", json!({"role": "user", "content": [{"tool_use_id": id, "type": "tool_result", "content": [{"type": "text", "text": text}], "is_error": refused}]}));
+        if refused {
+            self.lines.last_mut().unwrap()["mcpMeta"] = json!({"_meta": {"outcome": "refused"}});
+        }
     }
-    fn calls(&mut self, name: &str, input: Value, answer: &str, failed: bool) {
+    fn calls(&mut self, name: &str, input: Value, answer: &str, refused: bool) {
         let id = self.begins(name, input);
-        self.gets(&id, answer, failed);
+        self.gets(&id, answer, refused);
     }
     fn starts(&mut self, id: &str, what: &str) {
         self.answers(
@@ -544,8 +551,12 @@ impl Rollout {
     }
     fn calls(&mut self, server: &str, tool: &str, arguments: Value, answer: &str, failed: bool) {
         let id = self.begins(&format!("mcp__{server}__{tool}"), arguments.clone());
-        let result = json!({"content": [{"type": "text", "text": answer}], "isError": failed});
-        let item = json!({"type": "McpToolCall", "id": id, "server": server, "tool": tool, "arguments": arguments, "result": result, "status": if failed { "failed" } else { "completed" }});
+        let result = json!({"content": [{"type": "text", "text": answer}], "isError": false});
+        let mut item = json!({"type": "McpToolCall", "id": id, "server": server, "tool": tool, "arguments": arguments, "result": result, "status": "completed"});
+        if failed {
+            item["error"] = json!({"message": answer});
+            (item["result"], item["status"]) = (Value::Null, "failed".into());
+        }
         self.line("event_msg", json!({"type": "item_completed", "thread_id": self.id, "started_at_ms": self.at, "item": item}));
         self.line("response_item", json!({"type": "function_call_output", "call_id": id, "output": answer}));
     }

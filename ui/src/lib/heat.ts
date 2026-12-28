@@ -21,6 +21,10 @@ const looks: Record<string, Look> = {
   // calls
   answered: { shape: 'dot', colour: 'ash', word: 'answered' },
   failed: { shape: 'cross', colour: 'red', word: 'failed' },
+  refused: { shape: 'dot', colour: 'dull', word: 'refused' },
+  notrun: { shape: 'dot', colour: 'dull', word: 'not run' },
+  /** Older tools did not say whether they refused or failed. */
+  untold: { shape: 'dot', colour: 'dull', word: 'not told' },
   unanswered: { shape: 'dashed', colour: 'steel', word: 'no answer' },
   // things in graphs that have no state
   thing: { shape: 'ring', colour: 'ink-3', word: '' },

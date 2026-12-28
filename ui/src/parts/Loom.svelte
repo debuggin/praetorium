@@ -24,7 +24,7 @@
   const since = $derived(now - HOURS * 3_600_000)
   const recent = $derived(marks.filter(([at]) => at >= since))
   const x = (at: number) => L + ((at - since) / (now - since)) * (width - L - 6)
-  const path = (tool: string) => recent.filter(([, own, state]) => own === tool && state !== 2).map(([at]) => `M${x(at).toFixed(1)} 0h.01`).join('')
+  const path = (tool: string, dull: boolean) => recent.filter(([, own, state]) => own === tool && state !== 2 && state > 2 === dull).map(([at]) => `M${x(at).toFixed(1)} 0h.01`).join('')
 
   // A call that has just come in runs along its line once, all the way, whatever comes in behind it. Of those that are told
   // in the same moment one is drawn on each line, since they would lie on each other.
@@ -62,7 +62,8 @@
       <g transform="translate(0 {7 + lane * 14})">
         <text x="0" y="4">{tool}</text>
         <path d="M{L} 0H{width - 6}" stroke="var(--line-strong)" />
-        <path d={path(tool)} stroke="url(#{id}-heat)" stroke-width="5" stroke-linecap="round" />
+        <path d={path(tool, false)} stroke="url(#{id}-heat)" stroke-width="5" stroke-linecap="round" />
+        <path class="dull" d={path(tool, true)} stroke="var(--dull)" stroke-width="5" stroke-linecap="round" />
         <!-- A call that failed is a cross, not only red. -->
         {#each recent.filter(([, own, state]) => own === tool && state === 2) as [at], n (n)}<path d="M{x(at) - 3} -3l6 6m0-6l-6 6" stroke="var(--red)" stroke-width="1.500" />{/each}
       </g>

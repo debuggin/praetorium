@@ -1,7 +1,7 @@
 //! Claude Code: a file of JSON lines for each conversation, and one for each subagent in a folder beside it.
 
-use super::{asked, conversations, doing, field, has, lines, may_launch, ours, text_of};
-use crate::index::{Agent, Answer, Batch, Call, Doing, Stand, Turn, Used};
+use super::{asked, conversations, doing, field, has, lines, marked, may_launch, ours, text_of};
+use crate::index::{Agent, Answer, Batch, Call, Doing, End, Stand, Turn, Used};
 use crate::when;
 use memchr::memmem;
 use serde_json::Value;
@@ -247,12 +247,21 @@ fn answers(line: &[u8], batch: &mut Batch, open: &mut HashSet<String>) {
         let Some(id) = part["tool_use_id"].as_str().filter(|id| open.contains(*id)) else { continue };
         open.remove(id);
         let text = text_of(&part["content"]);
+        let end = if part["is_error"] != true {
+            End::Answered
+        } else if !value["toolDenialKind"].is_null() || text.starts_with("<tool_use_error>") {
+            End::NotRun
+        } else if marked(&value["mcpMeta"]["_meta"]) {
+            End::Refused
+        } else {
+            End::Untold
+        };
         if let Some(call) = batch.calls.iter_mut().find(|call| call.id == id) {
-            call.answer = Some(Answer { at, failed: part["is_error"] == true, text });
+            call.answer = Some(Answer { at, end, text });
         } else {
             // A launch, or a call from before this reading: each goes only where its id is.
             batch.told.push((id.to_string(), at.unwrap_or_default(), conversations(text.as_bytes())));
-            batch.answers.push((id.to_string(), Answer { at, failed: part["is_error"] == true, text }));
+            batch.answers.push((id.to_string(), Answer { at, end, text }));
         }
     }
 }

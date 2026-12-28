@@ -144,6 +144,11 @@ pub fn asked(text: &str) -> Option<String> {
     Some(left.chars().take(PROMPT).collect())
 }
 
+/// Whether a tool marked its answer as a refusal, beside the text that the agent reads.
+pub fn marked(meta: &Value) -> bool {
+    meta["outcome"] == "refused"
+}
+
 /// Whether a command may start an agent of one of the apps.
 pub fn may_launch(command: &[u8]) -> bool {
     ["claude", "codex", "agy", "antigravity"].iter().any(|name| has(command, name))

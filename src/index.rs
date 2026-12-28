@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 11;
+const VERSION: i64 = 12;
 
 const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL) WITHOUT ROWID;
@@ -26,6 +26,8 @@ CREATE TABLE call(
     n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, agent TEXT NOT NULL, app TEXT NOT NULL, model TEXT, tool TEXT NOT NULL,
     name TEXT NOT NULL, at INTEGER NOT NULL, took INTEGER, state INTEGER NOT NULL, args TEXT NOT NULL, answer TEXT, line INTEGER);
 CREATE INDEX call_agent ON call(agent);
+-- Which failures of a tool are told by its marks.
+CREATE INDEX call_end ON call(state, tool, app, at);
 CREATE INDEX call_about ON call(at, agent, app, model, tool, name, state);
 CREATE VIRTUAL TABLE words USING fts5(args, answer, content='call', content_rowid='n');
 CREATE TRIGGER call_in AFTER INSERT ON call BEGIN INSERT INTO words(rowid, args, answer) VALUES(new.n, new.args, new.answer); END;
@@ -114,8 +116,22 @@ pub struct Call {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answer {
     pub at: Option<i64>,
-    pub failed: bool,
+    pub end: End,
     pub text: String,
+}
+
+/// How a call ended, with its number in the index, where 0 is a call that has no answer yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    Answered = 1,
+    /// The tool broke, was away or didn't answer.
+    Failed = 2,
+    /// The tool said no.
+    Refused = 3,
+    /// The app didn't make the call, or cut it off.
+    NotRun = 4,
+    /// It failed or was refused, and the record doesn't say which.
+    Untold = 5,
 }
 
 /// So many milliseconds of tokens are one sum.
@@ -590,11 +606,25 @@ pub fn put_agent(
 fn put_answer(c: &Connection, id: &str, answer: &Answer) -> Result<()> {
     c.prepare_cached("UPDATE call SET state=?2, answer=?3, took=max(0, ?4 - at) WHERE id=?1 AND state=0")?.execute(params![
         id,
-        if answer.failed { 2 } else { 1 },
+        answer.end as i64,
         answer.text,
         answer.at
     ])?;
-    Ok(())
+    // Claude Code tells a refusal only by the mark that the tool gave it. A tool that has marked one marks all from then on,
+    // so what has no mark after that is a failure. Records are read in any order: this looks from both sides.
+    match answer.end {
+        End::Refused => c.prepare_cached(
+            "UPDATE call SET state=2 WHERE state=5 AND app='claude' AND EXISTS
+             (SELECT 1 FROM call r WHERE r.id=?1 AND r.app='claude' AND r.tool=call.tool AND r.at<=call.at)",
+        )?,
+        End::Untold => c.prepare_cached(
+            "UPDATE call SET state=2 WHERE id=?1 AND state=5 AND app='claude' AND EXISTS
+             (SELECT 1 FROM call r WHERE r.state=3 AND r.tool=call.tool AND r.app='claude' AND r.at<=call.at)",
+        )?,
+        _ => return Ok(()),
+    }
+    .execute([id])
+    .map(drop)
 }
 
 /// Who started an agent, by all that says so; `a` is the table of agents. The call that spawned a subagent comes first, then

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Call } from '../lib/data.svelte.ts'
+  import { look } from '../lib/heat.ts'
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
   import { app, asked, lasting, when, whole } from '../lib/words.ts'
@@ -11,12 +12,12 @@
 
 <Hold thing="call:{call.n}" line={() => write.call(call)}>
   <a class="row call" {...into(`call:${call.n}`)}>
-    <Glyph state={call.outcome === 'open' ? 'unanswered' : call.outcome} />
+    <Glyph state={call.outcome} />
     <time class="small quiet" data-tip={whole(call.at)}>{when(call.at)}</time>
     <span class="tool">{call.tool}<b>{call.name}</b></span>
     {#if what}<span class="lines args">{asked(call.args)}</span>{/if}
     {#if by}<span class={['lines by', { alone: !what }]} data-tip={call.model ?? app(call.app)}>{call.by ?? call.agent.slice(0, 8)}</span>{/if}
-    <span class="small quiet took">{lasting(call.took)}</span>
+    <span class="small quiet took">{look(call.outcome).colour === 'dull' ? look(call.outcome).word : lasting(call.took)}</span>
   </a>
 </Hold>
 
