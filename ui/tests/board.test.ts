@@ -59,6 +59,40 @@ test('the board answers from the harbour records, including the difference betwe
   }
 })
 
+test('an agent leaving while the pointer holds its row clears the question, and missing counters stay unknown', async () => {
+  const page = await site.browser.newPage({ viewport: { width: 2560, height: 720 }, reducedMotion: 'reduce' })
+  try {
+    await page.addInitScript(() => {
+      window.EventSource = class extends EventSource {
+        constructor(url: string | URL) {
+          super(url)
+          window.addEventListener('change-agents', () => this.dispatchEvent(new MessageEvent('message', { data: 'agents' })))
+        }
+      }
+    })
+    await shown(page)
+    await page.locator('.crew .entry').filter({ hasText: 'Fares for groups' }).hover()
+    await page.route('**/api/agents?live=true', async (route) => {
+      const answer = await (await route.fetch()).json()
+      answer.live = answer.live.filter((one: { name: string }) => one.name !== 'Fares for groups')
+      await route.fulfill({ json: answer })
+    })
+    await page.evaluate(() => window.dispatchEvent(new Event('change-agents')))
+    await page.getByText('No open question recorded.').waitFor()
+    assert.doesNotMatch(await page.locator('main').innerText(), /waits for you/i)
+
+    await page.route('**/api/load', (route) => route.fulfill({ json: {
+      at: Date.now(), whole: { threads: 1, cpu: null, memory: null, disks: [], gpu: null }, agents: [], hour: [], untold: [],
+    } }))
+    await page.reload()
+    await page.locator('.reading').first().waitFor()
+    assert.deepEqual(await page.locator('.reading span').allTextContents(), Array(4).fill('Unknown'))
+    assert.equal(await page.locator('.load .top, .hour').count(), 0)
+  } finally {
+    await page.close()
+  }
+})
+
 for (const theme of ['dark', 'light'] as const)
   test(`the harbour fits both screens at 100% and 125%, ${theme}, and opens in place by touch`, async () => {
     const page = await site.browser.newPage({ hasTouch: true, colorScheme: theme, reducedMotion: 'reduce' })
