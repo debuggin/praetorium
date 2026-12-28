@@ -47,6 +47,8 @@ pub struct Watch {
     marks: HashMap<(u32, u64), HashMap<String, String>>,
     held: Held,
     records_only: bool,
+    /// Claude leaves empty session files behind. Opening each over a Windows mount costs a round trip.
+    empty_sessions: Option<(Instant, HashSet<PathBuf>)>,
     counters: Option<Counters>,
     /// The Windows around this Linux, when it is that of WSL; and what that said last.
     beyond: Option<Beyond>,
@@ -98,6 +100,8 @@ impl Watch {
             marks: HashMap::new(),
             held: Held::default(),
             records_only,
+            empty_sessions: (records_only && std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows"))
+                .then(|| (Instant::now(), HashSet::new())),
             counters: machine.then(Counters::new),
             beyond,
             seen: Default::default(),
@@ -276,8 +280,14 @@ impl Watch {
         let mut living = Living::new();
         let mut programs: Vec<(u32, String)> = Vec::new();
         let mut agents = HashMap::new();
+        if let Some((since, empty)) = &mut self.empty_sessions
+            && since.elapsed() >= Duration::from_secs(300)
+        {
+            *since = Instant::now();
+            empty.clear();
+        }
         for home in homes.iter().filter(|home| home.app == App::Claude) {
-            for session in sessions(&home.path) {
+            for session in sessions(&home.path, self.empty_sessions.as_mut().map(|(_, files)| files)) {
                 let (Some(id), Some(pid)) = (session["sessionId"].as_str(), session["pid"].as_u64()) else { continue };
                 let started = session["startedAt"].as_i64().unwrap_or(i64::MAX - 2000);
                 let beyond = elsewhere(&session);
@@ -387,10 +397,21 @@ impl Watch {
 
 /// What Claude Code writes about each of its running programs. A file it has emptied belongs to none, and one that officina
 /// has started to ask for limits is no agent.
-fn sessions(home: &Path) -> Vec<Value> {
+fn sessions(home: &Path, mut empty: Option<&mut HashSet<PathBuf>>) -> Vec<Value> {
     let entries = std::fs::read_dir(home.join("sessions")).into_iter().flatten().flatten();
     let files = entries.map(|e| e.path()).filter(|p| p.extension().is_some_and(|end| end == "json"));
-    let all = files.filter_map(|file| serde_json::from_slice(&std::fs::read(file).ok()?).ok());
+    let all = files.filter_map(|file| {
+        if empty.as_ref().is_some_and(|files| files.contains(&file)) {
+            return None;
+        }
+        let bytes = std::fs::read(&file).ok()?;
+        if bytes.is_empty()
+            && let Some(files) = &mut empty
+        {
+            files.insert(file);
+        }
+        serde_json::from_slice(&bytes).ok()
+    });
     let asks = |session: &Value| session["cwd"].as_str().is_some_and(|cwd| cwd.ends_with(crate::limits::FOLDER));
     all.filter(|session| !asks(session)).collect()
 }

@@ -131,7 +131,7 @@ impl Office {
                 Duration::from_secs(if !self.watched() {
                     20
                 } else if windows {
-                    2
+                    3
                 } else {
                     1
                 })

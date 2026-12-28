@@ -92,6 +92,7 @@ pub struct Share {
     folders: HashMap<PathBuf, SystemTime>,
     known: HashSet<PathBuf>,
     older: VecDeque<PathBuf>,
+    quiet: VecDeque<(PathBuf, usize)>,
     // An app can create an empty file well before it writes the first line.
     new: HashMap<PathBuf, Instant>,
 }
@@ -108,16 +109,18 @@ impl Share {
     }
 
     pub fn poll(&mut self, index: &Index, homes: &[Home], discover: bool) -> rusqlite::Result<Vec<PathBuf>> {
-        let mut files = if discover { self.discover(homes) } else { Vec::new() };
+        if discover {
+            let paths = self.discover(homes);
+            self.new.extend(paths.into_iter().map(|path| (path, Instant::now())));
+        }
         self.new.retain(|_, at| at.elapsed() < Duration::from_secs(300));
-        self.new.extend(files.iter().map(|path| (path.clone(), Instant::now())));
-        files.extend(self.new.keys().cloned());
-        let count = self.older.len().min(8);
+        let mut files: Vec<_> = self.new.keys().cloned().collect();
+        let count = self.older.len().min(4);
         files.extend(self.older.iter().take(count).cloned());
         self.older.rotate_left(count);
         index.read(|c| {
             let mut active = c.prepare_cached("SELECT file FROM agent WHERE updated > ? AND file IS NOT NULL")?;
-            for file in active.query_map([when::now() - 900_000], |r| r.get::<_, String>(0))? {
+            for file in active.query_map([when::now() - 600_000], |r| r.get::<_, String>(0))? {
                 files.push(file?.into());
             }
             Ok(files)
@@ -126,6 +129,15 @@ impl Share {
 
     fn discover(&mut self, homes: &[Home]) -> Vec<PathBuf> {
         let mut files = Vec::new();
+        // The directories below a Claude project belong to individual conversations. After a quiet
+        // hour look at these in turn. A new project or a new conversation still shows on every look.
+        for _ in 0..self.quiet.len().min(6) {
+            let (folder, depth) = self.quiet.pop_front().unwrap();
+            self.list(&folder, depth, &mut files);
+            if self.folders.contains_key(&folder) {
+                self.quiet.push_back((folder, depth));
+            }
+        }
         for home in homes {
             let roots: &[(&str, usize)] = match home.app {
                 App::Claude => &[("projects", 7)],
@@ -138,7 +150,16 @@ impl Share {
             for &(root, depth) in roots {
                 let root = home.path.join(root);
                 let mut folders = vec![root.clone()];
-                folders.extend(self.folders.keys().filter(|p| p.starts_with(&root) && **p != root).cloned());
+                for (path, time) in &self.folders {
+                    if path != &root
+                        && path.starts_with(&root)
+                        && (home.app != App::Claude
+                            || path.parent() == Some(&root)
+                            || time.elapsed().is_ok_and(|age| age.as_secs() < 3600))
+                    {
+                        folders.push(path.clone());
+                    }
+                }
                 for folder in folders {
                     let below = folder.strip_prefix(&root).unwrap().components().count();
                     self.list(&folder, depth - below, &mut files);
@@ -163,7 +184,12 @@ impl Share {
             let Ok(kind) = entry.file_type() else { continue };
             let path = entry.path();
             if kind.is_dir() && depth > 0 && entry.file_name() != "tool-results" {
-                self.list(&path, depth - 1, files);
+                if !self.folders.contains_key(&path) {
+                    self.list(&path, depth - 1, files);
+                    if depth < 7 && self.folders.contains_key(&path) {
+                        self.quiet.push_back((path, depth - 1));
+                    }
+                }
             } else if kind.is_file()
                 && path.extension().is_some_and(|ext| ext == "db" || ext == "jsonl")
                 && self.known.insert(path.clone())
