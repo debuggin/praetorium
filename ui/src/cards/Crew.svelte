@@ -23,24 +23,27 @@
 </script>
 
 <Card title="Agents" {list}>
+  <!-- steady retains the place of a departed agent under the pointer. Its old step is no longer current. -->
   {#each list.all as agent (agent.id)}
+    {const gone = $derived(!data.liveById.has(agent.id) || data.liveById.get(agent.id)?.state === 'ended')}
     {const ask = $derived(question(agent))}
     {const doing = $derived(agent.doing.at(-1))}
     {const waits = $derived((data.claimedBy.get(agent.id) ?? []).flatMap((item) => item.waits))}
     <Hold thing="agent:{agent.id}" line={() => write.agent(agent)}>
       <a class="row entry" {...into(`agent:${agent.id}`)}>
-        <span class="name"><Glyph state={agent.state} size={16} />{titleOf(agent)}</span>
-        <span class="quiet age">{age(ask?.at ?? doing?.at ?? agent.updated)}</span>
+        <span class="name"><Glyph state={gone ? 'ended' : agent.state} size={16} />{titleOf(agent)}</span>
+        <span class="quiet age">{gone ? '' : age(ask?.at ?? doing?.at ?? agent.updated)}</span>
         <span class="detail">
-          {#if ask}<span class="asks">Waits for you</span>
+          {#if gone}No longer live
+          {:else if ask}<span class="asks">Waits for you</span>
           {:else if doing}<span class="code">{step(doing) || doing.tool}</span>
           {:else if agent.turn === 'done'}Ended its turn{agent.last_line ? ` · ${agent.last_line}` : ''}
           {:else if agent.state === 'running'}{agent.latest ?? agent.prompt ?? agent.why}
           {:else}{agent.why}{/if}
-          {#if waits.length}<br />Waits for {waits.map((id) => data.byId.get(id)?.title ?? id).join(', ')}{/if}
+          {#if !gone && waits.length}<br />Waits for {waits.map((id) => data.byId.get(id)?.title ?? id).join(', ')}{/if}
         </span>
         <span class="source"><Mark name={agent.app} size={16} />{app(agent.app)}{agent.project ? ` · ${agent.project}` : ''}
-          {#if doing && !ask} · {doing.note ?? doing.tool}{:else if !doing && agent.state === 'running'} · silent{/if}
+          {#if !gone && !ask && agent.state === 'running'} · {doing?.note ?? doing?.tool ?? 'silent'}{/if}
         </span>
       </a>
     </Hold>

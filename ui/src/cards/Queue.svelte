@@ -28,7 +28,7 @@
       <span class="number">{items.length}</span>{title}
     </button>
     {#if !route.hides().has(state)}
-      {#each list.all.filter((item) => item.state === state) as item (item.id)}
+      {#each list.all.filter((item) => item.state === state && data.byId.get(item.id) === item) as item (item.id)}
         {#if state === 'open'}<TaskRow {item} bare />
         {:else}
           <Hold thing="task:{item.id}" line={() => write.task(item)}>
