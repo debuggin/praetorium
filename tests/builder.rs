@@ -81,7 +81,8 @@ fn identities(homes: &[String], users: &[String], hosts: &[String]) -> AhoCorasi
         add(&format!(r"\\{host}\"));
         add(&format!("//{host}/"));
     }
-    AhoCorasick::builder().ascii_case_insensitive(true).build(patterns).unwrap()
+    // The prefilter keeps finding zero bytes in the binary and checking the same region twice.
+    AhoCorasick::builder().prefilter(false).ascii_case_insensitive(true).build(patterns).unwrap()
 }
 
 fn names(keys: &[&str]) -> Vec<String> {
