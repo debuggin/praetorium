@@ -1,0 +1,306 @@
+//! Officina's own index: what the readers took from the apps' files, so that each byte is read once.
+//!
+//! It holds nothing that is not in those files, so it can be deleted at any time and is then made anew.
+
+use crate::homes::App;
+use rusqlite::{Connection, OptionalExtension, Result, params};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// Goes up when the tables or what the readers take change; an index of another version is made anew.
+const VERSION: i64 = 1;
+
+const TABLES: &str = "
+CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE agent(
+    id TEXT PRIMARY KEY, app TEXT NOT NULL, account TEXT NOT NULL, sub INTEGER NOT NULL DEFAULT 0, parent TEXT, name TEXT, role TEXT,
+    model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT) WITHOUT ROWID;
+CREATE INDEX agent_updated ON agent(updated);
+CREATE INDEX agent_parent ON agent(parent);
+CREATE INDEX agent_file ON agent(file);
+CREATE TABLE call(
+    n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, agent TEXT NOT NULL, app TEXT NOT NULL, model TEXT, tool TEXT NOT NULL,
+    name TEXT NOT NULL, at INTEGER NOT NULL, took INTEGER, state INTEGER NOT NULL, args TEXT NOT NULL, answer TEXT);
+CREATE INDEX call_at ON call(at);
+CREATE INDEX call_agent ON call(agent);
+CREATE VIRTUAL TABLE words USING fts5(args, answer, content='call', content_rowid='n');
+CREATE TRIGGER call_in AFTER INSERT ON call BEGIN INSERT INTO words(rowid, args, answer) VALUES(new.n, new.args, new.answer); END;
+CREATE TRIGGER call_new AFTER UPDATE OF args, answer ON call BEGIN
+    INSERT INTO words(words, rowid, args, answer) VALUES('delete', old.n, old.args, old.answer);
+    INSERT INTO words(rowid, args, answer) VALUES(new.n, new.args, new.answer); END;
+-- Commands that may start another agent, until they are answered; and the agents whose ids such a command printed.
+CREATE TABLE launch(id TEXT PRIMARY KEY, agent TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE told(child TEXT, agent TEXT, since INTEGER, until INTEGER, PRIMARY KEY(child, agent)) WITHOUT ROWID;
+-- The calls by which an agent started one of its own subagents, and those that had handed in their answer.
+CREATE TABLE spawn(id TEXT PRIMARY KEY, agent TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE handed(child TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
+-- What a running program's environment said about who started it.
+CREATE TABLE started_by(child TEXT PRIMARY KEY, parent TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE linked(id TEXT PRIMARY KEY, stamp TEXT NOT NULL, links TEXT NOT NULL) WITHOUT ROWID;
+";
+
+/// What is known of an agent; what is not told stays as it was.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Agent {
+    pub id: String,
+    pub sub: bool,
+    pub parent: Option<String>,
+    pub name: Option<String>,
+    pub role: Option<String>,
+    pub model: Option<String>,
+    pub cwd: Option<String>,
+    /// The first thing it was asked, and the last.
+    pub prompt: Option<String>,
+    pub latest: Option<String>,
+    pub started: Option<i64>,
+    pub updated: Option<i64>,
+    /// Whether it is in the middle of its work, by its own record.
+    pub turn: Option<Turn>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Turn {
+    Open,
+    Done,
+    Killed,
+}
+
+impl Turn {
+    pub fn key(self) -> &'static str {
+        match self {
+            Turn::Open => "open",
+            Turn::Done => "done",
+            Turn::Killed => "killed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Call {
+    pub id: String,
+    pub model: Option<String>,
+    pub tool: &'static str,
+    pub name: String,
+    pub at: i64,
+    pub args: String,
+    pub answer: Option<Answer>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Answer {
+    pub at: Option<i64>,
+    pub failed: bool,
+    pub text: String,
+}
+
+/// What one reading of one file gave.
+#[derive(Debug, Default)]
+pub struct Batch {
+    pub agent: Agent,
+    pub calls: Vec<Call>,
+    /// Answers to calls that an earlier reading had seen, by the id of the call.
+    pub answers: Vec<(String, Answer)>,
+    pub launches: Vec<(String, i64)>,
+    /// The answer to a launch: its id, when, and the ids of agents in it.
+    pub told: Vec<(String, i64, Vec<String>)>,
+    pub spawns: Vec<String>,
+    pub handed: Vec<(String, i64)>,
+}
+
+/// Where the reading of a file stands. `stamp` changes when the file does.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Mark {
+    pub stamp: String,
+    pub at: i64,
+}
+
+pub struct Index {
+    file: PathBuf,
+    writer: Mutex<Connection>,
+    readers: Mutex<Vec<Connection>>,
+}
+
+impl Index {
+    pub fn open(folder: &Path) -> Result<Self> {
+        let file = folder.join("index.db");
+        let version = |c: &Connection| c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0));
+        let mut writer = Connection::open(&file)?;
+        if version(&writer).map_or(true, |v| v != VERSION && v != 0) {
+            drop(writer);
+            for end in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(folder.join(format!("index.db{end}")));
+            }
+            writer = Connection::open(&file)?;
+        }
+        writer.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
+        if version(&writer)? == 0 {
+            writer.execute_batch(&format!("BEGIN; {TABLES} PRAGMA user_version={VERSION}; COMMIT;"))?;
+        }
+        Ok(Self { file, writer: Mutex::new(writer), readers: Mutex::default() })
+    }
+
+    pub fn read<T>(&self, ask: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let idle = self.readers.lock().unwrap().pop();
+        let reader = match idle {
+            Some(reader) => reader,
+            None => {
+                let reader = Connection::open(&self.file)?;
+                reader.execute_batch("PRAGMA query_only=1; PRAGMA busy_timeout=5000;")?;
+                reader
+            }
+        };
+        let answer = ask(&reader);
+        self.readers.lock().unwrap().push(reader);
+        answer
+    }
+
+    pub fn write<T>(&self, change: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let mut writer = self.writer.lock().unwrap();
+        let all = writer.transaction()?;
+        let answer = change(&all)?;
+        all.commit()?;
+        Ok(answer)
+    }
+
+    pub fn marks(&self) -> Result<HashMap<String, Mark>> {
+        self.read(|c| {
+            let mut all = c.prepare("SELECT path, stamp, at FROM file")?;
+            all.query_map([], |r| Ok((r.get(0)?, Mark { stamp: r.get(1)?, at: r.get(2)? })))?.collect()
+        })
+    }
+
+    /// The calls and launches without an answer, by the file of their agent.
+    pub fn waiting(&self) -> Result<HashMap<String, Vec<String>>> {
+        self.read(|c| {
+            let mut all = c.prepare(
+                "SELECT a.file, c.id FROM call c JOIN agent a ON a.id = c.agent WHERE c.state = 0 AND a.file IS NOT NULL
+                 UNION ALL SELECT a.file, l.id FROM launch l JOIN agent a ON a.id = l.agent WHERE a.file IS NOT NULL",
+            )?;
+            let mut waiting: HashMap<String, Vec<String>> = HashMap::new();
+            for pair in all.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
+                let (file, id): (String, String) = pair?;
+                waiting.entry(file).or_default().push(id);
+            }
+            Ok(waiting)
+        })
+    }
+
+    /// Puts in what a reading gave, together with where it stands, so that both are there or neither.
+    pub fn put(&self, app: App, account: &str, file: &str, project: Option<&str>, batch: &Batch, mark: &Mark) -> Result<()> {
+        self.write(|c| {
+            put_mark(c, file, mark)?;
+            if batch.agent.id.is_empty() {
+                return Ok(());
+            }
+            put_agent(c, app, account, Some(file), project, &batch.agent)?;
+            let agent = &batch.agent.id;
+            for call in &batch.calls {
+                // A copied conversation holds the calls of the first one again: they stay with that.
+                c.prepare_cached(
+                    "INSERT INTO call(id, agent, app, model, tool, name, at, state, args) VALUES(?1,?2,?3,?4,?5,?6,?7,0,?8)
+                     ON CONFLICT(id) DO NOTHING",
+                )?
+                .execute(params![
+                    call.id,
+                    agent,
+                    app.key(),
+                    call.model,
+                    call.tool,
+                    call.name,
+                    call.at,
+                    call.args
+                ])?;
+                if let Some(answer) = &call.answer {
+                    put_answer(c, &call.id, answer)?;
+                }
+            }
+            for (id, answer) in &batch.answers {
+                put_answer(c, id, answer)?;
+            }
+            for (id, at) in &batch.launches {
+                c.prepare_cached("INSERT OR IGNORE INTO launch VALUES(?1,?2,?3)")?.execute(params![id, agent, at])?;
+            }
+            for (id, until, children) in &batch.told {
+                let since: Option<i64> =
+                    c.query_row("DELETE FROM launch WHERE id = ?1 RETURNING at", [id], |r| r.get(0)).optional()?;
+                let Some(since) = since else { continue };
+                for child in children.iter().filter(|child| *child != agent) {
+                    c.prepare_cached("INSERT OR IGNORE INTO told VALUES(?1,?2,?3,?4)")?
+                        .execute(params![child, agent, since, until])?;
+                }
+            }
+            for id in &batch.spawns {
+                c.prepare_cached("INSERT OR IGNORE INTO spawn VALUES(?1,?2)")?.execute(params![id, agent])?;
+            }
+            for (child, at) in &batch.handed {
+                c.prepare_cached("INSERT INTO handed VALUES(?1,?2) ON CONFLICT(child) DO UPDATE SET at=max(at, excluded.at)")?
+                    .execute(params![child, at])?;
+            }
+            Ok(())
+        })
+    }
+}
+
+pub fn put_mark(c: &Connection, file: &str, mark: &Mark) -> Result<()> {
+    c.prepare_cached("INSERT INTO file VALUES(?1,?2,?3) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp, at=excluded.at")?
+        .execute(params![file, mark.stamp, mark.at])?;
+    Ok(())
+}
+
+pub fn put_agent(
+    c: &Connection,
+    app: App,
+    account: &str,
+    file: Option<&str>,
+    project: Option<&str>,
+    agent: &Agent,
+) -> Result<()> {
+    c.prepare_cached(
+        "INSERT INTO agent VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) ON CONFLICT(id) DO UPDATE SET
+         parent=coalesce(excluded.parent,parent), name=coalesce(excluded.name,name), role=coalesce(excluded.role,role),
+         model=coalesce(excluded.model,model), cwd=coalesce(cwd,excluded.cwd), project=coalesce(project,excluded.project),
+         prompt=coalesce(prompt,excluded.prompt), latest=coalesce(excluded.latest,latest),
+         started=min(coalesce(started,excluded.started),coalesce(excluded.started,started)),
+         updated=max(coalesce(updated,excluded.updated),coalesce(excluded.updated,updated)),
+         turn=coalesce(excluded.turn,turn), file=coalesce(file,excluded.file)",
+    )?
+    .execute(params![
+        agent.id,
+        app.key(),
+        account,
+        agent.sub,
+        agent.parent,
+        agent.name,
+        agent.role,
+        agent.model,
+        agent.cwd,
+        project,
+        agent.prompt,
+        agent.latest,
+        agent.started,
+        agent.updated,
+        agent.turn.map(Turn::key),
+        file
+    ])?;
+    Ok(())
+}
+
+fn put_answer(c: &Connection, id: &str, answer: &Answer) -> Result<()> {
+    c.prepare_cached("UPDATE call SET state=?2, answer=?3, took=max(0, ?4 - at) WHERE id=?1 AND state=0")?.execute(params![
+        id,
+        if answer.failed { 2 } else { 1 },
+        answer.text,
+        answer.at
+    ])?;
+    Ok(())
+}
+
+/// Who started an agent, by all that says so; `a` is the table of agents. The call that spawned a subagent comes first, then
+/// the conversation it lies in or the parent its record names, then what its environment said while it ran, then the
+/// command that printed its id and during which it began.
+pub const PARENT: &str = "coalesce(
+    (SELECT s.agent FROM spawn s WHERE s.id = a.parent),
+    CASE WHEN instr(a.id, '/') > 0 THEN substr(a.id, 1, instr(a.id, '/') - 1) ELSE a.parent END,
+    (SELECT b.parent FROM started_by b WHERE b.child = a.id),
+    (SELECT t.agent FROM told t WHERE t.child = a.id AND a.started BETWEEN t.since AND t.until ORDER BY t.until LIMIT 1))";

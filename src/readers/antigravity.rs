@@ -1,0 +1,304 @@
+//! Antigravity: one database with a summary of each conversation, and one database for each with its steps, as protobuf.
+//!
+//! Its format is not published. The numbers here are those seen in version 2 of the program; what does not look like
+//! that is left out, and shown as not known.
+
+use super::{asked, conversations, may_launch, tool_of};
+use crate::index::{Agent, Answer, Batch, Call, Mark, Turn};
+use crate::when;
+use rusqlite::{Connection, OpenFlags, Result, params};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+/// The files of a home's conversations.
+pub fn files(home: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(home.join("conversations")).into_iter().flatten().flatten();
+    entries.map(|e| e.path()).filter(|p| p.extension().is_some_and(|end| end == "db")).collect()
+}
+
+/// Size and time of a file and of the log beside it, so that every write changes it.
+pub fn stamp(path: &Path) -> String {
+    let of = |path: &Path| {
+        let about = std::fs::metadata(path).ok()?;
+        Some(format!("{}@{}", about.len(), about.modified().map_or(0, when::of)))
+    };
+    let log = beside(path, "-wal");
+    let filled = std::fs::metadata(&log).is_ok_and(|about| about.len() > 0);
+    format!("{} {}", of(path).unwrap_or_default(), if filled { of(&log).unwrap_or_default() } else { String::new() })
+}
+
+fn beside(path: &Path, end: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(end);
+    name.into()
+}
+
+/// Opens a database of another program without a trace: no lock, and no file made beside it. When its log holds
+/// something, a copy of both in our own folder is read. `ask` runs again when the file changed meanwhile.
+pub fn look<T>(path: &Path, copies: &Path, ask: impl Fn(&Connection) -> Result<T>) -> std::result::Result<T, String> {
+    let mut wrong = String::new();
+    for _ in 0..4 {
+        let before = stamp(path);
+        let filled = std::fs::metadata(beside(path, "-wal")).is_ok_and(|about| about.len() > 0);
+        let answer = if filled { from_copy(path, copies, &ask) } else { in_place(path, &ask) };
+        match answer {
+            Ok(answer) if stamp(path) == before => return Ok(answer),
+            Ok(_) => wrong = "it changed at every try".into(),
+            Err(e) => wrong = e,
+        }
+    }
+    Err(format!("{}: {wrong}", path.display()))
+}
+
+fn in_place<T>(path: &Path, ask: impl Fn(&Connection) -> Result<T>) -> std::result::Result<T, String> {
+    let mut name = String::from("file:");
+    if cfg!(windows) {
+        name.push('/');
+    }
+    for c in path.to_string_lossy().replace('\\', "/").chars() {
+        match c {
+            '%' | '?' | '#' => name.push_str(&format!("%{:02x}", c as u32)),
+            _ => name.push(c),
+        }
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let open = Connection::open_with_flags(format!("{name}?immutable=1"), flags);
+    open.and_then(|c| ask(&c)).map_err(|e| e.to_string())
+}
+
+fn from_copy<T>(path: &Path, copies: &Path, ask: impl Fn(&Connection) -> Result<T>) -> std::result::Result<T, String> {
+    static NUMBER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let number = NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let copy = copies.join(format!("{}-{number}.db", std::process::id()));
+    let result = (|| {
+        std::fs::create_dir_all(copies).map_err(|e| e.to_string())?;
+        for end in ["", "-wal"] {
+            std::fs::copy(beside(path, end), beside(&copy, end)).map_err(|e| e.to_string())?;
+        }
+        Connection::open(&copy).and_then(|c| ask(&c)).map_err(|e| e.to_string())
+    })();
+    for end in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(beside(&copy, end));
+    }
+    result
+}
+
+/// What the summaries say of every conversation of a home.
+pub fn summaries(home: &Path, copies: &Path) -> std::result::Result<Vec<Agent>, String> {
+    look(&home.join("conversation_summaries.db"), copies, |c| {
+        // Older versions have fewer columns; `*` and a look at the names cope with both.
+        let mut all = c.prepare("SELECT * FROM conversation_summaries")?;
+        let names: Vec<String> = all.column_names().into_iter().map(str::to_string).collect();
+        let at = |name: &str| names.iter().position(|known| known == name);
+        let columns =
+            ["conversation_id", "title", "preview", "workspace_uris", "status", "agent_name", "parent_conversation_id"].map(at);
+        let (changed, killed) = (at("last_modified_time"), at("killed"));
+        let rows = all.query_map([], |row| {
+            let text = |column: Option<usize>| -> Option<String> {
+                column.and_then(|c| row.get::<_, Option<String>>(c).ok().flatten()).filter(|text| !text.is_empty())
+            };
+            let [id, title, preview, folders, status, name, parent] = columns.map(text);
+            let folders: Vec<String> = folders.and_then(|list| serde_json::from_str(&list).ok()).unwrap_or_default();
+            let killed = killed.is_some_and(|c| row.get::<_, i64>(c).unwrap_or(0) != 0);
+            let turn = match status.as_deref().map(|s| s.trim_start_matches("CASCADE_RUN_STATUS_")) {
+                _ if killed => Some(Turn::Killed),
+                Some("IDLE") => Some(Turn::Done),
+                Some("RUNNING" | "BUSY" | "CANCELING") => Some(Turn::Open),
+                _ => None,
+            };
+            Ok(Agent {
+                id: id.unwrap_or_default(),
+                sub: parent.is_some(),
+                parent,
+                name: title,
+                role: name,
+                cwd: folders.first().map(|uri| folder(uri)),
+                prompt: preview.as_deref().and_then(asked),
+                updated: text(changed).as_deref().and_then(when::parse),
+                turn,
+                ..Default::default()
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>>>()?.into_iter().filter(|agent| !agent.id.is_empty()).collect())
+    })
+}
+
+/// The folder a `file:///C:/a%20b` names.
+fn folder(uri: &str) -> String {
+    let path = uri.strip_prefix("file://").unwrap_or(uri);
+    let path = if path.as_bytes().get(2) == Some(&b':') { &path[1..] } else { path };
+    let (bytes, mut plain, mut at) = (path.as_bytes(), Vec::new(), 0);
+    while at < bytes.len() {
+        let coded =
+            (bytes[at] == b'%').then(|| path.get(at + 1..at + 3)).flatten().and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        plain.push(coded.unwrap_or(bytes[at]));
+        at += if coded.is_some() { 3 } else { 1 };
+    }
+    let plain = String::from_utf8_lossy(&plain).to_string();
+    if plain.as_bytes().get(1) == Some(&b':') { plain.replace('/', "\\") } else { plain }
+}
+
+pub fn read(path: &Path, from: &Mark, copies: &Path) -> std::result::Result<(Batch, i64), String> {
+    let id = path.file_stem().and_then(|name| name.to_str()).unwrap_or_default().to_string();
+    look(path, copies, |c| {
+        let mut batch = Batch { agent: Agent { id: id.clone(), ..Default::default() }, ..Default::default() };
+        let said: Option<Vec<u8>> =
+            c.query_row("SELECT data FROM gen_metadata WHERE data IS NOT NULL ORDER BY idx DESC LIMIT 1", [], |r| r.get(0)).ok();
+        batch.agent.model = said.as_deref().and_then(model);
+        if from.at == 0
+            && let Ok((metadata, payload)) =
+                c.query_row("SELECT metadata, step_payload FROM steps WHERE step_type = 14 ORDER BY idx LIMIT 1", [], |r| {
+                    Ok((r.get::<_, Option<Vec<u8>>>(0)?.unwrap_or_default(), r.get::<_, Option<Vec<u8>>>(1)?.unwrap_or_default()))
+                })
+        {
+            batch.agent.started = time(&metadata, 1);
+            batch.agent.prompt = bytes(&payload, &[19, 2]).map(words).as_deref().and_then(asked);
+        }
+        // Steps up to the last one that was not over are read again.
+        let mut steps = c.prepare(
+            "SELECT idx, status, metadata, error_details, step_payload FROM steps WHERE idx >= ?1 AND
+             (instr(metadata, CAST('mcp' AS BLOB)) OR instr(metadata, CAST('run_command' AS BLOB))) ORDER BY idx",
+        )?;
+        let mut at = from.at;
+        let mut open_at = None;
+        let mut rows = steps.query(params![from.at])?;
+        while let Some(row) = rows.next()? {
+            let index: i64 = row.get(0)?;
+            at = index + 1;
+            let status: i64 = row.get(1)?;
+            let metadata: Vec<u8> = row.get::<_, Option<Vec<u8>>>(2)?.unwrap_or_default();
+            let Some(step) = step(&metadata) else { continue };
+            let over = matches!(status, 3 | 7 | 8);
+            if !over {
+                open_at.get_or_insert(index);
+            }
+            let payload = || Ok::<_, rusqlite::Error>(row.get::<_, Option<Vec<u8>>>(4)?.unwrap_or_default());
+            if let Some((tool, name, args)) = our_call(&step) {
+                let answer = if over {
+                    let error: Vec<u8> = row.get::<_, Option<Vec<u8>>>(3)?.unwrap_or_default();
+                    let text = bytes(&error, &[2]).filter(|_| status != 3).map(words);
+                    let text = text.or_else(|| bytes(&payload().ok()?, &[140, 2, 1]).map(words)).unwrap_or_default();
+                    Some(Answer { at: time(&metadata, 8), failed: status != 3, text })
+                } else {
+                    None
+                };
+                // Ids of calls are the model's own and may come again in another conversation.
+                let call =
+                    Call { id: format!("{id}#{index}"), model: batch.agent.model.clone(), tool, name, at: step.at, args, answer };
+                if let Some(answer) = call.answer.clone() {
+                    batch.answers.push((call.id.clone(), answer));
+                }
+                batch.calls.push(call);
+            } else if step.name == "run_command" && over && may_launch(step.args.as_bytes()) {
+                let launch = format!("{id}#{index}");
+                batch.launches.push((launch.clone(), step.at));
+                batch.told.push((launch, time(&metadata, 8).unwrap_or(step.at), conversations(&payload()?)));
+            }
+        }
+        Ok((batch, open_at.unwrap_or(at)))
+    })
+}
+
+struct Step {
+    name: String,
+    args: String,
+    at: i64,
+}
+
+fn step(metadata: &[u8]) -> Option<Step> {
+    let call = bytes(metadata, &[4])?;
+    let text = |field| bytes(call, &[field]).map(words);
+    Some(Step { name: text(2)?, args: text(3).unwrap_or_default(), at: time(metadata, 1)? })
+}
+
+/// The call to one of the three tools that a step is: its own (`mcp_<server>_<call>`), or one through `call_mcp_tool`.
+fn our_call(step: &Step) -> Option<(&'static str, String, String)> {
+    if step.name == "call_mcp_tool" {
+        let asked: Value = serde_json::from_str(&step.args).ok()?;
+        let given = &asked["Arguments"];
+        let args = given.as_str().map_or_else(|| given.to_string(), str::to_string);
+        return Some((tool_of(asked["ServerName"].as_str()?)?, asked["ToolName"].as_str()?.to_string(), args));
+    }
+    let rest = step.name.strip_prefix("mcp_")?;
+    super::TOOLS.into_iter().find_map(|tool| {
+        let at = rest.find(&format!("{tool}_"))?;
+        let own_word = at == 0 || !rest.as_bytes()[at - 1].is_ascii_alphanumeric();
+        own_word.then(|| (tool, rest[at + tool.len() + 1..].to_string(), step.args.clone()))
+    })
+}
+
+/// The model of a record of `gen_metadata`: the name that is shown to people, or else its id.
+fn model(record: &[u8]) -> Option<String> {
+    bytes(record, &[1, 21]).or_else(|| bytes(record, &[1, 19])).map(words).filter(|name| !name.is_empty())
+}
+
+fn words(text: &[u8]) -> String {
+    String::from_utf8_lossy(text).to_string()
+}
+
+/// A time of seconds and nanoseconds in a field.
+fn time(record: &[u8], field: u64) -> Option<i64> {
+    let time = bytes(record, &[field])?;
+    let part = |wanted| Fields(time).find(|(field, _)| *field == wanted).map(|(_, value)| value);
+    let Some(Field::Number(seconds)) = part(1) else { return None };
+    let nanos = if let Some(Field::Number(nanos)) = part(2) { nanos } else { 0 };
+    Some(seconds as i64 * 1000 + nanos as i64 / 1_000_000)
+}
+
+/// The first field at a path of numbers.
+fn bytes<'a>(record: &'a [u8], path: &[u64]) -> Option<&'a [u8]> {
+    path.iter().try_fold(record, |record, wanted| {
+        Fields(record).find_map(
+            |(field, value)| if let (true, Field::Bytes(value)) = (field == *wanted, value) { Some(value) } else { None },
+        )
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Field<'a> {
+    Number(u64),
+    Bytes(&'a [u8]),
+}
+
+/// The fields of a protobuf message, as far as they make sense.
+struct Fields<'a>(&'a [u8]);
+
+impl<'a> Fields<'a> {
+    fn number(&mut self) -> Option<u64> {
+        let mut number = 0;
+        for at in 0..10 {
+            let byte = *self.0.get(at)?;
+            number |= u64::from(byte & 127).checked_shl(at as u32 * 7)?;
+            if byte < 128 {
+                self.0 = &self.0[at + 1..];
+                return Some(number);
+            }
+        }
+        None
+    }
+
+    fn take(&mut self, length: usize) -> Option<&'a [u8]> {
+        let taken = self.0.get(..length)?;
+        self.0 = &self.0[length..];
+        Some(taken)
+    }
+}
+
+impl<'a> Iterator for Fields<'a> {
+    type Item = (u64, Field<'a>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let key = self.number()?;
+        let value = match key & 7 {
+            0 => Field::Number(self.number()?),
+            1 => Field::Bytes(self.take(8)?),
+            2 => {
+                let length = self.number()? as usize;
+                Field::Bytes(self.take(length)?)
+            }
+            5 => Field::Bytes(self.take(4)?),
+            _ => return None,
+        };
+        Some((key >> 3, value))
+    }
+}

@@ -1,0 +1,363 @@
+//! What the pages ask the index: agents, calls and counts.
+
+use crate::index::{Index, PARENT};
+use crate::live::{Living, State};
+use rusqlite::types::Value as Sql;
+use rusqlite::{Result, params_from_iter};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Shown {
+    pub id: String,
+    pub app: String,
+    pub account: String,
+    pub sub: bool,
+    pub parent: Option<String>,
+    pub name: Option<String>,
+    pub role: Option<String>,
+    pub model: Option<String>,
+    pub project: Option<String>,
+    pub cwd: Option<String>,
+    pub prompt: Option<String>,
+    pub latest: Option<String>,
+    pub started: Option<i64>,
+    pub updated: Option<i64>,
+    pub state: State,
+    pub why: String,
+    pub calls: i64,
+    /// So many it started, and so many of them have ended.
+    pub children: usize,
+    pub ended: usize,
+}
+
+const COLUMNS: &str = "a.id, a.app, a.account, a.sub, a.name, a.role, a.model, a.project, a.cwd, a.started, a.updated, a.turn,
+    (SELECT count(*) FROM call c WHERE c.agent = a.id)";
+
+fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
+    let id: String = r.get(0)?;
+    let sub: bool = r.get(3)?;
+    let turn: Option<String> = r.get(11)?;
+    let (state, why) = match living.get(&id) {
+        Some(told) => (told.state, told.why.clone()),
+        None if turn.as_deref() == Some("killed") => (State::Ended, "It was stopped".into()),
+        None if sub && turn.as_deref() == Some("done") => (State::Ended, "It handed in its answer".into()),
+        None if turn.as_deref() == Some("open") => (State::Ended, "Its program is gone; the last turn was not finished".into()),
+        None => (State::Ended, "Its program is gone".into()),
+    };
+    Ok(Shown {
+        id,
+        app: r.get(1)?,
+        account: r.get(2)?,
+        sub,
+        parent: None,
+        name: r.get(4)?,
+        role: r.get(5)?,
+        model: r.get(6)?,
+        project: r.get(7)?,
+        cwd: r.get(8)?,
+        prompt: r.get(13)?,
+        latest: r.get(14)?,
+        started: r.get(9)?,
+        updated: r.get(10)?,
+        state,
+        why,
+        calls: r.get(12)?,
+        children: 0,
+        ended: 0,
+    })
+}
+
+/// Which agent started which, for all of them.
+fn parents(index: &Index) -> Result<HashMap<String, String>> {
+    index.read(|c| {
+        let mut all = c.prepare_cached(&format!("SELECT a.id, {PARENT} FROM agent a"))?;
+        let pairs = all.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
+        pairs.filter_map(|pair| pair.map(|(id, parent)| Some((id, parent?))).transpose()).collect()
+    })
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct AgentsAsked {
+    pub q: String,
+    pub app: String,
+    pub account: String,
+    pub project: String,
+    pub offset: usize,
+}
+
+/// The agents that live, with those above them, and a page of those that have ended.
+pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Value> {
+    const PAGE: usize = 100;
+    let parents = parents(index)?;
+    let mut wanted: HashSet<&str> = living.keys().map(String::as_str).collect();
+    for id in living.keys() {
+        let mut at = id.as_str();
+        while let Some(up) = parents.get(at) {
+            if !wanted.insert(up) {
+                break;
+            }
+            at = up;
+        }
+    }
+    let cut = "substr(a.prompt, 1, 400), substr(a.latest, 1, 400)";
+    let ids = serde_json::to_string(&wanted).unwrap_or_default();
+    let mut live: Vec<Shown> = index.read(|c| {
+        let sql = format!("SELECT {COLUMNS}, {cut} FROM json_each(?1) j JOIN agent a ON a.id = j.value ORDER BY a.started DESC");
+        let mut all = c.prepare_cached(&sql)?;
+        all.query_map([ids], |r| shown(r, living))?.collect()
+    })?;
+    let mut filter = String::from("a.id NOT IN (SELECT value FROM json_each(?))");
+    let alive: Vec<&String> = living.keys().collect();
+    let mut values: Vec<Sql> = vec![serde_json::to_string(&alive).unwrap_or_default().into()];
+    for (column, value) in [("a.app", &asked.app), ("a.account", &asked.account), ("a.project", &asked.project)] {
+        if !value.is_empty() {
+            filter.push_str(&format!(" AND {column} = ?"));
+            values.push(value.clone().into());
+        }
+    }
+    for word in asked.q.split_whitespace() {
+        filter.push_str(" AND (a.id || ' ' || coalesce(a.name,'') || ' ' || coalesce(a.role,'') || ' ' || coalesce(a.model,'') || ' ' || coalesce(a.prompt,'')) LIKE ? ESCAPE '\\'");
+        values.push(like(word).into());
+    }
+    let (total, mut ended) = index.read(|c| {
+        let total: i64 =
+            c.query_row(&format!("SELECT count(*) FROM agent a WHERE {filter}"), params_from_iter(&values), |r| r.get(0))?;
+        let sql = format!(
+            "SELECT {COLUMNS}, {cut} FROM agent a WHERE {filter} ORDER BY a.updated DESC LIMIT {PAGE} OFFSET {}",
+            asked.offset
+        );
+        let mut all = c.prepare(&sql)?;
+        let ended = all.query_map(params_from_iter(&values), |r| shown(r, living))?.collect::<Result<Vec<_>>>()?;
+        Ok((total, ended))
+    })?;
+    let mut below: HashMap<&str, (usize, usize)> = HashMap::new();
+    for (child, parent) in &parents {
+        let count = below.entry(parent).or_default();
+        count.0 += 1;
+        count.1 += usize::from(!living.contains_key(child));
+    }
+    for agent in live.iter_mut().chain(&mut ended) {
+        agent.parent = parents.get(&agent.id).cloned();
+        (agent.children, agent.ended) = below.get(agent.id.as_str()).copied().unwrap_or_default();
+    }
+    let homes = index.read(|c| {
+        let mut all = c.prepare("SELECT app, account, count(*) FROM agent GROUP BY app, account ORDER BY app, account")?;
+        all.query_map([], |r| {
+            Ok(json!({"app": r.get::<_, String>(0)?, "account": r.get::<_, String>(1)?, "agents": r.get::<_, i64>(2)?}))
+        })?
+        .collect::<Result<Vec<_>>>()
+    })?;
+    Ok(json!({"live": live, "ended": ended, "total": total, "homes": homes}))
+}
+
+/// One agent whole, with those it started and its last calls.
+pub fn agent(index: &Index, living: &Living, id: &str) -> Result<Value> {
+    let one = |id: &str| -> Result<Shown> {
+        index.read(|c| {
+            c.query_row(&format!("SELECT {COLUMNS}, a.prompt, a.latest FROM agent a WHERE a.id = ?1"), [id], |r| shown(r, living))
+        })
+    };
+    let mut agent = one(id)?;
+    let parents = parents(index)?;
+    agent.parent = parents.get(id).cloned();
+    let mut children: Vec<Shown> =
+        parents.iter().filter(|(_, parent)| *parent == id).filter_map(|(child, _)| one(child).ok()).collect();
+    children.sort_by_key(|child| -child.started.unwrap_or(0));
+    (agent.children, agent.ended) = (children.len(), children.iter().filter(|child| child.state == State::Ended).count());
+    for child in &mut children {
+        for text in [&mut child.prompt, &mut child.latest] {
+            *text = text.take().map(|text| text.chars().take(200).collect());
+        }
+    }
+    let above = agent.parent.as_deref().and_then(|parent| one(parent).ok());
+    let file: Option<String> = index.read(|c| c.query_row("SELECT file FROM agent WHERE id = ?1", [id], |r| r.get(0)))?;
+    Ok(json!({"agent": agent, "parent": above, "children": children, "file": file}))
+}
+
+fn like(word: &str) -> String {
+    format!("%{}%", word.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct CallsAsked {
+    pub q: String,
+    pub agent: String,
+    pub app: String,
+    pub account: String,
+    pub model: String,
+    pub tool: String,
+    pub name: String,
+    pub project: String,
+    /// "failed", "answered" or "open"
+    pub outcome: String,
+    pub since: Option<i64>,
+    pub until: Option<i64>,
+    /// Where the page before ended: time and number of its last call.
+    pub at: Option<i64>,
+    pub n: Option<i64>,
+}
+
+impl CallsAsked {
+    /// The conditions of all filters but `but`, and their values.
+    fn filter(&self, but: &str) -> (String, Vec<Sql>) {
+        let (mut sql, mut values) = (String::from("TRUE"), Vec::<Sql>::new());
+        for (name, column, value) in [
+            ("agent", "c.agent", &self.agent),
+            ("app", "c.app", &self.app),
+            ("account", "a.account", &self.account),
+            ("model", "coalesce(c.model, '')", &self.model),
+            ("tool", "c.tool", &self.tool),
+            ("name", "c.name", &self.name),
+            ("project", "coalesce(a.project, '')", &self.project),
+        ] {
+            if !value.is_empty() && name != but {
+                sql.push_str(&format!(" AND {column} = ?"));
+                // What is not known can be asked for as well.
+                values.push(if value == "?" { String::new() } else { value.clone() }.into());
+            }
+        }
+        if let Some(state) =
+            ["open", "answered", "failed"].iter().position(|name| *name == self.outcome).filter(|_| but != "outcome")
+        {
+            sql.push_str(" AND c.state = ?");
+            values.push((state as i64).into());
+        }
+        for (sign, at) in [(">=", self.since), ("<", self.until)] {
+            if let Some(at) = at.filter(|_| but != "time") {
+                sql.push_str(&format!(" AND c.at {sign} ?"));
+                values.push(at.into());
+            }
+        }
+        let words: Vec<String> = self.q.split_whitespace().map(|word| format!("\"{}\"*", word.replace('"', "\"\""))).collect();
+        if !words.is_empty() {
+            sql.push_str(" AND c.n IN (SELECT rowid FROM words WHERE words MATCH ?)");
+            values.push(words.join(" ").into());
+        }
+        (sql, values)
+    }
+}
+
+const FROM: &str = "FROM call c LEFT JOIN agent a ON a.id = c.agent";
+const CALL: &str =
+    "c.n, c.at, c.took, c.state, c.tool, c.name, c.agent, c.app, c.model, a.name, a.account, a.project, a.role, a.sub";
+
+fn call(r: &rusqlite::Row) -> Result<Value> {
+    let outcome = ["open", "answered", "failed"][r.get::<_, i64>(3)?.clamp(0, 2) as usize];
+    let agent = r.get::<_, Option<String>>(9)?.or(r.get(12)?);
+    Ok(json!({
+        "n": r.get::<_, i64>(0)?, "at": r.get::<_, i64>(1)?, "took": r.get::<_, Option<i64>>(2)?, "outcome": outcome,
+        "tool": r.get::<_, String>(4)?, "name": r.get::<_, String>(5)?, "agent": r.get::<_, String>(6)?, "app": r.get::<_, String>(7)?,
+        "model": r.get::<_, Option<String>>(8)?, "by": agent, "account": r.get::<_, Option<String>>(10)?,
+        "project": r.get::<_, Option<String>>(11)?, "sub": r.get::<_, Option<bool>>(13)?,
+        "args": r.get::<_, String>(14)?, "answer": r.get::<_, Option<String>>(15)?,
+    }))
+}
+
+/// A page of calls, the newest first. The first page also has how many there are, and how they fall on each filter.
+pub fn calls(index: &Index, asked: &CallsAsked) -> Result<Value> {
+    const PAGE: usize = 200;
+    let (filter, mut values) = asked.filter("");
+    let first = asked.at.is_none();
+    let mut answer = json!({});
+    if first {
+        let total: i64 = index
+            .read(|c| c.query_row(&format!("SELECT count(*) {FROM} WHERE {filter}"), params_from_iter(&values), |r| r.get(0)))?;
+        answer["total"] = total.into();
+        let mut facets = json!({});
+        for (name, column) in [
+            ("tool", "c.tool"),
+            ("name", "c.name"),
+            ("app", "c.app"),
+            ("account", "a.account"),
+            ("model", "c.model"),
+            ("project", "a.project"),
+            ("outcome", "CASE c.state WHEN 0 THEN 'open' WHEN 1 THEN 'answered' ELSE 'failed' END"),
+        ] {
+            let (filter, values) = asked.filter(name);
+            facets[name] = index.read(|c| {
+                let sql = format!("SELECT {column}, count(*) {FROM} WHERE {filter} GROUP BY 1 ORDER BY 2 DESC LIMIT 60");
+                let mut all = c.prepare_cached(&sql)?;
+                let pairs = all
+                    .query_map(params_from_iter(&values), |r| Ok(json!([r.get::<_, Option<String>>(0)?, r.get::<_, i64>(1)?])))?;
+                Ok(Value::Array(pairs.collect::<Result<_>>()?))
+            })?;
+        }
+        answer["facets"] = facets;
+        answer["times"] = times(index, asked)?;
+    }
+    let mut page = filter;
+    if let (Some(at), Some(n)) = (asked.at, asked.n) {
+        page.push_str(" AND (c.at, c.n) < (?, ?)");
+        values.extend([at.into(), n.into()]);
+    }
+    let rows: Vec<Value> = index.read(|c| {
+        let cut = "substr(c.args, 1, 300), substr(c.answer, 1, 200)";
+        let sql = format!("SELECT {CALL}, {cut} {FROM} WHERE {page} ORDER BY c.at DESC, c.n DESC LIMIT {PAGE}");
+        c.prepare_cached(&sql)?.query_map(params_from_iter(&values), call)?.collect()
+    })?;
+    answer["more"] = (rows.len() == PAGE).into();
+    answer["calls"] = rows.into();
+    Ok(answer)
+}
+
+/// How the calls that fit fall on the time they span, by tool, in at most 120 steps.
+fn times(index: &Index, asked: &CallsAsked) -> Result<Value> {
+    let (filter, mut values) = asked.filter("time");
+    index.read(|c| {
+        let sql = format!("SELECT min(c.at), max(c.at) {FROM} WHERE {filter}");
+        let (from, to): (Option<i64>, Option<i64>) =
+            c.query_row(&sql, params_from_iter(&values), |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let (Some(from), Some(to)) = (from, to) else { return Ok(json!(null)) };
+        let step = ((to - from) / 120).max(60_000) + 1;
+        let sql = format!("SELECT (c.at - ?) / ?, c.tool, count(*) {FROM} WHERE {filter} GROUP BY 1, 2");
+        values.splice(0..0, [from.into(), step.into()]);
+        let mut all = c.prepare_cached(&sql)?;
+        let found = all.query_map(params_from_iter(&values), |r| {
+            Ok(json!([r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?]))
+        })?;
+        Ok(json!({"from": from, "step": step, "counts": found.collect::<Result<Vec<_>>>()?}))
+    })
+}
+
+pub fn one_call(index: &Index, n: i64) -> Result<Value> {
+    index.read(|c| c.query_row(&format!("SELECT {CALL}, c.args, c.answer {FROM} WHERE c.n = ?1"), [n], call))
+}
+
+/// The calls since a time, one by one: when, to which tool, and whether they failed.
+pub fn strip(index: &Index, since: i64) -> Result<Value> {
+    index.read(|c| {
+        let mut all = c.prepare_cached("SELECT at, tool, state FROM call WHERE at >= ?1 ORDER BY at")?;
+        let marks = all.query_map([since], |r| Ok(json!([r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?])))?;
+        Ok(Value::Array(marks.collect::<Result<_>>()?))
+    })
+}
+
+/// How many agents and calls there are, and how many agents were started by another one.
+pub fn counts(index: &Index) -> Result<Value> {
+    let started = parents(index)?;
+    let parents: HashSet<&String> = started.values().collect();
+    index.read(|c| {
+        let one = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0));
+        Ok(json!({
+            "agents": one("SELECT count(*) FROM agent")?, "calls": one("SELECT count(*) FROM call")?,
+            "callers": one("SELECT count(DISTINCT agent) FROM call")?, "started": started.len(), "starters": parents.len(),
+        }))
+    })
+}
+
+/// The agents whose name, prompt or id has all words.
+pub fn find_agents(index: &Index, living: &Living, q: &str) -> Result<Vec<Shown>> {
+    let words: Vec<String> = q.split_whitespace().map(like).collect();
+    let each =
+        "(a.id || ' ' || coalesce(a.name,'') || ' ' || coalesce(a.role,'') || ' ' || coalesce(a.prompt,'')) LIKE ? ESCAPE '\\'";
+    let filter = vec![each; words.len().max(1)].join(" AND ");
+    index.read(|c| {
+        let cut = "substr(a.prompt, 1, 200), substr(a.latest, 1, 200)";
+        let sql = format!("SELECT {COLUMNS}, {cut} FROM agent a WHERE {filter} ORDER BY a.updated DESC LIMIT 6");
+        c.prepare(&sql)?.query_map(params_from_iter(&words), |r| shown(r, living))?.collect()
+    })
+}

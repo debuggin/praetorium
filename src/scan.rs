@@ -1,0 +1,179 @@
+//! Brings the index up to what the apps' files hold: all of them the first time, then only what was added.
+
+use crate::homes::{App, Home};
+use crate::index::{self, Batch, Index, Mark};
+use crate::readers::{antigravity, claude, codex};
+use crate::when;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// How far the pass that runs is. `total` is 0 when none has anything to do.
+#[derive(Default)]
+pub struct Progress {
+    pub total: AtomicUsize,
+    pub done: AtomicUsize,
+}
+
+struct Job<'a> {
+    home: &'a Home,
+    path: PathBuf,
+    from: Mark,
+    stamp: String,
+    changed: i64,
+}
+
+/// Reads what changed since the last pass; says how many files that were, and what could not be read.
+pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress) -> Result<(usize, Vec<String>), String> {
+    let told = |e: rusqlite::Error| format!("officina's own index: {e}");
+    let (marks, waiting) = (index.marks().map_err(told)?, index.waiting().map_err(told)?);
+    let projects = Projects::default();
+    let mut wrong = Vec::new();
+    let mut changed = 0;
+    let mut jobs = Vec::new();
+    for home in homes {
+        if home.app == App::Antigravity {
+            match summaries(index, home, copies, &marks, &projects) {
+                Ok(new) => changed += usize::from(new),
+                Err(e) => wrong.push(e),
+            }
+        }
+        let files = match home.app {
+            App::Claude => claude::files(&home.path),
+            App::Codex => codex::files(&home.path),
+            App::Antigravity => antigravity::files(&home.path),
+        };
+        for path in files {
+            let Ok(about) = std::fs::metadata(&path) else { continue };
+            let time = about.modified().map_or(0, when::of);
+            let stamp = match home.app {
+                App::Antigravity => antigravity::stamp(&path),
+                _ => format!("{}@{time}", about.len()),
+            };
+            let known = marks.get(path.to_string_lossy().as_ref());
+            if known.is_some_and(|mark| mark.stamp == stamp) {
+                continue;
+            }
+            let mut from = known.cloned().unwrap_or_default();
+            if home.app != App::Antigravity && from.at > about.len() as i64 {
+                from = Mark::default();
+            }
+            jobs.push(Job { home, path, from, stamp, changed: time });
+        }
+    }
+    // The newest first, so that what is looked at most is there first.
+    jobs.sort_by_key(|job| -job.changed);
+    progress.done.store(0, Ordering::Relaxed);
+    progress.total.store(jobs.len(), Ordering::Relaxed);
+    let next = AtomicUsize::new(0);
+    let hands = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 6).min(jobs.len());
+    let (send, receive) = std::sync::mpsc::sync_channel(32);
+    let failed = std::thread::scope(|scope| {
+        for _ in 0..hands {
+            let (send, jobs, next, waiting) = (send.clone(), &jobs, &next, &waiting);
+            scope.spawn(move || {
+                while let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let open = waiting.get(job.path.to_string_lossy().as_ref()).map_or(&[][..], Vec::as_slice);
+                    let read = match job.home.app {
+                        App::Claude => {
+                            claude::read(&job.path, &job.from, open).map_err(|e| format!("{}: {e}", job.path.display()))
+                        }
+                        App::Codex => codex::read(&job.path, &job.from, open).map_err(|e| format!("{}: {e}", job.path.display())),
+                        App::Antigravity => antigravity::read(&job.path, &job.from, copies),
+                    };
+                    if send.send((job, read)).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        drop(send);
+        for (job, read) in receive {
+            match read {
+                Ok((batch, at)) => {
+                    let mark = Mark { stamp: job.stamp.clone(), at };
+                    let file = job.path.to_string_lossy();
+                    let project = batch.agent.cwd.as_deref().map(|cwd| projects.of(cwd));
+                    // A conversation that says nothing yet is no agent; Antigravity's are known from the summaries.
+                    let empty = Batch::default();
+                    let batch = if batch.agent.updated.is_none() && job.home.app != App::Antigravity { &empty } else { &batch };
+                    index.put(job.home.app, &job.home.account, &file, project.as_deref(), batch, &mark).map_err(told)?;
+                }
+                Err(e) => wrong.push(e),
+            }
+            progress.done.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok::<_, String>(())
+    });
+    progress.total.store(0, Ordering::Relaxed);
+    failed?;
+    Ok((changed + jobs.len(), wrong))
+}
+
+fn summaries(
+    index: &Index,
+    home: &Home,
+    copies: &Path,
+    marks: &HashMap<String, Mark>,
+    projects: &Projects,
+) -> Result<bool, String> {
+    let file = home.path.join("conversation_summaries.db");
+    if !file.exists() {
+        return Ok(false);
+    }
+    let (name, stamp) = (file.to_string_lossy().to_string(), antigravity::stamp(&file));
+    if marks.get(&name).is_some_and(|mark| mark.stamp == stamp) {
+        return Ok(false);
+    }
+    let agents = antigravity::summaries(&home.path, copies)?;
+    let put = index.write(|c| {
+        for agent in &agents {
+            let project = agent.cwd.as_deref().map(|cwd| projects.of(cwd));
+            index::put_agent(c, App::Antigravity, &home.account, None, project.as_deref(), agent)?;
+        }
+        index::put_mark(c, &name, &Mark { stamp, at: 0 })
+    });
+    put.map_err(|e| e.to_string()).map(|()| true)
+}
+
+/// Names the project of a working folder: the folder of its git repository, for a worktree that of the main one, or
+/// else its own.
+#[derive(Default)]
+pub struct Projects(Mutex<HashMap<String, String>>);
+
+impl Projects {
+    pub fn of(&self, cwd: &str) -> String {
+        if let Some(known) = self.0.lock().unwrap().get(cwd) {
+            return known.clone();
+        }
+        let project = root_of(Path::new(cwd))
+            .and_then(|root| last(&root))
+            .or_else(|| last(Path::new(cwd)))
+            .unwrap_or_else(|| cwd.to_string());
+        self.0.lock().unwrap().insert(cwd.to_string(), project.clone());
+        project
+    }
+}
+
+fn last(path: &Path) -> Option<String> {
+    // A path of another system has its own separators.
+    let text = path.to_string_lossy();
+    text.rsplit(['/', '\\']).find(|part| !part.is_empty()).map(str::to_string)
+}
+
+pub fn root_of(folder: &Path) -> Option<PathBuf> {
+    for above in folder.ancestors().filter(|p| p.is_absolute()) {
+        let git = above.join(".git");
+        if git.is_dir() {
+            return Some(above.to_path_buf());
+        }
+        if let Ok(link) = std::fs::read_to_string(&git) {
+            let main = link.trim().strip_prefix("gitdir:").map(|to| above.join(to.trim()));
+            // <main>/.git/worktrees/<name>
+            let main = main.as_deref().and_then(|to| to.ancestors().find(|p| p.file_name().is_some_and(|n| n == ".git")));
+            return Some(main.and_then(Path::parent).unwrap_or(above).to_path_buf());
+        }
+    }
+    None
+}

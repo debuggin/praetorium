@@ -1,0 +1,27 @@
+[package]
+name = "officina"
+version = "0.1.0"
+edition = "2024"
+description = "A local workbench that shows the tasks, memories and code search of AI agents, and the agents themselves"
+license = "MIT"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+getrandom = "0.3"
+memchr = "2"
+rusqlite = { version = "0.44", features = ["bundled"] }
+rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+toml = "1"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_RestartManager", "Win32_System_Threading"] }
+
+[profile.release]
+debug = 1

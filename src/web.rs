@@ -1,0 +1,346 @@
+//! The pages and what they ask, for this machine only.
+
+use crate::ask;
+use crate::office::Office;
+use crate::tools::{Refusal, Tool, forma, pensum, tabula};
+use crate::when;
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use tokio::sync::Notify;
+use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::{Stream, StreamExt};
+
+#[derive(rust_embed::Embed)]
+#[folder = "ui/dist"]
+struct Pages;
+
+#[derive(Clone)]
+pub struct Site {
+    pub office: Arc<Office>,
+    pub port: u16,
+    /// Who knows it may end the program: it stands in a file that only this user can read.
+    pub secret: Arc<str>,
+    pub stop: Arc<Notify>,
+}
+
+pub fn site(site: Site) -> Router {
+    Router::new()
+        .route("/api/hello", get(|| async { Json(json!({"officina": env!("CARGO_PKG_VERSION")})) }))
+        .route("/api/stop", post(stop))
+        .route("/api/news", get(news))
+        .route("/api/state", get(state))
+        .route("/api/tasks", get(tasks))
+        .route("/api/task/{id}", get(task))
+        .route("/api/memories", get(memories))
+        .route("/api/memories/find", get(find_memories))
+        .route("/api/memory/{id}", get(memory))
+        .route("/api/code", get(code))
+        .route("/api/roots", get(roots))
+        .route("/api/agents", get(agents))
+        .route("/api/agent", get(agent))
+        .route("/api/calls", get(calls))
+        .route("/api/call/{n}", get(one_call))
+        .route("/api/strip", get(strip))
+        .route("/api/counts", get(counts))
+        .route("/api/search/{what}", get(search))
+        .fallback(page)
+        .layer(middleware::from_fn_with_state(site.clone(), only_from_here))
+        .with_state(site)
+}
+
+/// Another site that a browser shows can send requests here too, also under a name that leads to this machine. Those
+/// carry a foreign Host or Origin and are refused.
+async fn only_from_here(State(site): State<Site>, request: Request, next: Next) -> Response {
+    let own = [format!("127.0.0.1:{}", site.port), format!("localhost:{}", site.port)];
+    let headers = request.headers();
+    let text = |name| headers.get(name).map(|value: &header::HeaderValue| value.to_str().unwrap_or("?").to_string());
+    let host_fits = text(header::HOST).is_some_and(|host| own.contains(&host));
+    let origin_fits = text(header::ORIGIN).is_none_or(|origin| own.iter().any(|own| origin == format!("http://{own}")));
+    let site_fits = headers.get("sec-fetch-site").is_none_or(|from| from == "same-origin" || from == "none")
+        || !request.uri().path().starts_with("/api/");
+    if !(host_fits && origin_fits && site_fits) {
+        return (StatusCode::FORBIDDEN, "Officina answers only its own pages on this machine.").into_response();
+    }
+    if !matches!(*request.method(), Method::GET | Method::HEAD) && request.uri().path() != "/api/stop" {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    for (name, value) in [
+        (
+            "content-security-policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        ),
+        ("x-content-type-options", "nosniff"),
+        ("referrer-policy", "no-referrer"),
+        ("cross-origin-resource-policy", "same-origin"),
+    ] {
+        headers.insert(name, header::HeaderValue::from_static(value));
+    }
+    headers.entry(header::CACHE_CONTROL).or_insert(header::HeaderValue::from_static("no-store"));
+    response
+}
+
+async fn page(uri: Uri) -> Response {
+    let name = uri.path().trim_start_matches('/');
+    let name = if name.is_empty() { "index.html" } else { name };
+    match Pages::get(name) {
+        Some(file) => {
+            let kind = file.metadata.mimetype().to_string();
+            // Names of built files change with what is in them.
+            let keep = if name.starts_with("assets/") { "max-age=31536000, immutable" } else { "no-cache" };
+            ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, keep.into())], file.data).into_response()
+        }
+        None => (StatusCode::NOT_FOUND, "There is no such page.").into_response(),
+    }
+}
+
+async fn stop(State(site): State<Site>, headers: HeaderMap) -> StatusCode {
+    if headers.get("officina-secret").is_none_or(|given| given.as_bytes() != site.secret.as_bytes()) {
+        return StatusCode::FORBIDDEN;
+    }
+    site.stop.notify_one();
+    StatusCode::OK
+}
+
+/// Tells a page what changed, for as long as it is open.
+async fn news(State(site): State<Site>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    struct Watching(Arc<Office>);
+    impl Drop for Watching {
+        fn drop(&mut self) {
+            self.0.watchers.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+    site.office.watchers.fetch_add(1, Ordering::Relaxed);
+    let watching = Watching(site.office.clone());
+    let heard = BroadcastStream::new(site.office.news.subscribe()).map(move |what| {
+        let _ = &watching;
+        // One who missed some is told to look at everything.
+        Ok(Event::default().data(what.unwrap_or("all")))
+    });
+    Sse::new(heard).keep_alive(KeepAlive::default())
+}
+
+struct Wrong(StatusCode, String);
+
+impl IntoResponse for Wrong {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({"error": self.1}))).into_response()
+    }
+}
+
+impl From<Refusal> for Wrong {
+    fn from(refusal: Refusal) -> Self {
+        let status = if matches!(refusal, Refusal::Away(_)) { StatusCode::BAD_GATEWAY } else { StatusCode::BAD_REQUEST };
+        Wrong(status, refusal.to_string())
+    }
+}
+
+impl From<rusqlite::Error> for Wrong {
+    fn from(e: rusqlite::Error) -> Self {
+        match e {
+            rusqlite::Error::QueryReturnedNoRows => Wrong(StatusCode::NOT_FOUND, "Officina knows nothing by this name.".into()),
+            e => Wrong(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        }
+    }
+}
+
+type Answer = Result<Json<Value>, Wrong>;
+
+/// Runs what waits for a tool or the disk beside the threads that serve the pages.
+async fn aside(site: Site, work: impl FnOnce(&Office) -> Result<Value, Wrong> + Send + 'static) -> Answer {
+    let done = tokio::task::spawn_blocking(move || work(&site.office)).await;
+    done.map_err(|e| Wrong(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?.map(Json)
+}
+
+fn unread(what: &str) -> Wrong {
+    Wrong(StatusCode::BAD_GATEWAY, format!("{what} answered in a way that officina cannot read."))
+}
+
+async fn state(State(site): State<Site>) -> Answer {
+    aside(site, |office| {
+        let tools = Tool::ALL.map(|tool| json!({"name": tool.name(), "url": office.tools.url(tool)}));
+        Ok(json!({
+            "tools": tools,
+            "homes": *office.homes.read().unwrap(),
+            "reading": {"done": office.progress.done.load(Ordering::Relaxed), "total": office.progress.total.load(Ordering::Relaxed)},
+            "ready": office.ready.load(Ordering::Relaxed),
+            "wrong": *office.wrong.read().unwrap(),
+            "data": office.data,
+        }))
+    })
+    .await
+}
+
+async fn tasks(State(site): State<Site>) -> Answer {
+    aside(site, |office| Ok(json!(*office.mirror.tasks.read().unwrap()))).await
+}
+
+async fn task(State(site): State<Site>, Path(id): Path<String>) -> Answer {
+    aside(site, move |office| {
+        let answer = office.tools.ask(Tool::Pensum, "read", json!({"id": id}))?;
+        pensum::brief(&answer).map(|brief| json!(brief)).ok_or_else(|| unread("Pensum"))
+    })
+    .await
+}
+
+async fn memories(State(site): State<Site>) -> Answer {
+    aside(site, |office| Ok(json!(*office.mirror.memories.read().unwrap()))).await
+}
+
+#[derive(Deserialize)]
+struct FindMemories {
+    q: String,
+    #[serde(default)]
+    exact: bool,
+    #[serde(default)]
+    project: String,
+}
+
+async fn find_memories(State(site): State<Site>, Query(asked): Query<FindMemories>) -> Answer {
+    aside(site, move |office| {
+        let mut arguments = json!({"questions": [asked.q], "limit": 40, "exact": asked.exact});
+        if !asked.project.is_empty() {
+            arguments["project"] = asked.project.into();
+        }
+        Ok(json!(tabula::recalled(&office.tools.ask(Tool::Tabula, "recall", arguments)?)))
+    })
+    .await
+}
+
+async fn memory(State(site): State<Site>, Path(id): Path<String>) -> Answer {
+    aside(site, move |office| {
+        let answer = office.tools.ask(Tool::Tabula, "read", json!({"id": id, "old_texts": true}))?;
+        tabula::whole(&answer).map(|whole| json!(whole)).ok_or_else(|| unread("Tabula"))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct FindCode {
+    pattern: String,
+    path: String,
+    #[serde(default)]
+    glob: String,
+    /// A language: then the pattern is a piece of its code.
+    #[serde(default)]
+    lang: String,
+    #[serde(default)]
+    ignore_case: bool,
+}
+
+async fn code(State(site): State<Site>, Query(asked): Query<FindCode>) -> Answer {
+    aside(site, move |office| {
+        let mut arguments = json!({"pattern": asked.pattern, "path": [asked.path], "head_limit": 400});
+        let globs: Vec<&str> = asked.glob.split_whitespace().collect();
+        if !globs.is_empty() {
+            arguments["glob"] = json!(globs);
+        }
+        let call = if asked.lang.is_empty() {
+            if asked.ignore_case {
+                arguments["-i"] = true.into();
+            }
+            "grep"
+        } else {
+            arguments["lang"] = asked.lang.into();
+            "ast_grep"
+        };
+        Ok(json!(forma::found(&office.tools.ask(Tool::Forma, call, arguments)?)))
+    })
+    .await
+}
+
+async fn roots(State(site): State<Site>) -> Answer {
+    aside(site, |office| Ok(json!(office.roots()))).await
+}
+
+async fn agents(State(site): State<Site>, Query(asked): Query<ask::AgentsAsked>) -> Answer {
+    aside(site, move |office| Ok(ask::agents(&office.index, &office.living.read().unwrap().clone(), &asked)?)).await
+}
+
+#[derive(Deserialize)]
+struct One {
+    id: String,
+}
+
+async fn agent(State(site): State<Site>, Query(one): Query<One>) -> Answer {
+    aside(site, move |office| Ok(ask::agent(&office.index, &office.living.read().unwrap().clone(), &one.id)?)).await
+}
+
+async fn calls(State(site): State<Site>, Query(asked): Query<ask::CallsAsked>) -> Answer {
+    aside(site, move |office| Ok(ask::calls(&office.index, &asked)?)).await
+}
+
+async fn one_call(State(site): State<Site>, Path(n): Path<i64>) -> Answer {
+    aside(site, move |office| Ok(ask::one_call(&office.index, n)?)).await
+}
+
+#[derive(Deserialize)]
+struct Hours {
+    hours: i64,
+}
+
+async fn strip(State(site): State<Site>, Query(asked): Query<Hours>) -> Answer {
+    aside(site, move |office| Ok(ask::strip(&office.index, when::now() - asked.hours.clamp(1, 24 * 400) * 3_600_000)?)).await
+}
+
+async fn counts(State(site): State<Site>) -> Answer {
+    aside(site, |office| Ok(ask::counts(&office.index)?)).await
+}
+
+#[derive(Deserialize)]
+struct Search {
+    q: String,
+}
+
+async fn search(State(site): State<Site>, Path(what): Path<String>, Query(asked): Query<Search>) -> Answer {
+    aside(site, move |office| {
+        let q = asked.q.trim().to_string();
+        match what.as_str() {
+            "tasks" => {
+                // Those whose title or id has the words are here already; pensum finds more by what they mean.
+                let words: Vec<String> = q.to_lowercase().split_whitespace().map(str::to_string).collect();
+                let tasks = office.mirror.tasks.read().unwrap().clone();
+                let fits = |text: String| words.iter().all(|word| text.contains(word));
+                let named = tasks.items.iter().filter(|t| fits(format!("{} {}", t.item.id, t.item.title).to_lowercase()));
+                let mut found: Vec<Value> = named.take(6).map(|task| json!(task)).collect();
+                for project in &tasks.projects {
+                    if found.len() >= 6 {
+                        break;
+                    }
+                    let answer =
+                        office.tools.ask(Tool::Pensum, "find", json!({"questions": [q], "project": project, "limit": 3}))?;
+                    let more = answer
+                        .lines()
+                        .filter_map(pensum::listed)
+                        .filter_map(|item| tasks.items.iter().find(|t| t.item.id == item.id));
+                    let new: Vec<Value> = more.map(|task| json!(task)).filter(|task| !found.contains(task)).collect();
+                    found.extend(new);
+                }
+                Ok(found.into())
+            }
+            "memories" => {
+                let answer = office.tools.ask(Tool::Tabula, "recall", json!({"questions": [q], "limit": 6}))?;
+                Ok(json!(tabula::recalled(&answer)))
+            }
+            "agents" => Ok(json!(ask::find_agents(&office.index, &office.living.read().unwrap().clone(), &q)?)),
+            "calls" => {
+                let mut found =
+                    ask::calls(&office.index, &ask::CallsAsked { q, at: Some(i64::MAX), n: Some(0), ..Default::default() })?;
+                Ok(found["calls"].as_array_mut().map(|calls| calls.drain(..calls.len().min(6)).collect()).unwrap_or_default())
+            }
+            _ => Err(Wrong(StatusCode::NOT_FOUND, format!("Nothing can be searched as {what}."))),
+        }
+    })
+    .await
+}
