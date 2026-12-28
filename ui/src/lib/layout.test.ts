@@ -22,7 +22,15 @@ test('a circle does not hang it', () => {
   assert.ok(x.every(Number.isFinite))
 })
 
-test('many short chains starting at an epic use the width of the picture and still run to the right', () => {
+test('seven tasks between the same epic and the same last task fit in one column', () => {
+  const work = 'abcdefg'.split('')
+  const nodes = ['root', ...work, 'last'].map(box)
+  const edges = work.flatMap((id) => [{ from: 'root', to: id }, { from: id, to: 'last' }])
+  const { x } = lay({ kind: 'order', nodes, edges, height: 300 })
+  assert.equal(new Set(x.slice(1, -1)).size, 1)
+})
+
+test('many short chains use the width of the picture, one block for each step', () => {
   const nodes = [box('root')]
   const edges: Edge[] = []
   for (let i = 0; i < 120; i++) {
@@ -31,6 +39,10 @@ test('many short chains starting at an epic use the width of the picture and sti
   }
   const { x, y, width, height } = lay({ kind: 'order', nodes, edges })
   assert.ok(width > height, `${width} by ${height}`)
+  const first = [...new Set(x.filter((_, n) => n % 2 === 1))].sort((a, b) => a - b)
+  const next = Math.min(...x.filter((_, n) => n > 0 && n % 2 === 0))
+  assert.ok(first.length > 1)
+  assert.ok(next - first.at(-1)! > first[1] - first[0], 'more space between steps than inside one')
   for (let n = 1; n < nodes.length; n += 2) assert.ok(x[0] + 100 < x[n] && x[n] + 100 < x[n + 1])
   for (let a = 0; a < nodes.length; a++)
     for (let b = 0; b < a; b++) assert.ok(Math.abs(x[a] - x[b]) >= 100 || Math.abs(y[a] - y[b]) >= 30)
