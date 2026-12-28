@@ -18,8 +18,8 @@ test('all that something waits for is reached', () => {
 })
 
 test('an epic leads to the visible starts, even when the rest of a chain belongs elsewhere', () => {
-  const epic = (id: string, place: string | null) => ({ id, kind: 'epic', place, needs: [] as string[] })
-  const task = (id: string, place: string, ...needs: string[]) => ({ id, kind: 'task', place, needs })
+  const epic = (id: string, place: string | null) => ({ id, project: 'harbour', kind: 'epic', place, needs: [] as string[] })
+  const task = (id: string, place: string, ...needs: string[]) => ({ id, project: 'harbour', kind: 'task', place, needs })
   const root = epic('root', null), pier = epic('pier', root.id), boats = epic('boats', root.id)
   const a = task('a', boats.id), b = task('b', pier.id, 'a'), c = task('c', pier.id, 'a'), alone = task('alone', boats.id)
   const all = [root, pier, boats, a, b, c, alone]
@@ -39,13 +39,23 @@ test('an epic leads to the visible starts, even when the rest of a chain belongs
   assert.deepEqual(longest(all), ['a', 'b'])
 })
 
-test('every link runs right from the root, down on a phone, and every item can be traced back to it', () => {
+test('a prerequisite outside the project does not leave the first work of this project in a loose group', () => {
+  const root = { id: 'root', project: 'harbour', kind: 'epic', place: null, needs: [] }
+  const other = { ...root, id: 'other', project: 'town' }
+  const street = { ...other, kind: 'task', id: 'street', place: other.id }
+  const gate = { ...root, kind: 'task', id: 'gate', place: root.id, needs: [street.id] }
+  const all = [root, other, street, gate]
+  const { links } = epicLinks([gate, street], new Map(all.map((item) => [item.id, item])))
+  assert.deepEqual(links, [{ from: root.id, to: gate.id }, { from: other.id, to: street.id }])
+})
+
+test('every link runs right, down on a phone, and every item connects to the root at either end', () => {
   const shown = [
     { id: 'last', kind: 'task', place: 'pier', needs: ['first', 'next'] },
     { id: 'first', kind: 'task', place: 'boats', needs: [] },
     { id: 'next', kind: 'task', place: 'pier', needs: ['first'] },
-  ]
-  const all = [...shown, ...['pier', 'boats', 'root'].map((id) => ({ id, kind: 'epic', place: id === 'root' ? null : 'root', needs: [] }))]
+  ].map((item) => ({ ...item, project: 'harbour' }))
+  const all = [...shown, ...['pier', 'boats', 'root'].map((id) => ({ id, project: 'harbour', kind: 'epic', place: id === 'root' ? null : 'root', needs: [] }))]
   const byId = new Map(all.map((item) => [item.id, item]))
   for (const rootLast of [false, true]) {
     const { epics, links } = epicLinks(shown, byId, rootLast)
