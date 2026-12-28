@@ -127,3 +127,10 @@ export function daysOf(text: string, most: number, before: number) {
 }
 /** The beginnings of the last days, that of today last. */
 export const lastDays = (now: number, n: number) => Array.from({ length: n }, (_, k) => further(startOf(now, 'day'), 'day', k + 1 - n))
+
+/** Only the days before the first record are unknown, however long that local day was. */
+export function unknownDays(days: { at: number }[], first: number | null) {
+  if (first === null) return days.length
+  const start = startOf(first, 'day')
+  return days.filter((day) => day.at < start).length
+}

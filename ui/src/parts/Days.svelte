@@ -3,7 +3,7 @@
   // the large. A part ends where the sum of all up to it lies on the scale. The legend says which are shown. A click on a day narrows the lists to it; the days that the lists speak of are
   // brighter.
   import { route } from '../lib/route.svelte.ts'
-  import { large, sums, tens, THREE, type Three } from '../lib/usage.ts'
+  import { large, sums, tens, THREE, unknownDays, type Three } from '../lib/usage.ts'
   import { tones } from '../lib/tones.ts'
   import { dayOf } from '../lib/words.ts'
   type Day = { at: number; of: Three; says: string }
@@ -27,7 +27,7 @@
   const bar = $derived(Math.min(24, Math.max(Math.min(3, step * 0.8), step * 0.5)))
   const round = $derived(Math.min(4, bar / 2))
   const every = $derived(Math.max(1, Math.ceil(64 / step)))
-  const unknown = $derived(first === null ? days.length : days.filter((day) => day.at < first - 86_400_000).length)
+  const unknown = $derived(unknownDays(days, first))
 </script>
 
 <div bind:clientWidth={width} class="days">

@@ -28,7 +28,8 @@ export function toldSince(items: Counted[]): number | null {
 
 export function startOf(at: number, step: Step) {
   const day = new Date(at)
-  if (step === 'hour') return day.setMinutes(0, 0, 0)
+  // A local setter chooses the earlier occurrence when the same hour comes twice.
+  if (step === 'hour') return at - day.getMinutes() * 60_000 - day.getSeconds() * 1000 - day.getMilliseconds()
   day.setHours(0, 0, 0, 0)
   if (step === 'week') day.setDate(day.getDate() - ((day.getDay() + 6) % 7))
   return day.getTime()
@@ -40,6 +41,8 @@ export function further(at: number, step: Step, by = 1) {
   day.setDate(day.getDate() + by * (step === 'week' ? 7 : 1))
   return day.getTime()
 }
+
+export const byHour = (periods: Period[]) => periods.length > 1 && periods[1].at === further(periods[0].at, 'hour')
 /** Times without those that came many in one minute. */
 function believed(times: number[]) {
   const minutes = Map.groupBy(times, (at) => Math.floor(at / 60_000))
@@ -89,7 +92,8 @@ export function course(items: Counted[], step: Step, since: number | null, now =
     place.set(at, period)
   }
   const start = periods[0].at
-  const of = (at: number) => place.get(startOf(at, step))
+  // Hourly periods are elapsed hours, even where the clock changes by half an hour.
+  const of = (at: number) => step === 'hour' ? periods[Math.floor((at - start) / 3_600_000)] : place.get(startOf(at, step))
   const count = (at: number, key: 'left' | 'all', by: number) => ((at < start ? periods[0] : (of(at) ?? periods.at(-1)!))[key] += by)
   for (const item of work) {
     // What came from another store has been there since before its time is known, or since it was moved.

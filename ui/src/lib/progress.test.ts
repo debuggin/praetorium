@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AT_ONCE, burnDown, course, pace, startOf, toldSince } from './progress.ts'
+import { AT_ONCE, burnDown, byHour, course, pace, startOf, toldSince } from './progress.ts'
+import { lastDays, unknownDays } from './usage.ts'
 
 const at = (day: number, hour = 12) => new Date(2026, 0, day, hour).getTime()
 const task = (created: number | null, ...states: [number, string][]) => ({ kind: 'task', state: states.at(-1)?.[1] ?? 'open', created, states })
@@ -40,6 +41,29 @@ test('a few days are drawn by the hour, more by the day', () => {
   const items = [task(at(1), [at(1, 10), 'claimed'])]
   assert.equal(burnDown(items, 'day', at(1, 10), at(1, 20)).length, 11)
   assert.equal(burnDown(items, 'day', at(1, 10), at(9)).length, 9)
+})
+
+test('local days have 23 or 25 hours and a repeated hour has separate counts', () => {
+  const zone = process.env.TZ
+  try {
+    process.env.TZ = 'America/New_York'
+    const first = Date.parse('2026-11-01T01:30:00-04:00')
+    const second = Date.parse('2026-11-01T01:30:00-05:00')
+    const both = burnDown([task(first, [second, 'completed'])], 'day', first, second)
+    assert.deepEqual(both.map(({ opened, done, left }) => [opened, done, left]), [[1, 0, 1], [0, 1, 0]])
+    assert.equal(startOf(second, 'hour'), second - 30 * 60_000)
+    assert.ok(byHour(both))
+    const late = Date.parse('2026-11-01T23:45:00-05:00')
+    assert.equal(unknownDays(lastDays(late, 2).map((at) => ({ at })), late), 1)
+    const spring = Date.parse('2026-03-08T00:00:00-05:00')
+    const next = Date.parse('2026-03-09T00:00:00-04:00')
+    const days = course([task(spring)], 'day', spring, next)
+    assert.equal(days[1].at - days[0].at, 23 * 3_600_000)
+    assert.equal(byHour(days), false)
+  } finally {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  }
 })
 
 test('an epic is no work, and a week begins on Monday', () => {

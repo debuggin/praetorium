@@ -1,8 +1,8 @@
 <script lang="ts">
   // What is left beside all there is. The line of what is left cools towards the past; where it stands today it glows.
   // The time before it is hatched: of that nothing is told.
-  import type { Period } from '../lib/progress.ts'
   import { touch } from '../lib/phone.ts'
+  import { byHour, type Period } from '../lib/progress.ts'
   import { route } from '../lib/route.svelte.ts'
   import { count, dayOf } from '../lib/words.ts'
   import Fade from './Fade.svelte'
@@ -19,7 +19,7 @@
   const high = $derived(room ? Math.max(90, Math.min(height, room - above)) : height)
   let over = $state(-1)
   const [L, B, T, R] = [touch ? 52 : 40, 24, 12, 12]
-  const hours = $derived(periods.length > 1 && periods[1].at - periods[0].at < 86_400_000)
+  const hours = $derived(byHour(periods))
   const HATCH = $derived(Math.min(90, width * 0.12))
   const start = $derived(L + HATCH)
   const top = $derived(Math.max(1, ...periods.map((period) => period.all)))
