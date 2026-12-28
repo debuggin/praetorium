@@ -500,6 +500,71 @@ fn each_tool_may_be_missing_and_only_reading_calls_are_sent() {
 }
 
 #[test]
+fn one_tool_at_its_own_address_without_any_app() {
+    for only in tools::Tool::ALL {
+        let folder = Folder::new();
+        let harbour = Harbour::make(&folder.0, when::now(), &[]);
+        let desk = desk(harbour.now, &harbour.project);
+        let settings = format!("find = false\n[{}]\nurl = '{}/{}'\n", only.name(), desk.url, only.name());
+        let settings = toml::from_str(&settings).unwrap();
+        let tools = Tools::new(tools::locate(&harbour.user, &[], &[], &settings).unwrap());
+        for tool in tools::Tool::ALL {
+            let call = match tool {
+                tools::Tool::Pensum => "find",
+                tools::Tool::Tabula => "list",
+                tools::Tool::Forma => "grep",
+            };
+            let answer = tools.ask(tool, call, json!({"pattern":"price"}));
+            if tool == only {
+                assert!(!answer.unwrap().is_empty());
+            } else {
+                assert!(answer.unwrap_err().to_string().contains("No address"));
+            }
+        }
+    }
+}
+
+#[test]
+fn codex_without_a_subscription() {
+    // Confine PATH to the invented installation in a separate process, even while other tests run.
+    const CASE: &str = "OFFICINA_TEST_CODEX";
+    if let Ok(reason) = std::env::var(CASE) {
+        let user = std::env::current_dir().unwrap();
+        let home = Home { app: App::Codex, account: "codex".into(), path: user.join(".codex") };
+        let said = officina::limits::ask(&home, &user, &user.join("ask")).limits.unwrap_err();
+        assert!(said.contains(&reason), "{said}");
+        return;
+    }
+    for (account, reason) in [("null", "not signed in"), (r#"{"type":"apiKey"}"#, "API key"), ("", "was not found")] {
+        let folder = Folder::new();
+        let bin = folder.0.join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        std::fs::create_dir_all(folder.0.join(".codex/sessions")).unwrap();
+        if !account.is_empty() {
+            let user = format!(r#"{{"id":3,"result":{{"account":{account}}}}}"#);
+            let error = json!({"id":2,"error":{"message":reason}});
+            #[cfg(windows)]
+            std::fs::write(bin.join("codex.cmd"), format!("@echo off\r\necho {user}\r\necho {error}\r\n")).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let file = bin.join("codex");
+                std::fs::write(&file, format!("#!/bin/sh\necho '{user}'\necho '{error}'\n")).unwrap();
+                std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o700)).unwrap();
+            }
+        }
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "codex_without_a_subscription"])
+            .current_dir(&folder.0)
+            .env(CASE, reason)
+            .env("PATH", bin)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stdout));
+    }
+}
+
+#[test]
 fn tasks_have_their_links_and_claims_their_holders() {
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
