@@ -272,8 +272,8 @@ impl Harbour {
                 at: 52,
             },
         ];
-        self.conversation(&home, TERN, "Gemini Helium", &steps[..2]).close().unwrap();
-        let open = self.conversation(&home, GULL, "Gemini Helium", &steps);
+        self.conversation(&home, TERN, ["Orchestrator"; 2], &steps[..2]).close().unwrap();
+        let open = self.conversation(&home, GULL, ["Gemini Helium (High)", "Gemini Helium (Medium)"], &steps);
         // What comes now stays in the log, as long as this connection is open.
         open.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;").unwrap();
         self.step(
@@ -291,16 +291,24 @@ impl Harbour {
         self.open = Some(open);
     }
 
-    fn conversation(&self, home: &Path, id: &str, model: &str, steps: &[Step]) -> Connection {
+    fn conversation(&self, home: &Path, id: &str, labels: [&str; 2], steps: &[Step]) -> Connection {
         let c = Connection::open(home.join(format!("conversations/{id}.db"))).unwrap();
         c.execute_batch("CREATE TABLE steps(idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, error_details BLOB, step_payload BLOB); CREATE TABLE gen_metadata(idx INTEGER PRIMARY KEY, data BLOB);").unwrap();
         for request in 0..2u64 {
             let told = [(2, 700), (3, 30), (5, 500 * request), (9, 10), (10, 20)]
                 .map(|(name, n)| [number(name << 3), number(n)].concat());
             let told = [told.concat(), field(7, format!("{id}-{request}").as_bytes())].concat();
-            let request = [field(4, &told), field(3, &vec![b'x'; 9000 * request as usize]), field(21, model.as_bytes())].concat();
+            let label = labels[request as usize];
+            let step = (request as usize + 1).min(steps.len() - 1);
+            let request = [
+                field(4, &told),
+                field(3, &vec![b'x'; 9000 * request as usize]),
+                field(19, b"gemini-4-helium"),
+                field(21, label.as_bytes()),
+            ]
+            .concat();
             // The steps that came of it are named first.
-            let record = [field(2, &[1]), field(1, &request)].concat();
+            let record = [field(2, &[step as u8]), field(1, &request)].concat();
             c.execute("INSERT INTO gen_metadata(data) VALUES(?1)", [record]).unwrap();
         }
         for (at, step) in steps.iter().enumerate() {

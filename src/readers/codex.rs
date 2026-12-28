@@ -121,7 +121,7 @@ fn used(id: String, model: Option<String>, at: Option<i64>, told: &Value) -> Use
     let number = |name: &str| told[name].as_i64().unwrap_or(0);
     let (cached, written) = (number("cached_input_tokens"), number("cache_write_input_tokens"));
     let fresh = (number("input_tokens") - cached - written).max(0);
-    Used { id, model, at: at.unwrap_or_default(), fresh, cached, written, output: number("output_tokens") }
+    Used { id, model, label: None, at: at.unwrap_or_default(), fresh, cached, written, output: number("output_tokens") }
 }
 
 /// The limits that came with an answer. The last that a reading finds stand for all before them.

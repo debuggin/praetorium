@@ -139,7 +139,7 @@ fn all_apps_together_and_who_started_whom() {
     assert_eq!((main["agent"]["children"].as_u64(), &main["parent"]), (Some(3), &Value::Null));
     assert_eq!(main["agent"]["name"], "Spring at the ticket office");
     assert_eq!((&main["agent"]["model"], &main["agent"]["project"]), (&json!("claude-opus-5-6"), &json!("harbour")));
-    assert_eq!(seen.agent(GULL)["agent"]["model"], "Gemini Helium");
+    assert_eq!(seen.agent(GULL)["agent"]["model"], "gemini-4-helium");
     assert_eq!(seen.agent(GULL)["agent"]["prompt"], "Keep the gulls off the roof");
     assert_eq!(seen.agent(READER)["agent"]["name"], "Rule reader");
     assert_eq!(seen.agent(REFUNDS)["agent"]["model"], "gpt-6.3-astra");
@@ -215,7 +215,7 @@ fn what_was_read_in_two_parts_is_the_same_as_in_one() {
         "SELECT id, sub, parent, name, role, model, prompt, latest, started, updated, turn FROM agent ORDER BY id",
         "SELECT child, agent FROM told ORDER BY 1",
         "SELECT line, doing FROM file ORDER BY path",
-        "SELECT * FROM used ORDER BY at, agent, model",
+        "SELECT * FROM used ORDER BY at, agent, model, label",
         "SELECT * FROM counted ORDER BY id",
         "SELECT app, account, name, minutes, used, until, plan FROM allowance ORDER BY app, account, minutes",
     ] {

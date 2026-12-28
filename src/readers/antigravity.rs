@@ -152,7 +152,7 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
         let mut batch = Batch { agent: Agent { id: id.clone(), ..Default::default() }, ..Default::default() };
         let said: Option<Vec<u8>> =
             c.query_row("SELECT data FROM gen_metadata WHERE data IS NOT NULL ORDER BY idx DESC LIMIT 1", [], |r| r.get(0)).ok();
-        batch.agent.model = said.as_deref().and_then(model);
+        batch.agent.model = said.as_deref().and_then(|record| model(record).name());
         if from.at == 0
             && let Ok((metadata, payload)) =
                 c.query_row("SELECT metadata, step_payload FROM steps WHERE step_type = 14 ORDER BY idx LIMIT 1", [], |r| {
@@ -183,7 +183,7 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
                     open_at.get_or_insert(index);
                 } else if let Some(told) = bytes(&metadata, &[9])
                     && let Some(at) = time(&metadata, 1)
-                    && let Some(answer) = used(told, None, at)
+                    && let Some(answer) = used(told, at)
                 {
                     extra.push((number(told, 1), answer));
                 }
@@ -237,18 +237,18 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
         // Its steps have numbers and no lines, so that place keeps how many of its requests to the model were read.
         let mut names = HashMap::new();
         let line = requests(c, from.line, &mut batch, &mut names)?;
-        // Two missing model numbers do not identify the same model.
-        names.insert(0, "?".into());
         // A step can change models before the next generation. Match its number, even on a later scan.
-        let missing = |names: &HashMap<_, _>| extra.iter().any(|(id, _)| !names.contains_key(id));
+        let missing = |names: &HashMap<u64, Model>| {
+            extra.iter().any(|(id, _)| *id != 0 && names.get(id).is_none_or(|model| model.id.is_none()))
+        };
         if from.line > 0 && missing(&names) {
             let mut previous =
                 c.prepare("SELECT data FROM gen_metadata WHERE idx < ?1 AND data IS NOT NULL ORDER BY idx DESC")?;
             let mut rows = previous.query([from.line])?;
             while let Some(row) = rows.next()? {
                 let record = row.get_ref(0)?.as_blob()?;
-                if let (Some(usage), Some(name)) = (told(record), model(record)) {
-                    names.entry(number(usage, 1)).or_insert(name);
+                if let Some(usage) = told(record) {
+                    model(record).remember(&mut names, usage);
                 }
                 if !missing(&names) {
                     break;
@@ -256,7 +256,8 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
             }
         }
         for (id, mut answer) in extra {
-            answer.model = Some(names.get(&id).cloned().unwrap_or_else(|| "?".into()));
+            answer.model = Some(names.get(&id).and_then(Model::name).unwrap_or_else(|| "?".into()));
+            answer.label = names.get(&id).and_then(|model| model.label.clone());
             answer.join(&mut batch.used);
         }
         Ok((batch, Stand { at, line, doing: now.into_iter().collect() }))
@@ -265,7 +266,7 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
 
 /// The tokens of the requests to the model from the one with this number on; and the number to go on from. The last one is
 /// read again while its answer is not told.
-fn requests(c: &Connection, from: i64, batch: &mut Batch, names: &mut HashMap<u64, String>) -> Result<i64> {
+fn requests(c: &Connection, from: i64, batch: &mut Batch, names: &mut HashMap<u64, Model>) -> Result<i64> {
     let mut next = from;
     let Ok(mut rows) = c.prepare("SELECT rowid, idx FROM gen_metadata WHERE idx >= ?1 AND data IS NOT NULL ORDER BY idx") else {
         return Ok(from);
@@ -273,28 +274,35 @@ fn requests(c: &Connection, from: i64, batch: &mut Batch, names: &mut HashMap<u6
     let mut time_of = c.prepare("SELECT metadata FROM steps WHERE idx = ?1")?;
     let rows = rows.query_map([from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?.collect::<Result<Vec<_>>>()?;
     let mut at = batch.agent.started;
+    let mut calls: HashMap<_, _> = batch.calls.iter_mut().map(|call| (call.line, call)).collect();
     for (row, index) in rows {
         // The prompt can be long. Only read the rest if the tokens or the model are still missing.
         let blob = c.blob_open(rusqlite::MAIN_DB, "gen_metadata", "data", row, true)?;
         let mut record = vec![0; blob.len().min(8192)];
         blob.read_at_exact(&mut record, 0)?;
-        if record.len() < blob.len() && (told(&record).is_none() || model(&record).is_none()) {
+        if record.len() < blob.len() && (told(&record).is_none() || bytes(&record, &[1]).is_none()) {
             record.resize(blob.len(), 0);
             blob.read_at_exact(&mut record, 0)?;
         }
-        let first = bytes(&record, &[2]).and_then(|steps| Fields(steps).number());
+        let model = model(&record);
+        // Field 2 lists the steps of this generation. A call can precede a change of model in the same conversation.
+        let mut steps = Fields(bytes(&record, &[2]).unwrap_or_default());
+        let first = steps.number();
+        for step in first.into_iter().chain(std::iter::from_fn(|| steps.number())) {
+            if let Some(call) = calls.get_mut(&(step as i64)) {
+                call.model = model.name();
+            }
+        }
         let step = first.and_then(|step| time_of.query_row([step as i64], |r| r.get::<_, Option<Vec<u8>>>(0)).ok().flatten());
         at = step.and_then(|step| time(&step, 1)).or(at);
         let Some(told) = told(&record) else { continue };
-        let name = model(&record);
-        if let Some(name) = &name {
-            names.insert(number(told, 1), name.clone());
-        }
-        let used = at.and_then(|at| used(told, name.or_else(|| batch.agent.model.clone()), at));
-        if let Some(used) = used {
+        if let Some(mut used) = at.and_then(|at| used(told, at)) {
+            used.model = model.name().or_else(|| batch.agent.model.clone());
+            used.label = model.label.clone();
             used.join(&mut batch.used);
             next = index + 1;
         }
+        model.remember(names, told);
     }
     Ok(next)
 }
@@ -321,10 +329,10 @@ fn number(told: &[u8], wanted: u64) -> u64 {
 
 /// Shown on thousands of records: 2 is what was read anew, 5 what came from the cache (each request finds there all that the
 /// ones before it had), 3 the whole output, 7 the answer's own id.
-fn used(told: &[u8], model: Option<String>, at: i64) -> Option<Used> {
+fn used(told: &[u8], at: i64) -> Option<Used> {
     let id = bytes(told, &[7]).map(words).filter(|id| !id.is_empty())?;
     let [fresh, cached, output] = [2, 5, 3].map(|field| number(told, field) as i64);
-    Some(Used { id: format!("agy_{id}"), model, at, fresh, cached, written: 0, output })
+    Some(Used { id: format!("agy_{id}"), at, fresh, cached, output, ..Default::default() })
 }
 
 struct Step {
@@ -355,9 +363,29 @@ fn our_call(step: &Step) -> Option<(&'static str, String, String)> {
     })
 }
 
-/// The model of a record of `gen_metadata`: the name that is shown to people, or else its id.
-fn model(record: &[u8]) -> Option<String> {
-    bytes(record, &[1, 21]).or_else(|| bytes(record, &[1, 19])).map(words).filter(|name| !name.is_empty())
+/// The model and what the app calls it in this generation. Some records have only the label.
+struct Model {
+    id: Option<String>,
+    label: Option<String>,
+}
+
+fn model(record: &[u8]) -> Model {
+    let text = |field| bytes(record, &[1, field]).filter(|value| !value.is_empty()).map(words);
+    Model { id: text(19), label: text(21) }
+}
+
+impl Model {
+    fn name(&self) -> Option<String> {
+        self.id.as_ref().or(self.label.as_ref()).cloned()
+    }
+
+    /// A step with just a number can use a generation with that number. Prefer one that tells the model itself.
+    fn remember(self, names: &mut HashMap<u64, Model>, usage: &[u8]) {
+        let id = number(usage, 1);
+        if id != 0 && (self.id.is_some() || self.label.is_some() && !names.contains_key(&id)) {
+            names.insert(id, self);
+        }
+    }
 }
 
 fn words(text: &[u8]) -> String {

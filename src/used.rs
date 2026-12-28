@@ -70,12 +70,13 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
     let parents = index.parents()?;
     let mut by_day: Vec<HashMap<String, Sum>> = vec![HashMap::new(); days.len()];
     let mut lists: [HashMap<String, Sum>; 5] = Default::default();
+    let mut variants: HashMap<String, HashMap<String, Sum>> = HashMap::new();
     let mut whole = Sum::default();
     index.read(|c| {
         let mut agents: HashMap<String, Agent> = HashMap::new();
         let mut one = c.prepare_cached("SELECT app, account, project, model FROM agent WHERE id = ?1")?;
         let mut all =
-            c.prepare_cached("SELECT agent, model, at, fresh, cached, written, output, answers FROM used WHERE at >= ?1")?;
+            c.prepare_cached("SELECT agent, model, at, fresh, cached, written, output, answers, label FROM used WHERE at >= ?1")?;
         let mut rows = all.query([begin])?;
         while let Some(row) = rows.next()? {
             let id = row.get_ref(0)?.as_str()?;
@@ -115,6 +116,11 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
                 // A list shows what else there is beside the one that is chosen in it.
                 if missed == 0 || !fits[n] {
                     add(list, parts[n], &sum);
+                    if PARTS[n] == "model" {
+                        let label = row.get_ref(8)?.as_str()?;
+                        let labels = variants.entry(model.to_string()).or_default();
+                        add(labels, if label.is_empty() { model } else { label }, &sum);
+                    }
                 }
             }
             if missed == 0 {
@@ -132,6 +138,15 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
         if *name == "agent" {
             for one in &mut all {
                 one["about"] = about(index, one["name"].as_str().unwrap_or_default())?;
+            }
+        } else if *name == "model" {
+            for one in &mut all {
+                let model = one["name"].as_str().unwrap_or_default();
+                if let Some(labels) = variants.remove(model)
+                    && (labels.len() > 1 || !labels.contains_key(model))
+                {
+                    one["variants"] = listed(labels, usize::MAX).0.into();
+                }
             }
         }
         answer[*name] = json!({"count": count, "all": all, "more": more});

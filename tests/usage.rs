@@ -3,6 +3,7 @@
 mod harbour;
 
 use harbour::*;
+use officina::ask::{self, CallsAsked};
 use officina::homes::{self, App};
 use officina::index::{self, Allowance, Index};
 use officina::limits::Asked;
@@ -88,6 +89,70 @@ fn each_answer_counts_once_and_accounts_are_told_apart() {
 }
 
 #[test]
+fn one_model_has_all_its_labels_and_calls_even_when_the_agent_changes_models() {
+    let folder = Folder::new("models");
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
+    let db = harbour.open.as_ref().unwrap();
+    let record = field(1, &[field(19, b"wind"), field(21, b"Wind (High)")].concat());
+    db.execute("INSERT INTO gen_metadata(data) VALUES(?1)", [record]).unwrap();
+    let (index, _) = read(&folder, &harbour);
+    let all = used(&index, Tokens::default());
+    assert_eq!(all["model"]["count"], 1);
+    let name = "gemini-4-helium";
+    assert_eq!(of(&all, "model", name), Some([2800, 1000, 0, 120, 4]));
+    let variants = &all["model"]["all"][0]["variants"];
+    let part = |name: &str, fresh, cached, output, answers| json!({"name": name, "sum": {"fresh": fresh, "cached": cached, "written": 0, "output": output, "answers": answers}});
+    assert_eq!(
+        *variants,
+        json!([
+            part("Orchestrator", 1400, 500, 60, 2),
+            part("Gemini Helium (Medium)", 700, 500, 30, 1),
+            part("Gemini Helium (High)", 700, 0, 30, 1)
+        ])
+    );
+    let chosen = used(&index, Tokens { days: "0".into(), model: name.into(), ..Default::default() });
+    assert_eq!(chosen["whole"], all["whole"]);
+    assert_eq!(chosen["days"][0]["of"][0]["sum"], all["whole"]);
+    assert_eq!(used::about(&index, GULL).unwrap()["model"], "wind");
+    let calls = ask::calls(&index, &CallsAsked { model: name.into(), ..Default::default() }).unwrap();
+    assert_eq!(calls["total"], 3);
+    assert_eq!(calls["facets"]["model"], json!([[name, 3]]));
+    assert!(ask::flow(&index, 0).unwrap().as_array().unwrap().iter().all(|way| way["model"] == name));
+}
+
+#[test]
+fn a_model_in_two_apps_includes_the_plain_name_and_a_label_alone_stands_for_itself() {
+    let folder = Folder::new("shared");
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity, Part::ClaudeNight]);
+    let db = harbour.open.as_ref().unwrap();
+    for (id, model, label) in [(1, "claude-opus-5-6", "Harbour (High)"), (2, "", "Tide")] {
+        let usage = [vec![16, 12, 24, 7, 40, 80], field(7, &[id])].concat();
+        let mut request = field(4, &usage);
+        if !model.is_empty() {
+            request.extend(field(19, model.as_bytes()));
+        }
+        request.extend(field(21, label.as_bytes()));
+        let record = [field(2, &[3]), field(1, &request)].concat();
+        db.execute("INSERT INTO gen_metadata(data) VALUES(?1)", [record]).unwrap();
+    }
+    let (index, _) = read(&folder, &harbour);
+    let all = used(&index, Tokens::default());
+    adds_up(&all);
+    assert_eq!(of(&all, "model", "Tide"), Some([12, 80, 0, 7, 1]));
+    assert_eq!(used::about(&index, GULL).unwrap()["model"], "Tide");
+    let name = "claude-opus-5-6";
+    assert_eq!(of(&all, "model", name), Some([18, 3080, 400, 107, 3]));
+    let chosen = used(&index, Tokens { model: name.into(), ..Default::default() });
+    let one = chosen["model"]["all"].as_array().unwrap().iter().find(|row| row["name"] == name).unwrap();
+    assert_eq!(one["sum"], chosen["whole"]);
+    assert_eq!(one["variants"][0]["name"], name);
+    assert_eq!(one["variants"][0]["sum"]["answers"], 2);
+    assert_eq!(one["variants"][1]["name"], "Harbour (High)");
+    assert_eq!(one["variants"][1]["sum"]["answers"], 1);
+    assert_eq!(chosen["account"]["count"], 2);
+}
+
+#[test]
 fn antigravity_counts_a_step_even_when_the_generation_log_omits_it() {
     for logged in [true, false] {
         let folder = Folder::new(if logged { "both" } else { "step" });
@@ -102,7 +167,7 @@ fn antigravity_counts_a_step_even_when_the_generation_log_omits_it() {
             if log {
                 // The name of the second model can be beyond the first read of the record.
                 let padding = if idx == 6 { field(3, &vec![b'x'; 9000]) } else { vec![] };
-                let request = [field(4, &usage), padding, field(21, name.as_bytes())].concat();
+                let request = [field(4, &usage), padding, field(19, name.as_bytes()), field(21, b"Pilot")].concat();
                 let record = [field(2, &[idx]), field(1, &request)].concat();
                 db.execute("INSERT INTO gen_metadata(data) VALUES(?1)", [record]).unwrap();
             }
@@ -111,6 +176,9 @@ fn antigravity_counts_a_step_even_when_the_generation_log_omits_it() {
         step(5, 23, 2, "Wind", logged);
         step(6, 15, 2, "Wind", true);
         step(7, 15, 1, "Tide", true);
+        // An unfinished generation repeats the number and label without telling the model.
+        let pending = field(1, &[field(4, &[8, 2]), field(21, b"Pilot")].concat());
+        db.execute("INSERT INTO gen_metadata(data) VALUES(?1)", [pending]).unwrap();
         // Neither the last model nor a generation with no model number identifies this answer.
         step(8, 23, 0, "", false);
         let (index, homes) = read(&folder, &harbour);
@@ -125,6 +193,10 @@ fn antigravity_counts_a_step_even_when_the_generation_log_omits_it() {
         assert!(pass.wrong.is_empty());
         assert_eq!(of(&recent(), "model", "Wind"), Some([36, 240, 0, 21, 3]));
         assert_eq!(of(&recent(), "model", "?"), Some([12, 80, 0, 7, 1]));
+        let told = recent();
+        let wind = told["model"]["all"].as_array().unwrap().iter().find(|row| row["name"] == "Wind").unwrap();
+        assert_eq!(wind["variants"][0]["name"], "Pilot");
+        assert_eq!(wind["variants"][0]["sum"], wind["sum"]);
     }
 }
 

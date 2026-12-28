@@ -190,6 +190,7 @@ fn used(line: &[u8]) -> Option<Used> {
     Some(Used {
         id: format!("msg_{}", field(line, "\"id\":\"msg_")?),
         model: field(line, "\"model\":\"").map(str::to_string),
+        label: None,
         at: field(line, "\"timestamp\":\"").and_then(when::parse)?,
         fresh: told.input_tokens,
         cached: told.cache_read_input_tokens.unwrap_or(0),

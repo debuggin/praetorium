@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 8;
+const VERSION: i64 = 10;
 
 const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL) WITHOUT ROWID;
@@ -39,10 +39,10 @@ CREATE TABLE told(child TEXT, agent TEXT, since INTEGER, until INTEGER, PRIMARY 
 CREATE TABLE spawn(id TEXT PRIMARY KEY, agent TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE handed(child TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
 -- The answers of models whose tokens are counted, by their own ids, so that one that stands in several records counts once;
--- and the tokens of each agent and model in every five minutes.
+-- and the tokens of each agent, model and label in every five minutes.
 CREATE TABLE counted(id TEXT PRIMARY KEY, output INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE used(at INTEGER, agent TEXT, model TEXT, fresh INTEGER NOT NULL, cached INTEGER NOT NULL, written INTEGER NOT NULL,
-    output INTEGER NOT NULL, answers INTEGER NOT NULL, PRIMARY KEY(at, agent, model)) WITHOUT ROWID;
+    output INTEGER NOT NULL, answers INTEGER NOT NULL, label TEXT, PRIMARY KEY(at, agent, model, label)) WITHOUT ROWID;
 CREATE TABLE linked(id TEXT PRIMARY KEY, stamp TEXT NOT NULL, links TEXT NOT NULL) WITHOUT ROWID;
 ";
 
@@ -122,6 +122,8 @@ pub const SLOT: i64 = 300_000;
 pub struct Used {
     pub id: String,
     pub model: Option<String>,
+    /// What the app calls this variant, including the effort or role.
+    pub label: Option<String>,
     pub at: i64,
     /// What was read anew, what came from the cache, and what was put into it.
     pub fresh: i64,
@@ -444,7 +446,8 @@ fn put_used(c: &Connection, agent: &str, used: &Used) -> Result<()> {
     c.prepare_cached("INSERT INTO counted VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET output=excluded.output")?
         .execute(params![used.id, used.output])?;
     c.prepare_cached(
-        "INSERT INTO used VALUES(?1,?2,coalesce(?3,(SELECT model FROM agent WHERE id = ?2),''),?4,?5,?6,?7,?8) ON CONFLICT(at, agent, model) DO UPDATE SET fresh=fresh+excluded.fresh,
+        "INSERT INTO used VALUES(?1,?2,coalesce(?3,(SELECT model FROM agent WHERE id = ?2),''),?4,?5,?6,?7,?8,?9)
+         ON CONFLICT(at, agent, model, label) DO UPDATE SET fresh=fresh+excluded.fresh,
          cached=cached+excluded.cached, written=written+excluded.written, output=output+excluded.output, answers=answers+excluded.answers",
     )?
     .execute(params![
@@ -455,7 +458,8 @@ fn put_used(c: &Connection, agent: &str, used: &Used) -> Result<()> {
         new.cached,
         new.written,
         new.output,
-        known.is_none()
+        known.is_none(),
+        used.label.as_deref().unwrap_or_default()
     ])?;
     Ok(())
 }
