@@ -198,7 +198,7 @@ async fn picture(site: Site, pictures: Pictures, mut request: Request, next: Nex
             serde_json::to_vec(&value).map_err(|_| ())
         } else {
             let mut text = String::from_utf8(bytes.to_vec()).map_err(|_| ())?;
-            names.text(&mut text);
+            names.text(&mut text, "");
             Ok(text.into_bytes())
         }
     })
@@ -284,7 +284,7 @@ async fn news(
             if names.learn(&site.office, &site.network).is_err() {
                 return Ok(Event::default().data("all"));
             }
-            names.text(&mut text);
+            names.text(&mut text, "");
             if text != what {
                 return Ok(Event::default().data("all"));
             }

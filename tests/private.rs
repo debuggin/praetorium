@@ -15,7 +15,8 @@ use std::time::Duration;
 
 const PERSONAL: &str = r#"Ed emailed the editor from /home/WREN72 and C:\Users\wReN72\.CLAUDE-NIGHT.
 {"command":"cd C:\\Users\\Wren72\\.claude-night"} At DOCK-PC, MáRIN Tide uses Mate+Fares@jetty.example,
-boatman@pier.example and SKIPPER39, 192.168.57.25:8000, 10.15.5.32, 172.29.1.49, [fd01:af::1]."#;
+boatman@pier.example and SKIPPER39, 192.168.57.25:8000, 10.15.5.32, 172.29.1.49, [fd01:af::1].
+Version 10.2.3 on p-5tb8e. In /home/Wren72/.codex/ and C:\Users\Wren72\.claude\."#;
 const NEEDLES: &[&str] = &[
     "wren72",
     "claude-night",
@@ -57,6 +58,7 @@ fn every_answer() {
             .args(["--exact", "every_answer", "--nocapture"])
             .env("OFFICINA_TEST_PICTURE", "1")
             .env("USERNAME", "ed")
+            .env("LOGNAME", "p")
             .env("COMPUTERNAME", "dock-pc")
             .env("GIT_CONFIG_COUNT", "2")
             .env("GIT_CONFIG_KEY_0", "user.name")
@@ -172,6 +174,12 @@ fn every_answer() {
     assert_eq!(hits(&get(&agent, false).1), NEEDLES.len());
     let hidden = json(&agent, true);
     let prompt = hidden["agent"]["prompt"].as_str().unwrap();
+    let example = prompt.split(" uses ").nth(1).unwrap().split(',').next().unwrap();
+    let found = json(&format!("/api/search/agents?q={example}"), true);
+    assert!(found.as_array().is_some_and(|all| all.iter().any(|one| one["id"] == MAIN)), "search by displayed mail");
+    assert!(prompt.contains("Version 10.2.3"), "three numbers are not a network address");
+    assert!(prompt.contains("p-5tb8e"), "a task id is not a name");
+    assert!(!prompt.contains(".codex/") && !prompt.contains(".claude\\"), "account directories");
     assert!(prompt.contains(" emailed the editor") && !prompt.starts_with("Ed "));
     assert_eq!(hidden["agent"]["id"], MAIN);
     assert_eq!(hidden["agent"]["prompt"], json("/api/call/1", true)["answer"]);
