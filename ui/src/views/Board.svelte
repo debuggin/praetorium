@@ -1,0 +1,89 @@
+<script lang="ts">
+  import Crew from '../cards/Crew.svelte'
+  import Day from '../cards/Day.svelte'
+  import Queue from '../cards/Queue.svelte'
+  import Utilisation from '../cards/Utilisation.svelte'
+  import Waiting from '../cards/Waiting.svelte'
+</script>
+
+<div class="room">
+  <div class="cards">
+    <div class="waiting"><Waiting /></div>
+    <div class="crew"><Crew /></div>
+    <div class="queue"><Queue /></div>
+    <div class="day"><Day /></div>
+    <div class="load"><Utilisation /></div>
+  </div>
+</div>
+
+<style>
+  .room { height: 100%; container: room / size }
+  .cards {
+    display: grid;
+    height: 100%;
+    grid-template:
+      "waiting waiting" 1fr
+      "crew    queue"   2.5fr
+      "day     day"     1.2fr
+      "load    load"    1.8fr / 1fr 1fr;
+    gap: 12px;
+  }
+  .waiting { grid-area: waiting }
+  .crew { grid-area: crew }
+  .queue { grid-area: queue }
+  .day { grid-area: day }
+  .load { grid-area: load }
+  .cards > div {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    overflow-wrap: anywhere;
+  }
+  .cards :global(.stand) {
+    padding: clamp(12px, 2.4cqmin, 24px);
+    font-size: clamp(16px, 1.4cqmax, 21px);
+    line-height: 1.32;
+  }
+  .cards :global(.stand > header) { margin-bottom: 10px }
+  .cards :global(h2) {
+    font-size: clamp(19px, 4.2cqi, 26px);
+    letter-spacing: -0.015em;
+  }
+  .cards :global(.hold + .hold) { border-top: 1px solid var(--line) }
+  .cards :global(.hold > .row) { min-height: 48px; padding-right: 54px !important }
+  .cards :global(.hold > .copy) {
+    min-width: 44px;
+    height: 44px;
+    background: none;
+  }
+  .cards :global(.hold > .copy:hover) { background: var(--raised) }
+  .cards :global(.task) { padding-block: 8px; contain-intrinsic-height: auto 48px }
+  .cards :global(.task .title) { --n: 5 }
+  .cards :global(.task > i) { font-size: 0.8em; margin-top: 2px }
+  .cards :global(.task > svg), .cards :global(.task > i) { align-self: center; margin-top: 0 }
+  @container room (min-aspect-ratio: 2 / 1) {
+    .cards {
+      grid-template:
+        "waiting crew queue load" 0.9fr
+        "day     crew queue load" 1.1fr / 1.08fr 1fr 1fr 1.04fr;
+    }
+  }
+  @container room (min-aspect-ratio: 1 / 1) and (aspect-ratio < 2 / 1) {
+    .cards {
+      grid-template:
+        "waiting crew queue" 1fr
+        "day     crew queue" 1fr
+        "load    load load" 1.1fr / 1fr 1fr 1fr;
+    }
+  }
+  @container room (max-width: 680px) {
+    .cards {
+      grid-template:
+        "waiting" 1fr
+        "crew"    1.5fr
+        "queue"   1.5fr
+        "day"     1fr
+        "load"    1.6fr / 1fr;
+    }
+  }
+</style>

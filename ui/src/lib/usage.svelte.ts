@@ -55,14 +55,19 @@ export const chosen = {
   },
 }
 
-/** Keeps the numbers up to date as long as whoever calls it is there. */
-export function follow() {
+/** The board needs only the machine. Looking at it must never start an app to ask for limits. */
+export function followLoad() {
   $effect(() => {
     void data.load
     const stop = new AbortController()
     get<Load>('load', {}, stop.signal).then((load) => usage.take(load), () => {})
     return () => stop.abort()
   })
+}
+
+/** Keeps the numbers up to date as long as whoever calls it is there. */
+export function follow() {
+  followLoad()
   // Asking for the limits lets officina ask the apps for them, which is done only for somebody who looks.
   const minute = $derived(Math.floor(clock.now / 60_000))
   $effect(() => {

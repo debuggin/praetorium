@@ -1,0 +1,86 @@
+<script lang="ts">
+  import { question } from '../lib/board.ts'
+  import { clock } from '../lib/clock.svelte.ts'
+  import { data, titleOf, type Agent } from '../lib/data.svelte.ts'
+  import { write } from '../lib/reference.ts'
+  import { into, route } from '../lib/route.svelte.ts'
+  import { steady } from '../lib/steady.svelte.ts'
+  import { app, lasting, step } from '../lib/words.ts'
+  import Glyph from '../parts/Glyph.svelte'
+  import Hold from '../parts/Hold.svelte'
+  import Mark from '../parts/Mark.svelte'
+  import Nothing from '../parts/Nothing.svelte'
+  import Card from './Card.svelte'
+
+  const agents = $derived(data.live.filter((one) => one.state !== 'ended'))
+  const quiet = (one: Agent) => one.state === 'idle' && !data.claimedBy.has(one.id)
+  const idle = $derived(agents.filter(quiet))
+  const folded = $derived(idle.length > 2 && !route.ask('idle'))
+  const visible = $derived(agents.filter((one) => !folded || !quiet(one)).sort((a, b) =>
+    Number(quiet(a)) - Number(quiet(b)) || (a.updated ?? Infinity) - (b.updated ?? Infinity)))
+  const list = steady(() => visible, (one) => one.id, () => folded)
+  const age = (at: number | null) => at ? lasting(clock.now - at) : ''
+</script>
+
+<Card title="Agents" {list}>
+  {#each list.all as agent (agent.id)}
+    {const ask = $derived(question(agent))}
+    {const doing = $derived(agent.doing.at(-1))}
+    {const waits = $derived((data.claimedBy.get(agent.id) ?? []).flatMap((item) => item.waits))}
+    <Hold thing="agent:{agent.id}" line={() => write.agent(agent)}>
+      <a class="row entry" {...into(`agent:${agent.id}`)}>
+        <span class="name"><Glyph state={agent.state} size={16} />{titleOf(agent)}</span>
+        <span class="quiet age">{age(ask?.at ?? doing?.at ?? agent.updated)}</span>
+        <span class="detail">
+          {#if ask}<span class="asks">Waits for you</span>
+          {:else if doing}<span class="code">{step(doing) || doing.tool}</span>
+          {:else if agent.turn === 'done'}Ended its turn{#if agent.last_line} · {agent.last_line}{/if}
+          {:else if agent.state === 'running'}{agent.latest ?? agent.prompt ?? agent.why}
+          {:else}{agent.why}{/if}
+          {#if waits.length}<br />Waits for {waits.map((id) => data.byId.get(id)?.title ?? id).join(', ')}{/if}
+        </span>
+        <span class="source"><Mark name={agent.app} size={16} />{app(agent.app)}{agent.project ? ` · ${agent.project}` : ''}
+          {#if doing && !ask} · {doing.tool}{:else if !doing && agent.state === 'running'} · silent{/if}
+        </span>
+      </a>
+    </Hold>
+  {/each}
+  {#if idle.length > 2}
+    <button class="pill" aria-expanded={!folded} onclick={() => route.set({ idle: folded ? 'show' : '' })}>{folded ? 'Show' : 'Hide'} {idle.length} idle agents</button>
+  {/if}
+  {#if !agents.length}
+    <Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? 'No live agents.' : 'Looking for agents'} />
+  {/if}
+</Card>
+
+<style>
+  .entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding: clamp(8px, 1.9cqh, 18px) 10px;
+    border-radius: var(--radius-in);
+  }
+  .name, .source {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .name { font-weight: 500 }
+  .detail, .source {
+    grid-column: 1 / -1;
+    padding-left: 24px;
+    color: var(--ink-2);
+    font-size: 0.9em;
+  }
+  .age { font-size: 0.9em }
+  .source { color: var(--ink-3); font-size: max(14px, 0.8em) }
+  .asks { color: var(--ember) }
+  button { margin-top: 8px }
+  @container card (min-height: 650px) {
+    .entry { gap: 7px 10px }
+  }
+  @container card (max-height: 520px) {
+    .source { display: none }
+  }
+</style>

@@ -34,6 +34,8 @@ export type Agent = {
   cwd: string | null
   prompt: string | null
   latest: string | null
+  turn: 'open' | 'done' | 'killed' | null
+  last_line: string | null
   started: number | null
   updated: number | null
   state: 'running' | 'idle' | 'ended' | 'unknown'
@@ -45,7 +47,7 @@ export type Agent = {
   doing: Doing[]
 }
 /** A step that has begun and has no result yet. */
-export type Doing = { id: string; tool: string; text: string; note: string | null; at: number }
+export type Doing = { id: string; tool: string; text: string; note: string | null; at: number; questions?: string[] }
 /** Who holds a claimed item, the last sign of that agent, and the last call that named the item. */
 export type Claim = { id: string; holder: string | null; state: Agent['state']; seen: number | null; named: number | null; call: number | null }
 export type Call = {

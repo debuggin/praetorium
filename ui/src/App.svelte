@@ -20,6 +20,7 @@
   import Tip from './parts/Tip.svelte'
   import { besides, side, turn, turns } from './parts/Side.svelte'
   import Agents from './views/Agents.svelte'
+  import Board from './views/Board.svelte'
   import Code from './views/Code.svelte'
   import Graph from './views/Graph.svelte'
   import History from './views/History.svelte'
@@ -42,7 +43,8 @@
     { key: 'code', name: 'Code', view: Code },
     { key: 'usage', name: 'Usage', view: Usage },
   ]
-  const now = $derived(views.find((view) => view.key === route.view) ?? views[0])
+  const board = $derived(route.view === 'board')
+  const now = $derived(board ? { key: 'board', name: 'Board', view: Board } : views.find((view) => view.key === route.view) ?? views[0])
   let searching = $state(false)
   $effect(() => {
     document.title = `${now.name}, Officina`
@@ -117,8 +119,8 @@
   {/if}
 {/snippet}
 
-<div class={['shell', { phone: phone.current }]}>
-  {#if !phone.current}
+<div class={['shell', { phone: phone.current && !board, screen: board }]}>
+  {#if !phone.current && !board}
     <nav aria-label="Views">
       <a class="way brand" href="#/start" data-tip="Officina"><Mark name="officina" size={26} /></a>
       {#each views as { key, name }, n (key)}
@@ -138,7 +140,15 @@
     </nav>
   {/if}
   <div class="main">
-    {#if phone.current}
+    {#if board}
+      <div class="line">
+        <a class="way" href="#/start" aria-label="Start"><Mark name="officina" size={26} /></a>
+        <Path view={now.name} />
+        {@render note()}
+        <span class="push"></span>
+        <Light />
+      </div>
+    {:else if phone.current}
       <div class="line">
         <Path view={now.name} />
         <span class="push"></span>
@@ -163,7 +173,7 @@
       {#if route.way.length && !below}<Panel />{/if}
     </main>
   </div>
-  {#if phone.current}<Bar {views} now={now.key} {running}><Network /><Light /></Bar>{/if}
+  {#if phone.current && !board}<Bar {views} now={now.key} {running}><Network /><Light /></Bar>{/if}
 </div>
 <Tip />
 {#if searching}<Search close={() => (searching = false)} />{/if}
@@ -317,6 +327,14 @@
   .away {
     display: none;
   }
+  .screen { grid-template-columns: minmax(0, 1fr) }
+  .screen .main { padding: 4px 14px 14px; gap: 4px }
+  .screen .line { height: 44px; gap: 6px }
+  .screen .way, .screen :global(.open), .screen :global(.tools button) { width: 44px; height: 44px }
+  .screen :global(.path h1), .screen :global(.path button) { font-size: 18px }
+  .screen :global(.path button) { min-height: 44px }
+  .screen :global(#light) { inset: 50px 14px auto auto }
+  .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
   /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */
   .phone {
     --page-left: 8px;
