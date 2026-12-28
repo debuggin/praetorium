@@ -1,5 +1,4 @@
-// The graphs on a phone, on as much as in real work: near enough to read, from above to below, with the chosen thing in a
-// sheet from below, and every follower within reach however many there are.
+// The order graph on a wide screen and the graphs on a phone, with the chosen thing in a sheet from below.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { chromium, type Browser, type Page } from 'playwright-core'
@@ -18,6 +17,43 @@ const open = items.filter(({ state }) => !['completed', 'closed'].includes(state
 const followers = (id: string) => open.filter((item) => item.needs.includes(id))
 const hub = open.toSorted((a, b) => followers(b.id).length - followers(a.id).length)[0]
 
+test('two chains meet at the harbour root without changing the counts, filters or longest chain', async () => {
+  const { page, go, close, wrong } = await still(browser, dist, { viewport: { width: 1920, height: 950 } }, 'light')
+  try {
+    // Two of the harbour's epics, one inside the other, with two pairs of tasks and one alone.
+    const [root, pier] = open.filter((item) => item.kind === 'epic')
+    const work = open.filter((item) => item.kind === 'task').slice(0, 5).map((item, n, all) => {
+      const needs = n % 2 ? [all[n - 1].id] : []
+      return { ...item, place: n < 2 ? pier.id : root.id, state: 'open', needs, waits: needs }
+    })
+    await page.route('**/api/tasks*', (route) => route.fulfill({ json: {
+      ready: true, away: null, since: null, projects: ['harbour'], held_by_all: {}, unread: 0, items: [root, { ...pier, place: root.id }, ...work],
+    } }))
+    const graph = (nodes: number, links: number) => page.getByRole('application', { name: new RegExp(`Graph of ${nodes} things and ${links} links`) }).waitFor()
+    await go(STILL.graph)
+    await graph(6, 5)
+    await page.getByText('leads to its epic').waitFor()
+    await page.getByText('6 items shown, 2 links + 3 epic links').waitFor()
+    const alone = page.getByRole('button', { name: /not linked\s*3/ })
+    await alone.click()
+    await graph(7, 6)
+    await page.goBack()
+    await graph(6, 5)
+    await page.getByRole('button', { name: /^waits/ }).click()
+    await graph(1, 0)
+    await page.goBack()
+    await graph(6, 5)
+    await go(`${STILL.graph}&way=task:${work[0].id}`)
+    await page.getByRole('button', { name: 'Only what hangs on the chosen one' }).click()
+    await graph(2, 1)
+    await page.getByRole('button', { name: 'Longest open chain, 2 steps' }).click()
+    await page.getByText('step 1 of 2').waitFor()
+    assert.deepEqual(wrong, [])
+  } finally {
+    await close()
+  }
+})
+
 for (const [width, height] of [[390, 844], [360, 740], [844, 390]]) {
   const on = (name: string, address: string, look: (page: Page) => Promise<void>) =>
     test(`${width} by ${height}: ${name}`, async () => {
@@ -31,6 +67,18 @@ for (const [width, height] of [[390, 844], [360, 740], [844, 390]]) {
       }
     })
   const sheet = (page: Page) => page.getByLabel('The chosen one')
+
+  on('the chosen task leads to its epic and back without following a dependency', `${STILL.graph}&way=task:${hub.id}`, async (page) => {
+    const epic = items.find((item) => item.id === hub.place)!
+    await sheet(page).getByText('Stands in 1').waitFor()
+    await sheet(page).getByRole('button', { name: epic.title }).tap()
+    await sheet(page).getByRole('heading', { name: epic.title }).waitFor()
+    assert.ok(page.url().endsWith(`way=task:${epic.id}`))
+    await page.goBack()
+    await sheet(page).getByRole('heading', { name: hub.title }).waitFor()
+    await page.goForward()
+    await sheet(page).getByRole('heading', { name: epic.title }).waitFor()
+  })
 
   on('the twentieth follower is reached by the sheet, and the way back leads to where one was', `${STILL.graph}&way=task:${hub.id}`, async (page) => {
     assert.ok(followers(hub.id).length > 30)
