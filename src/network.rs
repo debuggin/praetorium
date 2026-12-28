@@ -127,6 +127,10 @@ impl Network {
         self.now.lock().unwrap().wrong.clone()
     }
 
+    pub(crate) fn key(&self) -> Option<String> {
+        self.now.lock().unwrap().key.clone()
+    }
+
     fn need_key(&self) -> Result<(), String> {
         if self.now.lock().unwrap().key.is_none() { self.new_key() } else { Ok(()) }
     }
@@ -356,7 +360,7 @@ fn outward() -> Option<Ipv4Addr> {
 }
 
 /// A QR code as one path of an SVG, a unit for each square, and how many squares a side has.
-fn drawn(text: &str) -> Option<Value> {
+pub(crate) fn drawn(text: &str) -> Option<Value> {
     let code = qrcode::QrCode::new(text).ok()?;
     let side = code.width();
     let dark = code.to_colors();

@@ -3,6 +3,7 @@
 use crate::ask;
 use crate::network::{Ends, Network};
 use crate::office::Office;
+use crate::private::Names;
 use crate::settings::Listen;
 use crate::spoken;
 use crate::tools::{Refusal, Tool, forma, pensum, tabula};
@@ -14,12 +15,12 @@ use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::convert::Infallible;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
@@ -67,7 +68,7 @@ pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
         .route("/api/search/{what}", get(search))
         .route("/api/spoken/{what}", get(speaks))
         .fallback(page)
-        .layer(middleware::from_fn_with_state(site.clone(), only_who_may))
+        .layer(middleware::from_fn_with_state((site.clone(), Arc::new(Mutex::new(Names::default()))), only_who_may))
         .with_state(site)
         .into_make_service_with_connect_info::<Ends>()
 }
@@ -75,10 +76,17 @@ pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
 /// What only the machine itself may ask, and the only things that change anything.
 const OWN: [&str; 3] = ["/api/stop", "/api/network", "/api/network/forget"];
 
+type Pictures = Arc<Mutex<Names>>;
+
 /// Another site that a browser shows can send requests here too, also under a name that leads to this machine. Those
 /// carry a foreign Host or Origin and are refused. Another device is let in with the key: from the link, once, and from
 /// then on by the cookie it was given for it.
-async fn only_who_may(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>, request: Request, next: Next) -> Response {
+async fn only_who_may(
+    State((site, pictures)): State<(Site, Pictures)>,
+    ConnectInfo(ends): ConnectInfo<Ends>,
+    request: Request,
+    next: Next,
+) -> Response {
     let port = site.network.port;
     let own = if ends.here() {
         vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")]
@@ -87,6 +95,7 @@ async fn only_who_may(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<E
         vec![ends.at.to_string(), format!("{name}:{port}"), format!("{name}.local:{port}")]
     };
     let path = request.uri().path();
+    let private = request.uri().query().is_some_and(|query| query.split('&').any(|part| part == "private=1"));
     let headers = request.headers();
     let text = |name| headers.get(name).map(|value: &header::HeaderValue| value.to_str().unwrap_or("?").to_lowercase());
     let host_fits = text(header::HOST).is_some_and(|host| own.contains(&host));
@@ -107,11 +116,13 @@ async fn only_who_may(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<E
         let given = request.uri().query().unwrap_or_default().split('&').find_map(|part| part.strip_prefix("key="));
         if path == "/"
             && let Some(key) = given
-            && (known || site.network.opens(key))
+            && (known || !private && site.network.opens(key))
         {
+            let page = if private { "/?private=1" } else { "/" };
             let mut response =
-                (StatusCode::SEE_OTHER, [(header::LOCATION, "/"), (header::CACHE_CONTROL, "no-store")]).into_response();
-            if site.network.opens(key)
+                (StatusCode::SEE_OTHER, [(header::LOCATION, page), (header::CACHE_CONTROL, "no-store")]).into_response();
+            if !private
+                && site.network.opens(key)
                 && let Ok(kept) = format!("{cookie}={key}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax").parse()
             {
                 response.headers_mut().insert(header::SET_COOKIE, kept);
@@ -128,7 +139,13 @@ async fn only_who_may(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<E
     if !matches!(*request.method(), Method::GET | Method::HEAD) && !OWN.contains(&path) {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
-    let mut response = next.run(request).await;
+    let mut response = if private && path.starts_with("/api/") {
+        picture(site, pictures, request, next).await.unwrap_or_else(|_| {
+            Wrong(StatusCode::INTERNAL_SERVER_ERROR, "Officina could not hide the names.".into()).into_response()
+        })
+    } else {
+        next.run(request).await
+    };
     let headers = response.headers_mut();
     for (name, value) in [
         (
@@ -143,6 +160,52 @@ async fn only_who_may(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<E
     }
     headers.entry(header::CACHE_CONTROL).or_insert(header::HeaderValue::from_static("no-store"));
     response
+}
+
+/// All answers that can contain the user's data pass here, including errors from the request extractors.
+async fn picture(site: Site, pictures: Pictures, mut request: Request, next: Next) -> Result<Response, ()> {
+    let uri = request.uri();
+    let words = {
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        let names = pictures.lock().unwrap();
+        for (key, value) in form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes()) {
+            if key != "private" {
+                query.append_pair(&key, &names.original(&value));
+            }
+        }
+        query.finish()
+    };
+    let path = uri.path();
+    let news = path == "/api/news";
+    *request.uri_mut() = format!("{path}?{words}").parse().map_err(|_| ())?;
+    if news {
+        request.extensions_mut().insert(pictures.clone());
+    }
+    let response = next.run(request).await;
+    let (mut parts, body) = response.into_parts();
+    let Some(kind) = parts.headers.get(header::CONTENT_TYPE) else { return Ok(Response::from_parts(parts, body)) };
+    let json = kind == "application/json";
+    if !json && !kind.as_bytes().starts_with(b"text/plain") {
+        return Ok(Response::from_parts(parts, body));
+    }
+    let bytes = axum::body::to_bytes(body, usize::MAX).await.map_err(|_| ())?;
+    let body = tokio::task::spawn_blocking(move || {
+        let mut names = pictures.lock().unwrap();
+        names.learn(&site.office, &site.network)?;
+        if json {
+            let mut value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+            names.hide(&mut value, "");
+            serde_json::to_vec(&value).map_err(|_| ())
+        } else {
+            let mut text = String::from_utf8(bytes.to_vec()).map_err(|_| ())?;
+            names.text(&mut text);
+            Ok(text.into_bytes())
+        }
+    })
+    .await
+    .map_err(|_| ())??;
+    parts.headers.remove(header::CONTENT_LENGTH);
+    Ok(Response::from_parts(parts, body.into()))
 }
 
 async fn page(uri: Uri) -> Response {
@@ -198,7 +261,10 @@ async fn forget(State(site): State<Site>) -> Answer {
 }
 
 /// Tells a page what changed, for as long as it is open.
-async fn news(State(site): State<Site>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+async fn news(
+    State(site): State<Site>,
+    private: Option<Extension<Pictures>>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     struct Watching(Arc<Office>);
     impl Drop for Watching {
         fn drop(&mut self) {
@@ -210,7 +276,20 @@ async fn news(State(site): State<Site>) -> Sse<impl Stream<Item = Result<Event, 
     let heard = BroadcastStream::new(site.office.news.subscribe()).map(move |what| {
         let _ = &watching;
         // One who missed some is told to look at everything.
-        Ok(Event::default().data(what.unwrap_or("all")))
+        let what = what.unwrap_or("all");
+        // Events are only instructions to refresh a view. If one would say a name, refresh everything.
+        if let Some(Extension(names)) = &private {
+            let mut names = names.lock().unwrap();
+            let mut text = what.to_string();
+            if names.learn(&site.office, &site.network).is_err() {
+                return Ok(Event::default().data("all"));
+            }
+            names.text(&mut text);
+            if text != what {
+                return Ok(Event::default().data("all"));
+            }
+        }
+        Ok(Event::default().data(what))
     });
     Sse::new(heard).keep_alive(KeepAlive::default())
 }

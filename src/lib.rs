@@ -13,6 +13,7 @@ pub mod load;
 pub mod mirror;
 pub mod network;
 pub mod office;
+mod private;
 pub mod readers;
 pub mod run;
 pub mod scan;
