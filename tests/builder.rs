@@ -59,7 +59,10 @@ fn identities(homes: &[String], users: &[String], hosts: &[String]) -> AhoCorasi
     }
     // Common words such as "root" and "build" are evidence only in an identity field or path.
     for name in users.iter().chain(hosts) {
-        if name.len() >= 6 && name.chars().any(char::is_alphabetic) && name.chars().any(|c| c.is_ascii_digit()) {
+        if name.len() >= 5
+            && name.chars().any(char::is_alphabetic)
+            && name.chars().any(|c| c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
+        {
             add(name);
         }
     }
@@ -81,7 +84,7 @@ fn identities(homes: &[String], users: &[String], hosts: &[String]) -> AhoCorasi
         add(&format!(r"\\{host}\"));
         add(&format!("//{host}/"));
     }
-    // The prefilter keeps finding zero bytes in the binary and checking the same region twice.
+    // The prefilter made scanning a Linux debug executable six times slower.
     AhoCorasick::builder().prefilter(false).ascii_case_insensitive(true).build(patterns).unwrap()
 }
 
@@ -112,8 +115,8 @@ fn program_keeps_no_builder_identity() {
 fn recognises_native_and_rust_paths_and_distinguishes_names_from_words() {
     let check = identities(
         &["/root".into(), r"C:\Users\Été ici".into(), r"C:\Users\ETEICI~1".into()],
-        &["root".into(), "marin47".into()],
-        &["build".into(), "jetty-72".into()],
+        &["root".into(), "bay47".into()],
+        &["build".into(), "jetty-pc".into()],
     );
     assert!(!check.is_match(b"root of the build tree, /api/roots"));
     for sample in [
@@ -122,8 +125,8 @@ fn recognises_native_and_rust_paths_and_distinguishes_names_from_words() {
         r"C:\Users\Été ici\.cargo",
         "C:/Users/Été ici/.cargo",
         r"c:\USERS\ETEICI~1\src",
-        "marin47",
-        "JETTY-72",
+        "bay47",
+        "JETTY-PC",
         "root@build",
         "USER=root",
         "COMPUTERNAME=build",
