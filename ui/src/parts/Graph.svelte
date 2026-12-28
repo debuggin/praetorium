@@ -701,14 +701,19 @@
         titles.push({ n, lines: [cut(c, title, Math.floor(right - a) - 12)], dx: 6, dy: middle - b, inside: true })
         continue
       }
+      const room = (w: number, h: number) => {
+        const spots = [[a, b - 3 - h], [right + 6, middle], [a - 6 - w, middle], [centre - w / 2, bottom + 3 + h]]
+        // A title of a row that is lit may stand further off; a fine line leads to it.
+        if (step) for (let far = 1; far < 6; far++) spots.push([a, b - 3 - h - far * 34], [a, bottom + 3 + h + far * 34])
+        return spots.find(([x, y]) => free(x - 3, y - h, x + w + 3, y + h))
+      }
+      // In a dense graph most nodes have no room for even a single letter. Avoid measuring their titles.
+      if (!room(0, HALF + 1)) continue
       // Whole where there is room for that, on two lines or three or wider ones; else cut, on two lines or on one.
       const forms = [wrapped(c, title, 200), wrapped(c, title, 200, 3), wrapped(c, title, 300), wrapped(c, title, 300, 3)].filter((form) => form.whole)
       for (const form of [...forms, wrapped(c, title, 200), wrapped(c, title, 200, 1)]) {
         const [w, h] = [form.width, form.lines.length * HALF + 1]
-        const spots = [[a, b - 3 - h], [right + 6, middle], [a - 6 - w, middle], [centre - w / 2, bottom + 3 + h]]
-        // A title of a row that is lit may stand further off; a fine line leads to it.
-        if (step) for (let far = 1; far < 6; far++) spots.push([a, b - 3 - h - far * 34], [a, bottom + 3 + h + far * 34])
-        const spot = spots.find(([x, y]) => free(x - 3, y - h, x + w + 3, y + h))
+        const spot = room(w, h)
         if (!spot) continue
         take([spot[0] - 3, spot[1] - h, spot[0] + w + 3, spot[1] + h])
         titles.push({ n, lines: form.lines, dx: spot[0] - a, dy: spot[1] - b, inside: false })

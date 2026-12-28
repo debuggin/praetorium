@@ -275,9 +275,12 @@ function one(
   for (let sweep = 0; sweep < 10; sweep++) {
     const down = sweep % 2 === 0
     for (const spots of down ? columns : columns.toReversed()) {
-      const want = new Map(spots.map((spot) => [spot, middle(down ? spot.before : spot.after, (s) => s.place)]))
-      const key = (spot: Spot) => (Number.isNaN(want.get(spot)!) ? spot.place : want.get(spot)!)
-      spots.sort((a, b) => key(a) - key(b))
+      // Neighbours are in the next column, so this column can hold its own sort keys.
+      for (const spot of spots) {
+        const neighbours = down ? spot.before : spot.after
+        if (neighbours.length) spot.place = middle(neighbours, (s) => s.place)
+      }
+      spots.sort((a, b) => a.place - b.place)
       number(spots)
     }
   }

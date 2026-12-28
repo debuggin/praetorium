@@ -195,7 +195,7 @@
       <div class="facts bar">
         <Choice of={kind === 'memory' ? places() : projects()} all="all" every={kind === 'memory' ? 'All memories' : 'All projects'} />
         <h2>{about.asks}</h2>
-        <p class="quiet"><Num of={nodes.length} /> {kind === 'memory' ? 'linked memories' : nodes.length === 1 ? 'item' : 'items'} shown, {many(lines.length - ends.links.length, 'link')}{#if ends.links.length} + {many(ends.links.length, 'epic link')}{/if}</p>
+        <p class="quiet"><Num of={nodes.length} /> {kind === 'memory' ? 'linked memories' : nodes.length === 1 ? 'item' : 'items'} shown, {many(lines.length - ends.links.length, 'link')}{#if ends.links.length}{` + ${many(ends.links.length, 'epic link')}`}{/if}</p>
         <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all that hangs on ${picked}` : ''}" />
                 {#if by === 'order'}<div class="bar walk">
           {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest open chain, {chain.length} steps</button>{/if}
