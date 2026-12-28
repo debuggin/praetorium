@@ -626,6 +626,27 @@ fn asks(harbour: &Harbour, tools: &str, missing: &str) -> Tools {
 }
 
 #[test]
+fn default_settings_find_the_three_tools_in_the_record_homes() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let desk = desk(harbour.now, &harbour.project);
+    let codex = format!("[mcp_servers.pensum]\nurl = '{}/pensum'\nhttp_headers = {{ Authorization = 'fixture' }}", desk.url);
+    std::fs::write(harbour.user.join(".codex/config.toml"), codex).unwrap();
+    let mcp = json!({"mcpServers":{
+        "pensum":{"url":"http://127.0.0.1:1/mcp"},
+        "tabula":{"url":format!("{}/tabula",desk.url)},
+        "forma":{"url":format!("{}/forma",desk.url),"headers":{"Authorization":"fixture"}}
+    }});
+    std::fs::write(harbour.user.join(".claude/.claude.json"), mcp.to_string()).unwrap();
+    let office = Office::open(harbour.user, folder.0.join("data")).unwrap();
+    office.mirror.sync_tasks(&office.tools, &office.index, true, &|| {});
+    office.mirror.sync_memories(&office.tools, &office.index, &|| {});
+    assert_eq!(office.mirror.tasks.read().unwrap().items.len(), 14);
+    assert_eq!(office.mirror.memories.read().unwrap().all.len(), 7);
+    assert!(office.tools.ask(tools::Tool::Forma, "grep", json!({"pattern":"price"})).is_ok());
+}
+
+#[test]
 fn each_tool_may_be_missing_and_only_reading_calls_are_sent() {
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);

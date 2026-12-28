@@ -123,8 +123,8 @@ sh deploy/run.sh officina:NEW_TAG
 
 The script mounts the app folders it finds under your home read-only at `/records` (`.claude*`, `.config/claude`,
 `.codex*` and `.gemini/antigravity*`). To run the script in WSL against Windows records, set `OFFICINA_HOME` to
-the Windows home as WSL sees it. Rerun with a new container when you add an account. Only records and tool settings
-are needed. Databases are copied to the volume before opening. There are no agent programs in the image, so Usage
+the Windows home as WSL sees it. Rerun with a new container when you add an account. Leave discovery on for
+Officina to use the tools configured in those folders. Databases are copied to the volume before opening. There are no agent programs in the image, so Usage
 shows the last limits in Codex records and explains why Claude and Antigravity limits are unknown.
 
 On Linux and in WSL the container shares the host network. This lets the tools stay on loopback and the
