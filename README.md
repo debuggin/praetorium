@@ -122,14 +122,12 @@ tasks. On the 28th, with all four tools at work, it was 87 by half past eight in
 for those numbers. Whether we're having a fast day or a slow one is now a graph I can look at, and nobody has to put down
 their work to tell me about the past.
 
-What we took away from all this:
+What we do differently since then:
 
-- Don't ask an agent for something that's already written down.
-- Show what happened and for how long, and leave the conclusions to whoever is looking.
-- A large number and the parts below it add up, or one of them goes.
-- If something isn't known, it says so. A guess that looks like a measurement is worse than a gap.
-- Watching must not disturb the work, so Praetorium only ever reads.
-- A page does what you'd expect it to do, and nothing on it moves without a reason.
+- If you want to know how the work is going, look at what it leaves behind. A report is written for you, and it shows.
+- A surprise is a bug, however nice it looks. We went looking for them once and found eleven.
+- When Praetorium doesn't know something, it says so. In its first days it told me on its front page that it didn't know yet
+  what a usual day looks like, and it was right.
 
 ## Documentation
 
