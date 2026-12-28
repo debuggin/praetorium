@@ -6,14 +6,18 @@
   import { data } from '../lib/data.svelte.ts'
   import { app, count } from '../lib/words.ts'
   type Way = { app: string; account: string | null; model: string | null; tool: string; count: number; fresh: number }
-  let { ways, since, height = 236 }: { ways: Way[]; since: number; height?: number } = $props()
+  let { ways, since, height = 236, least = $bindable(0) }: { ways: Way[]; since: number; height?: number; /** The height below which its words would not fit. */ least?: number } = $props()
 
-  const GAP = 8
-  const LEAST = 26
   let width = $state(600)
   const keys: ((way: Way) => string)[] = [(way) => `${way.app}|${data.ownerOf(way.app, way.account) ?? ''}`, (way) => way.model ?? '?', (way) => way.tool]
-  // Each box is high enough for its words, however little it stands for.
-  const H = $derived(Math.max(height, ...keys.map((key) => new Set(ways.map(key)).size * (LEAST + GAP))))
+  // Each box is high enough for its words, however little it stands for. Many of them stand closer, so that the picture does
+  // not grow with each: fifteen take no more room than ten do otherwise.
+  const most = $derived(Math.max(0, ...keys.map((key) => new Set(ways.map(key)).size)))
+  const [LEAST, GAP] = $derived(most > 9 ? [20, 3] : [26, 8])
+  const H = $derived(Math.max(height, most * (LEAST + GAP)))
+  $effect(() => {
+    least = most * (LEAST + GAP)
+  })
   const columns = $derived.by(() => {
     return keys.map((key) => {
       const sums = new Map<string, number>()

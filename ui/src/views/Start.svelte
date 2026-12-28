@@ -9,16 +9,17 @@
   import Left from '../cards/Left.svelte'
   import Next from '../cards/Next.svelte'
   import Speed from '../cards/Speed.svelte'
+  let least = $state(0)
 </script>
 
 <div class="room">
-  <div class="start scroll" {@attach keep('start')}>
+  <div class="start scroll" style:--least="{Math.max(260, least)}px" {@attach keep('start')}>
     <div class="wide"><AtWork /></div>
     <Speed />
     <Next />
     <Claimed />
     <Finished />
-    <div class="wide"><Asked /></div>
+    <div class="wide asked"><Asked bind:least /></div>
     <Left />
   </div>
 </div>
@@ -31,7 +32,13 @@
   .start {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: minmax(350px, 1.5fr) minmax(240px, 0.9fr) minmax(260px, 1fr);
+    /* On a large page 1.5 to 0.9 to 1. The last row is never lower than what its picture needs; the first gives way for it
+       down to 230, then the second down to 210, and then the page scrolls. */
+    --all: calc(100cqh - 24px);
+    --last: max(var(--least), var(--all) / 3.4);
+    --rest: calc(var(--all) - var(--last));
+    --second: clamp(210px, var(--rest) - 230px, max(240px, var(--rest) * 0.375));
+    grid-template-rows: max(230px, var(--rest) - var(--second)) var(--second) var(--last);
     gap: 12px;
     height: 100%;
     /* Cards that travel come from outside now and then. */
@@ -67,7 +74,10 @@
     .start {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       grid-template-rows: none;
-      grid-auto-rows: 350px;
+      grid-auto-rows: minmax(350px, max-content);
+    }
+    .asked {
+      min-height: var(--least);
     }
     .wide {
       grid-column: 1 / -1;
