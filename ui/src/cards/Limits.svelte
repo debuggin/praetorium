@@ -182,22 +182,27 @@
     }
     .limit {
       grid-column: 1 / -1;
+      padding-left: 26px;
     }
   }
-  /* Narrower still, the bar has a line of its own. */
+  /* Narrower still, a limit takes two lines. */
   @container list (max-width: 440px) {
     .accounts {
-      grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+      grid-template-columns: minmax(0, 1fr) max-content max-content;
     }
     .name {
-      grid-column: 1 / 4;
+      grid-column: 1 / 3;
     }
     .tokens {
-      grid-column: 4;
+      grid-column: 3;
     }
-    .track {
+    .track,
+    .resets {
       grid-row: 2;
-      grid-column: 1 / -1;
+    }
+    .resets {
+      grid-column: 2 / 4;
+      text-align: right;
     }
   }
 </style>

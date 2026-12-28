@@ -47,8 +47,8 @@
     grid-template-columns: 16px minmax(0, 1fr) repeat(var(--c), 62px);
     align-items: center;
     gap: 0 12px;
-    width: calc(100% + 24px);
-    margin: 0 -12px;
+    width: calc(100% + 20px);
+    margin: 0 -10px;
     min-height: 44px;
     padding: 6px 38px 6px 12px;
     border-radius: var(--radius-in);

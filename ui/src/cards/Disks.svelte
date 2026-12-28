@@ -15,9 +15,11 @@
     return all.map((line, n) => ({ ...line, colour: `var(--${own[n]})` }))
   })
   const of = (name: string) => now.find((one) => one.name === name)
+  /** With one colon, also when its name ends with one. */
+  const called = (name: string) => `${name.replace(/:$/, '')}:`
   const says = (name: string) => {
     const disk = of(name)
-    return disk ? `${name}: ${percent(disk.busy)}, ${bytes(disk.read)}/s read, ${bytes(disk.written)}/s written` : `${name}: not there now`
+    return disk ? `${called(name)} ${percent(disk.busy)}, ${bytes(disk.read)}/s read, ${bytes(disk.written)}/s written` : `${called(name)} not there now`
   }
   let height = $state(90)
 </script>
@@ -27,7 +29,7 @@
     <p class={['disks', { many: lines.length > 3 }]} data-tip={lines.map(({ name }) => says(name)).join('\n')}>
       {#each lines as { name, colour } (name)}
         {const disk = $derived(of(name))}
-        <span style:color={colour}><span class="name">{name.replace(/:$/, '')}:</span> {disk ? `${Math.round(disk.busy)}%` : '–'}</span>
+        <span style:color={colour}><span class="name">{called(name)}</span> {disk ? `${Math.round(disk.busy)}%` : '–'}</span>
       {/each}
     </p>
   {/snippet}
