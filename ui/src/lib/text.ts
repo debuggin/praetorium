@@ -16,7 +16,7 @@ export type Token = Ask & {
   /** It has the form of a commit, but digits alone or letters alone, as numbers and words are too. */
   plain?: boolean
 }
-/** What a word names: things by the names that officina uses. None and `lost` when it should be there and is not. */
+/** What a word names: things by the names that praetorium uses. None and `lost` when it should be there and is not. */
 export type Answer = { things: string[]; /** One name for what is written in several ways. */ key?: string; lost?: boolean; /** So many more have the name. */ more?: boolean }
 /** A thing that a text names, with the first word that does. */
 export type Spoken = { key: string; token: Token; answer: Answer }
@@ -129,7 +129,7 @@ export function certain<P extends { path: string; is_type: boolean }>(name: stri
   return places.filter(({ path, is_type }) => (is_type && partsOf(name) > 1) || [...(files.get(path) ?? [])].some((other) => other !== name))
 }
 
-/** Whether a text is nothing but what was copied in officina, one reference or a group, or an id alone. */
+/** Whether a text is nothing but what was copied in praetorium, one reference or a group, or an id alone. */
 export function isReference(text: string) {
   if (/^[\w/-]+$/.test(text)) return true
   const ends = new Map(spans(text).map(({ from, to }) => [from, to]))

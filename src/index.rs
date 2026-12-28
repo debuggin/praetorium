@@ -1,4 +1,4 @@
-//! Officina's own index: what the readers took from the apps' files, so that each byte is read once.
+//! Praetorium's own index: what the readers took from the apps' files, so that each byte is read once.
 //!
 //! It holds nothing that is not in those files, so it can be deleted at any time and is then made anew.
 

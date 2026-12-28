@@ -1,4 +1,4 @@
-// The one form in which a thing is named outside of officina: written when it is copied, read when it is pasted into
+// The one form in which a thing is named outside of praetorium: written when it is copied, read when it is pasted into
 // the search. It is plain text: a person reads it, and an agent finds the thing with the tools it has.
 //
 //   pensum:harbour/p-5tb8e "Sell a ticket in one step"

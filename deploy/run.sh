@@ -1,26 +1,26 @@
 #!/bin/sh
-# sh run.sh officina:TAG [VOLUME] on the Docker host
+# sh run.sh praetorium:TAG [VOLUME] on the Docker host
 set -eu
 IMAGE=${1:?give the image as build.sh named it}
-VOLUME=${2:-officina-data}
-PORT=${OFFICINA_PORT:-8790}
-NAME=${OFFICINA_NAME:-officina}
+VOLUME=${2:-praetorium-data}
+PORT=${PRAETORIUM_PORT:-8790}
+NAME=${PRAETORIUM_NAME:-praetorium}
 case $VOLUME in *[!a-zA-Z0-9_.-]*) echo "Give a named volume" >&2; exit 2 ;; esac
 case $PORT in *[!0-9]*|0*) exit 2 ;; esac
 os=$(uname -s)
 # Run the same script as the WSL user whose Linux apps will answer. Pass only the Windows record root as a path.
 case $os in
   MINGW*|MSYS*)
-    OFFICINA_HOME=$(cygpath -w "${OFFICINA_HOME:-$HOME}") WSLENV=OFFICINA_HOME/p \
-      exec wsl.exe -e env "OFFICINA_NAME=$NAME" "OFFICINA_PORT=$PORT" \
-      ${OFFICINA_PUBLISH+"OFFICINA_PUBLISH=$OFFICINA_PUBLISH"} sh -s -- "$IMAGE" "$VOLUME" < "$0" ;;
+    PRAETORIUM_HOME=$(cygpath -w "${PRAETORIUM_HOME:-$HOME}") WSLENV=PRAETORIUM_HOME/p \
+      exec wsl.exe -e env "PRAETORIUM_NAME=$NAME" "PRAETORIUM_PORT=$PORT" \
+      ${PRAETORIUM_PUBLISH+"PRAETORIUM_PUBLISH=$PRAETORIUM_PUBLISH"} sh -s -- "$IMAGE" "$VOLUME" < "$0" ;;
 esac
 docker image inspect "$IMAGE" >/dev/null
-set -- -d --name "$NAME" --restart unless-stopped -v "$VOLUME:/data" -e "OFFICINA_PORT=$PORT"
+set -- -d --name "$NAME" --restart unless-stopped -v "$VOLUME:/data" -e "PRAETORIUM_PORT=$PORT"
 case $os in
   Darwin)
     system=macos
-    : "${OFFICINA_PUBLISH=$(ifconfig | awk '$1 == "inet" && $2 !~ /^127\./ {print $2}')}"
+    : "${PRAETORIUM_PUBLISH=$(ifconfig | awk '$1 == "inet" && $2 !~ /^127\./ {print $2}')}"
     ;;
   Linux)
     # sudo can reach Docker, but the apps must still renew sign-ins as the caller.
@@ -60,27 +60,27 @@ while IFS= read -r dir; do
   case $(stat -f -c %T -- "$dir") in
     v9fs|9p|drvfs|'') echo "Keep the certificate and key on the Linux filesystem." >&2; exit 2 ;;
   esac
-  set -- "$@" --mount "type=bind,src=$dir,dst=/run/officina-https$dir,readonly,bind-recursive=disabled"
+  set -- "$@" --mount "type=bind,src=$dir,dst=/run/praetorium-https$dir,readonly,bind-recursive=disabled"
 done <<EOF
 $folders
 EOF
 
 # Engine can share the host's loopback, including the tools on it. On a bridge, forward loopback and the LAN
 # to separate listeners so that only the former can change settings, even if Docker gives both the same source IP.
-if [ "${OFFICINA_PUBLISH+set}" ]; then
+if [ "${PRAETORIUM_PUBLISH+set}" ]; then
   if [ "$os" != Darwin ]; then set -- "$@" --add-host host.docker.internal:host-gateway; fi
-  set -- "$@" --add-host officina-host:host-gateway -e "OFFICINA_PUBLISH=$OFFICINA_PUBLISH" \
+  set -- "$@" --add-host praetorium-host:host-gateway -e "PRAETORIUM_PUBLISH=$PRAETORIUM_PUBLISH" \
     -p "127.0.0.1:$PORT:$((PORT+1))"
-  for ip in $OFFICINA_PUBLISH; do
+  for ip in $PRAETORIUM_PUBLISH; do
     set -- "$@" -p "$ip:$PORT:$PORT"
   done
 else
   set -- "$@" --network host
 fi
 
-ROOT=${OFFICINA_HOME:-$HOME}
+ROOT=${PRAETORIUM_HOME:-$HOME}
 if [ "$system" = windows ]; then
-  set -- "$@" -e OFFICINA_APPS=/apps
+  set -- "$@" -e PRAETORIUM_APPS=/apps
   for dir in "$HOME"/.claude "$HOME"/.claude[0-9]* "$HOME"/.codex "$HOME"/.codex[0-9]* "$HOME"/.gemini; do
     [ -d "$dir" ] && [ ! -L "$dir" ] || continue
     set -- "$@" --mount "type=bind,src=$dir,dst=/apps/${dir##*/}"
@@ -114,6 +114,6 @@ for dir in "$ROOT"/.claude* "$ROOT"/.config/claude "$ROOT"/.codex* "$ROOT"/.gemi
     [ -d "$dir/conversations" ] || [ -f "$dir/conversation_summaries.db" ] || continue
   set -- "$@" --mount "type=bind,src=$dir,dst=/records/${dir#"$ROOT"/},readonly"
 done
-docker run "$@" -e "OFFICINA_CONTAINER=$system" "$IMAGE"
+docker run "$@" -e "PRAETORIUM_CONTAINER=$system" "$IMAGE"
 if [ -z "$folders" ]; then echo "Open http://127.0.0.1:$PORT"; fi
 echo "Follow the log with docker logs -f $NAME"

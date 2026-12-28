@@ -24,7 +24,7 @@ fn only_its_own_pages_are_answered() {
         assert_eq!(ask(port, &format!("{method} /api/tasks"), &[("Host", &own)]).0, 405, "{method}");
     }
     assert_eq!(ask(port, "POST /api/stop", &[("Host", &own)]).0, 403, "it is ended only by who knows its secret");
-    assert_eq!(ask(port, "POST /api/stop", &[("Host", &own), ("Officina-Secret", "known")]).0, 200);
+    assert_eq!(ask(port, "POST /api/stop", &[("Host", &own), ("Praetorium-Secret", "known")]).0, 200);
     let (status, page) = ask(port, "GET /", &[("Host", &own)]);
     assert_eq!(status, 200);
     let page = page.to_lowercase();
@@ -38,11 +38,11 @@ fn only_its_own_pages_are_answered() {
 #[test]
 fn an_unknown_option_starts_nothing() {
     for option in ["--no-open", "open"] {
-        let folder = std::env::temp_dir().join(format!("officina-option-{}{option}", std::process::id()));
-        let mut program = std::process::Command::new(env!("CARGO_BIN_EXE_officina"));
-        let said = program.arg(option).env("OFFICINA_DATA", &folder).output().unwrap();
+        let folder = std::env::temp_dir().join(format!("praetorium-option-{}{option}", std::process::id()));
+        let mut program = std::process::Command::new(env!("CARGO_BIN_EXE_praetorium"));
+        let said = program.arg(option).env("PRAETORIUM_DATA", &folder).output().unwrap();
         let why = String::from_utf8(said.stderr).unwrap();
-        assert!(!said.status.success() && said.stdout.is_empty() && why.contains("officina --open"), "{option}: {why}");
+        assert!(!said.status.success() && said.stdout.is_empty() && why.contains("praetorium --open"), "{option}: {why}");
         assert!(!folder.exists(), "{option}");
     }
 }

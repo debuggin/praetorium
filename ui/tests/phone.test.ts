@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import type { Page } from 'playwright-core'
-import { officina, type Officina } from './officina.ts'
+import { praetorium, type Praetorium } from './praetorium.ts'
 import { PAGES } from './survey.ts'
 
-let site: Officina
-before(async () => (site = await officina()))
+let site: Praetorium
+before(async () => (site = await praetorium()))
 after(() => site?.stop())
 
 const SIZES = { phone: [390, 844], 'small phone': [360, 740], 'phone on its side': [844, 390], tablet: [820, 1180], 'tablet on its side': [1180, 820] } as const

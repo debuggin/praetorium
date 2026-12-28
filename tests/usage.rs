@@ -3,15 +3,15 @@
 mod harbour;
 
 use harbour::*;
-use officina::ask::{self, CallsAsked};
-use officina::homes::{self, App};
-use officina::index::{self, Allowance, Index};
-use officina::limits::Asked;
-use officina::live::Watch;
-use officina::scan::{self, Progress, Which};
-use officina::settings::Settings;
-use officina::used::{self, Asked as Tokens};
-use officina::when;
+use praetorium::ask::{self, CallsAsked};
+use praetorium::homes::{self, App};
+use praetorium::index::{self, Allowance, Index};
+use praetorium::limits::Asked;
+use praetorium::live::Watch;
+use praetorium::scan::{self, Progress, Which};
+use praetorium::settings::Settings;
+use praetorium::used::{self, Asked as Tokens};
+use praetorium::when;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -354,7 +354,7 @@ fn limits_are_told_as_the_apps_told_them_and_nothing_is_made_up() {
 
 #[test]
 fn the_reason_limits_could_not_be_read_survives_a_restart() {
-    use officina::{limits, office::Office};
+    use praetorium::{limits, office::Office};
     let folder = Folder::new("restart");
     let home = folder.0.join("home");
     let data = folder.0.join("data");
@@ -445,10 +445,10 @@ fn stands_in(folder: &Path, name: &str, windows: &str, other: &str) {
     std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
 }
 
-/// Officina itself, with programs in the place of the apps: of Claude's two accounts the limits fail, Codex is not there.
+/// Praetorium itself, with programs in the place of the apps: of Claude's two accounts the limits fail, Codex is not there.
 #[test]
 fn one_look_asks_all_accounts_and_one_that_fails_holds_up_none() {
-    if let Some(folder) = std::env::var_os("OFFICINA_TEST_HARBOUR") {
+    if let Some(folder) = std::env::var_os("PRAETORIUM_TEST_HARBOUR") {
         serve(Path::new(&folder));
         return;
     }
@@ -486,10 +486,10 @@ fn one_look_asks_all_accounts_and_one_that_fails_holds_up_none() {
             let _ = self.0.wait();
         }
     }
-    let _officina = Ends(
+    let _praetorium = Ends(
         child(&std::env::current_exe().unwrap())
             .args(["--exact", "one_look_asks_all_accounts_and_one_that_fails_holds_up_none"])
-            .env("OFFICINA_TEST_HARBOUR", &folder.0)
+            .env("PRAETORIUM_TEST_HARBOUR", &folder.0)
             .env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, &harbour.user)
             .env("PATH", &apps)
             .stdout(std::process::Stdio::null())
@@ -546,7 +546,7 @@ fn an_app_that_is_asked_for_its_limits_is_no_agent() {
         watch.look();
         watch.living(&index, &homes).unwrap().contains_key(id)
     };
-    assert!(!lives(&folder.0.join(officina::limits::FOLDER)));
+    assert!(!lives(&folder.0.join(praetorium::limits::FOLDER)));
     assert!(index.read(|c| c.query_row("SELECT count(*) = 0 FROM agent WHERE id = ?1", [id], |r| r.get::<_, bool>(0))).unwrap());
     assert!(lives(&folder.0), "in any other folder it is one");
 }

@@ -26,7 +26,7 @@ const looks: Record<string, Look> = {
   thing: { shape: 'ring', colour: 'ink-3', word: '' },
   chosen: { shape: 'live', colour: 'ember', word: 'chosen' },
 }
-/** A state that officina does not know is shown by its own name. */
+/** A state that praetorium does not know is shown by its own name. */
 export const look = (state: string): Look => looks[state] ?? { shape: 'ring', colour: 'ink-3', word: state }
 
 const HOUR = 3_600_000

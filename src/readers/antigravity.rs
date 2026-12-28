@@ -49,7 +49,7 @@ pub fn look<T>(path: &Path, copies: &Path, ask: impl Fn(&Connection) -> Result<T
     for _ in 0..4 {
         let before = stamp(path);
         let filled = std::fs::metadata(beside(path, "-wal")).is_ok_and(|about| about.len() > 0);
-        let answer = if filled || std::env::var_os("OFFICINA_CONTAINER").is_some() {
+        let answer = if filled || std::env::var_os("PRAETORIUM_CONTAINER").is_some() {
             from_copy(path, copies, filled, &ask)
         } else {
             in_place(path, &ask)

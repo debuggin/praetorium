@@ -69,7 +69,7 @@ export function followLoad(needed: () => boolean = () => true) {
 /** Keeps the numbers up to date as long as whoever calls it is there. */
 export function follow() {
   followLoad()
-  // Asking for the limits lets officina ask the apps for them, which is done only for somebody who looks.
+  // Asking for the limits lets praetorium ask the apps for them, which is done only for somebody who looks.
   const minute = $derived(Math.floor(clock.now / 60_000))
   $effect(() => {
     void [data.limits, minute]

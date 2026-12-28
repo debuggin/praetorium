@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The board on the screen it is meant for, while it is arranged: officina itself in a frame that has the size of that
+  // The board on the screen it is meant for, while it is arranged: praetorium itself in a frame that has the size of that
   // screen and is only drawn smaller, as large as there is room for. So it is not like the picture there, it is that
   // picture, and the browser itself tells where on it the pointer is.
   import { boards, OUTLINE } from '../lib/boards.svelte.ts'
@@ -21,7 +21,7 @@
     if (shown === address && boards.below) boards.below.grow = grow
   })
   function begin() {
-    boards.below = (frame!.contentWindow as Window & { officina?: typeof boards }).officina ?? null
+    boards.below = (frame!.contentWindow as Window & { praetorium?: typeof boards }).praetorium ?? null
     boards.below?.lie(boards)
     shown = boards.below ? address : ''
   }

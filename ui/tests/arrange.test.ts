@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import type { Locator, Page } from 'playwright-core'
-import { officina, type Officina } from './officina.ts'
+import { praetorium, type Praetorium } from './praetorium.ts'
 
-let site: Officina
-before(async () => (site = await officina()))
+let site: Praetorium
+before(async () => (site = await praetorium()))
 after(() => site?.stop())
 
 function controls(page: Page, touch: boolean) {

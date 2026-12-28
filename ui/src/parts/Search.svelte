@@ -49,7 +49,7 @@
     }, 160)
     return () => (clearTimeout(timer), stop.abort())
   })
-  // What was copied in officina, or a sentence that names things, leads to them.
+  // What was copied in praetorium, or a sentence that names things, leads to them.
   const all = $derived(named(q))
   const names = $derived(all.filter((one) => one.kind !== 'missing'))
   const lost = $derived(all.flatMap((one) => (one.kind === 'missing' ? [one.id] : [])))

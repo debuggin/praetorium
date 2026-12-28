@@ -58,7 +58,7 @@
   })
   let searching = $state(false)
   $effect(() => {
-    document.title = `${now.name}, Officina`
+    document.title = `${now.name}, Praetorium`
   })
   data.follow()
   followWindows()
@@ -126,7 +126,7 @@
       <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open together</button>
       <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
   {:else if data.gone}
-    <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: officina has stopped. What you see is as it was.</p>
+    <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: praetorium has stopped. What you see is as it was.</p>
   {:else if reading?.first}
     <p class="note" role="status">
       <Glyph state="running" />Reading records for the first time can take a few minutes.
@@ -150,7 +150,7 @@
 <div class={['shell', { phone: phone.current && !boards.bare, screen: board, bare: boards.bare }]}>
   {#if !phone.current && !board}
     <nav aria-label="Views">
-      <a class="way brand" href="#/start" data-tip="Officina"><Mark name="officina" size={26} /></a>
+      <a class="way brand" href="#/start" data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
       {#each views as { key, name }, n (key)}
         <!-- Another click on the view that is open shows or hides its side bar, and the arrow says so. -->
         {const again = $derived(now.key === key && !route.way.length)}
@@ -172,7 +172,7 @@
       {#if copied.text || copied.wrong || data.gone}<div class="said">{@render note()}</div>{/if}
     {:else if board}
       <div class="line" inert={outlined}>
-        {#if !phone.current}<a class="way" href="#/start" aria-label="Start"><Mark name="officina" size={26} /></a>{/if}
+        {#if !phone.current}<a class="way" href="#/start" aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
         {@render home()}
         <Path view={now.name} />
         {#if !phone.current}{@render note()}{/if}

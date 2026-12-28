@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { officina, type Officina } from './officina.ts'
+import { praetorium, type Praetorium } from './praetorium.ts'
 
-let site: Officina
-before(async () => (site = await officina()))
+let site: Praetorium
+before(async () => (site = await praetorium()))
 after(() => site?.stop())
 
 test('the first reading shows up before the count and clears when it finishes', async (t) => {

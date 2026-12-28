@@ -1,5 +1,5 @@
 //! How much of its limits each account has used, asked of the apps themselves: each has a way to tell it that starts no
-//! conversation and asks no model. The app fetches the answer from its maker, as whoever is signed in there; officina sees
+//! conversation and asks no model. The app fetches the answer from its maker, as whoever is signed in there; praetorium sees
 //! nothing of that sign-in. What it cannot read it says so of, and never guesses.
 
 use crate::homes::{App, Home};
@@ -30,7 +30,7 @@ pub struct Asked {
     pub wrong: HashMap<(App, String), String>,
     /// Those that are asked now, the first of them just now and the others after it.
     pub now: Vec<(App, String)>,
-    /// Those that were asked for their name since officina began.
+    /// Those that were asked for their name since praetorium began.
     pub named: HashSet<(App, String)>,
 }
 
@@ -166,7 +166,7 @@ pub fn claude_names(index: &Index, homes: &[Home], records: &Path, apps: &Path) 
     Ok(())
 }
 
-/// Given to the user only. Officina itself never starts a sign-in.
+/// Given to the user only. Praetorium itself never starts a sign-in.
 pub fn sign_in(home: &Home) -> String {
     let dir = home.path.file_name().unwrap_or_default().to_string_lossy();
     let command = match home.app {
@@ -179,7 +179,8 @@ pub fn sign_in(home: &Home) -> String {
     format!("To sign in from your WSL home, run {command}")
 }
 
-/// The folder in officina's data where the apps are asked. What runs in one of this name is no agent, whichever officina asks.
+/// The folder in praetorium's data where the apps are asked. What runs in one of this name is no agent, whichever praetorium
+/// asks.
 pub const FOLDER: &str = "asks-for-limits";
 
 /// What an app has told of an account: its limits, and as whom it is signed in, when it says so.
@@ -188,7 +189,7 @@ pub struct Told {
     pub name: Option<String>,
 }
 
-/// Asks one account. `folder` is an empty one of officina's own, so that no project has a say in it.
+/// Asks one account. `folder` is an empty one of praetorium's own, so that no project has a say in it.
 pub fn ask(home: &Home, user: &Path, folder: &Path) -> Told {
     let mut name = None;
     let limits = heard(home, user, folder, &mut name, true);
@@ -228,7 +229,7 @@ fn heard(home: &Home, user: &Path, folder: &Path, name: &mut Option<String>, lim
         }
         App::Codex => {
             let mut codex = Program::find("codex", "Codex")?.of(home, user, "CODEX_HOME", ".codex");
-            let about = json!({"name": "officina", "title": "Officina", "version": env!("CARGO_PKG_VERSION")});
+            let about = json!({"name": "praetorium", "title": "Praetorium", "version": env!("CARGO_PKG_VERSION")});
             let mut says = vec![
                 json!({"id": 1, "method": "initialize", "params": {"clientInfo": about}}),
                 json!({"method": "initialized"}),
@@ -354,7 +355,7 @@ impl Program {
     }
 
     fn lines(&self, folder: &Path, words: &[String], says: &[Value], last: impl Fn(&str) -> bool) -> Result<Vec<String>, String> {
-        /// It ends with officina's question, whatever became of that.
+        /// It ends with praetorium's question, whatever became of that.
         struct Ended(Child);
         impl Drop for Ended {
             fn drop(&mut self) {
@@ -563,7 +564,7 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_tells_what_is_left_and_officina_what_is_used() {
+    fn antigravity_tells_what_is_left_and_praetorium_what_is_used() {
         let bucket = |id: &str, window: &str, left: f64| json!({"id": id, "name": "Its own name", "window": window, "remaining_fraction": left, "reset_time": "2026-01-02T12:00:00Z"});
         let answer = |status: &str, buckets: Value| {
             vec![
@@ -611,7 +612,7 @@ mod tests {
 
     #[test]
     fn claude_matches_only_the_address_in_each_homes_settings() {
-        let data = std::env::temp_dir().join(format!("officina-claude-{}", std::process::id()));
+        let data = std::env::temp_dir().join(format!("praetorium-claude-{}", std::process::id()));
         let (records, apps) = (data.join("records"), data.join("apps"));
         let homes = ["records/.claude", "records/.claude-pier", "apps/.claude", "apps/.claude2"].map(|path| {
             std::fs::create_dir_all(data.join(path)).unwrap();
@@ -660,7 +661,7 @@ mod tests {
 
     #[test]
     fn matching_folders_join_windows_and_wsl_unless_the_apps_disagree() {
-        let data = std::env::temp_dir().join(format!("officina-pairs-{}", std::process::id()));
+        let data = std::env::temp_dir().join(format!("praetorium-pairs-{}", std::process::id()));
         std::fs::create_dir_all(&data).unwrap();
         let index = Index::open(&data).unwrap();
         let at = |app, path: &str| Home { app, path: path.into(), account: path.into() };

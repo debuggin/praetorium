@@ -1,5 +1,5 @@
 // What is done for phones changes nothing on wide screens: every page is compared, picture against picture, with the pages
-// of the commit it is to come on top of, on data that stands still. OFFICINA_BEFORE names another commit than main; the
+// of the commit it is to come on top of, on data that stands still. PRAETORIUM_BEFORE names another commit than main; the
 // pictures of what differs are kept in the folder that is named.
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { chromium, type Browser, type Page } from 'playwright-core'
 import { git, kept, pagesNow, pagesOf } from './pages.ts'
 import { still, STILL } from './still.ts'
 
-const commit = git('rev-parse', process.env.OFFICINA_BEFORE ?? git('merge-base', 'HEAD', 'main').toString().trim()).toString().trim()
+const commit = git('rev-parse', process.env.PRAETORIUM_BEFORE ?? git('merge-base', 'HEAD', 'main').toString().trim()).toString().trim()
 
 /** How many points of two pictures are of another colour. The same letter is drawn a few steps lighter or darker from one
     time to the next, which nobody sees. */

@@ -66,18 +66,18 @@ pub const ALL: [Part; 4] = [Part::Claude, Part::ClaudeNight, Part::Codex, Part::
 
 /// Serve the harbour with just the program that represents its running agent.
 pub fn serve(folder: &Path) {
-    use officina::scan::{Which, pass};
-    let office = officina::office::Office::open(folder.join("home"), folder.join("data")).unwrap();
+    use praetorium::scan::{Which, pass};
+    let office = praetorium::office::Office::open(folder.join("home"), folder.join("data")).unwrap();
     // These conversations predate the sessions that reopened them. Start with their last words already indexed,
     // so a freshly opened session does not count as something the agent just said.
     pass(&office.index, &office.homes.read().unwrap(), &office.data.join("copies"), &office.progress, Which::All).unwrap();
-    *office.load.write().unwrap() = readings(officina::when::now());
-    officina::run::serve(office, officina::run::Open::Quiet, Some(vec![std::process::id()])).unwrap();
+    *office.load.write().unwrap() = readings(praetorium::when::now());
+    praetorium::run::serve(office, praetorium::run::Open::Quiet, Some(vec![std::process::id()])).unwrap();
 }
 
 /// The ticket office's machine, with a build in progress. No counters from the host.
-fn readings(now: i64) -> officina::load::Load {
-    use officina::load::{Disk, Gpu, Load, Point, Share, Whole};
+fn readings(now: i64) -> praetorium::load::Load {
+    use praetorium::load::{Disk, Gpu, Load, Point, Share, Whole};
     let mut load = Load { at: now, ..Default::default() };
     for n in 0..=120 {
         let t = f64::from(n);

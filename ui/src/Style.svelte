@@ -49,7 +49,7 @@
 </script>
 
 <div class="page">
-  <header><Mark name="officina" size={34} /><h1>Officina</h1><p class="quiet">A workshop in which the piece being worked on glows</p></header>
+  <header><Mark name="praetorium" size={34} /><h1>Praetorium</h1><p class="quiet">Shows which AI agents run, what each is doing and what comes next</p></header>
   <section class="card colours">
     <h2>Colour is heat</h2>
     <div class="heat">{#each colours as [name, says] (name)}<div><i style:background="var(--{name})"></i><span>{name}</span><span class="small quiet">{says}</span></div>{/each}</div>

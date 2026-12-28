@@ -78,7 +78,7 @@ impl Watch {
         let in_wsl = machine && crate::beyond::in_wsl();
         let beyond = if in_wsl { Beyond::open() } else { None };
         let mut meter = Meter::default();
-        if machine && std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("macos") {
+        if machine && std::env::var("PRAETORIUM_CONTAINER").as_deref() == Ok("macos") {
             meter.now.untold.push("Only Docker's Linux machine is seen. The Mac's load is unknown.".into());
         } else if in_wsl && beyond.is_none() {
             meter
@@ -91,7 +91,7 @@ impl Watch {
         let records_only = machine && shut_in();
         if records_only {
             meter.now.untold.push(
-                "Officina cannot see the host's programs. Only the agents' own records and last activity are known.".into(),
+                "Praetorium cannot see the host's programs. Only the agents' own records and last activity are known.".into(),
             );
         }
         Ok(Self {
@@ -100,7 +100,7 @@ impl Watch {
             marks: HashMap::new(),
             held: Held::default(),
             records_only,
-            empty_sessions: (records_only && std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows"))
+            empty_sessions: (records_only && std::env::var("PRAETORIUM_CONTAINER").as_deref() == Ok("windows"))
                 .then(|| (Instant::now(), HashSet::new())),
             counters: machine.then(Counters::new),
             beyond,
@@ -129,7 +129,7 @@ impl Watch {
         self.held.by.iter().filter(|(file, pid)| files.contains(file) && runs(pid)).cloned().collect()
     }
 
-    /// Takes up the last hour of the machine from officina's data, and keeps it there.
+    /// Takes up the last hour of the machine from praetorium's data, and keeps it there.
     pub fn keep_in(&mut self, data: &Path) {
         self.meter.keep_in(&data.join("load.jsonl"), when::now());
     }
@@ -296,7 +296,7 @@ impl Watch {
                 {
                     living.insert(
                         id.into(),
-                        Told { state: State::Unknown, why: "It runs in another system, where officina cannot look".into() },
+                        Told { state: State::Unknown, why: "It runs in another system, where praetorium cannot look".into() },
                     );
                     continue;
                 }
@@ -395,7 +395,7 @@ impl Watch {
     }
 }
 
-/// What Claude Code writes about each of its running programs. A file it has emptied belongs to none, and one that officina
+/// What Claude Code writes about each of its running programs. A file it has emptied belongs to none, and one that praetorium
 /// has started to ask for limits is no agent.
 fn sessions(home: &Path, mut empty: Option<&mut HashSet<PathBuf>>) -> Vec<Value> {
     let entries = std::fs::read_dir(home.join("sessions")).into_iter().flatten().flatten();
@@ -427,7 +427,7 @@ fn program((pid, program): (&Pid, &sysinfo::Process)) -> (u32, Program) {
     (pid.as_u32(), of)
 }
 
-/// Whether officina runs in a container that does not see the programs of the machine: the kernel's own first helper has
+/// Whether praetorium runs in a container that does not see the programs of the machine: the kernel's own first helper has
 /// this number wherever all are seen.
 fn shut_in() -> bool {
     let contained = ["/.dockerenv", "/run/.containerenv"].iter().any(|mark| Path::new(mark).exists());

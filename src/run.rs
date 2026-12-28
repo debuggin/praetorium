@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-/// What a running officina leaves for the next one to find.
+/// What a running praetorium leaves for the next one to find.
 #[derive(Serialize, Deserialize)]
 struct Running {
     port: u16,
@@ -47,7 +47,7 @@ fn http() -> ureq::Agent {
 fn running(data: &Path) -> Option<Running> {
     let running: Running = serde_json::from_slice(&std::fs::read(data.join("running.json")).ok()?).ok()?;
     let mut answer = http().get(format!("http://{}/api/hello", running.local())).call().ok()?;
-    answer.body_mut().read_to_string().ok()?.contains("\"officina\"").then_some(running)
+    answer.body_mut().read_to_string().ok()?.contains("\"praetorium\"").then_some(running)
 }
 
 pub enum Open {
@@ -78,7 +78,7 @@ pub fn start(mut open: Open) -> Result<(), String> {
     }
     if let Some(running) = running(&data) {
         let url = running.address();
-        println!("Officina runs already at {url}");
+        println!("Praetorium runs already at {url}");
         open.show(&data, &url);
         return Ok(());
     }
@@ -96,7 +96,7 @@ pub fn serve(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Result<
 }
 
 async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Result<(), String> {
-    let port = std::env::var("OFFICINA_PORT")
+    let port = std::env::var("PRAETORIUM_PORT")
         .ok()
         .map(|p| p.parse::<u16>())
         .transpose()
@@ -122,7 +122,7 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Resu
     let running = Running { port, ipv6: network.local.is_ipv6(), url, secret: secret.clone() };
     keep(&file, &serde_json::to_vec(&running).unwrap_or_default()).map_err(|e| format!("{}: {e}", file.display()))?;
     let url = running.address();
-    println!("Officina is at {url}\nCtrl+C or `officina stop` ends it.");
+    println!("Praetorium is at {url}\nCtrl+C or `praetorium stop` ends it.");
     if let Some(wrong) = network.wrong() {
         println!("{wrong}");
     }
@@ -142,14 +142,14 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Resu
 pub fn stop() -> Result<(), String> {
     let (_, data) = places()?;
     let Some(running) = running(&data) else {
-        println!("Officina does not run.");
+        println!("Praetorium does not run.");
         return Ok(());
     };
     let url = format!("http://{}/api/stop", running.local());
-    http().post(url).header("officina-secret", &running.secret).send_empty().map_err(|e| format!("it does not stop: {e}"))?;
+    http().post(url).header("praetorium-secret", &running.secret).send_empty().map_err(|e| format!("it does not stop: {e}"))?;
     for _ in 0..50 {
         if std::net::TcpStream::connect(running.local()).is_err() {
-            println!("Officina has ended.");
+            println!("Praetorium has ended.");
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(100));

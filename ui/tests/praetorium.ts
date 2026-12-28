@@ -29,9 +29,9 @@ function start(program: string, words: string[], says: string) {
   })
 }
 
-export type Officina = { url: string; browser: Browser; open: (address: string) => Promise<Page>; stop: () => Promise<void> }
+export type Praetorium = { url: string; browser: Browser; open: (address: string) => Promise<Page>; stop: () => Promise<void> }
 
-export async function officina(): Promise<Officina> {
+export async function praetorium(): Promise<Praetorium> {
   const folder = join(target, `browser-${process.pid}`)
   let running: ChildProcess | undefined
   let browser: Browser | null = null
@@ -45,7 +45,7 @@ export async function officina(): Promise<Officina> {
     const port = await freePort()
     running = await start(join(target, `debug/examples/harbour${end}`), [folder, String(port)], 'Ctrl+C')
     // Another Chromium by its path, as for the older one that a program has within it.
-    const { OFFICINA_BROWSER: executablePath } = process.env
+    const { PRAETORIUM_BROWSER: executablePath } = process.env
     browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: 'chrome' }), headless: true })
     const url = `http://127.0.0.1:${port}/`
     const context = await browser.newContext({ viewport: { width: 1900, height: 1100 }, permissions: ['clipboard-read', 'clipboard-write'] })

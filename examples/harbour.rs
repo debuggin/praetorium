@@ -1,8 +1,8 @@
-//! The invented harbour, to look at officina without any data of one's own:
+//! The invented harbour, to look at praetorium without any data of one's own:
 //!
 //!     cargo run --example harbour -- <an empty folder>
 //!
-//! It makes the homes there, answers as the three tools until it is ended, and says how to start officina on it.
+//! It makes the homes there, answers as the three tools until it is ended, and says how to start praetorium on it.
 
 #[path = "../tests/harbour/mod.rs"]
 mod harbour;
@@ -20,7 +20,7 @@ fn main() {
     }
     std::fs::create_dir_all(&folder).expect("the folder can be made");
     let folder = std::path::absolute(&folder).expect("the folder has a path");
-    let harbour = Harbour::example(&folder, officina::when::now());
+    let harbour = Harbour::example(&folder, praetorium::when::now());
     let tools = desk(harbour.now, &harbour.project);
     let port = std::env::args().nth(2).map(|port| port.parse::<u16>().unwrap());
     let home = |name: &str| format!("'{}'", harbour.user.join(name).display());
@@ -41,7 +41,7 @@ fn main() {
     if port.is_some() {
         return harbour::serve(&folder);
     }
-    println!("The harbour is open. Start officina in another window with OFFICINA_DATA={}", data.display());
+    println!("The harbour is open. Start praetorium in another window with PRAETORIUM_DATA={}", data.display());
     println!("Ctrl+C shuts it.");
     loop {
         std::thread::park();

@@ -1,4 +1,4 @@
-//! Where officina listens: on this machine alone, or on all its addresses, for the devices that have the key.
+//! Where praetorium listens: on this machine alone, or on all its addresses, for the devices that have the key.
 //!
 //! What comes to 127.0.0.1 or ::1 on loopback comes from the machine itself. Every other connection counts as another device: it
 //! needs the key, and it is cut when the key changes or when only Loopback is left.
@@ -73,11 +73,11 @@ pub struct Door {
 /// In the program, `all` is the wildcard and we listen on both families. Tests may restrict it to one IPv4 address.
 pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4Addr) -> Result<(Door, Arc<Network>), String> {
     // Docker forwards the host's 127.0.0.1 to a separate port. Even the gateway needs a key on the LAN port.
-    let published = std::env::var("OFFICINA_PUBLISH").ok();
+    let published = std::env::var("PRAETORIUM_PUBLISH").ok();
     let port = port.or_else(|| published.as_ref().map(|_| settings::PORT));
     let gateway = if published.is_some() {
         Some(
-            ("officina-host", 0)
+            ("praetorium-host", 0)
                 .to_socket_addrs()
                 .map_err(|e| e.to_string())?
                 .find(|a| a.is_ipv4())

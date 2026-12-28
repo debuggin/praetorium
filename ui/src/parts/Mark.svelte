@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Marks of our own for officina and for the three apps: one line and its joints. The joint that glows is officina's.
+  // Marks of our own for praetorium and for the three apps: one line and its joints. The joint that glows is praetorium's.
   let { name, size = 18 }: { name: string; size?: number } = $props()
   const marks: Record<string, { line: string; joints: [number, number][] }> = {
     // Two lines that come together.
@@ -12,7 +12,7 @@
   const mark = $derived(marks[name])
 </script>
 
-{#if name === 'officina'}
+{#if name === 'praetorium'}
   <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
     <path d="M14.800 5.200A6.800 6.800 0 1 0 16.800 10" stroke="var(--ink)" stroke-width="1.700" stroke-linecap="round" />
     <circle cx="15.200" cy="5.600" r="4" fill="var(--ember)" opacity=".24" /><circle cx="15.200" cy="5.600" r="2.200" fill="var(--ember)" />

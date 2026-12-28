@@ -8,15 +8,15 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { chromium, type Frame, type Locator, type Page } from 'playwright-core'
-import { officina, type Officina } from './officina.ts'
+import { praetorium, type Praetorium } from './praetorium.ts'
 
-let site: Officina
+let site: Praetorium
 let around: Server
 let other: string
 const widget = (address: string, width: number, height: number) =>
   `<!doctype html><body style="margin:0;background:#234"><textarea style="position:fixed;top:0;opacity:0;pointer-events:none"></textarea><iframe src="${address}" style="display:block;border:0;width:${width}px;height:${height}px"></iframe>`
 before(async () => {
-  site = await officina()
+  site = await praetorium()
   // Under another name of this machine, which for a browser is another site.
   around = createServer((asked, answer) => {
     const { searchParams: size } = new URL(asked.url!, 'http://localhost')

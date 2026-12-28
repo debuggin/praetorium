@@ -48,7 +48,7 @@ const address = () => location.hash || '#/start'
 /** What each place looked like: how far it was scrolled, where one looked, what was folded. And the addresses of the way
     one went, by their depth. The browser keeps both for the tab, so that they outlive a reload. */
 type Keeper = { save: () => unknown; load: (value: unknown) => void; /** One goes on from the place. */ leave?: () => void }
-const STORE = 'officina.places'
+const STORE = 'praetorium.places'
 const MOST = 100
 const stored = JSON.parse(tab.getItem(STORE) ?? '{"sights":[],"trail":[]}') as { sights: [string, Record<string, unknown>][]; trail: string[] }
 const sights = new Map(stored.sights)

@@ -81,7 +81,7 @@ fn a_share_gets_one_retry_on_memory_pressure() {
 
 /// Reads what changed since the last pass.
 pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, which: Which) -> Result<Found, String> {
-    let told = |e: rusqlite::Error| format!("officina's own index: {e}");
+    let told = |e: rusqlite::Error| format!("praetorium's own index: {e}");
     let marks = match which {
         Which::These(files) => index.marks_of(files),
         _ => index.marks(),
@@ -150,7 +150,7 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
         return Ok(found);
     }
     let waiting = index.waiting().map_err(told)?;
-    let share = std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows");
+    let share = std::env::var("PRAETORIUM_CONTAINER").as_deref() == Ok("windows");
     // The newest first, so that what is looked at most is there first.
     jobs.sort_by_key(|job| -job.changed);
     progress.done.store(0, Ordering::Relaxed);

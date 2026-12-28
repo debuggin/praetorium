@@ -3,10 +3,10 @@ mod harbour;
 mod served;
 
 use harbour::{ALL, Harbour, MAIN, desk};
-use officina::homes::App;
-use officina::index;
-use officina::scan::{self, Which};
-use officina::settings::Listen;
+use praetorium::homes::App;
+use praetorium::index;
+use praetorium::scan::{self, Which};
+use praetorium::settings::Listen;
 use serde_json::{Value, json};
 use served::{HERE, OUTSIDE, Served, ask_at};
 use std::io::{BufRead, BufReader};
@@ -49,10 +49,10 @@ fn address(path: &str, private: bool) -> String {
 #[test]
 fn every_answer() {
     // Set the system and Git names for this process alone. No other test shares its environment.
-    if std::env::var_os("OFFICINA_TEST_PICTURE").is_none() {
+    if std::env::var_os("PRAETORIUM_TEST_PICTURE").is_none() {
         let done = harbour::child(&std::env::current_exe().unwrap())
             .args(["--exact", "every_answer", "--nocapture"])
-            .env("OFFICINA_TEST_PICTURE", "1")
+            .env("PRAETORIUM_TEST_PICTURE", "1")
             .env("USERNAME", "ed")
             .env("LOGNAME", "p")
             .env("COMPUTERNAME", "dock-pc")
@@ -68,7 +68,7 @@ fn every_answer() {
     }
 
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("picture-{}", std::process::id())).join("Wren72");
-    let harbour = Harbour::make(&root, officina::when::now(), &ALL);
+    let harbour = Harbour::make(&root, praetorium::when::now(), &ALL);
     let tools = desk(harbour.now, &harbour.project);
     let home = |name: &str| format!("'{}'", harbour.user.join(name).display());
     let settings = format!(
@@ -261,7 +261,7 @@ fn every_answer() {
         for path in ["/api/stop", "/api/network", "/api/network/forget"] {
             let mut answer = http
                 .post(url(&address(path, private)))
-                .header("officina-secret", "known")
+                .header("praetorium-secret", "known")
                 .header("content-type", "application/json")
                 .send(r#"{"listen":"loopback"}"#)
                 .unwrap();

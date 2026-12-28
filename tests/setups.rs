@@ -1,19 +1,19 @@
-//! Officina on made-up homes: every mixture of apps and accounts, each tool missing, and nothing changed in any home.
+//! Praetorium on made-up homes: every mixture of apps and accounts, each tool missing, and nothing changed in any home.
 
 mod harbour;
 
 use harbour::*;
-use officina::ask::{self, AgentsAsked, CallsAsked};
-use officina::homes::{self, App, Home};
-use officina::index::Index;
-use officina::live::{Living, State, Told, Watch};
-use officina::mirror::Mirror;
-use officina::office::Office;
-use officina::scan::{self, Progress, Which};
-use officina::settings::{Place, Settings};
-use officina::spoken;
-use officina::tools::{self, Tools};
-use officina::when;
+use praetorium::ask::{self, AgentsAsked, CallsAsked};
+use praetorium::homes::{self, App, Home};
+use praetorium::index::Index;
+use praetorium::live::{Living, State, Told, Watch};
+use praetorium::mirror::Mirror;
+use praetorium::office::Office;
+use praetorium::scan::{self, Progress, Which};
+use praetorium::settings::{Place, Settings};
+use praetorium::spoken;
+use praetorium::tools::{self, Tools};
+use praetorium::when;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -312,7 +312,7 @@ fn a_share_finds_new_folders_and_follows_appends_without_walking_again() {
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
     let seen = look(&folder, &harbour, None);
-    let mut share = officina::eyes::Share::default();
+    let mut share = praetorium::eyes::Share::default();
     let first = share.first(&seen.index, &seen.homes).unwrap();
     for file in seen.index.marks().unwrap().keys() {
         assert!(first.contains(&PathBuf::from(file)), "missed {file}");
@@ -341,7 +341,7 @@ fn a_share_finds_new_folders_and_follows_appends_without_walking_again() {
 fn only_a_new_or_rebuilt_index_announces_the_first_reading() {
     use std::time::{Duration, Instant};
     // Each start gets its own process, as it would after an upgrade.
-    if let Some(root) = std::env::var_os("OFFICINA_TEST_START") {
+    if let Some(root) = std::env::var_os("PRAETORIUM_TEST_START") {
         let root = PathBuf::from(root);
         let office = Office::open(root.join("home"), root.join("data")).unwrap();
         office.start(Some(vec![]));
@@ -362,7 +362,7 @@ fn only_a_new_or_rebuilt_index_announces_the_first_reading() {
     let start = |total: Option<usize>| {
         let result = child(&std::env::current_exe().unwrap())
             .args(["--exact", "only_a_new_or_rebuilt_index_announces_the_first_reading", "--nocapture"])
-            .env("OFFICINA_TEST_START", &folder.0)
+            .env("PRAETORIUM_TEST_START", &folder.0)
             .output()
             .unwrap();
         assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
@@ -390,12 +390,12 @@ fn a_watched_share_announces_a_new_conversation_then_a_call() {
     use std::io::Write;
     use std::time::{Duration, Instant};
     // The child has its own environment and takes the background threads with it when it exits.
-    let Some(root) = std::env::var_os("OFFICINA_TEST_SHARE") else {
+    let Some(root) = std::env::var_os("PRAETORIUM_TEST_SHARE") else {
         let folder = Folder::new();
         let status = child(&std::env::current_exe().unwrap())
             .args(["--exact", "a_watched_share_announces_a_new_conversation_then_a_call", "--nocapture"])
-            .env("OFFICINA_TEST_SHARE", folder.0.as_os_str())
-            .env("OFFICINA_CONTAINER", "windows")
+            .env("PRAETORIUM_TEST_SHARE", folder.0.as_os_str())
+            .env("PRAETORIUM_CONTAINER", "windows")
             .status()
             .unwrap();
         assert!(status.success());
@@ -822,11 +822,11 @@ fn one_tool_at_its_own_address_without_any_app() {
 #[test]
 fn codex_without_a_subscription() {
     // Confine PATH to the invented installation in a separate process, even while other tests run.
-    const CASE: &str = "OFFICINA_TEST_CODEX";
+    const CASE: &str = "PRAETORIUM_TEST_CODEX";
     if let Ok(reason) = std::env::var(CASE) {
         let user = std::env::current_dir().unwrap();
         let home = Home { app: App::Codex, account: "codex".into(), path: user.join(".codex") };
-        let said = officina::limits::ask(&home, &user, &user.join("ask")).limits.unwrap_err();
+        let said = praetorium::limits::ask(&home, &user, &user.join("ask")).limits.unwrap_err();
         assert!(said.contains(&reason), "{said}");
         return;
     }

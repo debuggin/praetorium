@@ -35,7 +35,7 @@ pub struct Home {
 
 /// In WSL the Linux apps share their own homes with the container. The other homes are records only.
 pub fn apps() -> Option<PathBuf> {
-    std::env::var_os("OFFICINA_APPS").map(PathBuf::from)
+    std::env::var_os("PRAETORIUM_APPS").map(PathBuf::from)
 }
 
 /// Whether a folder has what the app keeps in its home.

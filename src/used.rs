@@ -246,7 +246,7 @@ impl Work {
 }
 
 /// How much of each account's limits is used, and as of when. What an app does not tell has the
-/// reason in its place. `may_ask` says whether officina starts the apps at all.
+/// reason in its place. `may_ask` says whether praetorium starts the apps at all.
 pub fn allowances(index: &Index, homes: &[Home], asked: &limits::Asked, user: &Path, may_ask: bool) -> Result<Value> {
     let known = |home: &Home| {
         index.read(|c| {
@@ -271,7 +271,7 @@ pub fn allowances(index: &Index, homes: &[Home], asked: &limits::Asked, user: &P
             None if !known.is_empty() => None,
             None if !limits::answers(home, user) && crate::homes::apps().is_some() => Some("No WSL app has identified this account."),
             None if !limits::answers(home, user) => Some("Only Antigravity's command line tells them, and it has no home folder here."),
-            None if !may_ask => Some("With find = false in settings.toml officina starts none of the apps, and so asks for no limits."),
+            None if !may_ask => Some("With find = false in settings.toml praetorium starts none of the apps, and so asks for no limits."),
             None if asked.now.contains(&key) => Some("being asked for now"),
             None if asked.at.contains_key(&key) => Some("This account has no limits, by its app."),
             None => Some("not asked yet"),

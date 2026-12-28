@@ -1,4 +1,4 @@
-// The addresses for a program that shows web pages as widgets: each card by itself, and a board without officina's bar,
+// The addresses for a program that shows web pages as widgets: each card by itself, and a board without praetorium's bar,
 // in a frame of another page and used by finger.
 import assert from 'node:assert/strict'
 import { appendFileSync } from 'node:fs'
@@ -7,13 +7,13 @@ import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
 import type { Frame, Page } from 'playwright-core'
 import { known } from '../src/lib/screens.ts'
-import { officina, type Officina } from './officina.ts'
+import { praetorium, type Praetorium } from './praetorium.ts'
 
-let site: Officina
+let site: Praetorium
 let around: Server
 let other: string
 before(async () => {
-  site = await officina()
+  site = await praetorium()
   // Under another name of this machine, which for a browser is another site.
   around = createServer((asked, answer) => {
     const to = new URL(asked.url!, 'http://localhost').searchParams
@@ -67,7 +67,7 @@ for (const [name, { title, has }] of Object.entries(cards))
         await resize(page, frame, size)
         assert.deepEqual(await filled(frame), { box: [0, 0, ...size], scrolls: false }, size.join(' by '))
         assert.equal(await frame.getByRole('heading', { name: title, exact: true }).count(), 1)
-        assert.equal(await frame.locator('nav, .line, .pin').count(), 0, 'nothing of officina stands around it')
+        assert.equal(await frame.locator('nav, .line, .pin').count(), 0, 'nothing of praetorium stands around it')
         // Its first part is in sight without scrolling.
         const seen = await frame.locator(has).first().evaluate((one) => {
           const [own, room] = [one.getBoundingClientRect(), one.closest('.content')!.getBoundingClientRect()]

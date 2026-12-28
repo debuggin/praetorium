@@ -1,10 +1,10 @@
 // The same model on the token chart, in the calls and in both pictures of who asked what.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { officina, type Officina } from './officina.ts'
+import { praetorium, type Praetorium } from './praetorium.ts'
 
-let site: Officina
-before(async () => (site = await officina()))
+let site: Praetorium
+before(async () => (site = await praetorium()))
 after(() => site?.stop())
 
 for (const [width, height] of [[1920, 950], [390, 844]])

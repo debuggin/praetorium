@@ -94,11 +94,11 @@ export async function get<T>(path: string, query: Record<string, unknown> = {}, 
   const words = new URLSearchParams(given.map(([name, value]) => [name, String(value)]))
   const answer = await fetch(api(path, words), { signal }).catch((e) => {
     if (e.name === 'AbortError') throw e
-    throw new Error('Officina does not run any more. Start it again and reload this page.')
+    throw new Error('Praetorium does not run any more. Start it again and reload this page.')
   })
   const body = await answer.json().catch((e) => {
     if (e.name === 'AbortError') throw e
-    return { error: `Officina answered ${answer.status} with something that is no data.` }
+    return { error: `Praetorium answered ${answer.status} with something that is no data.` }
   })
   if (!answer.ok || body?.error) throw new Error(body.error)
   return body

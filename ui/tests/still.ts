@@ -1,5 +1,5 @@
 // A page on data that stands still and is as much as in real work: always the same moment, and the same answers to all that
-// a page asks. No officina runs for it; the pages come from the folder they were built into.
+// a page asks. No praetorium runs for it; the pages come from the folder they were built into.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser, BrowserContextOptions, Page } from 'playwright-core'
@@ -61,7 +61,7 @@ const span = (until: number, used: number, name = 'All models', minutes = 10_080
 function answer(path: string, asked: URLSearchParams): unknown {
   const [what, id] = [path.split('/')[0], decodeURIComponent(path.slice(path.indexOf('/') + 1))]
   switch (what) {
-    case 'state': return { tools: ['pensum', 'tabula', 'forma'].map((name) => ({ name, url: 'http://127.0.0.1/mcp' })), homes: APPS.map(([app, account]) => ({ app, account, path: `C:/Users/harbour/.${account}` })), reading: { done: 0, total: 0 }, ready: 1, wrong: [], data: 'D:/harbour/officina' }
+    case 'state': return { tools: ['pensum', 'tabula', 'forma'].map((name) => ({ name, url: 'http://127.0.0.1/mcp' })), homes: APPS.map(([app, account]) => ({ app, account, path: `C:/Users/harbour/.${account}` })), reading: { done: 0, total: 0 }, ready: 1, wrong: [], data: 'D:/harbour/praetorium' }
     case 'tasks': return { ready: true, away: null, since: null, projects: ['harbour'], held_by_all: { harbour: [memories[1].id, memories[2].id] }, items, unread: 0 }
     case 'task': return { ...wholeOf(items, id), memories: items.find((item) => item.id === id)!.memories, comments: [{ at: '2026-03-16 09:12Z', who: `claude-code/claude-opus-5-6/${agentId(0)}`, text: `It waits for the sign at the northern pier, see ${open[3].id}. The last run is in D:/harbour/results/2026-03-16/repairs/northern-pier/last-run.log.` }], history: [{ at: '2026-03-14 08:00Z', who: `claude-code/claude-opus-5-6/${agentId(0)}`, text: 'created ->task' }, { at: '2026-03-16 09:00Z', who: `claude-code/claude-opus-5-6/${agentId(2)}`, text: 'priority 2 ->1' }] }
     case 'memories': return id === 'find' ? memories.slice(0, 30).map((memory, n) => ({ ...memory, near: 0.9 - n / 50 })) : { ready: true, away: null, since: null, all: memories, links, unread: 0 }

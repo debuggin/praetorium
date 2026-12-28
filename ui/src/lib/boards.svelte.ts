@@ -11,9 +11,9 @@ export type Board = { id: string; name: string; main: boolean; cards: Card[] | n
 type File = { boards: Board[] }
 export const local = document.documentElement.hasAttribute('data-local') || ['127.0.0.1', '[::1]', 'localhost'].includes(location.hostname)
 export const widgetOrigin = document.documentElement.dataset.origin ?? location.origin
-/** While a board is arranged for a screen, it lies in a frame of officina that has the size of that screen (parts/Outline).
+/** While a board is arranged for a screen, it lies in a frame of praetorium that has the size of that screen (parts/Outline).
     The page in that frame knows itself by the frame's name. */
-export const OUTLINE = 'officina.outline'
+export const OUTLINE = 'praetorium.outline'
 export const outlined = window.name === OUTLINE && parent !== window
 export const address = (id: string) => to('board/' + id)
 export const fresh = (name: string): Board => ({
@@ -217,7 +217,7 @@ class Boards {
   current = $derived(this.all.find((b) => b.id === this.id))
   /** The card that an address asks for by itself; empty when there is none of that name. */
   alone = $derived(route.view.startsWith('card/') ? (alone[route.view.slice(5)] ?? '') : null)
-  /** Whether nothing of officina stands around the board, or the card: so it fills a widget. */
+  /** Whether nothing of praetorium stands around the board, or the card: so it fills a widget. */
   bare = $derived(this.alone !== null || route.view === 'widget' || route.view.startsWith('widget/'))
   cards = $derived(this.alone !== null ? (this.alone ? [{ source: this.alone, x: 0, y: 0, w: 12, h: 12 }] : []) : this.grip?.now ?? this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
   #read = 0
@@ -253,11 +253,11 @@ class Boards {
   }
 }
 export const boards = new Boards()
-if (outlined) Object.assign(window, { officina: boards })
+if (outlined) Object.assign(window, { praetorium: boards })
 
 /** Open an item in the last ordinary window of this browser, if it is still there.
  * A private window only talks to other private windows. */
-const group = 'officina.main.' + (new URLSearchParams(location.search).get('private') === '1' ? 'private' : 'ordinary')
+const group = 'praetorium.main.' + (new URLSearchParams(location.search).get('private') === '1' ? 'private' : 'ordinary')
 const channel = new BroadcastChannel(group)
 const own = crypto.getRandomValues(new Uint32Array(2)).join('-')
 const onBoard = () => route.view === 'board' || !!boards.id || boards.bare

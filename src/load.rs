@@ -96,7 +96,7 @@ pub struct Load {
 const STEP: i64 = 15_000;
 const HOUR: i64 = 3_600_000;
 
-/// The last hour on the disk, a line for each finished point, so that it is there again however officina ended.
+/// The last hour on the disk, a line for each finished point, so that it is there again however praetorium ended.
 struct Kept {
     file: PathBuf,
     lines: usize,
@@ -170,7 +170,7 @@ impl Meter {
     /// When the hour cannot be kept it is said, once.
     fn or_say(&mut self, done: std::io::Result<()>) {
         if let (Err(e), Some(kept)) = (done, &self.kept) {
-            self.now.untold.push(format!("The last hour will be gone when officina ends: {}: {e}", kept.file.display()));
+            self.now.untold.push(format!("The last hour will be gone when praetorium ends: {}: {e}", kept.file.display()));
             self.kept = None;
         }
     }
@@ -276,7 +276,7 @@ impl Meter {
             if !self.sum.1.is_empty() {
                 self.keep_last();
             } else if let Some(end) = self.now.hour.back().map(|last| last.at + STEP).filter(|end| *end < at / STEP * STEP) {
-                // Officina did not run from then on until now: a point that says nothing parts the lines.
+                // Praetorium did not run from then on until now: a point that says nothing parts the lines.
                 self.now.hour.push_back(Point { at: end, ..Default::default() });
                 self.keep_last();
             }
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn the_last_hour_is_there_again_after_a_hard_end_with_a_gap() {
-        let folder = std::env::temp_dir().join(format!("officina-hour-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("praetorium-hour-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("load.jsonl");
         let none = Programs::new();

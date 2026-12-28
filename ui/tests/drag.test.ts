@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import { appendFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import type { CDPSession, Page } from 'playwright-core'
-import { officina, type Officina } from './officina.ts'
+import { praetorium, type Praetorium } from './praetorium.ts'
 
-let site: Officina
-before(async () => (site = await officina()))
+let site: Praetorium
+before(async () => (site = await praetorium()))
 after(() => site?.stop())
 
 type Box = [x: number, y: number, w: number, h: number]

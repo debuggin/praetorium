@@ -12,7 +12,7 @@ export const known = (id: string) => {
 }
 export const named = (text: string) => read(text, known)
 
-/** The name that the ways of officina use; none when it is not known here. */
+/** The name that the ways of praetorium use; none when it is not known here. */
 export async function thingOf(one: Named): Promise<string | null> {
   if (one.kind === 'missing') return null
   if (one.kind === 'call') {

@@ -1,9 +1,9 @@
-use officina::run;
+use praetorium::run;
 
-const USAGE: &str = "officina           starts it and says its address
-officina --open    opens it in the browser as well; if it runs already, only opens it
-officina board NAME opens the named board in its own window
-officina stop      ends it";
+const USAGE: &str = "praetorium             starts it and says its address
+praetorium --open      opens it in the browser as well; if it runs already, only opens it
+praetorium board NAME opens the named board in its own window
+praetorium stop        ends it";
 
 fn main() -> std::process::ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -12,7 +12,7 @@ fn main() -> std::process::ExitCode {
         ["--open"] => run::start(run::Open::Browser),
         ["board", name] => run::start(run::Open::Board(name.into())),
         ["stop"] => run::stop(),
-        ["docker-https"] if std::env::var_os("OFFICINA_CONTAINER").is_some() => docker_https(),
+        ["docker-https"] if std::env::var_os("PRAETORIUM_CONTAINER").is_some() => docker_https(),
         _ => Err(USAGE.to_string()),
     };
     match done {
@@ -26,8 +26,8 @@ fn main() -> std::process::ExitCode {
 
 /// Let run.sh ask the same TOML reader which folders to mount from the Docker host.
 fn docker_https() -> Result<(), String> {
-    let data = std::env::var_os(officina::settings::DATA).ok_or("No Docker data folder")?;
-    let settings = officina::settings::Settings::read(std::path::Path::new(&data))?;
+    let data = std::env::var_os(praetorium::settings::DATA).ok_or("No Docker data folder")?;
+    let settings = praetorium::settings::Settings::read(std::path::Path::new(&data))?;
     let mut previous = None;
     for file in [settings.certificate, settings.key].into_iter().flatten() {
         let Some(dir) = file.parent() else { continue };

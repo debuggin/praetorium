@@ -1,10 +1,10 @@
-//! Where officina's own data lies, and the one small settings file in that folder.
+//! Where praetorium's own data lies, and the one small settings file in that folder.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Another place for the data folder than the system's usual one.
-pub const DATA: &str = "OFFICINA_DATA";
+pub const DATA: &str = "PRAETORIUM_DATA";
 /// The port it listens on when nothing else is set and nobody has it.
 pub const PORT: u16 = 8790;
 
@@ -75,7 +75,7 @@ pub fn keep_listen(data: &Path, listen: Listen) -> Result<(), String> {
     };
     let mut settings: toml_edit::DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| failed(&e))?;
     settings["network"] = toml_edit::value(if listen == Listen::All { "all" } else { "loopback" });
-    // Whole under another name first: a half-written file would keep officina from starting.
+    // Whole under another name first: a half-written file would keep praetorium from starting.
     let new = data.join("settings.toml.new");
     std::fs::write(&new, settings.to_string()).and_then(|()| std::fs::rename(&new, &file)).map_err(|e| failed(&e))
 }
@@ -86,7 +86,7 @@ pub fn home() -> Result<PathBuf, String> {
     std::env::var_os(name).map(PathBuf::from).ok_or_else(|| format!("{name} is not set, so there is no home folder to look in"))
 }
 
-/// The folder with the index, the settings and what says that officina runs.
+/// The folder with the index, the settings and what says that praetorium runs.
 pub fn data(home: &Path) -> PathBuf {
     let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
     if let Some(folder) = set(DATA) {
@@ -99,7 +99,7 @@ pub fn data(home: &Path) -> PathBuf {
     } else {
         set("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"))
     };
-    base.join("officina")
+    base.join("praetorium")
 }
 
 #[cfg(test)]
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn what_the_user_wrote_stays() {
-        let folder = std::env::temp_dir().join(format!("officina-settings-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("praetorium-settings-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("settings.toml");
         assert_eq!(Settings::read(&folder).unwrap().network, Listen::Loopback, "without the file");

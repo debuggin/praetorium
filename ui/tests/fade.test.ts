@@ -1,10 +1,10 @@
 // Every line over the last hour, and the strip of calls, cools towards the past in the same way.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { officina, type Officina } from './officina.ts'
+import { praetorium, type Praetorium } from './praetorium.ts'
 
-let site: Officina
-before(async () => (site = await officina()))
+let site: Praetorium
+before(async () => (site = await praetorium()))
 after(() => site?.stop())
 
 test('a line goes from ash to the colour that its newest point has', async () => {

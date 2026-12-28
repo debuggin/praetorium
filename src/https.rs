@@ -70,8 +70,8 @@ fn read(path: &Path, what: &str) -> Result<Vec<u8>, String> {
         return Err(format!("Give the {what} file in settings.toml."));
     }
     // Keep host paths separate from the image's own files.
-    let file = if std::env::var_os("OFFICINA_CONTAINER").is_some() {
-        Path::new("/run/officina-https").join(path.strip_prefix("/").map_err(|_| "Give an absolute Linux path.")?)
+    let file = if std::env::var_os("PRAETORIUM_CONTAINER").is_some() {
+        Path::new("/run/praetorium-https").join(path.strip_prefix("/").map_err(|_| "Give an absolute Linux path.")?)
     } else {
         path.to_owned()
     };

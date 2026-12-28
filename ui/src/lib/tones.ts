@@ -12,7 +12,8 @@ export const PARTS = ['part-1', 'part-2', 'part-3']
 /** The main agent has ember itself; the others these, in an order in which two that follow each other are far apart. */
 const MAIN = 'tone-3'
 const OTHERS = [1, 5, 9, 6, 7, 12, 2, 14, 8, 4, 10, 13, 11].map((n) => `tone-${n}`)
-/** So many are remembered, also those that have ended: officina finds the agents again one after the other when it begins. */
+/** So many are remembered, also those that have ended: praetorium finds the agents again one after the other when it
+    begins. */
 const MOST = 200
 
 type One = Pick<Agent, 'id' | 'parent' | 'sub' | 'updated'>

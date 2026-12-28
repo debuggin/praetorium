@@ -16,7 +16,7 @@
   const several = $derived(lines.length > 1)
   const within = $derived(lines.map((line) => ({ ...line, points: line.points.filter((point) => point.at >= now - HOUR) })))
   const times = $derived([...new Set(within.flatMap(({ points }) => points.filter(({ value }) => value !== null).map(({ at }) => at)))].sort((a, b) => a - b))
-  /** Where officina did not run: from a point that says nothing to the next that does. */
+  /** Where praetorium did not run: from a point that says nothing to the next that does. */
   const gaps = $derived.by(() => {
     const told = new Set(times)
     const from = [...new Set(within.flatMap(({ points }) => points.map(({ at }) => at)))].filter((at) => !told.has(at) && at > times[0])

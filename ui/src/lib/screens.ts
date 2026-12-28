@@ -39,7 +39,7 @@ function told({ name, width, height }: Screen) {
 export const upright = (screen: Screen) => told(screen)?.stands ?? screen.height > screen.width
 /** Null where the scale changes nothing. */
 export const scaleOf = (screen: Screen) => { const is = told(screen); return is?.one.monitor ? is.scale : null }
-/** A widget is filled by the board alone. On a whole screen officina's bar stands over it, and there is a
+/** A widget is filled by the board alone. On a whole screen praetorium's bar stands over it, and there is a
     margin; on one as narrow as a phone it is as high as five cards need, and scrolls. */
 export const isWidget = (screen: Screen) => known.some(({ name, short }) => short && name === screen.name)
 export const roomOn = (screen: Screen): Size => isWidget(screen) ? [screen.width, screen.height] : [screen.width - 28, screen.width <= 680 ? 1250 : screen.height - 66]

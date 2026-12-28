@@ -1,5 +1,5 @@
-//! Officina in WSL, or in a container there, sees only the Linux part of the PC. A program of Windows, started from there,
-//! sees all of it. One runs as long as officina does and answers a look for each line it is given; it only asks.
+//! Praetorium in WSL, or in a container there, sees only the Linux part of the PC. A program of Windows, started from there,
+//! sees all of it. One runs as long as praetorium does and answers a look for each line it is given; it only asks.
 
 use crate::counters::{gpu, physical};
 use crate::load::{Program, Programs, Whole};

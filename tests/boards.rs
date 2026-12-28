@@ -1,4 +1,4 @@
-use officina::boards::Boards;
+use praetorium::boards::Boards;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;

@@ -20,7 +20,7 @@
     const answer = await fetch(api(path), send || undefined).catch(() => null)
     const said = await answer?.json().catch(() => null)
     if (answer?.ok && said) [told, failed] = [said, '']
-    else failed = said?.error ?? 'Officina does not answer.'
+    else failed = said?.error ?? 'Praetorium does not answer.'
   }
   async function change(path: string, body: object) {
     busy = true

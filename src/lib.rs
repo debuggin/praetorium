@@ -1,4 +1,4 @@
-//! Officina: a workbench that shows what AI agents have to do, what they know, what they do, and what they asked.
+//! Praetorium: a workbench that shows what AI agents have to do, what they know, what they do, and what they asked.
 
 pub mod ask;
 pub mod beyond;

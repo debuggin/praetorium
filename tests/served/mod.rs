@@ -1,12 +1,12 @@
-//! Officina's pages, served as the program serves them. Instead of all addresses it opens 127.0.0.2: that is another
+//! Praetorium's pages, served as the program serves them. Instead of all addresses it opens 127.0.0.2: that is another
 //! address for it, and no firewall asks about it.
 
 #![allow(dead_code)]
 
-use officina::network::{self, Network};
-use officina::office::Office;
-use officina::settings::Listen;
-use officina::web::{Site, site};
+use praetorium::network::{self, Network};
+use praetorium::office::Office;
+use praetorium::settings::Listen;
+use praetorium::web::{Site, site};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::path::Path;

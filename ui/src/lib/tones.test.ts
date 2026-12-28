@@ -17,7 +17,7 @@ test('an agent keeps its tone while others come and go and the order changes', (
   const second = toned(first, later)
   for (const { id } of later) if (first.has(id)) assert.equal(second.get(id), first.get(id), id)
   assert.equal(new Set(later.map(({ id }) => second.get(id))).size, 9, 'the new ones take what nobody has')
-  assert.deepEqual(toned(second, []), second, 'when officina begins again it knows them still')
+  assert.deepEqual(toned(second, []), second, 'when praetorium begins again it knows them still')
 })
 test('with more agents than tones no two beside each other have the same', () => {
   let tones = toned(new Map(), [one('main', null), ...crew(0, 30)])

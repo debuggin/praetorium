@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 use tokio_rustls::rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 
-const DOMAIN: &str = "officina.example.net";
+const DOMAIN: &str = "praetorium.example.net";
 const LOCAL: &str = "localhost.example.net";
 
 struct Trial(PathBuf);
@@ -92,7 +92,7 @@ fn loopback_keeps_http_and_reports_faults_until_the_files_are_right() {
     assert!(page.contains("data-local") && page.contains(&format!("https://{DOMAIN}:{}", server.port)));
     let next = trial.issue(DOMAIN, false);
     assert!(get(&server, HERE, &next, "/api/state", "").starts_with("HTTP/1.1 200"));
-    assert!(get(&server, HERE, &next, "/", "Origin: http://officina.example.net\r\n").starts_with("HTTP/1.1 403"));
+    assert!(get(&server, HERE, &next, "/", "Origin: http://praetorium.example.net\r\n").starts_with("HTTP/1.1 403"));
     fs::write(trial.0.join("key"), KeyPair::generate().unwrap().serialize_pem()).unwrap();
     assert!(panel().contains("does not match"));
 }
@@ -125,7 +125,7 @@ fn local_http_at_the_configured_name_follows_the_certificate() {
 #[cfg(target_os = "linux")]
 #[test]
 fn without_a_network_name_the_phone_keeps_http_and_can_pair_again_by_name() {
-    use officina::settings::Listen;
+    use praetorium::settings::Listen;
     use served::{OUTSIDE, ask_at};
     let trial = Trial::new("phone", DOMAIN);
     let cert = trial.issue("*.example.net", false);
@@ -175,7 +175,7 @@ fn the_two_names_are_checked_separately_at_each_renewal() {
 #[cfg(target_os = "linux")]
 #[test]
 fn the_domain_does_not_make_another_device_local() {
-    use officina::settings::Listen;
+    use praetorium::settings::Listen;
     use served::OUTSIDE;
     let trial = Trial::new("other", LOCAL);
     trial.lan(DOMAIN);

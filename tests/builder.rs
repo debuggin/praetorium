@@ -95,7 +95,7 @@ fn names(keys: &[&str]) -> Vec<String> {
 /// Look in the executable for this profile, leaving the local debugger files alone.
 #[test]
 fn program_keeps_no_builder_identity() {
-    let home = officina::settings::home().unwrap();
+    let home = praetorium::settings::home().unwrap();
     let mut homes = vec![home.to_string_lossy().into_owned()];
     homes.extend(home.canonicalize().map(|path| path.to_string_lossy().into_owned()));
     #[cfg(windows)]
@@ -104,9 +104,9 @@ fn program_keeps_no_builder_identity() {
     users.extend(home.file_name().map(|s| s.to_string_lossy().into_owned()));
     let mut hosts = names(&["HOSTNAME", "COMPUTERNAME"]);
     hosts.extend(sysinfo::System::host_name());
-    let program = std::fs::read(env!("CARGO_BIN_EXE_officina")).unwrap();
+    let program = std::fs::read(env!("CARGO_BIN_EXE_praetorium")).unwrap();
     if let Some(found) = identities(&homes, &users, &hosts).find(&program) {
-        panic!("builder identity in officina at byte {}", found.start());
+        panic!("builder identity in praetorium at byte {}", found.start());
     }
 }
 

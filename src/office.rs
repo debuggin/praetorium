@@ -136,7 +136,7 @@ impl Office {
         };
         watch.keep_in(&self.data);
         let mut eyes = Eyes::new();
-        let windows = std::env::var("OFFICINA_CONTAINER").as_deref() == Ok("windows");
+        let windows = std::env::var("PRAETORIUM_CONTAINER").as_deref() == Ok("windows");
         let mut share = windows.then(Share::default);
         self.round(&mut watch, &mut eyes, share.as_mut());
         let elapsed = since.elapsed();
@@ -283,7 +283,7 @@ impl Office {
         let mut asked = self.asked.lock().unwrap();
         if self.settings.finds() && asked.now.is_empty() {
             let since = when::now() - limits::REST;
-            // Also before this start of officina an account may have been asked a moment ago.
+            // Also before this start of praetorium an account may have been asked a moment ago.
             for home in &homes {
                 if !asked.at.contains_key(&key(home))
                     && let Some((at, wrong)) = self.index.read(|c| index::last_asked(c, home.app, &home.account))?
@@ -337,7 +337,7 @@ impl Office {
     }
 
     /// Asks for the names of accounts that are not known yet: every page shows them, so nobody has to look at the limits
-    /// first. Each is asked for once while officina runs.
+    /// first. Each is asked for once while praetorium runs.
     fn ask_names(self: &Arc<Self>, homes: &[Home]) {
         if !self.settings.finds() {
             return;
@@ -447,7 +447,7 @@ impl Office {
             all.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()
         });
         let mut roots = Vec::new();
-        let container = std::env::var_os("OFFICINA_CONTAINER").is_some();
+        let container = std::env::var_os("PRAETORIUM_CONTAINER").is_some();
         for folder in folders.unwrap_or_default().into_iter().map(PathBuf::from) {
             // In Docker it is forma on the host that can see the working folders.
             let root = if container { folder } else { scan::root_of(&folder).unwrap_or(folder) };

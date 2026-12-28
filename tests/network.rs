@@ -2,7 +2,7 @@
 
 mod served;
 
-use officina::settings::Listen;
+use praetorium::settings::Listen;
 use serde_json::Value;
 use served::{HERE, OUTSIDE, Served, ask, ask_at};
 use std::io::{Read, Write};
@@ -67,8 +67,8 @@ fn another_device_needs_the_key_for_everything() {
     let key = key(&served.set(Listen::All));
     let host = format!("{OUTSIDE}:{port}");
     let page = format!("http://{host}");
-    let kept = format!("theme=dark; officina-{port}={key}");
-    let wrong = format!("officina-{port}={}", key.chars().rev().collect::<String>());
+    let kept = format!("theme=dark; praetorium-{port}={key}");
+    let wrong = format!("praetorium-{port}={}", key.chars().rev().collect::<String>());
     let from = |request: &str, headers: &[(&str, &str)]| ask_at(OUTSIDE, port, request, headers).0;
 
     let everything = [
@@ -93,7 +93,11 @@ fn another_device_needs_the_key_for_everything() {
         let request = format!("GET {path}");
         assert_eq!(from(&request, &[("Host", &host)]), 403, "{path} without a key");
         assert_eq!(from(&request, &[("Host", &host), ("Cookie", &wrong)]), 403, "{path} with a wrong key");
-        assert_eq!(from(&request, &[("Host", &host), ("Cookie", &format!("officina-{port}="))]), 403, "{path} with an empty key");
+        assert_eq!(
+            from(&request, &[("Host", &host), ("Cookie", &format!("praetorium-{port}="))]),
+            403,
+            "{path} with an empty key"
+        );
         let status = match path {
             "/api/network" => 403,
             "/nothing" => 404,
@@ -110,7 +114,7 @@ fn another_device_needs_the_key_for_everything() {
     let answer = answer.to_lowercase();
     assert_eq!(status, 303);
     assert!(answer.contains("\r\nlocation: /\r\n"), "{answer}");
-    let cookie = format!("\r\nset-cookie: officina-{port}={key}; path=/; max-age=34560000; httponly; samesite=lax\r\n");
+    let cookie = format!("\r\nset-cookie: praetorium-{port}={key}; path=/; max-age=34560000; httponly; samesite=lax\r\n");
     assert!(answer.contains(&cookie), "{answer}");
 
     // Also with the key it is asked under its own names and by its own pages only, and only looked at.
@@ -124,7 +128,7 @@ fn another_device_needs_the_key_for_everything() {
     assert_eq!(with(&[("Host", &host), ("Origin", "http://harbour.example")]), 403);
     assert_eq!(with(&[("Host", &host), ("Sec-Fetch-Site", "cross-site")]), 403);
     for path in ["/api/network", "/api/network/forget", "/api/boards/change", "/api/boards/screen", "/api/stop"] {
-        let headers = [("Host", host.as_str()), ("Cookie", kept.as_str()), ("Officina-Secret", "known")];
+        let headers = [("Host", host.as_str()), ("Cookie", kept.as_str()), ("Praetorium-Secret", "known")];
         assert_eq!(from(&format!("POST {path}"), &headers), 403, "{path}");
     }
     assert_eq!(from("POST /api/tasks", &[("Host", &host), ("Cookie", &kept)]), 405);
@@ -150,7 +154,7 @@ fn it_switches_at_once_and_open_pages_stay() {
     assert_eq!(told["listen"], "all");
     let first = key(&told);
     page.until("data: network\n\n");
-    let cookie = format!("officina-{port}={first}");
+    let cookie = format!("praetorium-{port}={first}");
     let phone = Stream::open(OUTSIDE, port, &cookie);
 
     // A new key: who has the old one is out, in the middle of a stream too.
@@ -161,7 +165,7 @@ fn it_switches_at_once_and_open_pages_stay() {
     assert_eq!(ask_at(OUTSIDE, port, "GET /", &[("Host", &host), ("Cookie", &cookie)]).0, 403);
     let second = key(&served.network.told());
     assert_ne!(first, second);
-    let phone = Stream::open(OUTSIDE, port, &format!("officina-{port}={second}"));
+    let phone = Stream::open(OUTSIDE, port, &format!("praetorium-{port}={second}"));
 
     let told = served.set(Listen::Loopback);
     assert_eq!((&told["listen"], &told["links"]), (&"loopback".into(), &Value::Array(vec![])));
@@ -181,7 +185,7 @@ fn a_restart_finds_the_setting_and_the_key() {
     drop(served);
 
     let served = Served::new(&folder.0, port);
-    let (host, cookie) = (format!("{OUTSIDE}:{port}"), format!("officina-{port}={key}"));
+    let (host, cookie) = (format!("{OUTSIDE}:{port}"), format!("praetorium-{port}={key}"));
     assert_eq!(ask_at(OUTSIDE, port, "GET /", &[("Host", &host), ("Cookie", &cookie)]).0, 200);
     assert_eq!(ask_at(OUTSIDE, port, "GET /", &[("Host", &host)]).0, 403);
     served.set(Listen::Loopback);
@@ -217,7 +221,7 @@ fn all_addresses_are_really_open() {
     std::fs::create_dir_all(&folder.0).unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let all = Ipv4Addr::UNSPECIFIED;
-    let (mut door, network) = runtime.block_on(officina::network::open(&folder.0, Some(0), &Default::default(), all)).unwrap();
+    let (mut door, network) = runtime.block_on(praetorium::network::open(&folder.0, Some(0), &Default::default(), all)).unwrap();
     runtime.spawn(async move {
         loop {
             // Kept open: a switch has to work beside connections that go on.

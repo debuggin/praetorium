@@ -107,7 +107,7 @@ impl Tools {
     /// Asks a tool and gives the text of its answer. This is the only place that sends anything to a tool.
     pub fn ask(&self, tool: Tool, call: &str, arguments: Value) -> Result<String, Refusal> {
         if !tool.reads().contains(&call) {
-            return Err(Refusal::Said(format!("Officina only reads, so it does not send {call} to {}.", tool.name())));
+            return Err(Refusal::Said(format!("Praetorium only reads, so it does not send {call} to {}.", tool.name())));
         }
         let name = tool.name();
         let seat = self.seats.read().unwrap().get(&tool).cloned();
@@ -207,7 +207,7 @@ pub fn locate(user: &Path, homes: &[Home], projects: &[PathBuf], settings: &Sett
                 seat.authorization = Some(format!("Bearer {}", token.trim()));
             }
         }
-        if std::env::var_os("OFFICINA_PUBLISH").is_some() {
+        if std::env::var_os("PRAETORIUM_PUBLISH").is_some() {
             for host in ["127.0.0.1", "localhost"] {
                 if let Some(rest) = seat.url.strip_prefix(&format!("http://{host}:")) {
                     seat.url = format!("http://host.docker.internal:{rest}");

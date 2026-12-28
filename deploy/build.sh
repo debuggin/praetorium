@@ -1,14 +1,14 @@
 #!/bin/sh
-# sh build.sh COMMIT (all 40 characters). OFFICINA_REMOTE may also name a clone by its whole path.
+# sh build.sh COMMIT (all 40 characters). PRAETORIUM_REMOTE may also name a clone by its whole path.
 set -eu
-REMOTE=${OFFICINA_REMOTE:-https://github.com/debuggin/officina.git}
+REMOTE=${PRAETORIUM_REMOTE:-https://github.com/debuggin/praetorium.git}
 COMMIT=${1:?give the commit to build}
 case $COMMIT in *[!0-9a-f]*) WHOLE=no ;; *) WHOLE=yes ;; esac
 if [ "$WHOLE" = no ] || [ "${#COMMIT}" -ne 40 ]; then
   echo "build: give all 40 characters of the commit" >&2
   exit 2
 fi
-IMAGE=officina:$(printf '%s' "$COMMIT" | cut -c1-12)
+IMAGE=praetorium:$(printf '%s' "$COMMIT" | cut -c1-12)
 if docker image inspect "$IMAGE" >/dev/null 2>&1; then
   echo "build: $IMAGE is there already" >&2
   exit 1
@@ -23,6 +23,6 @@ git -C "$SOURCE" read-tree "$COMMIT"
 git -C "$SOURCE" --work-tree=. read-tree --prefix=before/ui/ "$COMMIT^:ui"
 TREE=$(git -C "$SOURCE" write-tree)
 git -C "$SOURCE" -c core.autocrlf=false -c core.eol=lf archive -o "$SOURCE/source.tar" "$TREE"
-docker build --progress=plain -f deploy/Dockerfile --build-arg "OFFICINA_COMMIT=$COMMIT" -t "$IMAGE" - \
+docker build --progress=plain -f deploy/Dockerfile --build-arg "PRAETORIUM_COMMIT=$COMMIT" -t "$IMAGE" - \
   < "$SOURCE/source.tar"
 echo "build: $IMAGE"

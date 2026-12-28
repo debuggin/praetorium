@@ -1,5 +1,5 @@
 // What the words of a text from a chat stand for: what the page holds is known at once, the rest is looked up. Nothing of
-// the text is sent but single words, and those only to officina itself.
+// the text is sent but single words, and those only to praetorium itself.
 import { asThing } from './code.ts'
 import { data, get, type Agent, type Call, type Memory } from './data.svelte.ts'
 import { known, thingOf } from './named.svelte.ts'

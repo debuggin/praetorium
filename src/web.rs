@@ -41,7 +41,7 @@ pub struct Site {
 
 pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
     Router::new()
-        .route("/api/hello", get(|| async { Json(json!({"officina": env!("CARGO_PKG_VERSION")})) }))
+        .route("/api/hello", get(|| async { Json(json!({"praetorium": env!("CARGO_PKG_VERSION")})) }))
         .route("/api/stop", post(stop))
         .route("/api/network", get(network).post(listen))
         .route("/api/network/forget", post(forget))
@@ -121,7 +121,7 @@ async fn only_who_may(
     let site_fits =
         headers.get("sec-fetch-site").is_none_or(|from| from == "same-origin" || from == "none") || !path.starts_with("/api/");
     if !(host_fits && origin_fits && site_fits) {
-        return (StatusCode::FORBIDDEN, "Officina answers only its own pages.").into_response();
+        return (StatusCode::FORBIDDEN, "Praetorium answers only its own pages.").into_response();
     }
     if let Some(https) = domain
         && https.acceptor().is_ok()
@@ -132,8 +132,8 @@ async fn only_who_may(
             .into_response();
     }
     if !ends.here() {
-        // A cookie belongs to a host with all its ports, and another officina may run there.
-        let cookie = format!("officina-{port}");
+        // A cookie belongs to a host with all its ports, and another praetorium may run there.
+        let cookie = format!("praetorium-{port}");
         let cookies = headers.get_all(header::COOKIE).iter().filter_map(|value| value.to_str().ok());
         let known = cookies
             .flat_map(|all| all.split(';'))
@@ -157,10 +157,10 @@ async fn only_who_may(
             return response;
         }
         if !known {
-            return (StatusCode::FORBIDDEN, "Scan the QR code that Officina shows on its own machine.").into_response();
+            return (StatusCode::FORBIDDEN, "Scan the QR code that Praetorium shows on its own machine.").into_response();
         }
         if OWN.contains(&path) {
-            return (StatusCode::FORBIDDEN, "Only Officina's own machine can do this.").into_response();
+            return (StatusCode::FORBIDDEN, "Only Praetorium's own machine can do this.").into_response();
         }
     }
     if !matches!(*request.method(), Method::GET | Method::HEAD) && !OWN.contains(&path) {
@@ -168,7 +168,7 @@ async fn only_who_may(
     }
     let mut response = if private && path.starts_with("/api/") {
         picture(site, pictures, request, next).await.unwrap_or_else(|_| {
-            Wrong(StatusCode::INTERNAL_SERVER_ERROR, "Officina could not hide the names.".into()).into_response()
+            Wrong(StatusCode::INTERNAL_SERVER_ERROR, "Praetorium could not hide the names.".into()).into_response()
         })
     } else {
         if private && matches!(path, "/" | "/index.html") {
@@ -250,7 +250,7 @@ async fn page(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>, ur
 }
 
 async fn stop(State(site): State<Site>, headers: HeaderMap) -> StatusCode {
-    if headers.get("officina-secret").is_none_or(|given| given.as_bytes() != site.secret.as_bytes()) {
+    if headers.get("praetorium-secret").is_none_or(|given| given.as_bytes() != site.secret.as_bytes()) {
         return StatusCode::FORBIDDEN;
     }
     site.stop.notify_one();
@@ -350,7 +350,7 @@ impl From<Refusal> for Wrong {
 impl From<rusqlite::Error> for Wrong {
     fn from(e: rusqlite::Error) -> Self {
         match e {
-            rusqlite::Error::QueryReturnedNoRows => Wrong(StatusCode::NOT_FOUND, "Officina knows nothing by this name.".into()),
+            rusqlite::Error::QueryReturnedNoRows => Wrong(StatusCode::NOT_FOUND, "Praetorium knows nothing by this name.".into()),
             e => Wrong(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
         }
     }
@@ -365,7 +365,7 @@ async fn aside(site: Site, work: impl FnOnce(&Office) -> Result<Value, Wrong> + 
 }
 
 fn unread(what: &str) -> Wrong {
-    Wrong(StatusCode::BAD_GATEWAY, format!("{what} answered in a way that officina cannot read."))
+    Wrong(StatusCode::BAD_GATEWAY, format!("{what} answered in a way that praetorium cannot read."))
 }
 
 async fn state(State(site): State<Site>) -> Answer {
