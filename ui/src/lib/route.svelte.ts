@@ -6,14 +6,16 @@ import { picks } from './picks.svelte.ts'
 import { become, boxOf, giveBack, travel, type Box } from './move.ts'
 
 export type Kind = 'task' | 'memory' | 'agent' | 'call' | 'code' | 'project' | 'group'
-type Entry = { key: string; depth: number }
+type Entry = { key: string; depth: number; /** The address with which one came into the view. */ came: string }
 
-function read() {
-  const [view, query] = location.hash.replace(/^#\/?/, '').split('?')
+function read(address = location.hash) {
+  const [view, query] = address.replace(/^#\/?/, '').split('?')
   const words = new URLSearchParams(query)
   const way = (words.get('way') ?? '').split('~').filter(Boolean).map(decodeURIComponent)
   return { view: view || 'start', words, way }
 }
+/** What was chosen in a place, to be held against another; `opened` counts what is open in the panel as well. */
+const said = ({ words }: ReturnType<typeof read>, opened = false) => [...words].filter(([name, value]) => value && name !== 'whole' && (opened || name !== 'way')).sort().join()
 export function to(view: string, words: Record<string, string> = {}, way: string[] = []) {
   // `~` parts the steps of a way, so within a step it is written otherwise. What an address may hold as it is stays readable.
   const step = (thing: string) => thing.replace(/[%~]/g, (c) => (c === '%' ? '%25' : '%7E'))
@@ -40,16 +42,59 @@ function placeOf(thing: string): Box | null {
 let count = 0
 const fresh = () => `${Date.now().toString(36)}.${count++}`
 const entry = () => history.state as Entry
-/** Scroll positions and the like of each place, so that the way back leads to the same sight. */
-const sights = new Map<string, Record<string, unknown>>()
+const address = () => location.hash || '#/start'
+
+/** What each place looked like: how far it was scrolled, where one looked, what was folded. And the addresses of the way
+    one went, by their depth. The browser keeps both for the tab, so that they outlive a reload. */
+type Keeper = { save: () => unknown; load: (value: unknown) => void }
+const STORE = 'officina.places'
+const MOST = 100
+const stored = JSON.parse(sessionStorage.getItem(STORE) ?? '{"sights":[],"trail":[]}') as { sights: [string, Record<string, unknown>][]; trail: string[] }
+const sights = new Map(stored.sights)
+const trail = stored.trail
+const keepers = new Map<string, Keeper>()
+
+/** Keeps a part of what is seen with each step of the way. It is asked for it when one leaves a place, and given it when
+    one comes back; `undefined` means that the place is new and everything stands as it does at first. */
+export function keeps(name: string, keeper: Keeper) {
+  keepers.set(name, keeper)
+  keeper.load(route.sight(name))
+  return () => {
+    if (keepers.get(name) === keeper) keepers.delete(name)
+  }
+}
 
 class Route {
   now = $state.raw(read())
+  /** The place whose sight is on the screen, and whether all of it has been brought back. */
+  #key = ''
+  #settled = true
   constructor() {
-    const own = () => history.state?.key || history.replaceState({ key: fresh(), depth: 0 } satisfies Entry, '')
-    own()
+    this.#own()
+    addEventListener('popstate', () => {
+      this.#remember()
+      this.#own()
+      this.#turn(null, true)
+    })
+    addEventListener('pagehide', () => {
+      this.#remember()
+      sessionStorage.setItem(STORE, JSON.stringify({ sights: [...sights].slice(-MOST), trail }))
+    })
+  }
+  #own() {
     // An address that was typed has no entry of ours yet.
-    addEventListener('popstate', () => (own(), this.#turn()))
+    if (!entry()?.came) history.replaceState({ key: fresh(), depth: 0, came: address() } satisfies Entry, '')
+    this.#key = entry().key
+    trail[entry().depth] = address()
+  }
+  #remember() {
+    // What is just being brought back is not yet what the place looks like.
+    if (!this.#settled) return
+    const sight = Object.fromEntries([...keepers].map(([name, { save }]) => [name, save()] as const).filter(([, value]) => value !== undefined))
+    const all = { ...sights.get(this.#key), ...sight }
+    sights.delete(this.#key)
+    sights.set(this.#key, all)
+    if (sights.size > MOST) sights.delete(sights.keys().next().value!)
   }
   get view() {
     return this.now.view
@@ -80,49 +125,83 @@ class Route {
     return words
   }
 
-  /** What this place looked like; or with a value, keeps it. */
-  sight(name: string, value?: unknown) {
-    const { key } = entry()
-    if (value === undefined) return sights.get(key)?.[name]
-    sights.set(key, { ...sights.get(key), [name]: value })
+  /** What this place looked like when it was left. */
+  sight(name: string) {
+    return sights.get(this.#key)?.[name]
   }
 
-  /** Changes the filters of the view; each change takes the place of the one before it. */
-  set(words: Record<string, string>) {
-    history.replaceState(entry(), '', to(this.view, { ...this.#words, ...words }, this.way))
+  #replace(to: string, came = entry().came) {
+    history.replaceState({ ...entry(), came } satisfies Entry, '', to)
+    trail[entry().depth] = to
+  }
+  /** One step on. What is opened from a place looks at first like that place; what one comes into anew does not. */
+  #push(to: string, came: string, like: boolean) {
+    this.#remember()
+    const next: Entry = { key: fresh(), depth: entry().depth + 1, came }
+    if (like) sights.set(next.key, { ...sights.get(this.#key) })
+    history.pushState(next, '', to)
+    this.#key = next.key
+    trail.length = next.depth
+    trail[next.depth] = to
+  }
+  /** Chooses something in the view: a project, a filter, a switch. That is a step, as opening something is. Typing is
+      none (`step` is false): its last state is kept with the step it was done in. */
+  set(words: Record<string, string>, step = true, way = this.way) {
+    const next = to(this.view, { ...this.#words, ...words }, way)
+    if (next === address()) return
+    if (step) this.#push(next, entry().came, true)
+    else this.#replace(next)
     travel(() => (this.now = read()))
   }
-  #push(address: string, same: boolean) {
-    const { key, depth } = entry()
-    const next: Entry = { key: fresh(), depth: depth + 1 }
-    if (same) sights.set(next.key, { ...sights.get(key) })
-    history.pushState(next, '', address)
+  /** Says in the address what the view shows by itself, when nothing was chosen. */
+  settle(words: Record<string, string>) {
+    const next = to(this.view, { ...this.#words, ...words }, this.way)
+    this.#replace(next, entry().came === address() ? next : entry().came)
+    this.now = read()
   }
-  go(address: string) {
-    this.#push(address, address.replace(/^#\/?/, '').split('?')[0] === this.view)
-    this.#turn()
+  /** Comes into a view by an address. */
+  go(to: string) {
+    if (to === address()) return
+    this.#push(to, to, false)
+    this.#turn(null, true)
   }
-  /** Goes into a thing from where it was clicked: from the view the way begins anew, from the panel it goes on. */
-  open(thing: string, from: Box | null, inPanel: boolean) {
+  /** Whether the view is no longer as it was when one came in; without `opened` only what was chosen in it counts. */
+  changed(opened = true) {
+    const [now, came] = [this.now, read(entry().came)]
+    return said(now, opened) !== said(came, opened)
+  }
+  /** Everything as it was when one came into the view. It is a step, so that the way back undoes it. */
+  startOver() {
+    this.#push(entry().came, entry().came, false)
+    this.#turn(null, true)
+  }
+  /** Goes into a thing from where it was clicked: from the view the way begins anew, from the panel it goes on. Each is
+      a step. `through` is for going through a list from one to the next, which is one step together. */
+  open(thing: string, from: Box | null, inPanel: boolean, { words = {}, through = false }: { words?: Record<string, string>; through?: boolean } = {}) {
     if (thing === this.last) return
     const known = this.way.indexOf(thing)
     if (inPanel && known >= 0) return this.back(known + 1)
-    const address = to(this.view, this.#words, inPanel ? [...this.way, thing] : [thing])
-    // Going from one thing of a list to the next is no step deeper.
-    if (!inPanel && this.way.length === 1) history.replaceState(entry(), '', address)
-    else this.#push(address, true)
+    const next = to(this.view, { ...this.#words, ...words }, inPanel ? [...this.way, thing] : [thing])
+    if (through && this.way.length === 1) this.#replace(next)
+    else this.#push(next, entry().came, true)
     this.#turn(from)
   }
-  /** Back to the place where the way had so many steps. */
+  /** Out to where the way had so many steps: to the last place in this view that was so. */
   back(steps: number) {
-    const far = this.way.length - steps
-    if (far <= 0) return
-    if (entry().depth >= far) return history.go(-far)
-    history.replaceState(entry(), '', to(this.view, this.#words, this.way.slice(0, steps)))
+    if (steps >= this.way.length) return
+    const way = this.way.slice(0, steps)
+    const { depth, came } = entry()
+    for (let at = depth - 1; at >= 0 && trail[at]; at--) {
+      const place = read(trail[at])
+      if (place.view !== this.view) break
+      // What was chosen since stays chosen: only a place with the same filters is the one that one means.
+      if (said(place) === said(this.now) && place.way.join('~') === way.join('~')) return history.go(at - depth)
+    }
+    this.#push(to(this.view, this.#words, way), came, true)
     this.#turn()
   }
 
-  #turn(from: Box | null = null) {
+  #turn(from: Box | null = null, load = false) {
     const [old, next] = [this.now, read()]
     const panel = () => document.querySelector<HTMLElement>('.panel')
     const [was, is] = [old.way.at(-1), next.way.at(-1)]
@@ -133,9 +212,13 @@ class Route {
     const surface = out && same ? panel()?.querySelector('.surface') : null
     const leaves = surface && boxOf(surface)
     const source = !same || out || !is || is === was ? null : (from ?? placeOf(is))
+    if (load) this.#settled = false
     if (same) travel(() => (this.now = next))
     else this.now = next
     void tick().then(() => {
+      // A view that has just come has asked for its sight itself.
+      if (load && same) for (const [name, { load }] of keepers) load(this.sight(name))
+      this.#settled = true
       const now = panel()
       // The keyboard goes back to what the panel came from.
       if (inPanel && !held!.isConnected) {
@@ -170,7 +253,8 @@ export function follow(event: MouseEvent) {
   if (choose) return picks.take(link, event.shiftKey)
   const thing = link.dataset.in
   if (thing) {
-    route.open(thing, boxOf(link), !!link.closest('.panel'))
+    // The keys j and k click a row by themselves.
+    route.open(thing, boxOf(link), !!link.closest('.panel'), { through: !event.isTrusted })
     // Opened by the keyboard: that goes on in the panel. Going through a list with j and k stays in the list.
     if (event.isTrusted && !event.detail) intoPanel()
   }
@@ -180,17 +264,41 @@ export function follow(event: MouseEvent) {
 /** Keeps how far an element was scrolled, and brings it back there when one comes back to the place. */
 export function keep(name: string) {
   return (element: HTMLElement) => {
-    const wanted = route.sight(name) as number | undefined
-    let left = wanted ? 60 : 0
+    let wanted = 0
+    let left = 0
+    // What stands in it may still be on its way.
     const reach = () => {
-      if (!left || !wanted) return
+      if (!left) return
       left--
-      if (element.scrollHeight - element.clientHeight >= wanted) (element.scrollTop = wanted), (left = 0)
-      else setTimeout(reach, 25)
+      if (element.scrollHeight - element.clientHeight < wanted) return void setTimeout(reach, 25)
+      element.scrollTop = wanted
+      left = 0
     }
-    reach()
-    const note = () => left || route.sight(name, element.scrollTop)
-    element.addEventListener('scroll', note, { passive: true })
-    return () => element.removeEventListener('scroll', note)
+    const byHand = () => (left = 0)
+    element.addEventListener('wheel', byHand, { passive: true })
+    const end = keeps(name, {
+      save: () => (left ? wanted : element.scrollTop),
+      load(value) {
+        wanted = (value as number | undefined) ?? 0
+        left = 100
+        reach()
+      },
+    })
+    return () => (end(), element.removeEventListener('wheel', byHand))
+  }
+}
+
+/** A value of a view that is kept with each step, such as what is folded. */
+export function kept<T>(name: string, first: T) {
+  let is = $state.raw(first)
+  const end = keeps(name, { save: () => is, load: (value) => (is = (value as T | undefined) ?? first) })
+  $effect(() => end)
+  return {
+    get is() {
+      return is
+    },
+    set is(value: T) {
+      is = value
+    },
   }
 }

@@ -23,9 +23,10 @@
   import { look } from '../lib/heat.ts'
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
-  import { drawn as places, intoPanel, route } from '../lib/route.svelte.ts'
+  import { drawn as places, intoPanel, keeps } from '../lib/route.svelte.ts'
   import { tip } from '../lib/tip.svelte.ts'
   import { picks } from '../lib/picks.svelte.ts'
+  import Again from './Again.svelte'
   import Copy from './Copy.svelte'
   import Fresh from './Fresh.svelte'
   import Nothing from './Nothing.svelte'
@@ -103,16 +104,15 @@
       nodesSince = performance.now()
       run()
       // What was brought into view stays in view, as long as it can be read as well as before.
+      if (restored()) return
+      if (afresh) return begin()
       if (aim) {
         const to = aimed(aim)
         if (to && (to.k >= WORDS || eye.k < WORDS)) lead(to)
       }
     } else {
       from = null
-      const kept = route.sight('eye') as typeof eye | undefined
-      if (kept) eye = goal = kept
-      else if (n !== undefined) show([picked], false)
-      else fit(false)
+      if (!restored(false)) begin(false)
     }
     ready = true
   }
@@ -141,23 +141,22 @@
       if (a === 1) (from = null), (nodesSince = 0)
       if (b === 1) eyeSince = 0
       clock = a < 1 || b < 1 ? requestAnimationFrame(tick) : 0
-      if (!clock) route.sight('eye', eye)
     }
     tick()
   }
   function lead(to: typeof eye, moving = true) {
     goal = to
-    if (!moving || !lasts('travel')) return void ((eye = to), (eyeSince = 0), route.sight('eye', to))
+    if (!moving || !lasts('travel')) return void ((eye = to), (eyeSince = 0))
     start = eye
     eyeSince = performance.now()
     run()
   }
   /** The eye follows the hand at once; what led it before ends. */
   function hand(to: typeof eye) {
-    aim = null
+    aim = restore = null
+    afresh = false
     eyeSince = 0
     eye = goal = to
-    route.sight('eye', to)
   }
   const spot = (n: number) => {
     const f = from?.[n]
@@ -197,6 +196,51 @@
   })
   const take = () => changed && layOut(changed.graph, changed.form)
 
+  /** Where one looks: how near, and how far the middle of the picture is from the node next to it. So the same is seen
+      again when the graph has grown or the room has another size. */
+  type Seen = { k: number; id: string; dx: number; dy: number; aim: typeof aim }
+  /** What the way back brings again. It holds until the hand moves the picture, since nodes may still be on their way. */
+  let restore: Seen | null = null
+  /** The next layout is looked at as if one had just come in. */
+  let afresh = false
+  const middle = (n: number) => [laid!.x[n] + drawn.nodes[n].w / 2, laid!.y[n] + drawn.nodes[n].h / 2]
+  function seen(): Seen | undefined {
+    if (restore) return restore
+    if (!laid || !size.w || !drawn.nodes.length) return
+    const [x, y] = [goal.x + size.w / goal.k / 2, goal.y + size.h / goal.k / 2]
+    let [best, least] = [0, Infinity]
+    drawn.nodes.forEach((_, n) => {
+      const [cx, cy] = middle(n)
+      const far = Math.hypot(cx - x, cy - y)
+      if (far < least) (best = n), (least = far)
+    })
+    const [cx, cy] = middle(best)
+    return { k: goal.k, id: drawn.nodes[best].id, dx: x - cx, dy: y - cy, aim }
+  }
+  function restored(moving = true) {
+    const n = restore ? at.get(restore.id) : undefined
+    if (!restore || n === undefined || !size.w) return false
+    const { k, dx, dy } = restore
+    const [cx, cy] = middle(n)
+    aim = restore.aim
+    lead({ k, x: cx + dx - size.w / k / 2, y: cy + dy - size.h / k / 2 }, moving)
+    return true
+  }
+  /** As one sees it on coming in: all of it, or what is chosen when all would be too small to read. */
+  function begin(moving = true) {
+    if (at.has(picked) && (aimed('all')?.k ?? 1) < WORDS) show(beside(picked), moving)
+    else fit(moving)
+  }
+  $effect(() => untrack(() => keeps('eye', {
+    save: seen,
+    load(value) {
+      restore = (value as Seen | undefined) ?? null
+      if (ready && restore) restored()
+      else if (ready) begin()
+      afresh = !restore
+    },
+  })))
+
   /** What was brought into view last: all, or some nodes. It is held there when the room changes, as when the panel
       opens, until the hand takes the picture. */
   let aim: 'all' | string[] | null = null
@@ -207,12 +251,15 @@
     if (what === 'all') return frame({ x: 0, y: 0, w: laid.width, h: laid.height }, free(size, false), { x: SIDE, y: 24 }, 1.15)
     const boxes = what.flatMap((id) => at.get(id) ?? []).map(boxOfNode)
     if (!boxes.length) return null
-    // Beside a row of many there is room for their titles; one alone is only brought to where it can be read.
-    return boxes.length > 1 ? frame(around(boxes), free(size, true), { x: SIDE / 1.5, y: 84 }, 1.15) : frame(boxes[0], free(size, true), { x: 20, y: 20 }, Math.max(goal.k, 0.8))
+    // Beside the steps of a row there is room for their titles; one alone is only brought to where it can be read.
+    const steps = what.some((id) => drawn.nodes[at.get(id) ?? -1]?.step)
+    return boxes.length > 1 ? frame(around(boxes), free(size, true), steps ? { x: SIDE / 1.5, y: 84 } : { x: 20, y: 20 }, 1.15) : frame(boxes[0], free(size, true), { x: 20, y: 20 }, Math.max(goal.k, 0.8))
   }
   function bring(what: NonNullable<typeof aim>, moving = true) {
     const to = aimed(what)
     aim = what
+    restore = null
+    afresh = false
     if (to) lead(to, moving)
   }
   export const fit = (moving = true) => bring('all', moving)
@@ -236,7 +283,12 @@
     if (goal.k > 0.45 || (Array.isArray(aim) && aim.length > 1 && aim.includes(drawn.nodes[n].id))) {
       if (sees(boxOfNode(n), goal, free(size, true))) return
     }
-    show([drawn.nodes[n].id])
+    show(beside(drawn.nodes[n].id))
+  }
+  /** A node with all that is linked to it, when they can be read together; else the node alone. */
+  function beside(id: string) {
+    const all = [id, ...drawn.lines.flatMap(({ from, to }) => (from === id ? to : to === id ? from : []))]
+    return all.length > 1 && (aimed(all)?.k ?? 0) >= WORDS ? all : [id]
   }
 
   onMount(() => {
@@ -245,7 +297,8 @@
       size = { w: box.clientWidth, h: box.clientHeight }
       if (!laid) return
       const n = at.get(picked)
-      if (first) fit(false)
+      if (restore) restored(!first)
+      else if (first) begin(false)
       else if (aim) bring(aim)
       else if (n !== undefined) keepSeen(n)
     })
@@ -290,20 +343,20 @@
     return short
   }
 
-  /** A title on two lines, the second cut when it must be. */
-  function lines2(c: CanvasRenderingContext2D, text: string, width: number): string[] {
-    if (c.measureText(text).width <= width) return [text]
+  /** A text on so many lines at most, broken between words; only the last is cut, when it must be. */
+  function broken(c: CanvasRenderingContext2D, text: string, width: number, most: number): string[] {
+    if (most === 1 || c.measureText(text).width <= width) return [cut(c, text, width)]
     let end = 0
     for (let at = text.indexOf(' '); at > 0 && c.measureText(text.slice(0, at)).width <= width; at = text.indexOf(' ', at + 1)) end = at
-    return end ? [text.slice(0, end), cut(c, text.slice(end + 1), width)] : [cut(c, text, width)]
+    return end ? [text.slice(0, end), ...broken(c, text.slice(end + 1), width, most - 1)] : [cut(c, text, width)]
   }
-  const wraps = new Map<string, { lines: string[]; width: number }>()
-  function wrapped(c: CanvasRenderingContext2D, text: string, width: number) {
-    const key = `${width}|${text}`
+  const wraps = new Map<string, { lines: string[]; width: number; whole: boolean }>()
+  function wrapped(c: CanvasRenderingContext2D, text: string, width: number, most = 2) {
+    const key = `${width}|${most}|${text}`
     if (!wraps.has(key)) {
       if (wraps.size > 20_000) wraps.clear()
-      const lines = lines2(c, text, width)
-      wraps.set(key, { lines, width: Math.max(...lines.map((line) => c.measureText(line).width)) })
+      const lines = broken(c, text, width, most)
+      wraps.set(key, { lines, width: Math.max(...lines.map((line) => c.measureText(line).width)), whole: lines.join(' ') === text })
     }
     return wraps.get(key)!
   }
@@ -587,8 +640,9 @@
         titles.push({ n, lines: [cut(c, title, Math.floor(right - a) - 12)], dx: 6, dy: middle - b, inside: true })
         continue
       }
-      // Whole on two lines where there is room for that, else on one and cut.
-      for (const form of [wrapped(c, title, 200), wrapped(c, cut(c, title, 200), 220)]) {
+      // Whole where there is room for that, on two lines or three or wider ones; else cut, on two lines or on one.
+      const forms = [wrapped(c, title, 200), wrapped(c, title, 200, 3), wrapped(c, title, 300), wrapped(c, title, 300, 3)].filter((form) => form.whole)
+      for (const form of [...forms, wrapped(c, title, 200), wrapped(c, title, 200, 1)]) {
         const [w, h] = [form.width, form.lines.length * 8 + 1]
         const spots = [[a, b - 3 - h], [right + 6, middle], [a - 6 - w, middle], [centre - w / 2, bottom + 3 + h]]
         // A title of a row that is lit may stand further off; a fine line leads to it.
@@ -686,7 +740,7 @@
     map.setPointerCapture(event.pointerId)
     const at = under(event)
     // A click beside the frame goes there; the frame itself is dragged from where it was taken.
-    if (!inFrame(at)) lead(middleAt(at))
+    if (!inFrame(at)) moved(middleAt(at))
     frameGrip = { x: at.px - goal.x, y: at.py - goal.y }
   }
   function mapMove(event: PointerEvent) {
@@ -755,12 +809,17 @@
     }
     grip = null
   }
+  function moved(to: typeof eye) {
+    aim = restore = null
+    afresh = false
+    lead(to)
+  }
   /** By a button the picture travels, by the wheel it follows the hand. */
   function zoom(by: number, px = size.w / 2, py = size.h / 2, moving = true) {
     const base = moving ? goal : eye
     const k = Math.min(2.5, Math.max(0.03, base.k * by))
     const next = { k, x: base.x + px / base.k - px / k, y: base.y + py / base.k - py / k }
-    if (moving) lead(next)
+    if (moving) moved(next)
     else hand(next)
   }
   const wheeled = (event: WheelEvent) => Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : 0.0016))
@@ -784,12 +843,12 @@
       if (far < least) (best = n), (least = far)
     })
     if (best < 0) return
-    if (!sees(boxOfNode(best), goal, free(size, true))) lead(frame(boxOfNode(best), free(size, true), { x: 20, y: 20 }, goal.k))
+    if (!sees(boxOfNode(best), goal, free(size, true))) moved(frame(boxOfNode(best), free(size, true), { x: 20, y: 20 }, goal.k))
     hover = best
   }
   function key(event: KeyboardEvent) {
     const step = 140 / goal.k
-    const arrow = (dx: number, dy: number) => () => (event.shiftKey ? lead({ ...goal, x: goal.x + dx * step, y: goal.y + dy * step }) : onward(dx, dy))
+    const arrow = (dx: number, dy: number) => () => (event.shiftKey ? moved({ ...goal, x: goal.x + dx * step, y: goal.y + dy * step }) : onward(dx, dy))
     const ways: Record<string, () => void> = {
       ArrowLeft: arrow(-1, 0),
       ArrowRight: arrow(1, 0),
@@ -832,6 +891,7 @@
     <button class="pill tight solid" onclick={() => zoom(0.8)} aria-label="Zoom out">−</button>
     <button class="pill tight solid" onclick={() => fit()}>Show all</button>
     <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
+    <Again opened />
   </div>
   <canvas class="map" style:visibility={whole ? 'hidden' : undefined} bind:this={map} width="400" height="240" onpointerdown={mapDown} onpointermove={mapMove} onpointerup={() => (frameGrip = null)} onwheel={mapWheel} aria-hidden="true"></canvas>
   {#if !laid && nodes.length}<div class="wait"><Nothing kind="loading" says="Laying out {nodes.length} nodes" /></div>{/if}

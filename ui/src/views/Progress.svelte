@@ -5,6 +5,7 @@
   import { AT_ONCE, burnDown, course } from '../lib/progress.ts'
   import { keep, route } from '../lib/route.svelte.ts'
   import { count, dayOf, many, when } from '../lib/words.ts'
+  import Again from '../parts/Again.svelte'
   import Choice from '../parts/Choice.svelte'
   import Course from '../parts/Course.svelte'
   import Heat from '../parts/Heat.svelte'
@@ -66,7 +67,7 @@
     {#if data.tasksAway || !data.has.tasks}
       <section class="card wide away"><Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Asking pensum'} /></section>
     {:else}
-      <div class="bar wide"><Choice of={projects()} /><h2>How fast work is finished, and how much is left</h2></div>
+      <div class="bar wide"><Choice of={projects()} /><h2>How fast work is finished, and how much is left</h2><Again /></div>
       <section class="card">
         <h2 class="lines">{epic ? data.byId.get(epic)?.title : project || 'All projects'}</h2>
         <p class="number"><Num of={left} /></p>

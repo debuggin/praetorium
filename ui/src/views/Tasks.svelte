@@ -4,8 +4,9 @@
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
-  import { keep, route } from '../lib/route.svelte.ts'
+  import { keep, kept, route } from '../lib/route.svelte.ts'
   import { count, many, priorities } from '../lib/words.ts'
+  import Again from '../parts/Again.svelte'
   import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
   import { steady } from '../lib/steady.svelte.ts'
@@ -20,7 +21,6 @@
   import TaskRow from '../parts/TaskRow.svelte'
 
   settleProject()
-  let q = $state(route.ask('q'))
   const as = $derived(route.ask('as') || 'board')
   const words = $derived(route.ask('q').toLowerCase().split(/\s+/).filter(Boolean))
   const items = $derived(data.tasks.filter(inChosen))
@@ -77,7 +77,8 @@
   })
 
   // The tree: epics as they stand in each other, with their work below them when they are open.
-  let shut = $state.raw(new Set((route.sight('shut') as string[]) ?? []))
+  const folded = kept<string[]>('shut', [])
+  const shut = $derived(new Set(folded.is))
   const rows = $derived.by(() => {
     const wanted = new Set<string>()
     if (filtering) for (const item of items.filter(fits)) for (let at: Item | undefined = item; at && !wanted.has(at.id); at = at.place ? data.byId.get(at.place) : undefined) wanted.add(at.id)
@@ -96,8 +97,7 @@
   function toggle(id: string) {
     const next = new Set(shut)
     if (!next.delete(id)) next.add(id)
-    travel(() => (shut = next))
-    route.sight('shut', [...next])
+    travel(() => (folded.is = [...next]))
   }
   const shares = $derived.by(() => {
     const shares = new Map<string, [number, number]>()
@@ -130,8 +130,9 @@
         <select class="field small push" aria-label="Priority" value={route.ask('p')} onchange={(event) => route.set({ p: event.currentTarget.value })}>
           <option value="">Any priority</option>{#each priorities as says, p (p)}<option value={String(p)}>{p}: {says}</option>{/each}
         </select>
+      <Again />
         <Copy all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that fit the filter' : ' in all'}" />
-        <input class="field" placeholder="Words in the title" aria-label="Words in the title" bind:value={q} oninput={() => route.set({ q })} />
+        <input class="field" placeholder="Words in the title" aria-label="Words in the title" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
       </header>
       {#if !data.tasksAway}<Mass groups={mass} what="item" />{/if}
     {/if}

@@ -3,8 +3,9 @@
   import { data, get, type Call } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
-  import { keep, route } from '../lib/route.svelte.ts'
+  import { keep, keeps, route } from '../lib/route.svelte.ts'
   import { app, count, many, when } from '../lib/words.ts'
+  import Again from '../parts/Again.svelte'
   import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
   import { steady } from '../lib/steady.svelte.ts'
@@ -26,7 +27,6 @@
   const filters = ['q', 'agent', 'app', 'account', 'model', 'tool', 'name', 'project', 'hide', 'since', 'until']
   const asked = $derived(Object.fromEntries(filters.map((name) => [name, route.ask(name)])))
   const key = $derived(JSON.stringify(asked))
-  let q = $state(route.ask('q'))
   let calls = $state.raw<Call[]>([])
   let page = $state.raw<Page | null>(null)
   let more = false
@@ -34,6 +34,7 @@
   let wrong = $state('')
   let list = $state<HTMLElement>()
   let shown = $state('')
+  $effect(() => keeps('loaded', { save: () => calls.length, load: () => {} }))
   const rows = steady(() => calls, (call) => call.n, () => shown)
 
   $effect(() => {
@@ -41,7 +42,9 @@
     const own = key
     const before = untrack(() => shown)
     const stop = new AbortController()
-    get<Page>('calls', JSON.parse(own), stop.signal).then(
+    // On the way back as many come at once as had been loaded.
+    const had = before === own ? 0 : Number(untrack(() => route.sight('loaded')) ?? 0)
+    get<Page>('calls', { ...JSON.parse(own), limit: had > 200 ? had : '' }, stop.signal).then(
       (found) =>
         travel(() => {
           // New calls come on top; what was loaded further down stays.
@@ -122,8 +125,9 @@
         <button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>{asked.since ? when(Number(asked.since)) : 'start'} to {asked.until ? when(Number(asked.until)) : 'now'}<Icon name="close" size={12} /></button>
       {/if}
       {#if asked.agent}<button class="pill tight on" onclick={() => route.set({ agent: '' })}><span class="cut">by {by}</span><Icon name="close" size={12} /></button>{/if}
+      <Again />
       <Copy all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
-      <input class="field push" placeholder="Words asked or answered" aria-label="Words" bind:value={q} oninput={() => route.set({ q })} />
+      <input class="field push" placeholder="Words asked or answered" aria-label="Words" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
     <Times bins={page?.times ?? null} what="call" {now} since={asked.since} until={asked.until} narrow={(since, until) => route.set({ since, until })} />
     <div class="scroll rows" bind:this={list} {@attach keep('list')} {@attach rows.hold} onscroll={() => list && list.scrollHeight - list.scrollTop - list.clientHeight < 1200 && next()}>
@@ -133,7 +137,7 @@
         {#if wrong}<Nothing kind="failed" says={wrong} />
         {:else if !page}<Nothing kind="loading" says="Looking up the calls" />
         {:else if Object.values(asked).some(Boolean)}
-          <Nothing kind="empty" says="No call fits these filters."><button class="pill" onclick={() => ((q = ''), route.set(Object.fromEntries(filters.map((name) => [name, '']))))}>Show all calls</button></Nothing>
+          <Nothing kind="empty" says="No call fits these filters."><button class="pill" onclick={() => route.set(Object.fromEntries(filters.map((name) => [name, ''])))}>Show all calls</button></Nothing>
         {:else}<Nothing kind="empty" says="No agent has called pensum, tabula or forma yet." />{/if}
       {/each}
     </div>

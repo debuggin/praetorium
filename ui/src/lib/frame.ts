@@ -6,7 +6,7 @@ export type Area = { x: number; y: number; w: number; h: number }
 export type Eye = { x: number; y: number; k: number }
 export type Size = { w: number; h: number }
 
-export const BUTTONS = { w: 190, h: 48 }
+export const BUTTONS = { w: 280, h: 48 }
 export const MAP = { w: 220, h: 140 }
 
 /** The free parts of the picture on the screen. With the small map there are two: beside it, and above it. */

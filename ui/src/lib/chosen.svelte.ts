@@ -8,7 +8,7 @@ export function settleProject(needed = () => true) {
   $effect(() => {
     if (route.ask('project') || !data.tasks.length || !needed()) return
     const [kind, id] = split(route.way[0] ?? '')
-    route.set({ project: (kind === 'task' && data.byId.get(id)?.project) || sizes()[0][0] })
+    route.settle({ project: (kind === 'task' && data.byId.get(id)?.project) || sizes()[0][0] })
   })
 }
 

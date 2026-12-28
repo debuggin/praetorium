@@ -2,9 +2,10 @@
   import { data, get, type Memory } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
-  import { into, keep, route } from '../lib/route.svelte.ts'
+  import { into, keep, kept, route } from '../lib/route.svelte.ts'
   import { count, many } from '../lib/words.ts'
   import { places } from '../lib/chosen.svelte.ts'
+  import Again from '../parts/Again.svelte'
   import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
   import Hold from '../parts/Hold.svelte'
@@ -14,13 +15,12 @@
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
 
-  let q = $state(route.ask('q'))
   const exact = $derived(route.ask('exact') === 'yes')
   const place = $derived(route.ask('place'))
   const query = $derived(route.ask('q').trim())
   let found = $state.raw<Memory[] | null>(null)
   let wrong = $state('')
-  let most = $state((route.sight('most') as number) ?? 200)
+  const most = kept('most', 200)
 
   $effect(() => {
     void (exact || data.memories)
@@ -60,8 +60,9 @@
     <header class="bar">
       <Choice of={places()} name="place" every="All memories" />
       <span>{data.has.memories ? (found ? `${count(shown.length)} found` : many(shown.length, 'memory', 'memories')) : ''}</span>
+      <Again />
       <Copy all={() => shown.map(write.memory)} n={shown.length} says="memories{query ? ` found for ${JSON.stringify(query)}` : ''}" />
-      <input class="field push" placeholder={exact ? 'These very words' : 'What it is about'} aria-label="Search memories" bind:value={q} oninput={() => route.set({ q })} />
+      <input class="field push" placeholder={exact ? 'These very words' : 'What it is about'} aria-label="Search memories" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
     {#if !data.memoriesAway}<Mass groups={mass} what="memory" />{/if}
     <div class="scroll rows" {@attach keep('list')} {@attach rows.hold}>
@@ -69,7 +70,7 @@
       {#if data.memoriesAway || wrong}<Nothing kind="failed" says={data.memoriesAway ?? wrong} />
       {:else}
         <div class="all">
-        {#each rows.all.slice(0, most) as memory (memory.id)}
+        {#each rows.all.slice(0, most.is) as memory (memory.id)}
           <Hold thing="memory:{memory.id}" line={() => write.memory(memory)}><a class="row memory" {...into(`memory:${memory.id}`)}>
             <p class="lines">{memory.text}</p>
             <span class="small facts">
@@ -83,7 +84,7 @@
           <Nothing kind={data.has.memories ? 'empty' : 'loading'} says={!data.has.memories ? 'Asking tabula' : exact ? 'No memory has these words. A search by meaning also finds other words for the same.' : 'No memory was found. Try other words, or search everywhere.'} />
         {/each}
         </div>
-        {#if shown.length > most}<button class="pill more" onclick={() => ((most += 300), route.sight('most', most))}>Show 300 more</button>{/if}
+        {#if shown.length > most.is}<button class="pill more" onclick={() => (most.is += 300)}>Show 300 more</button>{/if}
       {/if}
     </div>
   </section>

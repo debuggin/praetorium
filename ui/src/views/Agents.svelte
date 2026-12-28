@@ -1,13 +1,15 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { clock } from '../lib/clock.svelte.ts'
   import { data, get, type Agent } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
-  import { keep, route } from '../lib/route.svelte.ts'
+  import { keep, keeps, route } from '../lib/route.svelte.ts'
   import { app, apps, when } from '../lib/words.ts'
   import { steady } from '../lib/steady.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
   import AgentRow from '../parts/AgentRow.svelte'
+  import Again from '../parts/Again.svelte'
   import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
   import Icon from '../parts/Icon.svelte'
@@ -22,15 +24,16 @@
   let projects = $state.raw<{ key: string; n: number }[]>([])
   /** The filter that the ended ones were asked for with. */
   let of = $state('')
-  let q = $state(route.ask('q'))
   const filter = $derived({ q: route.ask('q'), app: route.ask('app'), account: route.ask('account'), project: route.ask('project'), since: route.ask('since'), until: route.ask('until') })
   const key = $derived(JSON.stringify(filter))
   $effect(() => {
     void data.ends
+    const had = Math.max(untrack(() => ended.length), Number(untrack(() => route.sight('loaded')) ?? 0))
     const stop = new AbortController()
-    get<{ ended: Agent[]; total: number; times: typeof times; projects: typeof projects }>('agents', JSON.parse(key), stop.signal).then((found) => travel(() => ((ended = found.ended), (total = found.total), (of = key), (times = found.times), (projects = found.projects))), () => {})
+    get<{ ended: Agent[]; total: number; times: typeof times; projects: typeof projects }>('agents', { ...JSON.parse(key), limit: had > 100 ? had : '' }, stop.signal).then((found) => travel(() => ((ended = found.ended), (total = found.total), (of = key), (times = found.times), (projects = found.projects))), () => {})
     return () => stop.abort()
   })
+  $effect(() => keeps('loaded', { save: () => ended.length, load: () => {} }))
   async function more() {
     const found = await get<{ ended: Agent[] }>('agents', { ...filter, offset: ended.length })
     const known = new Set(ended.map((agent) => agent.id))
@@ -104,8 +107,9 @@
       <Choice of={projects} />
       <States of={[...['running', 'idle', 'unknown'].filter((state) => state !== 'unknown' || states[state]).map((state) => ({ state, n: states[state] ?? 0 })), { state: 'ended', n: total }]} />
       {#if filter.since}<button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>began {when(Number(filter.since))} to {when(Number(filter.until))}<Icon name="close" size={12} /></button>{/if}
+      <Again />
       <Copy all={async () => [...tree.map(({ agent }) => agent), ...(hidden.has('ended') ? [] : await everyone())].map(write.agent)} n={tree.length + (hidden.has('ended') ? 0 : total)} says="agents{filtered ? ' that fit the filter' : ''}" />
-      <input class="field push" placeholder="Name, prompt, model or id" aria-label="Filter agents" bind:value={q} oninput={() => route.set({ q })} />
+      <input class="field push" placeholder="Name, prompt, model or id" aria-label="Filter agents" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
     <Times bins={times} what="agent" now={clock.now} since={filter.since} until={filter.until} narrow={(since, until) => route.set({ since, until })} />
     <div class="scroll rows" {@attach keep('list')} {@attach hold}>
