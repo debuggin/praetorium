@@ -78,9 +78,16 @@ pub fn find(user: &Path, named: &[(App, PathBuf)], settings: &Settings) -> Vec<H
         }
         known.push((app, real));
         let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().trim_start_matches('.').to_string()).unwrap_or_default();
+        let taken = |account: &str| homes.iter().any(|h| h.app == app && h.account == account);
         let mut account = name(&path);
-        if homes.iter().any(|h| h.app == app && h.account == account) {
-            account = format!("{account} in {}", path.parent().map(name).unwrap_or_default());
+        if taken(&account) {
+            let base = format!("{account} in {}", path.parent().map(name).unwrap_or_default());
+            account = base.clone();
+            let mut n = 2;
+            while taken(&account) {
+                account = format!("{base} {n}");
+                n += 1;
+            }
         }
         homes.push(Home { app, path, account });
     }

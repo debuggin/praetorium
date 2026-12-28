@@ -309,6 +309,28 @@ fn one_two_and_four_accounts_filter_separately() {
 }
 
 #[test]
+fn accounts_with_the_same_folder_and_parent_filter_separately() {
+    let folder = Folder::new();
+    let mut settings = Settings { find: Some(false), ..Default::default() };
+    for n in 1..=4 {
+        let home = folder.0.join(format!("{n}/home/.codex"));
+        let sessions = home.join("sessions");
+        std::fs::create_dir_all(&sessions).unwrap();
+        let record = json!({"type":"session_meta", "timestamp":iso(when::now()), "payload":{}});
+        std::fs::write(sessions.join(format!("0a1b2c3d-0000-4000-8000-{n:012}.jsonl")), format!("{record}\n")).unwrap();
+        settings.codex.push(home);
+    }
+    let homes = homes::find(&folder.0, &[], &settings);
+    assert_eq!(homes.len(), 4);
+    let index = Index::open(&folder.0).unwrap();
+    scan::pass(&index, &homes, &folder.0, &Progress::default(), Which::All).unwrap();
+    for home in &homes {
+        let asked = AgentsAsked { account: home.account.clone(), ..Default::default() };
+        assert_eq!(ask::agents(&index, &Living::new(), &asked).unwrap()["total"], 1);
+    }
+}
+
+#[test]
 fn code_can_be_found_where_an_agent_worked_without_git() {
     let folder = Folder::new();
     let user = folder.0.join("home");
