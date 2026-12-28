@@ -73,6 +73,15 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
                 Err(e) => found.wrong.push(e),
             }
         }
+        if home.app == App::Claude && !matches!(which, Which::These(_)) {
+            let told_of = claude::allowances(&home.path);
+            let put = |c: &rusqlite::Connection| {
+                told_of.iter().try_for_each(|one| index::put_allowance(c, home.app, &home.account, one))
+            };
+            if !told_of.is_empty() {
+                index.write(put).map_err(told)?;
+            }
+        }
         let files: Vec<PathBuf> = match which {
             Which::These(files) => {
                 let of = match home.app {

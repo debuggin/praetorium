@@ -172,6 +172,12 @@ impl Harbour {
             false,
         );
         night.says("The pier is painted.");
+        // What a status line that the user has set up leaves there.
+        let limits = json!({"five_hour": {"used_percentage": 23.5, "resets_at": self.now / 1000 + 7200}, "seven_day": {"used_percentage": 71.0, "resets_at": self.now / 1000 + 300_000}});
+        write(
+            &self.user.join(".claude-night/officina-limits.json"),
+            json!({"session_id": NIGHT, "rate_limits": limits}).to_string(),
+        );
         lines(&self.user.join(format!(".claude-night/projects/harbour/{NIGHT}.jsonl")), &night.lines);
     }
 
@@ -202,6 +208,7 @@ impl Harbour {
         lines(&file(READER), &reader.lines);
 
         let mut keeper = Rollout::new(self, KEEPER, now - 27 * HOUR, json!("cli"));
+        keeper.older = true;
         keeper.asks("Write the timetable for spring");
         keeper.at = now - 26 * HOUR - MINUTE;
         keeper.launches("claude -p 'Look over the timetable'", &format!("{{\"session_id\":\"{HELPED}\"}}"), 3 * MINUTE);
@@ -267,7 +274,15 @@ impl Harbour {
     fn conversation(&self, home: &Path, id: &str, model: &str, steps: &[Step]) -> Connection {
         let c = Connection::open(home.join(format!("conversations/{id}.db"))).unwrap();
         c.execute_batch("CREATE TABLE steps(idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, error_details BLOB, step_payload BLOB); CREATE TABLE gen_metadata(idx INTEGER PRIMARY KEY, data BLOB);").unwrap();
-        c.execute("INSERT INTO gen_metadata VALUES(0, ?1)", [field(1, &field(21, model.as_bytes()))]).unwrap();
+        for request in 0..2u64 {
+            let told = [(2, 700), (3, 30), (5, 500 * request), (9, 10), (10, 20)]
+                .map(|(name, n)| [number(name << 3), number(n)].concat());
+            let told = [told.concat(), field(7, format!("{id}-{request}").as_bytes())].concat();
+            let request = [field(4, &told), field(3, &vec![b'x'; 9000 * request as usize]), field(21, model.as_bytes())].concat();
+            // The steps that came of it are named first.
+            let record = [field(2, &[1]), field(1, &request)].concat();
+            c.execute("INSERT INTO gen_metadata(data) VALUES(?1)", [record]).unwrap();
+        }
         for (at, step) in steps.iter().enumerate() {
             self.step(&c, at, step);
         }
@@ -346,7 +361,13 @@ impl Talk {
     fn answers(&mut self, content: Value, stop: &str) {
         self.count += 1;
         let id = format!("msg_{}_{}", self.session.replace('-', ""), self.count);
-        self.line("assistant", json!({"model": self.model, "id": id, "type": "message", "role": "assistant", "content": [content], "stop_reason": stop}));
+        // Each part of an answer has a line of its own, and all of them name the tokens of the whole.
+        let usage = json!({"input_tokens": 3, "cache_creation_input_tokens": 200, "cache_read_input_tokens": 1000 * self.count, "output_tokens": 50, "service_tier": "standard"});
+        let at = self.at;
+        for part in [json!({"type": "thinking", "thinking": ""}), content] {
+            self.at = at;
+            self.line("assistant", json!({"model": self.model, "id": id, "type": "message", "role": "assistant", "content": [part], "stop_reason": stop, "usage": usage}));
+        }
     }
     fn says(&mut self, text: &str) {
         self.answers(json!({"type": "text", "text": text}), "end_turn");
@@ -381,11 +402,13 @@ struct Rollout {
     at: i64,
     lines: Vec<Value>,
     count: usize,
+    /// An older version of Codex tells the tokens of a thread, and not those of each answer.
+    older: bool,
 }
 
 impl Rollout {
     fn new(harbour: &Harbour, id: &str, at: i64, source: Value) -> Self {
-        let mut new = Self { id: id.into(), at, lines: Vec::new(), count: 0 };
+        let mut new = Self { id: id.into(), at, lines: Vec::new(), count: 0, older: false };
         new.line(
             "session_meta",
             json!({"id": id, "timestamp": iso(at), "cwd": harbour.cwd(), "originator": "codex_cli", "source": source}),
@@ -408,6 +431,7 @@ impl Rollout {
             "response_item",
             json!({"type": "function_call", "name": name, "arguments": arguments.to_string(), "call_id": id}),
         );
+        self.counts();
         id
     }
     fn calls(&mut self, server: &str, tool: &str, arguments: Value, answer: &str, failed: bool) {
@@ -416,6 +440,19 @@ impl Rollout {
         let item = json!({"type": "McpToolCall", "id": id, "server": server, "tool": tool, "arguments": arguments, "result": result, "status": if failed { "failed" } else { "completed" }});
         self.line("event_msg", json!({"type": "item_completed", "thread_id": self.id, "started_at_ms": self.at, "item": item}));
         self.line("response_item", json!({"type": "function_call_output", "call_id": id, "output": answer}));
+    }
+    fn counts(&mut self) {
+        let at = self.at;
+        let of = |n: usize| json!({"input_tokens": 900 * n, "cached_input_tokens": 600 * n, "cache_write_input_tokens": 0, "output_tokens": 40 * n, "reasoning_output_tokens": 10 * n, "total_tokens": 940 * n});
+        if !self.older {
+            self.line("token_usage_record", json!({"thread_id": self.id, "response_id": format!("resp_{}_{}", self.id, self.count), "model": "gpt-6.3-astra", "usage": of(1), "thread_token_usage": of(self.count)}));
+        }
+        let limit = json!({"limit_id": "codex", "limit_name": null, "primary": {"used_percent": 42.0, "window_minutes": 10080, "resets_at": self.at / 1000 + 200_000}, "secondary": null, "plan_type": "harbour"});
+        let told = json!({"type": "token_count", "info": {"total_token_usage": of(self.count), "last_token_usage": of(1)}, "rate_limits": limit});
+        // It is told again when nothing has been added.
+        self.line("event_msg", told.clone());
+        self.line("event_msg", told);
+        self.at = at;
     }
     fn launches(&mut self, command: &str, answer: &str, took: i64) {
         let id = self.begins("exec_command", json!({"cmd": command}));

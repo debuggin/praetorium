@@ -1,0 +1,214 @@
+//! What the pages ask about tokens and limits: by day, account, model, project, task and agent.
+
+use crate::homes::{App, Home};
+use crate::index::{Index, SLOT};
+use rusqlite::Result;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Asked {
+    /// When each day of the chart begins, parted by commas: only the page knows the days of who looks at it.
+    pub days: String,
+    /// The time that the lists speak of.
+    pub since: i64,
+    pub until: Option<i64>,
+    /// `app/account`, and so on; `?` asks for what is not known.
+    pub account: String,
+    pub model: String,
+    pub project: String,
+    pub task: String,
+    pub agent: String,
+}
+
+/// Tokens: read anew, from the cache, put into the cache, and written by the model; and in how many answers.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize)]
+pub struct Sum {
+    pub fresh: i64,
+    pub cached: i64,
+    pub written: i64,
+    pub output: i64,
+    pub answers: i64,
+}
+
+impl Sum {
+    fn add(&mut self, one: &Sum) {
+        self.fresh += one.fresh;
+        self.cached += one.cached;
+        self.written += one.written;
+        self.output += one.output;
+        self.answers += one.answers;
+    }
+
+    pub fn all(&self) -> i64 {
+        self.fresh + self.cached + self.written + self.output
+    }
+}
+
+const PARTS: [&str; 5] = ["account", "model", "project", "task", "agent"];
+/// So many of each list are told one by one; the page says how many there are.
+const LONGEST: usize = 200;
+
+struct Agent {
+    id: String,
+    account: String,
+    project: String,
+    model: String,
+}
+
+pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
+    let days: Vec<i64> = asked.days.split(',').filter_map(|day| day.parse().ok()).collect();
+    let wanted = [&asked.account, &asked.model, &asked.project, &asked.task, &asked.agent];
+    let begin = days.first().copied().unwrap_or(asked.since).min(asked.since);
+    let until = asked.until.unwrap_or(i64::MAX);
+    let work = Work::read(index)?;
+    let parents = index.parents()?;
+    let mut by_day: Vec<HashMap<String, Sum>> = vec![HashMap::new(); days.len()];
+    let mut lists: [HashMap<String, Sum>; 5] = Default::default();
+    let mut whole = Sum::default();
+    index.read(|c| {
+        let mut agents: HashMap<String, Agent> = HashMap::new();
+        let mut one = c.prepare_cached("SELECT app, account, project, model FROM agent WHERE id = ?1")?;
+        let mut all =
+            c.prepare_cached("SELECT agent, model, at, fresh, cached, written, output, answers FROM used WHERE at >= ?1")?;
+        let mut rows = all.query([begin])?;
+        while let Some(row) = rows.next()? {
+            let id = row.get_ref(0)?.as_str()?;
+            if !agents.contains_key(id) {
+                let known = one.query_row([id], |r| {
+                    let text =
+                        |at: usize| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(at)?.unwrap_or_else(|| "?".into()));
+                    let account = format!("{}/{}", r.get::<_, String>(0)?, r.get::<_, String>(1)?);
+                    Ok(Agent { id: id.into(), account, project: text(2)?, model: text(3)? })
+                });
+                let unknown = || "?".to_string();
+                let agent =
+                    known.unwrap_or_else(|_| Agent { id: id.into(), account: unknown(), project: unknown(), model: unknown() });
+                agents.insert(id.to_string(), agent);
+            }
+            let agent = &agents[id];
+            let at: i64 = row.get(2)?;
+            let model = Some(row.get_ref(1)?.as_str()?).filter(|model| !model.is_empty()).unwrap_or(&agent.model);
+            // What it claimed or finished within these minutes counts for all of them.
+            let task = [at, at + SLOT].into_iter().find_map(|at| work.at(&agent.id, at, &parents)).unwrap_or("?");
+            let parts = [agent.account.as_str(), model, &agent.project, task, &agent.id];
+            let fits = std::array::from_fn::<bool, 5, _>(|n| wanted[n].is_empty() || wanted[n] == parts[n]);
+            let missed = fits.iter().filter(|fits| !**fits).count();
+            let sum =
+                Sum { fresh: row.get(3)?, cached: row.get(4)?, written: row.get(5)?, output: row.get(6)?, answers: row.get(7)? };
+            if missed == 0
+                && let Some(day) = days.partition_point(|day| *day <= at).checked_sub(1)
+            {
+                add(&mut by_day[day], parts[0], &sum);
+            }
+            if at < asked.since || at >= until || missed > 1 {
+                continue;
+            }
+            for (n, list) in lists.iter_mut().enumerate() {
+                // A list shows what else there is beside the one that is chosen in it.
+                if missed == 0 || !fits[n] {
+                    add(list, parts[n], &sum);
+                }
+            }
+            if missed == 0 {
+                whole.add(&sum);
+            }
+        }
+        Ok(())
+    })?;
+    let first: Option<i64> = index.read(|c| c.query_row("SELECT min(at) FROM used", [], |r| r.get(0)))?;
+    let day = |(at, sums): (&i64, HashMap<String, Sum>)| json!({"at": at, "of": listed(sums)});
+    let mut answer = json!({"whole": whole, "first": first, "days": days.iter().zip(by_day).map(day).collect::<Vec<_>>()});
+    for (name, list) in PARTS.iter().zip(lists) {
+        let count = list.len();
+        let mut all = listed(list);
+        all.truncate(LONGEST);
+        answer[*name] = json!({"count": count, "all": all});
+    }
+    Ok(answer)
+}
+
+fn add(to: &mut HashMap<String, Sum>, name: &str, sum: &Sum) {
+    match to.get_mut(name) {
+        Some(known) => known.add(sum),
+        None => drop(to.insert(name.to_string(), *sum)),
+    }
+}
+
+/// The largest first.
+fn listed(sums: HashMap<String, Sum>) -> Vec<Value> {
+    let mut all: Vec<(String, Sum)> = sums.into_iter().collect();
+    all.sort_by(|a, b| b.1.all().cmp(&a.1.all()).then_with(|| a.0.cmp(&b.0)));
+    all.into_iter().map(|(name, sum)| json!({"name": name, "sum": sum})).collect()
+}
+
+/// Which task each agent had claimed when, by its own calls to pensum: the one it claimed last of those it still holds.
+struct Work(HashMap<String, Vec<(i64, Option<String>)>>);
+
+impl Work {
+    fn read(index: &Index) -> Result<Self> {
+        let mut holds: HashMap<String, Vec<String>> = HashMap::new();
+        let mut work: HashMap<String, Vec<(i64, Option<String>)>> = HashMap::new();
+        index.read(|c| {
+            let mut all = c.prepare_cached(
+                "SELECT agent, name, at, args FROM call WHERE tool = 'pensum' AND name IN ('claim', 'complete', 'close') AND state = 1 ORDER BY at, n",
+            )?;
+            let mut rows = all.query([])?;
+            while let Some(row) = rows.next()? {
+                let (agent, name, at): (String, String, i64) = (row.get(0)?, row.get(1)?, row.get(2)?);
+                let args: Value = serde_json::from_str(row.get_ref(3)?.as_str()?).unwrap_or_default();
+                let Some(id) = args["id"].as_str() else { continue };
+                let held = holds.entry(agent.clone()).or_default();
+                held.retain(|held| held != id);
+                if name == "claim" && args["give_back"].is_null() {
+                    held.push(id.to_string());
+                }
+                work.entry(agent).or_default().push((at, held.last().cloned()));
+            }
+            Ok(())
+        })?;
+        Ok(Self(work))
+    }
+
+    /// The task of an agent at a time; one that has claimed none works for the task of the agent that started it.
+    fn at<'a>(&'a self, agent: &'a str, at: i64, parents: &'a HashMap<String, String>) -> Option<&'a str> {
+        let mut agent = agent;
+        for _ in 0..16 {
+            let own = self.0.get(agent).and_then(|all| all.get(all.partition_point(|(since, _)| *since <= at).checked_sub(1)?));
+            if let Some((_, Some(task))) = own {
+                return Some(task);
+            }
+            agent = parents.get(agent)?;
+        }
+        None
+    }
+}
+
+/// How much of each account's limits is used. Where an app tells none, the reason stands in its place.
+pub fn allowances(index: &Index, homes: &[Home]) -> Result<Value> {
+    let limits = |home: &Home| {
+        index.read(|c| {
+            let mut all = c.prepare_cached(
+                "SELECT name, minutes, used, until, plan, at FROM allowance WHERE app = ?1 AND account = ?2 ORDER BY minutes, name",
+            )?;
+            let found = all.query_map([home.app.key(), &home.account], |r| {
+                Ok(json!({"name": r.get::<_, String>(0)?, "minutes": r.get::<_, i64>(1)?, "used": r.get::<_, f64>(2)?,
+                    "until": r.get::<_, Option<i64>>(3)?, "plan": r.get::<_, Option<String>>(4)?, "at": r.get::<_, i64>(5)?}))
+            })?;
+            found.collect::<Result<Vec<_>>>()
+        })
+    };
+    let told = homes.iter().map(|home| {
+        let limits = limits(home)?;
+        let why = match home.app {
+            _ if !limits.is_empty() => None,
+            App::Claude => Some("Claude Code writes its limits into no record. It tells them to a status line only, and none of this account passes them on; the readme says how one does."),
+            App::Codex => Some("No answer that Codex has recorded here names a limit."),
+            App::Antigravity => Some("Antigravity records what it uses, but no limit."),
+        };
+        Ok(json!({"app": home.app, "account": home.account, "limits": limits, "why": why}))
+    });
+    Ok(Value::Array(told.collect::<Result<_>>()?))
+}

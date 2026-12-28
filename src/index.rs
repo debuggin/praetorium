@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 
 const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL) WITHOUT ROWID;
@@ -40,6 +40,14 @@ CREATE TABLE spawn(id TEXT PRIMARY KEY, agent TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE handed(child TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
 -- What a running program's environment said about who started it.
 CREATE TABLE started_by(child TEXT PRIMARY KEY, parent TEXT NOT NULL) WITHOUT ROWID;
+-- The answers of models whose tokens are counted, by their own ids, so that one that stands in several records counts once;
+-- and the tokens of each agent and model in every five minutes.
+CREATE TABLE counted(id TEXT PRIMARY KEY, output INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE used(at INTEGER, agent TEXT, model TEXT, fresh INTEGER NOT NULL, cached INTEGER NOT NULL, written INTEGER NOT NULL,
+    output INTEGER NOT NULL, answers INTEGER NOT NULL, PRIMARY KEY(at, agent, model)) WITHOUT ROWID;
+-- What an app last said of the limits of an account.
+CREATE TABLE allowance(app TEXT, account TEXT, name TEXT, minutes INTEGER, used REAL NOT NULL, until INTEGER, plan TEXT,
+    at INTEGER NOT NULL, PRIMARY KEY(app, account, name, minutes)) WITHOUT ROWID;
 CREATE TABLE linked(id TEXT PRIMARY KEY, stamp TEXT NOT NULL, links TEXT NOT NULL) WITHOUT ROWID;
 ";
 
@@ -99,6 +107,46 @@ pub struct Answer {
     pub text: String,
 }
 
+/// So many milliseconds of tokens are one sum.
+pub const SLOT: i64 = 300_000;
+
+/// The tokens of one answer of a model.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Used {
+    pub id: String,
+    pub model: Option<String>,
+    pub at: i64,
+    /// What was read anew, what came from the cache, and what was put into it.
+    pub fresh: i64,
+    pub cached: i64,
+    pub written: i64,
+    /// With what the model thought.
+    pub output: i64,
+}
+
+impl Used {
+    /// Adds it to those of a reading. An answer may come in several parts that all name its tokens, the last all of them.
+    pub fn join(self, all: &mut Vec<Used>) {
+        match all.last_mut().filter(|last| last.id == self.id) {
+            Some(last) => last.output = last.output.max(self.output),
+            None if self.fresh + self.cached + self.written + self.output > 0 => all.push(self),
+            None => {}
+        }
+    }
+}
+
+/// How much of a limit is used, as the app itself was told.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Allowance {
+    pub name: String,
+    /// So long the limit counts, and when it begins anew.
+    pub minutes: i64,
+    pub until: Option<i64>,
+    pub percent: f64,
+    pub plan: Option<String>,
+    pub at: i64,
+}
+
 /// What one reading of one file gave.
 #[derive(Debug, Default)]
 pub struct Batch {
@@ -111,6 +159,8 @@ pub struct Batch {
     pub told: Vec<(String, i64, Vec<String>)>,
     pub spawns: Vec<String>,
     pub handed: Vec<(String, i64)>,
+    pub used: Vec<Used>,
+    pub allowances: Vec<Allowance>,
 }
 
 /// A step that an agent has begun and that has no result yet: a command, a file, a call.
@@ -312,9 +362,60 @@ impl Index {
                 c.prepare_cached("INSERT INTO handed VALUES(?1,?2) ON CONFLICT(child) DO UPDATE SET at=max(at, excluded.at)")?
                     .execute(params![child, at])?;
             }
+            for used in &batch.used {
+                put_used(c, agent, used)?;
+            }
+            for allowance in &batch.allowances {
+                put_allowance(c, app, account, allowance)?;
+            }
             Ok(())
         })
     }
+}
+
+fn put_used(c: &Connection, agent: &str, used: &Used) -> Result<()> {
+    // Older versions of Codex tell only what a thread has used until then: `<thread>#<tokens>`. Newer ones tell each answer
+    // as well, which `<thread>#` notes, and then those sums say nothing new.
+    let told_by_answer = format!("{agent}#");
+    if !used.id.contains('#') {
+        c.prepare_cached("INSERT OR IGNORE INTO counted VALUES(?1, 0)")?.execute([&told_by_answer])?;
+    } else if c.prepare_cached("SELECT 1 FROM counted WHERE id = ?1")?.exists([&told_by_answer])? {
+        return Ok(());
+    }
+    let known: Option<i64> =
+        c.prepare_cached("SELECT output FROM counted WHERE id = ?1")?.query_row([&used.id], |r| r.get(0)).optional()?;
+    let new = match known {
+        Some(output) if output >= used.output => return Ok(()),
+        // The rest of an answer of which the beginning was read before.
+        Some(output) => Used { fresh: 0, cached: 0, written: 0, output: used.output - output, ..used.clone() },
+        None => used.clone(),
+    };
+    c.prepare_cached("INSERT INTO counted VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET output=excluded.output")?
+        .execute(params![used.id, used.output])?;
+    c.prepare_cached(
+        "INSERT INTO used VALUES(?1,?2,coalesce(?3,(SELECT model FROM agent WHERE id = ?2),''),?4,?5,?6,?7,?8) ON CONFLICT(at, agent, model) DO UPDATE SET fresh=fresh+excluded.fresh,
+         cached=cached+excluded.cached, written=written+excluded.written, output=output+excluded.output, answers=answers+excluded.answers",
+    )?
+    .execute(params![
+        used.at / SLOT * SLOT,
+        agent,
+        used.model,
+        new.fresh,
+        new.cached,
+        new.written,
+        new.output,
+        known.is_none()
+    ])?;
+    Ok(())
+}
+
+pub fn put_allowance(c: &Connection, app: App, account: &str, one: &Allowance) -> Result<()> {
+    c.prepare_cached(
+        "INSERT INTO allowance VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(app, account, name, minutes) DO UPDATE SET
+         used=excluded.used, until=excluded.until, plan=excluded.plan, at=excluded.at WHERE excluded.at > at",
+    )?
+    .execute(params![app.key(), account, one.name, one.minutes, one.percent, one.until, one.plan, one.at])?;
+    Ok(())
 }
 
 fn mark(r: &rusqlite::Row) -> Result<(String, Mark)> {

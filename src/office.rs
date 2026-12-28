@@ -4,6 +4,7 @@ use crate::eyes::Eyes;
 use crate::homes::{self, Home};
 use crate::index::Index;
 use crate::live::{Living, Watch};
+use crate::load::Load;
 use crate::mirror::Mirror;
 use crate::scan::{self, Progress, Which};
 use crate::settings::Settings;
@@ -24,10 +25,11 @@ pub struct Office {
     pub mirror: Mirror,
     pub homes: RwLock<Vec<Home>>,
     pub living: RwLock<Living>,
+    pub load: RwLock<Load>,
     pub progress: Progress,
     /// What could not be read or found, for people.
     pub wrong: RwLock<Vec<String>>,
-    /// What changed: "agents", "calls", "tasks", "memories" or "code".
+    /// What changed: "agents", "calls", "tasks", "memories", "code" or "load".
     pub news: broadcast::Sender<&'static str>,
     /// How many pages are open. Without one there is little to do.
     pub watchers: AtomicUsize,
@@ -69,6 +71,7 @@ impl Office {
             mirror: Mirror::default(),
             homes: RwLock::new(homes),
             living: RwLock::default(),
+            load: RwLock::default(),
             progress: Progress::default(),
             wrong: RwLock::default(),
             news: broadcast::channel(64).0,
@@ -211,6 +214,11 @@ impl Office {
                 }
             }
             Err(e) => self.wrong.write().unwrap().push(e),
+        }
+        let every = Duration::from_secs(if self.watched() { 3 } else { 15 });
+        if let Some(load) = watch.measure(&self.index, every) {
+            *self.load.write().unwrap() = load.clone();
+            self.tell("load");
         }
     }
 

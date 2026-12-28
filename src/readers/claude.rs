@@ -1,7 +1,7 @@
 //! Claude Code: a file of JSON lines for each conversation, and one for each subagent in a folder beside it.
 
 use super::{asked, conversations, doing, field, has, lines, may_launch, ours, text_of};
-use crate::index::{Agent, Answer, Batch, Call, Doing, Stand, Turn};
+use crate::index::{Agent, Allowance, Answer, Batch, Call, Doing, Stand, Turn, Used};
 use crate::when;
 use memchr::memmem;
 use serde_json::Value;
@@ -82,6 +82,9 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
                 calls(line, number, &mut batch, &mut open);
             }
             steps.said(line);
+            if let Some(used) = used(line) {
+                used.join(&mut batch.used);
+            }
         } else if heard && has(line, "\"type\":\"tool_result\"") {
             steps.over(line);
             if !open.is_empty() && memmem::find_iter(line, b"\"tool_use_id\":\"").any(|at| waits(&open, &line[at + 15..])) {
@@ -169,6 +172,52 @@ fn about_sub(path: &Path, agent: &mut Agent) {
     agent.name = text("name").or(text("description"));
     agent.role = text("agentType");
     agent.parent = text("toolUseId");
+}
+
+/// The tokens of an answer. Only that part of the line is parsed; nothing that was said stands after it.
+fn used(line: &[u8]) -> Option<Used> {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Told {
+        input_tokens: i64,
+        cache_read_input_tokens: Option<i64>,
+        cache_creation_input_tokens: Option<i64>,
+        output_tokens: i64,
+    }
+    let name = b"\"usage\":";
+    let at = memmem::rfind(line, name)? + name.len();
+    let told: Told = serde_json::Deserializer::from_slice(&line[at..]).into_iter().next()?.ok()?;
+    Some(Used {
+        id: format!("msg_{}", field(line, "\"id\":\"msg_")?),
+        model: field(line, "\"model\":\"").map(str::to_string),
+        at: field(line, "\"timestamp\":\"").and_then(when::parse)?,
+        fresh: told.input_tokens,
+        cached: told.cache_read_input_tokens.unwrap_or(0),
+        written: told.cache_creation_input_tokens.unwrap_or(0),
+        output: told.output_tokens,
+    })
+}
+
+/// The file in which a status line that the user has set up leaves what Claude Code hands it: only there does it tell how
+/// much of an account's limits is used. The readme has the line for the settings.
+pub const LIMITS: &str = "officina-limits.json";
+
+pub fn allowances(home: &Path) -> Vec<Allowance> {
+    let file = home.join(LIMITS);
+    let Some(at) = std::fs::metadata(&file).ok().and_then(|about| about.modified().ok()).map(when::of) else { return Vec::new() };
+    // One that is just being written is read the next time.
+    let told: Value = std::fs::read(&file).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
+    let limits = told["rate_limits"].as_object().into_iter().flatten();
+    let all = limits.filter_map(|(name, limit)| {
+        let minutes = match name.as_str() {
+            "five_hour" => 300,
+            "seven_day" => 7 * 24 * 60,
+            _ => 0,
+        };
+        let until = limit["resets_at"].as_f64().map(|seconds| (seconds * 1000.0) as i64);
+        Some(Allowance { name: name.clone(), minutes, until, percent: limit["used_percentage"].as_f64()?, plan: None, at })
+    });
+    all.collect()
 }
 
 fn starts_agent(line: &[u8]) -> bool {

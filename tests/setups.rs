@@ -193,6 +193,9 @@ fn what_was_read_in_two_parts_is_the_same_as_in_one() {
         "SELECT id, sub, parent, name, role, model, prompt, latest, started, updated, turn FROM agent ORDER BY id",
         "SELECT child, agent FROM told ORDER BY 1",
         "SELECT line, doing FROM file ORDER BY path",
+        "SELECT * FROM used ORDER BY at, agent, model",
+        "SELECT * FROM counted ORDER BY id",
+        "SELECT app, account, name, minutes, used, until, plan FROM allowance ORDER BY app, account, minutes",
     ] {
         assert_eq!(table(&once, sql), table(&parts, sql));
     }

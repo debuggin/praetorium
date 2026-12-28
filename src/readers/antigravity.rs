@@ -4,7 +4,7 @@
 //! that is left out, and shown as not known.
 
 use super::{asked, conversations, doing, may_launch, tool_of};
-use crate::index::{Agent, Answer, Batch, Call, Stand, Turn};
+use crate::index::{Agent, Answer, Batch, Call, Stand, Turn, Used};
 use crate::when;
 use rusqlite::{Connection, OpenFlags, Result, params};
 use serde_json::Value;
@@ -220,8 +220,68 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
             Some(doing(&index.to_string(), "", &step.name, &input, step.at))
         });
         let at = open_at.unwrap_or(at);
-        Ok((batch, Stand { at, line: at, doing: now.into_iter().collect() }))
+        // Its steps have numbers and no lines, so that place keeps how many of its requests to the model were read.
+        let line = requests(c, from.line, &mut batch)?;
+        Ok((batch, Stand { at, line, doing: now.into_iter().collect() }))
     })
+}
+
+/// The tokens of the requests to the model from the one with this number on; and the number to go on from. The last one is
+/// read again while its answer is not told.
+fn requests(c: &Connection, from: i64, batch: &mut Batch) -> Result<i64> {
+    let mut next = from;
+    let Ok(mut rows) = c.prepare("SELECT rowid, idx FROM gen_metadata WHERE idx >= ?1 AND data IS NOT NULL ORDER BY idx") else {
+        return Ok(from);
+    };
+    let mut time_of = c.prepare("SELECT metadata FROM steps WHERE idx = ?1")?;
+    let rows = rows.query_map([from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?.collect::<Result<Vec<_>>>()?;
+    let mut at = batch.agent.started;
+    for (row, index) in rows {
+        // The numbers stand near the beginning, and the whole prompt may follow: only when they do not, all is read.
+        let blob = c.blob_open(rusqlite::MAIN_DB, "gen_metadata", "data", row, true)?;
+        let mut record = vec![0; blob.len().min(8192)];
+        blob.read_at_exact(&mut record, 0)?;
+        if told(&record).is_none() && record.len() < blob.len() {
+            record.resize(blob.len(), 0);
+            blob.read_at_exact(&mut record, 0)?;
+        }
+        let first = bytes(&record, &[2]).and_then(|steps| Fields(steps).number());
+        let step = first.and_then(|step| time_of.query_row([step as i64], |r| r.get::<_, Option<Vec<u8>>>(0)).ok().flatten());
+        at = step.and_then(|step| time(&step, 1)).or(at);
+        let used = told(&record).and_then(|told| used(told, model(&record).or_else(|| batch.agent.model.clone()), at?));
+        if let Some(used) = used {
+            used.join(&mut batch.used);
+            next = index + 1;
+        }
+    }
+    Ok(next)
+}
+
+/// The part of a request's record that has its tokens, also when the end of the record is missing.
+fn told(record: &[u8]) -> Option<&[u8]> {
+    let mut fields = Fields(record);
+    loop {
+        let left = fields.0;
+        if fields.number()? == 1 << 3 | 2 {
+            let length = fields.number()? as usize;
+            return bytes(&fields.0[..length.min(fields.0.len())], &[4]);
+        }
+        fields.0 = left;
+        fields.next()?;
+    }
+}
+
+/// Shown on thousands of records: 2 is what was read anew, 5 what came from the cache (each request finds there all that the
+/// ones before it had), 3 the whole output, 7 the answer's own id.
+fn used(told: &[u8], model: Option<String>, at: i64) -> Option<Used> {
+    let number = |wanted| {
+        Fields(told).find_map(
+            |(field, value)| if let (true, Field::Number(n)) = (field == wanted, value) { Some(n as i64) } else { None },
+        )
+    };
+    let id = bytes(told, &[7]).map(words).filter(|id| !id.is_empty())?;
+    let (fresh, cached, output) = (number(2).unwrap_or(0), number(5).unwrap_or(0), number(3).unwrap_or(0));
+    Some(Used { id: format!("agy_{id}"), model, at, fresh, cached, written: 0, output })
 }
 
 struct Step {

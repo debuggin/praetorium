@@ -1,7 +1,7 @@
 //! Codex: a "rollout" file of JSON lines for each thread, subagents included.
 
 use super::{asked, conversations, doing, field, has, lines, may_launch, text_of, tool_of};
-use crate::index::{Agent, Answer, Batch, Call, Doing, Stand, Turn};
+use crate::index::{Agent, Allowance, Answer, Batch, Call, Doing, Stand, Turn, Used};
 use crate::when;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -57,6 +57,23 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
             if let Some(model) = field(line, "\"model\":\"") {
                 batch.agent.model = Some(model.to_string());
             }
+        } else if is("\"type\":\"token_usage_record\"") {
+            if let Ok(value) = serde_json::from_slice::<Value>(line)
+                && let Some(id) = value["payload"]["response_id"].as_str()
+            {
+                let payload = &value["payload"];
+                let model = payload["model"].as_str().map(str::to_string).or_else(|| batch.agent.model.clone());
+                used(id.to_string(), model, at, &payload["usage"]).join(&mut batch.used);
+            }
+        } else if is("\"type\":\"token_count\"") {
+            if let Ok(value) = serde_json::from_slice::<Value>(line) {
+                let told = &value["payload"]["info"];
+                if let Some(until_then) = told["total_token_usage"]["total_tokens"].as_i64() {
+                    let id = format!("{}#{until_then}", batch.agent.id);
+                    used(id, batch.agent.model.clone(), at, &told["last_token_usage"]).join(&mut batch.used);
+                }
+                allowances(&value["payload"]["rate_limits"], at.unwrap_or_default(), &mut batch.allowances);
+            }
         } else if is("\"type\":\"task_started\"") || is("\"type\":\"turn_started\"") {
             batch.agent.turn = Some(Turn::Open);
             (known, steps) = Default::default();
@@ -97,6 +114,26 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
     })?;
     known.extend(steps.iter().filter_map(|(id, line)| step(id, line)));
     Ok((batch, Stand { at: end, line: count, doing: known }))
+}
+
+/// What Codex counts as input has what came from the cache in it, and its output what the model thought.
+fn used(id: String, model: Option<String>, at: Option<i64>, told: &Value) -> Used {
+    let number = |name: &str| told[name].as_i64().unwrap_or(0);
+    let (cached, written) = (number("cached_input_tokens"), number("cache_write_input_tokens"));
+    let fresh = (number("input_tokens") - cached - written).max(0);
+    Used { id, model, at: at.unwrap_or_default(), fresh, cached, written, output: number("output_tokens") }
+}
+
+/// The limits that came with an answer. The last that a reading finds stand for all before them.
+fn allowances(told: &Value, at: i64, all: &mut Vec<Allowance>) {
+    for part in ["primary", "secondary"] {
+        let limit = &told[part];
+        let (Some(percent), Some(minutes)) = (limit["used_percent"].as_f64(), limit["window_minutes"].as_i64()) else { continue };
+        let name = told["limit_name"].as_str().or(told["limit_id"].as_str()).unwrap_or("codex").to_string();
+        all.retain(|one| (&one.name, one.minutes) != (&name, minutes));
+        let until = limit["resets_at"].as_i64().map(|seconds| seconds * 1000);
+        all.push(Allowance { name, minutes, until, percent, plan: told["plan_type"].as_str().map(str::to_string), at });
+    }
 }
 
 fn step(id: &str, line: &[u8]) -> Option<Doing> {

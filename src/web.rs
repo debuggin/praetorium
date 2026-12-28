@@ -55,6 +55,9 @@ pub fn site(site: Site) -> Router {
         .route("/api/strip", get(strip))
         .route("/api/flow", get(flow))
         .route("/api/counts", get(counts))
+        .route("/api/load", get(load))
+        .route("/api/used", get(used))
+        .route("/api/allowances", get(allowances))
         .route("/api/search/{what}", get(search))
         .fallback(page)
         .layer(middleware::from_fn_with_state(site.clone(), only_from_here))
@@ -334,6 +337,18 @@ async fn flow(State(site): State<Site>, Query(asked): Query<Since>) -> Answer {
 
 async fn counts(State(site): State<Site>) -> Answer {
     aside(site, |office| Ok(ask::counts(&office.index)?)).await
+}
+
+async fn load(State(site): State<Site>) -> Answer {
+    Ok(Json(json!(*site.office.load.read().unwrap())))
+}
+
+async fn used(State(site): State<Site>, Query(asked): Query<crate::used::Asked>) -> Answer {
+    aside(site, move |office| Ok(crate::used::used(&office.index, &asked)?)).await
+}
+
+async fn allowances(State(site): State<Site>) -> Answer {
+    aside(site, |office| Ok(crate::used::allowances(&office.index, &office.homes.read().unwrap())?)).await
 }
 
 #[derive(Deserialize)]
