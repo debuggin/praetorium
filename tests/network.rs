@@ -74,7 +74,6 @@ fn another_device_needs_the_key_for_everything() {
     let everything = [
         "/",
         "/index.html",
-        "/icon.svg",
         "/licences.txt",
         "/api/hello",
         "/api/state",

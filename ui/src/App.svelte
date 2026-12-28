@@ -57,9 +57,6 @@
     if (boards.bare) widget = { name: now.name, hash: to(route.view) }
   })
   let searching = $state(false)
-  $effect(() => {
-    document.title = `${now.name}, Praetorium`
-  })
   data.follow()
   followWindows()
 

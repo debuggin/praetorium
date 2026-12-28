@@ -14,8 +14,9 @@
 
 {#if name === 'praetorium'}
   <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
-    <path d="M14.800 5.200A6.800 6.800 0 1 0 16.800 10" stroke="var(--ink)" stroke-width="1.700" stroke-linecap="round" />
-    <circle cx="15.200" cy="5.600" r="4" fill="var(--ember)" opacity=".24" /><circle cx="15.200" cy="5.600" r="2.200" fill="var(--ember)" />
+    <!-- A banner on its pole. -->
+    <path d="M3.400 4H16.600M5.400 4V16.400L10 13.600L14.600 16.400V4" stroke="var(--ink)" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="10" cy="8.800" r="4" fill="var(--ember)" opacity=".24" /><circle cx="10" cy="8.800" r="2.200" fill="var(--ember)" />
   </svg>
 {:else}
   <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

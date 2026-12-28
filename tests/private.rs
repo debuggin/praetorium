@@ -135,7 +135,6 @@ fn every_answer() {
     let agent = format!("/api/agent?id={MAIN}");
     let routes = [
         "/",
-        "/icon.svg",
         "/index.html",
         "/licences.txt",
         "/api/hello",

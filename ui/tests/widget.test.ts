@@ -160,3 +160,16 @@ test('a card in a widget shows what happens now', async () => {
     await context.close()
   }
 })
+
+test('the tab is called Praetorium everywhere and has its icon', async (t) => {
+  const page = await site.browser.newPage()
+  t.after(() => page.close())
+  for (const place of ['#/start', '#/usage', '#/board', '#/card/agents']) {
+    await page.goto(site.url + place)
+    await page.locator('#app > *').first().waitFor()
+    assert.equal(await page.title(), 'Praetorium', place)
+  }
+  const icon = await page.request.get(new URL((await page.locator('link[rel=icon]').getAttribute('href'))!, site.url).href)
+  assert.match(icon.headers()['content-type'], /svg/)
+  assert.match(await icon.text(), /^<svg/)
+})
