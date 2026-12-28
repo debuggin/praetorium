@@ -234,7 +234,12 @@ impl Office {
                 std::thread::spawn(move || {
                     let told = limits::ask(&home, &office.user, &office.data.join(limits::FOLDER));
                     if let Some(name) = &told.name {
-                        let _ = office.index.write(|c| index::put_name(c, home.app, &home.account, name));
+                        // It is that of all homes that stand for this account.
+                        let homes = office.homes.read().unwrap().clone();
+                        let of = limits::accounts(&homes).into_iter().find(|one| one.iter().any(|own| own.path == home.path));
+                        for own in of.unwrap_or_default() {
+                            let _ = office.index.write(|c| index::put_name(c, own.app, &own.account, name));
+                        }
                     }
                     let told = told.limits.and_then(|all| {
                         let put = office.index.write(|c| index::put_allowances(c, home.app, &home.account, &all));

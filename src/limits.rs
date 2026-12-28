@@ -19,6 +19,9 @@ const LONGEST: Duration = Duration::from_secs(60);
 /// The first versions that answer. An older one would take the words for a prompt, and spend tokens on it.
 const CLAUDE_SINCE: [u32; 3] = [2, 1, 273];
 const AGY_SINCE: [u32; 3] = [1, 5, 22];
+/// The version that was seen to say as whom one is signed in. One that does not know the word might open a sign-in instead,
+/// so none before it is asked.
+const AGY_NAMES_SINCE: [u32; 3] = [1, 6, 4];
 
 /// When accounts were asked last, and what came of it when that was no answer.
 #[derive(Default)]
@@ -34,7 +37,7 @@ pub fn answers(home: &Home, user: &Path) -> bool {
 }
 
 /// The homes that stand for one account. Antigravity's app and its command line have a home each and are two ways into one
-/// Google account: on a desktop they share one sign-in. Neither says as whom, so that is not checked.
+/// Google account: on a desktop they share one sign-in. The app does not say as whom, so that is not checked.
 pub fn accounts(homes: &[Home]) -> Vec<Vec<&Home>> {
     let named = |home: &Home, name: &str| home.app == App::Antigravity && home.path.file_name().is_some_and(|own| own == name);
     let mut all: Vec<Vec<&Home>> = Vec::new();
@@ -108,9 +111,19 @@ fn heard(home: &Home, user: &Path, folder: &Path, name: &mut Option<String>) -> 
         App::Antigravity => {
             let mut agy = Program::find("agy", "Antigravity")?;
             agy.since(folder, AGY_SINCE)?;
+            if agy.since(folder, AGY_NAMES_SINCE).is_ok() {
+                let status = agy.lines(folder, &["login", "--status"].map(String::from), &[], |_| true);
+                *name = status.ok().and_then(|lines| signed_in(lines.last()?));
+            }
             of_antigravity(&agy.run(folder, &["usage".into(), "--json".into()], &[], |line| !line["status"].is_null())?)
         }
     }
+}
+
+/// `Signed in as mate@harbour.example (Google OAuth).`; whatever else is said names nobody.
+fn signed_in(line: &str) -> Option<String> {
+    let (name, way) = line.trim().strip_prefix("Signed in as ")?.split_once(" (")?;
+    (way.ends_with(").") && !name.is_empty() && !name.contains(' ')).then(|| name.to_string())
 }
 
 fn name_in(told: &Value, field: &str) -> Option<String> {
@@ -454,6 +467,12 @@ mod tests {
     #[test]
     fn nothing_but_the_name_is_taken() {
         assert_eq!(name_in(&json!({"email": " mate@harbour.example ", "orgId": "7"}), "email").unwrap(), "mate@harbour.example");
+        assert_eq!(signed_in("Signed in as mate@harbour.example (Google OAuth).").unwrap(), "mate@harbour.example");
+        for other in
+            ["Not signed in.", "Signed in as", "Signed in as a mate of the harbour (Google OAuth).", "", "mate@harbour.example"]
+        {
+            assert_eq!(signed_in(other), None, "{other}");
+        }
         assert_eq!((name_in(&json!({"loggedIn": false}), "email"), name_in(&Value::Null, "email")), (None, None));
     }
 
