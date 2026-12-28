@@ -6,7 +6,7 @@
   import Glyph from './Glyph.svelte'
   import Icon from './Icon.svelte'
   type Row = { thing: string; name: string; state: string }
-  let { id, title, state, groups, go, height = $bindable(0) }: { id: string; title: string; state: string; groups: { name: string; all: Row[] }[]; /** Goes on to one of them in the graph. */ go: (thing: string) => void; height?: number } = $props()
+  let { id, title, state, groups, go, empty = 'Nothing is linked to it.', height = $bindable(0) }: { id: string; title: string; state: string; groups: { name: string; all: Row[] }[]; /** Goes on to one of them in the graph. */ go: (thing: string) => void; empty?: string; height?: number } = $props()
 </script>
 
 <section class="card near" aria-label="The chosen one" bind:offsetHeight={height}>
@@ -22,7 +22,7 @@
         {#each all as row (row.thing)}<button class="row to" onclick={() => go(row.thing)}><Glyph state={row.state} /><span class="lines">{row.name}</span></button>{/each}
       {/if}
     {/each}
-    {#if groups.every(({ all }) => !all.length)}<p class="small quiet">Nothing is linked to it.</p>{/if}
+    {#if groups.every(({ all }) => !all.length)}<p class="small quiet">{empty}</p>{/if}
   </div>
 </section>
 

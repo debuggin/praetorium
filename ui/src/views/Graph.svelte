@@ -167,7 +167,7 @@
   const graphs: Record<string, { name: string; asks: string; key: Drawn[] }> = $derived({
     order: {
       name: 'What waits for what', asks: 'What has to be finished before what',
-      key: [[phone.current ? 'from above, what comes first, to what waits for it' : 'from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], ['from an epic to a sub-epic or the start of a chain', 'steel', 'dotted'], ['hangs on the chosen one', 'ember', 'line']],
+      key: [[phone.current ? 'from above, what comes first, to what waits for it' : 'from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], ['from its epic', 'steel', 'dotted'], ['hangs on the chosen one', 'ember', 'line']],
     },
     place: {
       name: 'What belongs to what', asks: 'Which epic holds which work',
@@ -225,7 +225,7 @@
           near={start} under={picked && phone.current ? covered : 0}
           onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
       {/key}
-      {#if phone.current && picked}<Near id={picked} title={row(picked).name} state={row(picked).state} go={(thing) => route.open(thing, null, false)} groups={joined} bind:height={covered} />{/if}
+      {#if phone.current && picked}<Near id={picked} title={row(picked).name} state={row(picked).state} go={(thing) => route.open(thing, null, false)} groups={joined} empty={by === 'order' ? 'It waits for nothing and nothing waits for it.' : undefined} bind:height={covered} />{/if}
     {:else}
       <Nothing kind={away ? 'failed' : has ? 'empty' : 'loading'} says={away ?? (has ? (every.length ? 'All that is here is hidden. A click on a state above shows it.' : 'There is nothing to draw here yet.') : `Asking ${kind === 'memory' ? 'tabula' : 'pensum'}`)} />
     {/if}
