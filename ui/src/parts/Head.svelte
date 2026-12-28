@@ -1,8 +1,16 @@
 <script lang="ts">
   // The top of every thing in the panel: its state and id, its name, and where else it can be seen.
   import type { Snippet } from 'svelte'
+  import { here } from '../lib/picks.svelte.ts'
   import Chip from './Chip.svelte'
-  let { state, id, title, facts, ways }: { state?: string; id: string; title: string; facts?: Snippet; ways?: { name: string; href: string }[] } = $props()
+  let { state, id, title, line, facts, ways }: { /** How it is named to an agent. */ line?: () => string; state?: string; id: string; title: string; facts?: Snippet; ways?: { name: string; href: string }[] } = $props()
+  $effect(() => {
+    const own = line ?? null
+    here.line = own
+    return () => {
+      if (here.line === own) here.line = null
+    }
+  })
 </script>
 
 <header>
@@ -21,7 +29,7 @@
   .bar:first-child {
     flex-wrap: nowrap;
     min-height: 26px;
-    padding-right: 76px;
+    padding-right: 112px;
   }
   h1 {
     max-width: 44ch;

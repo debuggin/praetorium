@@ -1,8 +1,11 @@
 <script lang="ts">
   import { data, get, type Memory } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
+  import { write } from '../lib/reference.ts'
   import { into, keep, route } from '../lib/route.svelte.ts'
   import { count, many } from '../lib/words.ts'
+  import Copy from '../parts/Copy.svelte'
+  import Hold from '../parts/Hold.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
 
@@ -39,17 +42,18 @@
   <section class="card bench">
     <header class="bar">
       <span>{data.has.memories ? (found ? `${count(shown.length)} found` : many(shown.length, 'memory', 'memories')) : ''}</span>
+      <Copy all={() => shown.map(write.memory)} n={shown.length} says="memories{query ? ` found for ${JSON.stringify(query)}` : ''}" />
       <input class="field push" placeholder={exact ? 'These very words' : 'What it is about'} aria-label="Search memories" bind:value={q} oninput={() => route.set({ q })} />
     </header>
     <div class="scroll rows" {@attach keep('list')}>
       {#if data.memoriesAway || wrong}<Nothing kind="failed" says={data.memoriesAway ?? wrong} />
       {:else}
         {#each shown.slice(0, most) as memory (memory.id)}
-          <a class="row memory" {...into(`memory:${memory.id}`)} data-move="memory:{memory.id}">
+          <Hold thing="memory:{memory.id}" line={() => write.memory(memory)}><a class="row memory" {...into(`memory:${memory.id}`)}>
             {#if memory.near !== null}<span class="near small quiet" title="How near it is to what was asked, of 1">{memory.near.toFixed(2)}</span>{/if}
             <p>{memory.text.length > 420 ? `${memory.text.slice(0, 420)}…` : memory.text}</p>
             <span class="small quiet"><span class="id">{memory.id}</span> {memory.place}{#if data.links[memory.id]}, {many(data.links[memory.id].length, 'link')}{/if}{#if data.resting.get(memory.id)}, {many(data.resting.get(memory.id)!.length, 'item')} rest on it{/if}</span>
-          </a>
+          </a></Hold>
         {:else}
           <Nothing kind={data.has.memories ? 'empty' : 'loading'} says={!data.has.memories ? 'Asking tabula' : exact ? 'No memory has these words. A search by meaning also finds other words for the same.' : 'No memory was found. Try other words, or search everywhere.'} />
         {/each}

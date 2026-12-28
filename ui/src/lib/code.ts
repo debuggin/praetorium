@@ -53,5 +53,5 @@ export function above(path: string, roots: string[]) {
   const inside = roots.map(plain).filter((root) => `${own.toLowerCase()}/`.startsWith(`${root.toLowerCase()}/`))
   return inside.sort((a, b) => b.length - a.length)[0] ?? own
 }
-/** How a function is named as a thing: its file and its name. */
-export const asThing = (file: string, name: string) => `code:${plain(file)}#${last(name)}`
+/** How a function is named as a thing: its file, its name, and its line where that is known. */
+export const asThing = (file: string, name: string, line: number | null = null) => `code:${plain(file)}#${last(name)}${line ? `:${line}` : ''}`

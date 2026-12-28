@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { reach } from '../lib/chain.ts'
   import { projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
+  import { write } from '../lib/reference.ts'
   import { keep, route } from '../lib/route.svelte.ts'
   import { count, many, priorities } from '../lib/words.ts'
+  import Copy from '../parts/Copy.svelte'
   import Glyph from '../parts/Glyph.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
@@ -20,6 +23,7 @@
     (!route.ask('p') || String(item.priority) === route.ask('p')) &&
     words.every((word) => `${item.id} ${item.title}`.toLowerCase().includes(word))
   const filtering = $derived(words.length > 0 || !!route.ask('kind') || !!route.ask('p'))
+  const fitting = $derived(items.filter(fits))
   const urgent = (a: Item, b: Item) => (a.priority ?? 9) - (b.priority ?? 9) || (a.created ?? 0) - (b.created ?? 0)
   const ended = (item: Item) => item.states.at(-1)?.[0] ?? 0
   const columns = $derived.by(() => {
@@ -53,6 +57,7 @@
     items.filter((item) => !item.place || !data.byId.has(item.place)).sort(urgent).forEach((item) => add(item, 0))
     return found
   })
+  const whole = (item: Item) => [...reach(item.id, (id) => (data.held.get(id) ?? []).map((one) => one.id))].map((id) => data.byId.get(id)!)
   function toggle(id: string) {
     const next = new Set(shut)
     if (!next.delete(id)) next.add(id)
@@ -82,7 +87,8 @@
   <Side name="Tasks" {groups} />
   <section class="card bench">
     <header class="bar">
-      <span>{data.has.tasks ? many(items.length, 'item') : ''}</span>
+      <span>{data.has.tasks ? many(filtering ? fitting.length : items.length, 'item') : ''}</span>
+      <Copy all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that fit the filter' : ' in all'}" />
       {#if data.unread}<span class="small quiet">reading the links of {count(data.unread)} more</span>{/if}
       <select class="field small push" aria-label="Priority" value={route.ask('p')} onchange={(event) => route.set({ p: event.currentTarget.value })}>
         <option value="">Any priority</option>{#each priorities as says, p (p)}<option value={String(p)}>{p}: {says}</option>{/each}
@@ -100,6 +106,7 @@
             {#if below}<button aria-label={shut.has(item.id) ? 'Open' : 'Shut'} aria-expanded={!shut.has(item.id)} onclick={() => toggle(item.id)}></button>{:else}<i></i>{/if}
             <div class="grow"><TaskRow {item} /></div>
             {#if item.kind === 'epic'}
+              <Copy all={() => whole(item).map(write.task)} n={whole(item).length} says="items in {item.id}, with itself" />
               {const [done, all] = $derived(shares.get(item.id) ?? [0, 0])}
               <span class="share" title="{done} of {many(all, 'item')} finished"><b style:transform="scaleX({all ? done / all : 0})"></b></span>
             {:else}<span class="share none"></span>{/if}
@@ -110,7 +117,7 @@
       <div class="board">
         {#each columns as column (column.key)}
           <div class="column">
-            <h2><Glyph state={column.key} />{column.name}<span class="number"><Num of={column.all.length} /></span></h2>
+            <h2><Glyph state={column.key} />{column.name}<Copy all={() => column.all.map(write.task)} n={column.all.length} says="items, {column.name.toLowerCase()}{filtering ? ', that fit the filter' : ''}" /><span class="number"><Num of={column.all.length} /></span></h2>
             <div class="scroll" {@attach keep(column.key)}>
               {#each column.all as item (item.id)}<TaskRow {item} glyph={false} bare />{:else}<p class="quiet small nil">{filtering ? 'Nothing fits' : 'Nothing here'}</p>{/each}
             </div>
@@ -183,6 +190,14 @@
   }
   .branch > button[aria-expanded='false']::before {
     transform: rotate(-45deg);
+  }
+  .branch > :global(.copy) {
+    width: 58px;
+    opacity: 0;
+  }
+  .branch:hover > :global(.copy),
+  .branch > :global(.copy:focus-visible) {
+    opacity: 1;
   }
   .grow {
     flex: 1;

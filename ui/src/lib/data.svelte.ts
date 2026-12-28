@@ -38,7 +38,13 @@ export type Agent = {
   calls: number
   children: number
   ended: number
+  file: string | null
+  doing: Doing[]
 }
+/** A step that has begun and has no result yet. */
+export type Doing = { id: string; tool: string; text: string; note: string | null; at: number }
+/** Who holds a claimed item, the last sign of that agent, and the last call that named the item. */
+export type Claim = { id: string; holder: string | null; state: Agent['state']; seen: number | null; named: number | null; call: number | null }
 export type Call = {
   n: number
   at: number
@@ -53,6 +59,8 @@ export type Call = {
   account: string | null
   project: string | null
   sub: boolean | null
+  line: number | null
+  file: string | null
   args: string
   answer: string | null
 }
@@ -74,8 +82,11 @@ export async function get<T>(path: string, query: Record<string, unknown> = {}, 
     if (e.name === 'AbortError') throw e
     throw new Error('Officina does not run any more. Start it again and reload this page.')
   })
-  const body = await answer.json().catch(() => ({ error: `Officina answered ${answer.status}.` }))
-  if (!answer.ok) throw new Error(body.error)
+  const body = await answer.json().catch((e) => {
+    if (e.name === 'AbortError') throw e
+    return { error: `Officina answered ${answer.status} with something that is no data.` }
+  })
+  if (!answer.ok || body?.error) throw new Error(body.error)
   return body
 }
 
@@ -88,6 +99,7 @@ class Data {
   memories = $state.raw<Memory[]>([])
   links = $state.raw<Record<string, string[]>>({})
   memoriesAway = $state<string | null>(null)
+  claims = $state.raw<Claim[]>([])
   live = $state.raw<Agent[]>([])
   homes = $state.raw<{ app: string; account: string; agents: number }[]>([])
   marks = $state.raw<Mark[]>([])
@@ -103,11 +115,12 @@ class Data {
   after = $derived(gather(this.tasks, (item) => item.needs))
   resting = $derived(gather(this.tasks, (item) => item.memories))
   memoryById = $derived(new Map(this.memories.map((memory) => [memory.id, memory])))
+  claimedBy = $derived(gather(this.tasks.filter((item) => item.state === 'claimed'), (item) => holderOf(item) ?? []))
   liveById = $derived(new Map(this.live.map((agent) => [agent.id, agent])))
 
   /** Names of agents and calls as far as they were seen, for the way at the top and wherever only an id is told. */
   #named = $state.raw(new Map<string, string>())
-  names = $derived(new Map([...this.#named, ...this.live.map((agent) => [agent.id, agent.name ?? agent.role ?? agent.id.slice(0, 8)] as const)]))
+  names = $derived(new Map([...this.#named, ...this.live.map((agent) => [agent.id, titleOf(agent)] as const)]))
   name(id: string, name: string) {
     if (this.#named.get(id) !== name) this.#named = new Map(this.#named).set(id, name)
   }
@@ -138,6 +151,7 @@ class Data {
   async refresh(what: string) {
     const all = what === 'all'
     const quiet = (e: unknown) => console.warn(e)
+    if (what !== 'memories' && what !== 'state') get<Claim[]>('claims').then((claims) => travel(() => (this.claims = claims)), quiet)
     if (all) get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
     get<State>('state').then((state) => (this.state = state), quiet)
     if (all || what === 'tasks') {
@@ -173,13 +187,16 @@ class Data {
   }
 }
 
-function gather<T extends { id: string }>(all: T[], to: (one: T) => string[]) {
+function gather<T extends { id: string }>(all: T[], to: (one: T) => string | string[]) {
   const found = new Map<string, T[]>()
-  for (const one of all) for (const id of to(one)) found.set(id, [...(found.get(id) ?? []), one])
+  for (const one of all) for (const id of [to(one)].flat()) found.get(id)?.push(one) ?? found.set(id, [one])
   return found
 }
 
 export const data = new Data()
+
+/** What an agent is called: by its name, or by the beginning of what it was asked. */
+export const titleOf = (agent: Pick<Agent, 'id' | 'name' | 'role' | 'prompt'>) => agent.name ?? agent.role ?? ((agent.prompt ?? '').replace(/\s+/g, ' ').slice(0, 80) || agent.id.slice(0, 8))
 
 export const finished = (item: { state: string }) => item.state === 'completed' || item.state === 'closed'
 /** An item as the board and the graphs show it: what waits is open, but cannot start; what was finished today is still warm. */

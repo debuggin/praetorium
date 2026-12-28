@@ -1,9 +1,10 @@
 <script lang="ts">
   import { data, type Call } from '../lib/data.svelte.ts'
-  import { into, to } from '../lib/route.svelte.ts'
+  import { write } from '../lib/reference.ts'
+  import { to } from '../lib/route.svelte.ts'
   import { thing } from '../lib/things.svelte.ts'
   import { account, lasting, model, whole as time } from '../lib/words.ts'
-  import Glyph from '../parts/Glyph.svelte'
+  import AgentLink from '../parts/AgentLink.svelte'
   import Head from '../parts/Head.svelte'
   import MemoryLink from '../parts/MemoryLink.svelte'
   import Nothing from '../parts/Nothing.svelte'
@@ -35,11 +36,11 @@
 {#if whole.wrong}
   <Nothing kind="failed" says={whole.wrong} />
 {:else if call}
-  <Head state={call.outcome === 'open' ? 'unanswered' : call.outcome} id="call {id}" title="{call.tool} {call.name}" ways={[{ name: 'Its objects', href: to('objects', { from: `call:${id}` }) }]}>
+  <Head line={() => write.call(call)} state={call.outcome === 'open' ? 'unanswered' : call.outcome} id="call {id}" title="{call.tool} {call.name}" ways={[{ name: 'Its objects', href: to('objects', { from: `call:${id}` }) }]}>
     {#snippet facts()}{time(call.at)}{call.took !== null ? `, answered after ${lasting(call.took)}` : ''}{/snippet}
   </Head>
   <h2>Asked by</h2>
-  <div class="rows"><a class="row who" {...into(`agent:${call.agent}`)}><Glyph state={data.liveById.get(call.agent)?.state ?? 'ended'} /><span class="cut">{call.by ?? call.agent}</span><span class="small quiet push">{model(call.model)}, {account(call.app, call.account)}</span></a></div>
+  <div class="rows"><AgentLink id={call.agent} note="{model(call.model)}, {account(call.app, call.account)}" /></div>
   {#if named.tasks.length}<h2>Tasks it names</h2><div class="rows">{#each named.tasks as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
   {#if named.memories.length}<h2>Memories it names</h2><div class="rows">{#each named.memories as id (id)}<MemoryLink {id} />{/each}</div>{/if}
   <h2>What was asked</h2>

@@ -1,34 +1,52 @@
 <script lang="ts">
-  import type { Agent } from '../lib/data.svelte.ts'
+  // An agent on one row: who it is and what it has claimed, the step it is in and since when, and how long it is silent.
+  // These are facts with their times: whether a silence is long, one sees by the step.
+  import { data, titleOf, type Agent } from '../lib/data.svelte.ts'
+  import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
-  import { account, lasting, many, model, when } from '../lib/words.ts'
+  import { account, lasting, line, many, model, step, when } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
+  import Hold from './Hold.svelte'
   import Mark from './Mark.svelte'
   let { agent, depth = 0, now }: { agent: Agent; depth?: number; now: number } = $props()
-  const line = (text: string | null) => (text ?? '').replace(/\s+/g, ' ')
+  const has = $derived(data.claimedBy.get(agent.id) ?? [])
+  const live = $derived(agent.state !== 'ended')
+  const doing = $derived(agent.doing.at(-1))
+  const about = $derived(line(agent.latest ?? agent.prompt) || 'No prompt was recorded')
 </script>
 
-<a class="row agent" {...into(`agent:${agent.id}`)} data-move="agent:{agent.id}" style:--d={depth} title={agent.why}>
-  <Glyph state={agent.state} />
-  <span class="two">
-    <span class="cut name">{agent.name ?? agent.role ?? (line(agent.prompt).slice(0, 80) || agent.id.slice(0, 8))}</span>
-    <span class="cut small quiet">{line(agent.latest ?? agent.prompt) || 'No prompt was recorded'}</span>
-  </span>
-  <span class="two">
-    <span class="cut">{model(agent.model)}</span>
-    <span class="small quiet home"><Mark name={agent.app} size={13} /><span class="cut">{account(agent.app, agent.account)}</span></span>
-  </span>
-  <span class="two last">
-    <span class="cut">{agent.state === 'ended' ? when(agent.updated, now) : agent.started ? lasting(now - agent.started) : ''}</span>
-    <span class="cut small quiet">{many(agent.calls, 'call')}{agent.children ? `, started ${agent.children}` : ''}</span>
-  </span>
-</a>
+<Hold thing="agent:{agent.id}" line={() => write.agent(agent)}>
+  <a class="row agent" {...into(`agent:${agent.id}`)} style:--d={depth}>
+    <Glyph state={agent.state} />
+    <span class="two">
+      <span class="cut name">{titleOf(agent)}</span>
+      {#if has.length}
+        <span class="cut small" title={has.map((item) => `${item.id} ${item.title}`).join('\n')}><span class="id">{has[0].id}</span> {has[0].title}{has.length > 1 ? `, and ${has.length - 1} more` : ''}</span>
+      {:else}<span class="cut small quiet">{agent.state === 'running' && data.has.tasks && !data.tasksAway ? 'Nothing claimed. ' : ''}{about}</span>{/if}
+    </span>
+    <span class="two doing">
+      {#if doing}
+        <span class="cut" title={doing.text}><b>{doing.tool}</b> <span class="code">{step(doing)}</span></span>
+        <span class="cut small quiet">for {lasting(now - doing.at)}{agent.doing.length > 1 ? `, with ${agent.doing.length - 1} more at once` : ''}{doing.note ? `: ${doing.note}` : ''}</span>
+      {:else}
+        <span class="cut small quiet">{agent.state === 'running' ? 'Between two steps: the model is thinking, or it waits for a message' : agent.why}</span>
+      {/if}
+    </span>
+    <span class="two home">
+      <span class="cut">{model(agent.model)}</span>
+      <span class="small quiet app"><Mark name={agent.app} size={13} /><span class="cut">{account(agent.app, agent.account)}</span></span>
+    </span>
+    <span class="two last">
+      <span class="cut" title="Its last sign: {when(agent.updated, now)}">{!live ? when(agent.updated, now) : agent.updated ? `${agent.state === 'idle' ? 'idle' : 'silent'} ${lasting(now - agent.updated)}` : 'no sign yet'}</span>
+      <span class="cut small quiet">{live && agent.started ? `began ${lasting(now - agent.started)} ago` : `${many(agent.calls, 'call')}${agent.children ? `, started ${agent.children}` : ''}`}</span>
+    </span>
+  </a>
+</Hold>
 
 <style>
   .agent {
-    position: relative;
     display: grid;
-    grid-template-columns: 12px minmax(0, 1fr) 190px 142px;
+    grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 190px) 146px;
     align-items: center;
     gap: 14px;
     height: 50px;
@@ -41,12 +59,18 @@
   .two {
     display: grid;
     min-width: 0;
-    line-height: 1.35;
+    line-height: 1.4;
   }
   .name {
     font-weight: 500;
   }
-  .home {
+  b {
+    font-weight: 500;
+  }
+  .doing .code {
+    color: var(--ink-2);
+  }
+  .app {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -54,5 +78,22 @@
   }
   .last {
     text-align: right;
+  }
+  /* Beside a panel or in a narrow window the row keeps who, what and how long. */
+  @container list (max-width: 860px) {
+    .agent {
+      grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1fr) 128px;
+    }
+    .home {
+      display: none;
+    }
+  }
+  @container list (max-width: 560px) {
+    .agent {
+      grid-template-columns: 12px minmax(0, 1fr) 112px;
+    }
+    .doing {
+      display: none;
+    }
   }
 </style>

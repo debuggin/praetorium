@@ -205,6 +205,65 @@ select.field option {
 .row:hover {
   background: var(--raised);
 }
+/* What holds a row carries its copy glyph, which covers the end of the row while the pointer or the keyboard is there. */
+.hold {
+  position: relative;
+}
+.hold.picked > .row {
+  background: color-mix(in srgb, var(--ember) 13%, var(--card));
+}
+.copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+.copy:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+.copy.done {
+  color: var(--ember);
+}
+.hold > .copy {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  background: var(--raised);
+  translate: 0 -50%;
+}
+.hold > .copy:hover {
+  background: var(--line);
+}
+/* Beside the name of a list it is quiet until one looks there. */
+:is(header, h2, .bar) > .copy:not(:hover, :focus-visible, .done) {
+  opacity: 0;
+}
+:is(.card:hover > header, h2:hover, .copies:hover, .bar:hover, .column:hover > h2) > .copy {
+  opacity: 1 !important;
+}
+@media (any-pointer: coarse) {
+  .copy {
+    opacity: 1 !important;
+  }
+  .hold > .row {
+    padding-right: 40px !important;
+  }
+}
+.copies {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
 .row[aria-current] {
   background: var(--raised);
   box-shadow: inset 2px 0 var(--ember);
@@ -219,6 +278,10 @@ select.field option {
   gap: 12px;
   height: 100%;
   min-height: 0;
+}
+.rows,
+.list {
+  container: list / inline-size;
 }
 .bench {
   display: flex;

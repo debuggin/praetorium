@@ -1,9 +1,11 @@
 <script lang="ts">
   import { data, get, type Agent } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
+  import { write } from '../lib/reference.ts'
   import { keep, route } from '../lib/route.svelte.ts'
   import { app, apps, count } from '../lib/words.ts'
   import AgentRow from '../parts/AgentRow.svelte'
+  import Copy from '../parts/Copy.svelte'
   import Chip from '../parts/Chip.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group, type Part } from '../parts/Side.svelte'
@@ -30,6 +32,17 @@
     ended = [...ended, ...found.ended.filter((agent) => !known.has(agent.id))]
   }
 
+  /** All that have ended and fit, however many. */
+  async function everyone() {
+    const all: Agent[] = []
+    while (all.length < total) {
+      const { ended } = await get<{ ended: Agent[] }>('agents', { ...filter, offset: all.length, limit: 2000 })
+      if (!ended.length) break
+      all.push(...ended)
+    }
+    return all
+  }
+
   const words = $derived(filter.q.toLowerCase().split(/\s+/).filter(Boolean))
   const fits = (agent: Agent) =>
     (!filter.app || agent.app === filter.app) &&
@@ -41,8 +54,9 @@
     const ids = new Set(shown.map((agent) => agent.id))
     const below = Map.groupBy(shown, (agent) => (agent.parent && ids.has(agent.parent) ? agent.parent : ''))
     const rows: { agent: Agent; depth: number }[] = []
+    // Among those that one agent started, the longest silence comes first.
     const add = (id: string, depth: number) => {
-      for (const agent of below.get(id) ?? []) rows.push({ agent, depth }), add(agent.id, depth + 1)
+      for (const agent of (below.get(id) ?? []).toSorted((a, b) => (a.updated ?? 0) - (b.updated ?? 0))) rows.push({ agent, depth }), add(agent.id, depth + 1)
     }
     add('', 0)
     return rows
@@ -71,6 +85,7 @@
   <section class="card bench">
     <header class="bar">
       {#each ['running', 'idle', 'unknown'] as state (state)}{#if state !== 'unknown' || states[state]}<Chip {state} /><span class="n">{count(states[state] ?? 0)}</span>{/if}{/each}
+      <Copy all={async () => [...tree.map(({ agent }) => agent), ...(await everyone())].map(write.agent)} n={tree.length + total} says="agents{filtered ? ' that fit the filter' : ''}" />
       <input class="field push" placeholder="Name, prompt, model or id" aria-label="Filter agents" bind:value={q} oninput={() => route.set({ q })} />
     </header>
     <div class="scroll rows" {@attach keep('list')}>

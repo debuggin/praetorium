@@ -1,7 +1,10 @@
 <script lang="ts">
   import { data } from './lib/data.svelte.ts'
   import { follow, route, to } from './lib/route.svelte.ts'
+  import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
+  import { groupOf } from './lib/named.svelte.ts'
   import { count } from './lib/words.ts'
+  import Copy from './parts/Copy.svelte'
   import Glyph from './parts/Glyph.svelte'
   import Icon from './parts/Icon.svelte'
   import Loom from './parts/Loom.svelte'
@@ -50,6 +53,8 @@
   const reading = $derived(data.state?.reading)
   const whole = $derived(route.ask('whole') === 'yes' && route.way.length > 0)
 
+  const lines = () => picks.all.map((pick) => pick.line())
+
   /** The next or the one before in the list that the chosen thing stands in. */
   function step(by: number) {
     const rows = [...document.querySelectorAll<HTMLAnchorElement>('.view .bench a.row[data-in]')]
@@ -66,7 +71,12 @@
       searching = true
     } else if (event.key === 'Escape' && !searching) {
       if (typing) (event.target as HTMLElement).blur()
+      else if (picks.all.length) picks.clear()
       else route.back(route.way.length - 1)
+    } else if (!typing && plain && event.key === 'c') {
+      const own = heldBy(document.activeElement)?.line ?? here.line
+      if (picks.all.length) copy(together(lines()))
+      else if (own) copy(own())
     } else if (!typing && plain && views[Number(event.key) - 1]) route.go(to(views[Number(event.key) - 1].key))
     else if (!typing && plain && (event.key === 'j' || event.key === 'k')) step(event.key === 'j' ? 1 : -1)
   }
@@ -98,7 +108,13 @@
     </header>
     <div class="line">
       <Path view={now.name} />
-      {#if data.gone}
+      {#if copied.text || copied.wrong}
+        <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'claimed'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
+      {:else if picks.all.length}
+        <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} />
+          <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open together</button>
+          <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
+      {:else if data.gone}
         <p class="note"><Glyph state="failed" />Officina has stopped. What you see is as it was.</p>
       {:else if reading && reading.total > 50}
         <p class="note"><Glyph state="running" />Reading what agents wrote, {count(reading.done)} of {count(reading.total)}</p>
@@ -243,6 +259,7 @@
     min-height: 0;
   }
   .place {
+    container: place / inline-size;
     flex: 1 1 0;
     min-width: 0;
     min-height: 0;

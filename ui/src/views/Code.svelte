@@ -1,7 +1,10 @@
 <script lang="ts">
   import { above, asThing, plain, type Found } from '../lib/code.ts'
   import { data, get } from '../lib/data.svelte.ts'
+  import { write } from '../lib/reference.ts'
   import { into, keep, route } from '../lib/route.svelte.ts'
+  import Copy from '../parts/Copy.svelte'
+  import Hold from '../parts/Hold.svelte'
   import Lines from '../parts/Lines.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
@@ -30,6 +33,10 @@
   /** When one file alone was searched, what is told as the folder is the file itself. */
   const file = (path: string) => (plain(found!.base).endsWith(`/${path}`) ? plain(found!.base) : `${plain(found!.base)}/${path}`)
 
+  const root = $derived(found ? above(found.base, data.roots) : '')
+  const named = (path: string, line: number, name: string | null) => write.code(root.split('/').at(-1)!, file(path).slice(root.length + 1), line, name ?? path.split('/').at(-1)!)
+  const every = $derived((found?.files ?? []).flatMap(({ path, parts }) => parts.map((part) => [path, part.lines.find((line) => line.hit)?.number ?? part.from, part.name] as const)))
+
   const groups = $derived.by((): Group[] => {
     const folders = data.roots.map((path) => ({ key: path, name: plain(path).split('/').at(-1)!, title: path, on: plain(asked.path) === plain(path), pick: () => route.set({ path }) }))
     const ways = ['', 'bash', 'c', 'cpp', 'cs', 'go', 'java', 'js', 'lua', 'py', 'rust', 'ts'].map((lang) => ({ key: lang, name: lang ? `Syntax of ${lang}` : 'Text', on: asked.lang === lang, pick: () => route.set({ lang }) }))
@@ -50,14 +57,14 @@
     <div class={['scroll rows', { busy }]} {@attach keep('list')}>
       {#if wrong}<Nothing kind="failed" says={wrong} />
       {:else if found}
-        <p class="quiet small lead">{found.notes.join('. ')}{found.files.length ? `, below ${above(found.base, data.roots)}` : ''}</p>
+        <p class="quiet small lead">{found.notes.join('. ')}{found.files.length ? `, below ${root}` : ''}<Copy all={() => every.map((one) => named(...one))} n={every.length} says="places in code for {asked.pattern}" /></p>
         {#each found.files as { path, parts } (path)}
           <h2 class="code">{path}</h2>
           {#each parts as part, n (n)}
             <div class="part">
               {#if part.name}
-                <a class="row name" {...into(asThing(file(path), part.name))}><b>{part.name}</b><span class="quiet small">lines {part.from} to {part.to}</span>
-                  {#if part.called_by.length || part.calls.length}<span class="quiet small push">called by {part.called_by.length}, calls {part.calls.length}</span>{/if}</a>
+                <Hold thing={asThing(file(path), part.name, part.from)} line={() => named(path, part.from, part.name)}><a class="row name" {...into(asThing(file(path), part.name, part.from))}><b>{part.name}</b><span class="quiet small">lines {part.from} to {part.to}</span>
+                  {#if part.called_by.length || part.calls.length}<span class="quiet small push">called by {part.called_by.length}, calls {part.calls.length}</span>{/if}</a></Hold>
               {/if}
               <div class="lines"><Lines lines={part.lines} pattern={asked.lang ? '' : asked.pattern} ignoreCase={asked.ignore_case} /></div>
             </div>

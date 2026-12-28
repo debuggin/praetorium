@@ -3,6 +3,7 @@
   import { get, stage, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
   import { route, to } from '../lib/route.svelte.ts'
   import { boxOf } from '../lib/move.ts'
+  import { named, wayTo } from '../lib/named.svelte.ts'
   import { app, when } from '../lib/words.ts'
   import Chip from './Chip.svelte'
   import Icon from './Icon.svelte'
@@ -41,12 +42,27 @@
     }, 160)
     return () => (clearTimeout(timer), stop.abort())
   })
+  // What was copied in officina, or a sentence that names things, leads to them.
+  const names = $derived(named(q))
+  async function goTo(all: ReturnType<typeof named>) {
+    const thing = await wayTo(all)
+    if (!thing) return void (missing = true)
+    close()
+    route.open(thing, null, false)
+  }
+  let missing = $state(false)
+  function paste(event: ClipboardEvent) {
+    const all = named(event.clipboardData?.getData('text') ?? '')
+    if (all.length) goTo(all)
+  }
   const shown = $derived(Object.keys(kinds).map((kind) => parts[kind]).filter(Boolean))
   const rows = $derived([
+    ...(names.length ? [{ key: 'named', id: names.length === 1 ? 'id' in names[0] ? names[0].id.slice(0, 13) : names[0].kind : 'together', title: names.length === 1 ? 'Open what this names' : `Open the ${names.length} things this names`, note: '' } as Row] : []),
     ...shown.flatMap((part) => part.rows),
     ...(q.trim().length > 1 ? [{ key: 'code', href: to('code', { pattern: q.trim() }), id: 'code', title: `Search the code for "${q.trim()}"`, note: '' }] : []),
   ])
   function open(row: Row, from: Element | null) {
+    if (row.key === 'named') return void goTo(names)
     const box = from && boxOf(from)
     close()
     if (row.thing) route.open(row.thing, box, false)
@@ -70,8 +86,10 @@
 
 <dialog bind:this={dialog} onclose={close} onclick={(event) => event.target === dialog && close()} aria-label="Search">
   <div class="card box">
-    <label class="ask"><Icon name="search" /><input bind:value={q} onkeydown={key} placeholder="A word, an id, or what it is about" aria-label="Search for" /></label>
+    <label class="ask"><Icon name="search" /><input bind:value={q} onkeydown={key} onpaste={paste} placeholder="A word, an id, a copied reference, or what it is about" aria-label="Search for" /></label>
     <div class="scroll" role="listbox" aria-label="Found">
+      {#if names.length}{@render found(rows[0])}{/if}
+      {#if missing}<p class="quiet small wrong" role="alert">This names something that is not known on this machine.</p>{/if}
       {#each shown as part (part.name)}
         {#if part.rows.length || part.wrong}
           <h2>{part.name}</h2>
@@ -79,7 +97,7 @@
           {#each part.rows as row (row.key)}{@render found(row)}{/each}
         {/if}
       {:else}
-        <p class="tell">Tasks and memories are found by what they mean as well as by their words. Arrow keys choose, Enter opens. Outside this box, the keys 1 to 9 change the view.</p>
+        <p class="tell">Tasks and memories are found by what they mean as well as by their words. A copied reference, one or a whole group, goes straight to what it names. Arrow keys choose, Enter opens. Outside this box the keys 1 to 9 change the view, j and k go through a list, and c copies a reference to what is chosen; Ctrl and Shift with a click choose several.</p>
       {/each}
       {#if rows.at(-1)?.key === 'code'}{@render found(rows.at(-1)!)}{/if}
     </div>

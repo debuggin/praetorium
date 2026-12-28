@@ -2,8 +2,10 @@
   import { data, get, type Call } from '../lib/data.svelte.ts'
   import { cooled } from '../lib/heat.ts'
   import { travel } from '../lib/move.ts'
+  import { write } from '../lib/reference.ts'
   import { keep, route } from '../lib/route.svelte.ts'
   import { app, count, many, when } from '../lib/words.ts'
+  import Copy from '../parts/Copy.svelte'
   import CallRow from '../parts/CallRow.svelte'
   import Icon from '../parts/Icon.svelte'
   import Nothing from '../parts/Nothing.svelte'
@@ -56,6 +58,18 @@
     if (own !== key) return
     calls = [...calls, ...found.calls]
     more = found.more
+  }
+
+  /** All that fit, however many. */
+  async function everyCall() {
+    const all: Call[] = []
+    for (let more = true; more; ) {
+      const last = all.at(-1)
+      const found = await get<Page>('calls', { ...asked, limit: 2000, ...(last && { at: last.at, n: last.n }) })
+      all.push(...found.calls)
+      more = found.more
+    }
+    return all
   }
 
   const say = (outcome: string) => (outcome === 'open' ? 'no answer' : outcome)
@@ -119,6 +133,7 @@
   <section class="card bench">
     <header class="bar">
       <span class="total">{page ? many(page.total, 'call') : ''}</span>
+      <Copy all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
       {#each pickers as [name, any, say] (name)}
         <select class={['field small', { set: asked[name] }]} aria-label={any} value={asked[name]} onchange={(event) => route.set({ [name]: event.currentTarget.value })}>
           <option value="">{any}</option>

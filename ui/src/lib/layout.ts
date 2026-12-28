@@ -62,26 +62,53 @@ function layers(nodes: Node[], pairs: (readonly [number, number])[], x: Float64A
   const inside: number[][] = linked.map(() => [])
   pairs.forEach(([a, b], e) => a >= 0 && b >= 0 && a !== b && inside[of[a]]?.push(e))
   const boxes = linked.map((part, p) => ({ part, edges: inside[p], ...one(nodes, part, inside[p], pairs, x, y, ways) }))
-  // The parts stand in rows about as wide as the largest is, at least as wide as a screen is.
-  const widest = Math.max(1600, ...boxes.map((box) => box.width))
-  let [left, top, row] = [0, 0, 0]
-  for (const box of boxes) {
-    if (left && left + box.width > widest) [left, top, row] = [0, top + row + GAP.part, 0]
-    for (const n of box.part) (x[n] += left), (y[n] += top)
-    for (const e of box.edges) for (let k = 0; ways[e] && k < ways[e]!.length; k += 2) (ways[e]![k] += left), (ways[e]![k + 1] += top)
-    left += box.width + GAP.part * 2
-    row = Math.max(row, box.height)
+  // What has no link stands in a block of its own, by the group it is in.
+  if (single.length) {
+    single.sort((a, b) => (nodes[a].group ?? '').localeCompare(nodes[b].group ?? '') || a - b)
+    const [w, h] = [Math.max(...single.map((n) => nodes[n].w)) + 14, Math.max(...single.map((n) => nodes[n].h)) + 10]
+    const columns = Math.max(1, Math.round(Math.sqrt((single.length * h * SCREEN) / w)))
+    single.forEach((n, k) => ((x[n] = (k % columns) * w), (y[n] = Math.floor(k / columns) * h)))
+    boxes.push({ part: single, edges: [], width: Math.min(columns, single.length) * w, height: Math.ceil(single.length / columns) * h })
   }
-  // What has no link stands below in a grid, by the group it is in.
-  if (!single.length) return
-  single.sort((a, b) => (nodes[a].group ?? '').localeCompare(nodes[b].group ?? '') || a - b)
-  const [w, h] = [Math.max(...single.map((n) => nodes[n].w)) + 14, Math.max(...single.map((n) => nodes[n].h)) + 10]
-  const columns = Math.max(1, Math.floor(Math.max(widest, Math.sqrt(single.length * h * w * 1.8)) / w))
-  const start = boxes.length ? top + row + GAP.part * 2 : 0
-  single.forEach((n, k) => {
-    x[n] = (k % columns) * w
-    y[n] = start + Math.floor(k / columns) * h
+  pack(boxes).forEach(([left, top], b) => {
+    for (const n of boxes[b].part) (x[n] += left), (y[n] += top)
+    for (const e of boxes[b].edges) for (let k = 0; ways[e] && k < ways[e]!.length; k += 2) (ways[e]![k] += left), (ways[e]![k + 1] += top)
   })
+}
+
+/** The shape of the picture a graph is made for: so many times as wide as high. */
+const SCREEN = 1.75
+
+/** Puts boxes together so that all of them, seen at once on a screen, are as large as can be. */
+export function pack(boxes: { width: number; height: number }[]): [number, number][] {
+  const order = boxes.map((_, b) => b).sort((a, b) => boxes[b].height - boxes[a].height || boxes[b].width - boxes[a].width)
+  const gap = GAP.part * 1.6
+  const within = (wide: number) => {
+    const places: [number, number][] = []
+    // The lower edge of what stands already, from left to right; each box goes where it can stand highest.
+    let edge = [{ x: 0, y: 0 }]
+    let [right, bottom] = [0, 0]
+    for (const b of order) {
+      const [w, h] = [boxes[b].width + gap, boxes[b].height + gap]
+      let best = { x: 0, y: Infinity }
+      for (const { x } of edge) {
+        if (x && x + w > wide) continue
+        const y = Math.max(...edge.filter((step, k) => step.x < x + w && (edge[k + 1]?.x ?? Infinity) > x).map((step) => step.y))
+        if (y < best.y) best = { x, y }
+      }
+      places[b] = [best.x, best.y]
+      const end = best.x + w
+      const after = edge.findLast((step) => step.x <= end)!.y
+      edge = [...edge.filter((step) => step.x < best.x), { x: best.x, y: best.y + h }, ...(edge.some((step) => step.x === end) ? [] : [{ x: end, y: after }]), ...edge.filter((step) => step.x >= end)]
+      right = Math.max(right, end)
+      bottom = Math.max(bottom, best.y + h)
+    }
+    return { places, size: Math.max(right, bottom * SCREEN) }
+  }
+  const widest = Math.max(0, ...boxes.map((box) => box.width)) + gap
+  const area = boxes.reduce((sum, box) => sum + (box.width + gap) * (box.height + gap), 0)
+  const tries = [0.8, 1, 1.15, 1.3, 1.5, 1.8, 2.2].map((more) => within(Math.max(widest, Math.sqrt(area * SCREEN) * more)))
+  return tries.sort((a, b) => a.size - b.size)[0].places
 }
 
 function one(

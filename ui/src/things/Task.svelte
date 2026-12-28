@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { data, holderOf, stage, type Item } from '../lib/data.svelte.ts'
+  import { data, holderOf, stage, type Claim, type Item } from '../lib/data.svelte.ts'
   import { into, to } from '../lib/route.svelte.ts'
   import { thing } from '../lib/things.svelte.ts'
-  import { many, priorities } from '../lib/words.ts'
+  import { many, priorities, when } from '../lib/words.ts'
+  import AgentLink from '../parts/AgentLink.svelte'
+  import { write } from '../lib/reference.ts'
+  import { lasting } from '../lib/words.ts'
+  import Copy from '../parts/Copy.svelte'
   import Entries, { type Entry } from '../parts/Entries.svelte'
-  import Glyph from '../parts/Glyph.svelte'
   import Head from '../parts/Head.svelte'
   import MemoryLink from '../parts/MemoryLink.svelte'
   import Nothing from '../parts/Nothing.svelte'
@@ -33,6 +36,8 @@
   const nice = (name: string) => names[name] ?? name[0].toUpperCase() + name.slice(1).replaceAll('_', ' ')
   const project = $derived(known?.project ?? task?.places.at(-1)?.id ?? '')
   const row = (item: Item) => data.byId.get(item.id) ?? { ...item, project, place: null, needs: [], memories: [], created: null, states: [] }
+  const says = (title: string, n: number) => `${n === 1 ? 'item' : 'items'}: ${title === 'Waits for' ? `what ${id} waits for` : title === 'Makes possible' ? `what waits for ${id}` : `what ${id} holds`}`
+  const claim = $derived(data.claims.find((claim: Claim) => claim.id === id))
   const ways = $derived([
     { name: 'In the graph', href: to('graph', { project }, [`task:${id}`]) },
     { name: 'Its objects', href: to('objects', { from: `task:${id}` }) },
@@ -42,7 +47,7 @@
 
 {#snippet items(title: string, all: Item[])}
   {#if all.length}
-    <h2>{title}</h2>
+    <h2 class="copies">{title}<Copy all={() => all.map((item) => write.task(row(item)))} n={all.length} says={says(title, all.length)} /></h2>
     <div class="rows">{#each all as item (item.id)}<TaskRow item={row(item)} />{/each}</div>
   {/if}
 {/snippet}
@@ -51,12 +56,13 @@
   <Nothing kind="failed" says={whole.wrong} />
 {:else}
   <!-- The list knows the title already, so that much stands at once. -->
-  <Head {id} state={known ? stage(known) : task?.item.state} title={known?.title ?? task?.item.title ?? ''} {ways}>
+  <Head line={() => write.task({ id, project, title: known?.title ?? task?.item.title ?? '' })} {id} state={known ? stage(known) : task?.item.state} title={known?.title ?? task?.item.title ?? ''} {ways}>
     {#snippet facts()}{#if known}{known.kind}{#if known.priority !== null}, priority {known.priority}: {priorities[known.priority]?.toLowerCase()}{/if}{/if}{/snippet}
   </Head>
   {#if holder}
     <h2>Has it now</h2>
-    <div class="rows"><a class="row who" {...into(`agent:${holder}`)}><Glyph state={data.liveById.get(holder)?.state ?? 'ended'} /><span class="cut">{data.names.get(holder) ?? holder}</span><span class="small quiet push">since {known!.holder!.split(' since ')[1]?.replace('Z', ' UTC')}</span></a></div>
+    <div class="rows"><AgentLink id={holder} note="since {when(Date.parse(known!.holder!.split(' since ')[1]?.replace(' ', 'T')))}" /></div>
+    {#if claim}<p class="small quiet">{claim.seen ? `That agent gave its last sign ${lasting(Date.now() - claim.seen)} ago. ` : ''}{claim.named ? `A call named this item ${lasting(Date.now() - claim.named)} ago.` : 'No call has named it.'}</p>{/if}
   {/if}
   {#if task}
     {@render items('Waits for', task.needs)}

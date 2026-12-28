@@ -17,6 +17,11 @@ export function when(at: number | null, now = Date.now()) {
   return new Date(at).toDateString() === new Date(now).toDateString() ? timeOf(at) : `${dayOf(at)}, ${timeOf(at)}`
 }
 
+/** A text on one line. */
+export const line = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
+/** A step as it is read at a glance: a command without the folder it goes to first. */
+export const step = (doing: { text: string }) => line(doing.text.replace(/^\s*cd\s+("[^"]*"|'[^']*'|\S+?)\s*(&&|;|\n)\s*/, ''))
+
 export function lasting(ms: number | null) {
   if (ms === null || ms < 0) return ''
   if (ms < 1000) return `${ms} ms`
@@ -29,11 +34,10 @@ export function lasting(ms: number | null) {
 }
 
 export const apps: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' }
+export const priorities = ['Broken or blocked now', 'Its stage needs it', 'Missed every day', 'Better with it', 'Hardly matters']
 export const app = (key: string) => apps[key] ?? key
 /** The account, unless it is the one an app has by itself. */
 export const account = (key: string, name: string | null) => (!name || name === key ? app(key) : `${app(key)}, ${name}`)
 export const model = (name: string | null) => name ?? 'model unknown'
-export const priorities = ['Broken or blocked now', 'Its stage needs it', 'Missed every day', 'Better with it', 'Hardly matters']
-
 /** Which kind of thing an id names. */
 export const isMemory = (id: string) => /^t-[a-z0-9]{4,}$/.test(id)

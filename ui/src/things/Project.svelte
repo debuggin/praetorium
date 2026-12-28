@@ -1,5 +1,6 @@
 <script lang="ts">
   import { data, finished } from '../lib/data.svelte.ts'
+  import { write } from '../lib/reference.ts'
   import { to } from '../lib/route.svelte.ts'
   import { count, many } from '../lib/words.ts'
   import Head from '../parts/Head.svelte'
@@ -17,7 +18,7 @@
   ])
 </script>
 
-<Head id="project" title={id} {ways}>
+<Head line={() => write.project(id)} id="project" title={id} {ways}>
   {#snippet facts()}{count(work.filter((item) => !finished(item)).length)} left of {many(work.length, 'item')}{/snippet}
 </Head>
 <h2>Its epics</h2>

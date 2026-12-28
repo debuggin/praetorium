@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lay, type Edge } from './layout.ts'
+import { lay, type Edge, pack } from './layout.ts'
 
 const box = (id: string) => ({ id, w: 100, h: 30 })
 
@@ -31,4 +31,17 @@ test('a tree of thousands is laid out in time', () => {
     assert.ok(y.every(Number.isFinite))
     assert.ok(performance.now() - start < 5000, kind)
   }
+})
+
+test('parts are put together without covering each other, and in the shape of a screen', () => {
+  const boxes = [{ width: 300, height: 4000 }, ...Array.from({ length: 60 }, (_, n) => ({ width: 200 + (n % 7) * 90, height: 40 + (n % 5) * 60 }))]
+  const places = pack(boxes)
+  boxes.forEach((a, n) =>
+    boxes.forEach((b, m) => {
+      if (n >= m) return
+      const [[ax, ay], [bx, by]] = [places[n], places[m]]
+      assert.ok(ax + a.width <= bx || bx + b.width <= ax || ay + a.height <= by || by + b.height <= ay, `${n} covers ${m}`)
+    }),
+  )
+  assert.ok(Math.max(...places.map(([, y], n) => y + boxes[n].height)) < 4600)
 })

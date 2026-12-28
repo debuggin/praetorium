@@ -463,7 +463,8 @@
     }
     c.clearRect(0, 0, w, h)
     c.drawImage(mapPicture!, 0, 0)
-    // The frame stays within the picture when more than the whole graph is seen.
+    // Where all is seen there is nothing to frame.
+    if (eye.x <= 0 && eye.y <= 0 && eye.x + size.w / eye.k >= laid.width && eye.y + size.h / eye.k >= laid.height) return
     const inside = (value: number, most: number) => Math.max(1, Math.min(most - 1, value))
     const [fx, fy] = [inside(ox + eye.x * s, w), inside(oy + eye.y * s, h)]
     const [tx, ty] = [inside(ox + (eye.x + size.w / eye.k) * s, w), inside(oy + (eye.y + size.h / eye.k) * s, h)]

@@ -2,9 +2,10 @@
 // `#/agents?app=codex&way=agent:1~call:7~task:p-abcde`, so that every place can be opened again. The last thing of the
 // way is the one in the panel. The browser's own history leads back and forward, whatever button is used for it.
 import { tick } from 'svelte'
+import { picks } from './picks.svelte.ts'
 import { become, boxOf, giveBack, travel, type Box } from './move.ts'
 
-export type Kind = 'task' | 'memory' | 'agent' | 'call' | 'code' | 'project'
+export type Kind = 'task' | 'memory' | 'agent' | 'call' | 'code' | 'project' | 'group'
 type Entry = { key: string; depth: number }
 
 function read() {
@@ -135,10 +136,14 @@ export const into = (thing: string) => ({
 
 /** Takes the clicks on all links of the pages. */
 export function follow(event: MouseEvent) {
-  if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  if (event.defaultPrevented || event.button || event.altKey) return
   const link = (event.target as Element).closest<HTMLElement>('a[href^="#/"]')
   if (!link) return
+  // With Ctrl or Shift a row is chosen beside others; the middle button opens a tab.
+  const choose = event.ctrlKey || event.metaKey || event.shiftKey
+  if (choose && !link.closest('.hold')) return
   event.preventDefault()
+  if (choose) return picks.take(link, event.shiftKey)
   const thing = link.dataset.in
   if (thing) route.open(thing, boxOf(link), !!link.closest('.panel'))
   else route.go(link.getAttribute('href')!)

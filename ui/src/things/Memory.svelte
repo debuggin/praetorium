@@ -1,9 +1,11 @@
 <script lang="ts">
   import { data, type Call, type Memory } from '../lib/data.svelte.ts'
+  import { write } from '../lib/reference.ts'
   import { to } from '../lib/route.svelte.ts'
   import { thing } from '../lib/things.svelte.ts'
   import { many, when } from '../lib/words.ts'
   import CallRow from '../parts/CallRow.svelte'
+  import Copy from '../parts/Copy.svelte'
   import Head from '../parts/Head.svelte'
   import MemoryLink from '../parts/MemoryLink.svelte'
   import Nothing from '../parts/Nothing.svelte'
@@ -30,10 +32,10 @@
 {#if whole.wrong && !known}
   <Nothing kind="failed" says={whole.wrong} />
 {:else}
-  <Head {id} title={place === 'global' ? 'Memory for all projects' : `Memory of ${place}`} {ways} />
+  <Head line={() => write.memory({ id, place, text })} {id} title={place === 'global' ? 'Memory for all projects' : `Memory of ${place}`} {ways} />
   <p class="says"><Rich {text} /></p>
   {#if whole.is}<p class="small quiet">Saved {when(Date.parse(whole.is.created))}{whole.is.source ? `, from: ${whole.is.source}` : ''}</p>{/if}
-  {#if resting.length}<h2>{many(resting.length, 'item')} {resting.length === 1 ? 'rests' : 'rest'} on it</h2><div class="rows">{#each resting as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
+  {#if resting.length}<h2 class="copies">{many(resting.length, 'item')} {resting.length === 1 ? 'rests' : 'rest'} on it<Copy all={() => resting.map(write.task)} n={resting.length} says="items resting on {id}" /></h2><div class="rows">{#each resting as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
   {#if whole.is?.links.length}<h2>Linked to</h2><div class="rows">{#each whole.is.links as other (other.id)}<MemoryLink id={other.id} text={other.text} />{/each}</div>{/if}
   {#if changes.length}<h2>Who saved or changed it</h2><div class="rows">{#each changes as call (call.n)}<CallRow {call} />{/each}</div>{/if}
   {#if whole.is?.history.length}

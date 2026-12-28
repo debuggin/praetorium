@@ -160,7 +160,7 @@
     max-width: 90ch;
     padding: 0 4px 10px;
   }
-  @media (max-width: 760px) {
+  @container place (max-width: 620px) {
     .page {
       grid-template-columns: minmax(0, 1fr);
     }

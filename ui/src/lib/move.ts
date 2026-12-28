@@ -32,12 +32,20 @@ const timing = (name: 'quick' | 'travel'): KeyframeAnimationOptions => ({ durati
 const onScreen = ({ x, y, w, h }: Box) => w > 0 && h > 0 && x < innerWidth && y < innerHeight && x + w > 0 && y + h > 0
 const running = new WeakMap<Element, Animation>()
 
+/** The same thing may stand in several cards: each moves within its own. */
+const places = new WeakMap<Element, number>()
+let placed = 0
+function nameOf(element: HTMLElement) {
+  const place = element.closest('.card, .panel') ?? document.body
+  if (!places.has(place)) places.set(place, ++placed)
+  return `${places.get(place)} ${element.dataset.move}`
+}
 /** Where the things that can move stand now, by their name in `data-move`. */
 function standing() {
   const found = new Map<string, Box>()
   for (const element of document.querySelectorAll<HTMLElement>('[data-move]')) {
     const box = boxOf(element)
-    if (onScreen(box)) found.set(element.dataset.move!, box)
+    if (onScreen(box)) found.set(nameOf(element), box)
   }
   return found
 }
@@ -51,7 +59,7 @@ export function travel(change: () => void) {
     const before = standing()
     flushSync(change)
     for (const element of document.querySelectorAll<HTMLElement>('[data-move]')) {
-      const old = before.get(element.dataset.move!)
+      const old = before.get(nameOf(element))
       if (!old) continue
       running.get(element)?.cancel()
       const now = boxOf(element)

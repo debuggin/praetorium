@@ -1,15 +1,18 @@
 <script lang="ts">
   // The one panel beside every view: the last thing of the way, with the few facts that matter first.
   import { keep, route, split } from '../lib/route.svelte.ts'
+  import { here } from '../lib/picks.svelte.ts'
   import Agent from '../things/Agent.svelte'
   import Call from '../things/Call.svelte'
   import Code from '../things/Code.svelte'
+  import Group from '../things/Group.svelte'
   import Memory from '../things/Memory.svelte'
   import Project from '../things/Project.svelte'
   import Task from '../things/Task.svelte'
+  import Copy from './Copy.svelte'
   import Icon from './Icon.svelte'
 
-  const kinds = { agent: Agent, call: Call, code: Code, memory: Memory, project: Project, task: Task }
+  const kinds = { agent: Agent, call: Call, code: Code, group: Group, memory: Memory, project: Project, task: Task }
   const whole = $derived(route.ask('whole') === 'yes')
 </script>
 
@@ -18,6 +21,7 @@
   <div class="card surface"></div>
   <div class="words">
     <div class="tools">
+      {#if here.line}<Copy line={here.line} />{/if}
       <button onclick={() => route.set({ whole: whole ? '' : 'yes' })} aria-label={whole ? 'Beside the view' : 'Over the whole width'} title={whole ? 'Beside the view' : 'Over the whole width'}><Icon name={whole ? 'less' : 'more'} /></button>
       <button onclick={() => route.back(route.way.length - 1)} aria-label="One step out" title="One step out, Escape"><Icon name="close" /></button>
     </div>

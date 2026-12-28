@@ -1,24 +1,30 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { data, stage, type Item } from '../lib/data.svelte.ts'
+  import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
   import { priorities } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
+  import Hold from './Hold.svelte'
   /** `bare` leaves out what the place already says: the state in a column, the id in a narrow list. */
-  let { item, glyph = true, bare = false }: { item: Item; glyph?: boolean; bare?: boolean } = $props()
+  let { item, glyph = true, bare = false, more }: { item: Item; glyph?: boolean; bare?: boolean; more?: Snippet } = $props()
   const waits = $derived(item.waits.length)
 </script>
 
-<a class="row task" {...into(`task:${item.id}`)} data-move="task:{item.id}">
-  {#if glyph}<Glyph state={stage(item)} />{/if}
-  <i class={{ hot: item.priority !== null && item.priority < 2 }} title={item.priority === null ? undefined : `Priority ${item.priority}: ${priorities[item.priority]}`}>{item.priority ?? ''}</i>
-  <span class="cut title" title={item.title}>{item.title}</span>
-  {#if !bare}
-    {#if item.kind !== 'task'}<span class="small quiet">{item.kind}</span>{/if}
-    {#if data.held.get(item.id)}<span class="small quiet">holds {data.held.get(item.id)!.length}</span>{/if}
-    {#if waits}<span class="small quiet" title="Waits for {item.waits.join(', ')}">waits for {waits}</span>{/if}
-    <span class="id">{item.id}</span>
-  {/if}
-</a>
+<Hold thing="task:{item.id}" line={() => write.task(item)}>
+  <a class="row task" {...into(`task:${item.id}`)}>
+    {#if glyph}<Glyph state={stage(item)} />{/if}
+    <i class={{ hot: item.priority !== null && item.priority < 2 }} title={item.priority === null ? undefined : `Priority ${item.priority}: ${priorities[item.priority]}`}>{item.priority ?? ''}</i>
+    <span class="cut title" title={item.title}>{item.title}</span>
+    {#if !bare}
+      {#if item.kind !== 'task'}<span class="small quiet">{item.kind}</span>{/if}
+      {#if data.held.get(item.id)}<span class="small quiet">holds {data.held.get(item.id)!.length}</span>{/if}
+    {/if}
+    {#if waits}<span class="small quiet" title={item.waits.map((id) => `Waits for ${id} ${data.byId.get(id)?.title ?? ''}`).join('\n')}>waits for {waits === 1 ? item.waits[0] : waits}</span>{/if}
+    {@render more?.()}
+    {#if !bare}<span class="id">{item.id}</span>{/if}
+  </a>
+</Hold>
 
 <style>
   .task {
