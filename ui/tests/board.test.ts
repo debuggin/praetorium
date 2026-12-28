@@ -175,3 +175,21 @@ for (const theme of ['dark', 'light'] as const)
       await page.close()
     }
   })
+
+test('Start says why it is not known who works, and counts nobody', async () => {
+  const page = await site.browser.newPage({ viewport: { width: 1600, height: 900 }, reducedMotion: 'reduce' })
+  const unseen = 'Which programs run on Windows is not known: no way there.'
+  try {
+    await page.route('**/api/state', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), unseen } }))
+    await page.route('**/api/agents?live=true', async (route) => {
+      const answer = await (await route.fetch()).json()
+      await route.fulfill({ json: { ...answer, live: answer.live.map((one: object) => ({ ...one, state: 'unknown', why: unseen, doing: [] })) } })
+    })
+    await page.goto(site.url + '#/start')
+    const work = page.locator('.card', { hasText: 'At work now' })
+    await work.getByText(unseen).waitFor()
+    assert.doesNotMatch(await work.innerText(), /agents? runs?|No agent/)
+  } finally {
+    await page.close()
+  }
+})
