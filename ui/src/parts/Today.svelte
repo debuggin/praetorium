@@ -1,6 +1,6 @@
 <script lang="ts">
   // Today beside a usual day, hour by hour: above the grey line it goes faster than usual, below it slower.
-  import type { Hours } from '../lib/progress.ts'
+  import { hourOfDay, type Hours } from '../lib/progress.ts'
   import { route } from '../lib/route.svelte.ts'
   import Key from './Key.svelte'
   let { hours, days, now, height: given }: { hours: Hours; days: number; now: number; height?: number } = $props()
@@ -18,10 +18,7 @@
   const most = $derived(Math.max(4, hours.now, hours.mean[24]))
   const x = (hour: number) => L + (hour / 24) * (width - L - R)
   const y = (n: number) => T + (1 - n / most) * (height - T - B)
-  const own = $derived.by(() => {
-    const at = (now - new Date(now).setHours(0, 0, 0, 0)) / 3_600_000
-    return [...hours.today.map((n, hour) => [hour, n]), [at, hours.now]]
-  })
+  const own = $derived([...hours.today.map((n, hour) => [hour, n]), [hourOfDay(now), hours.now]])
   const line = (points: number[][]) => points.map(([hour, n], k) => `${k ? 'L' : 'M'}${x(hour).toFixed(1)} ${y(n).toFixed(1)}`).join('')
   const end = $derived(own.at(-1)!)
 </script>

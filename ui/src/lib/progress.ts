@@ -55,6 +55,12 @@ export type Pace = { /** How many days the usual is taken from; none when no who
 /** How many by now, by this hour of a usual day, and both by the hour: today up to now, the usual day to its end. */
 export type Hours = { now: number; usual: number; today: number[]; mean: number[] }
 
+/** Position on the same 24-hour clock even on days with fewer or more hours. */
+export function hourOfDay(at: number) {
+  const date = new Date(at)
+  return date.getHours() + (date.getMinutes() * 60_000 + date.getSeconds() * 1000 + date.getMilliseconds()) / 3_600_000
+}
+
 /** Today beside the mean of the whole days before it that are known. */
 export function pace(items: Counted[], since: number | null, now = Date.now(), days = 7): Pace {
   const work = items.filter((item) => item.kind !== 'epic')
@@ -63,16 +69,16 @@ export function pace(items: Counted[], since: number | null, now = Date.now(), d
   const today = startOf(now, 'day')
   const before = Array.from({ length: days }, (_, n) => further(today, 'day', -1 - n)).filter((day) => day >= (since ?? now))
   const known = new Set(before)
+  const hourNow = hourOfDay(now)
   const hours = (times: number[]): Hours => {
-    const own = times.filter((at) => at >= today && at <= now)
-    const past = times.filter((at) => known.has(startOf(at, 'day')))
-    const into = (at: number) => at - startOf(at, 'day')
-    const by = (all: number[], hour: number) => all.filter((at) => into(at) < hour * 3_600_000).length
+    const own = times.filter((at) => at >= today && at <= now).map(hourOfDay)
+    const past = times.filter((at) => known.has(startOf(at, 'day'))).map(hourOfDay)
+    const by = (all: number[], hour: number) => all.filter((at) => at < hour).length
     const share = (n: number) => (before.length ? n / before.length : 0)
     return {
       now: own.length,
-      usual: share(past.filter((at) => into(at) <= into(now)).length),
-      today: Array.from({ length: Math.floor(into(now) / 3_600_000) + 1 }, (_, hour) => by(own, hour)),
+      usual: share(past.filter((at) => at <= hourNow).length),
+      today: Array.from({ length: Math.floor(hourNow) + 1 }, (_, hour) => by(own, hour)),
       mean: Array.from({ length: 25 }, (_, hour) => share(by(past, hour))),
     }
   }

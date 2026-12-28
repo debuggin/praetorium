@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AT_ONCE, burnDown, byHour, course, pace, startOf, toldSince } from './progress.ts'
+import { AT_ONCE, burnDown, byHour, course, hourOfDay, pace, startOf, toldSince } from './progress.ts'
 import { lastDays, unknownDays } from './usage.ts'
 
 const at = (day: number, hour = 12) => new Date(2026, 0, day, hour).getTime()
@@ -80,4 +80,24 @@ test('today is measured by the same hour of the days before it', () => {
   assert.deepEqual([told.mean[9], told.mean[10], told.mean[24]], [0, 1, 1.5])
   assert.deepEqual(told.today.slice(8), [0, 1, 2, 3])
   assert.deepEqual(pace([], null, at(3)).done.now, 0)
+})
+
+test('pace compares local clock times even when the clocks change', () => {
+  const zone = process.env.TZ
+  try {
+    process.env.TZ = 'America/New_York'
+    const noon = Date.parse('2026-03-08T12:00-04:00')
+    const yesterday = Date.parse('2026-03-07T11:30-05:00')
+    const spring = pace([task(null, [yesterday, 'completed'])], startOf(yesterday, 'day'), noon)
+    const late = Date.parse('2026-11-01T23:30-05:00')
+    const autumn = [task(Date.parse('2026-11-01T01:30-04:00')), task(Date.parse('2026-11-01T01:30-05:00')), task(late)]
+    const today = pace(autumn, null, late).opened
+    const next = pace(autumn, startOf(late, 'day'), Date.parse('2026-11-02T23:30-05:00')).opened
+    assert.deepEqual([spring.done.usual, spring.done.today.length, today.today.length], [1, 13, 24])
+    assert.deepEqual([hourOfDay(noon), hourOfDay(late)], [12, 23.5])
+    assert.deepEqual([today.today[2], today.now, next.mean[2], next.mean[24], next.usual], [2, 3, 2, 3, 3])
+  } finally {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  }
 })
