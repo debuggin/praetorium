@@ -3,7 +3,7 @@
 //! nothing of that sign-in. What it cannot read it says so of, and never guesses.
 
 use crate::homes::{App, Home};
-use crate::index::Allowance;
+use crate::index::{self, Allowance, Index};
 use crate::when;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -36,6 +36,11 @@ pub struct Asked {
 
 /// Whether this home has an app that can be asked. Of Antigravity only the command line can, for its own home.
 pub fn answers(home: &Home, user: &Path) -> bool {
+    let apps = crate::homes::apps();
+    if apps.as_ref().is_some_and(|root| !home.path.starts_with(root)) {
+        return false;
+    }
+    let user = apps.as_deref().unwrap_or(user);
     home.app != App::Antigravity || home.path == user.join(".gemini/antigravity-cli")
 }
 
@@ -55,6 +60,78 @@ pub fn accounts(homes: &[Home]) -> Vec<Vec<&Home>> {
         }
     }
     all
+}
+
+/// Folder names on the two systems need not agree. Only join accounts that the same app has named alike.
+pub fn displayed<'a>(index: &Index, homes: &'a [Home]) -> rusqlite::Result<Vec<Vec<&'a Home>>> {
+    let groups = accounts(homes);
+    if crate::homes::apps().is_none() {
+        return Ok(groups);
+    }
+    by_name(index, groups)
+}
+
+fn by_name<'a>(index: &Index, groups: Vec<Vec<&'a Home>>) -> rusqlite::Result<Vec<Vec<&'a Home>>> {
+    index.read(|c| {
+        let mut names = HashMap::new();
+        let mut rows: Vec<Vec<&Home>> = Vec::new();
+        for group in groups {
+            let home = group[0];
+            let called = index::name_of(c, home.app.key(), &home.account)?;
+            let at = match called.filter(|s| !s.is_empty()) {
+                Some(name) => *names.entry((home.app, name.to_lowercase())).or_insert(rows.len()),
+                None => rows.len(),
+            };
+            if at == rows.len() {
+                rows.push(group);
+            } else {
+                rows[at].extend(group);
+            }
+        }
+        Ok(rows)
+    })
+}
+
+/// During a move from Windows, take the names the native apps already reported to Officina.
+/// They stay in accounts.db. Never start an app against a read-only record home.
+pub fn windows_names(index: &Index, homes: &[Home], records: &Path) -> Option<()> {
+    let address = format!("http://127.0.0.1:{}", crate::settings::PORT);
+    let config = ureq::Agent::config_builder().proxy(None).max_redirects(0).timeout_global(Some(Duration::from_secs(2)));
+    let http: ureq::Agent = config.build().into();
+    let read = |path: &str| -> Option<Value> {
+        let mut answer = http.get(format!("{address}/api/{path}")).call().ok()?;
+        serde_json::from_slice(&answer.body_mut().read_to_vec().ok()?).ok()
+    };
+    read("hello")?["officina"].as_str()?;
+    let agents = read("agents?live=true")?;
+    let rows = agents["homes"].as_array()?;
+    index
+        .write(|c| {
+            for home in homes.iter().filter(|home| home.path.starts_with(records)) {
+                let row = rows.iter().find(|row| {
+                    row["app"] == home.app.key()
+                        && row["homes"].as_array().is_some_and(|paths| paths.iter().any(|p| p == &home.account))
+                });
+                if let Some(name) = row.and_then(|row| name_in(row, "called")) {
+                    index::put_name(c, home.app, &home.account, &name)?;
+                }
+            }
+            Ok(())
+        })
+        .ok()
+}
+
+/// Given to the user only. Officina itself never starts a sign-in.
+pub fn sign_in(home: &Home) -> String {
+    let dir = home.path.file_name().unwrap_or_default().to_string_lossy();
+    let command = match home.app {
+        App::Claude if dir != ".claude" => format!("CLAUDE_CONFIG_DIR=~/{dir} claude auth login"),
+        App::Claude => "claude auth login".into(),
+        App::Codex if dir != ".codex" => format!("CODEX_HOME=~/{dir} codex login"),
+        App::Codex => "codex login".into(),
+        App::Antigravity => "agy login".into(),
+    };
+    format!("To sign in from your WSL home, run {command}")
 }
 
 /// The folder in officina's data where the apps are asked. What runs in one of this name is no agent, whichever officina asks.
@@ -82,6 +159,8 @@ pub fn name(home: &Home, user: &Path, folder: &Path) -> Option<String> {
 }
 
 fn heard(home: &Home, user: &Path, folder: &Path, name: &mut Option<String>, limits: bool) -> Result<Vec<Allowance>, String> {
+    let apps = crate::homes::apps();
+    let user = apps.as_deref().unwrap_or(user);
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     match home.app {
         App::Claude => {
@@ -189,6 +268,9 @@ impl Program {
         }
         // To ask is no reason to put another version in place.
         command.env("AGY_CLI_DISABLE_AUTO_UPDATE", "true").env("DISABLE_AUTOUPDATER", "1");
+        if let Some(apps) = crate::homes::apps() {
+            command.env("HOME", apps);
+        }
         if let Some((variable, path)) = &self.home {
             command.env(variable, path);
         }
@@ -480,6 +562,35 @@ mod tests {
             .map(|one| one.iter().map(|home| homes.iter().position(|own| own.path == home.path).unwrap()).collect())
             .collect();
         assert_eq!(all, [vec![0], vec![1, 3], vec![2], vec![4]]);
+    }
+
+    #[test]
+    fn only_names_reported_for_the_same_app_join_homes() {
+        let data = std::env::temp_dir().join(format!("officina-names-{}", std::process::id()));
+        std::fs::create_dir_all(&data).unwrap();
+        let index = Index::open(&data).unwrap();
+        let at = |app, path: &str| Home { app, path: path.into(), account: path.into() };
+        let homes = [
+            at(App::Claude, "/records/.claude"),
+            at(App::Claude, "/records/.claude2"),
+            at(App::Claude, "/apps/.claude"),
+            at(App::Claude, "/apps/.claude2"),
+            at(App::Codex, "/apps/.codex"),
+        ];
+        index
+            .write(|c| {
+                for n in [0, 3, 4] {
+                    index::put_name(c, homes[n].app, &homes[n].account, "mate@harbour.example")?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        let rows = by_name(&index, accounts(&homes)).unwrap();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[0], [&homes[0], &homes[3]]);
+        assert!(sign_in(&homes[3]).ends_with("CLAUDE_CONFIG_DIR=~/.claude2 claude auth login"));
+        drop(index);
+        std::fs::remove_dir_all(data).unwrap();
     }
 
     #[test]

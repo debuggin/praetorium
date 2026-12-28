@@ -33,6 +33,11 @@ pub struct Home {
     pub account: String,
 }
 
+/// In WSL the Linux apps share their own homes with the container. The other homes are records only.
+pub fn apps() -> Option<PathBuf> {
+    std::env::var_os("OFFICINA_APPS").map(PathBuf::from)
+}
+
 /// Whether a folder has what the app keeps in its home.
 fn is_home(app: App, path: &Path) -> bool {
     let has = |name: &str| path.join(name).exists();
@@ -54,12 +59,15 @@ fn folders(of: &Path, start: &str) -> Vec<PathBuf> {
 /// All homes there are: at the usual places, where `named` points (the apps' own environment variables, seen in this
 /// program or in a running agent), and where the settings say.
 pub fn find(user: &Path, named: &[(App, PathBuf)], settings: &Settings) -> Vec<Home> {
+    let apps = apps();
     let mut places: Vec<(App, PathBuf)> = Vec::new();
     if settings.finds() {
-        places.extend(folders(user, ".claude").into_iter().map(|p| (App::Claude, p)));
-        places.push((App::Claude, user.join(".config/claude")));
-        places.extend(folders(user, ".codex").into_iter().map(|p| (App::Codex, p)));
-        places.extend(folders(&user.join(".gemini"), "antigravity").into_iter().map(|p| (App::Antigravity, p)));
+        for root in std::iter::once(user).chain(apps.as_deref()) {
+            places.extend(folders(root, ".claude").into_iter().map(|p| (App::Claude, p)));
+            places.push((App::Claude, root.join(".config/claude")));
+            places.extend(folders(root, ".codex").into_iter().map(|p| (App::Codex, p)));
+            places.extend(folders(&root.join(".gemini"), "antigravity").into_iter().map(|p| (App::Antigravity, p)));
+        }
         places.extend(named.iter().cloned());
     }
     for (app, set) in [(App::Claude, &settings.claude), (App::Codex, &settings.codex), (App::Antigravity, &settings.antigravity)]
@@ -69,7 +77,9 @@ pub fn find(user: &Path, named: &[(App, PathBuf)], settings: &Settings) -> Vec<H
     let mut homes: Vec<Home> = Vec::new();
     let mut known = Vec::new();
     for (app, path) in places {
-        if !is_home(app, &path) {
+        // A signed-in app need never have started a conversation.
+        let linux = apps.as_ref().is_some_and(|root| path.starts_with(root));
+        if !is_home(app, &path) && !(linux && path.is_dir()) {
             continue;
         }
         let real = path.canonicalize().unwrap_or_else(|_| path.clone());
@@ -80,6 +90,9 @@ pub fn find(user: &Path, named: &[(App, PathBuf)], settings: &Settings) -> Vec<H
         let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().trim_start_matches('.').to_string()).unwrap_or_default();
         let taken = |account: &str| homes.iter().any(|h| h.app == app && h.account == account);
         let mut account = name(&path);
+        if linux {
+            account.push_str(" in WSL");
+        }
         if taken(&account) {
             let base = format!("{account} in {}", path.parent().map(name).unwrap_or_default());
             account = base.clone();

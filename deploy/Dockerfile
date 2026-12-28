@@ -34,7 +34,8 @@ RUN --mount=type=cache,id=officina-registry,target=/usr/local/cargo/registry \
  && cp target/release/officina /officina
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
-RUN install -d /records && install -d -m 1777 /data
+RUN install -d /records && install -d -m 1777 /data /apps
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /officina /usr/local/bin/
 ENV HOME=/records OFFICINA_DATA=/data/officina OFFICINA_CONTAINER=linux
 USER 1000:1000

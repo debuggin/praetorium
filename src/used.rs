@@ -260,20 +260,29 @@ pub fn allowances(index: &Index, homes: &[Home], asked: &limits::Asked, user: &P
             found.collect::<Result<Vec<_>>>()
         })
     };
-    let told = limits::accounts(homes).into_iter().map(|own| {
+    let told = limits::displayed(index, homes)?.into_iter().map(|own| {
         // Of several homes one has the program that tells.
         let home = own.iter().find(|home| limits::answers(home, user)).unwrap_or(&own[0]);
-        let known = known(home)?;
+        let mut known = known(home)?;
         let key = (home.app, home.account.clone());
         let why = match asked.wrong.get(&key) {
             Some(wrong) => Some(wrong.as_str()),
             None if !known.is_empty() => None,
+            None if !limits::answers(home, user) && crate::homes::apps().is_some() => Some("No WSL app has identified this account."),
             None if !limits::answers(home, user) => Some("Only Antigravity's command line tells them, and it has no home folder here."),
             None if !may_ask => Some("With find = false in settings.toml officina starts none of the apps, and so asks for no limits."),
             None if asked.now.contains(&key) => Some("being asked for now"),
             None if asked.at.contains_key(&key) => Some("This account has no limits, by its app."),
             None => Some("not asked yet"),
         };
+        let why = why.map(|reason| {
+            if crate::homes::apps().is_some() && may_ask && !asked.now.contains(&key) {
+                known.clear();
+                format!("{reason} {}", limits::sign_in(home))
+            } else {
+                reason.to_string()
+            }
+        });
         Ok(json!({"app": home.app, "account": own[0].account, "homes": own.iter().map(|home| &home.account).collect::<Vec<_>>(), "limits": known, "why": why}))
     });
     Ok(Value::Array(told.collect::<Result<_>>()?))

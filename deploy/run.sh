@@ -8,12 +8,17 @@ NAME=${OFFICINA_NAME:-officina}
 ROOT=${OFFICINA_HOME:-$HOME}
 case $VOLUME in *[!a-zA-Z0-9_.-]*) echo "Give a named volume" >&2; exit 2 ;; esac
 case $PORT in *[!0-9]*|0*) exit 2 ;; esac
+os=$(uname -s)
+# Run the same script as the WSL user whose Linux apps will answer. Pass only the Windows record root as a path.
+case $os in
+  MINGW*|MSYS*)
+    OFFICINA_HOME=$(cygpath -w "$ROOT") WSLENV=OFFICINA_HOME/p \
+      exec wsl.exe -e env "OFFICINA_NAME=$NAME" "OFFICINA_PORT=$PORT" \
+      ${OFFICINA_PUBLISH+"OFFICINA_PUBLISH=$OFFICINA_PUBLISH"} sh -s -- "$IMAGE" "$VOLUME" < "$0" ;;
+esac
 docker image inspect "$IMAGE" >/dev/null
 set -- -d --name "$NAME" --restart unless-stopped -v "$VOLUME:/data" -e "OFFICINA_PORT=$PORT"
-
-os=$(uname -s)
 case $os in
-  MINGW*|MSYS*) system=windows ;;
   Darwin)
     system=macos
     : "${OFFICINA_PUBLISH=$(ifconfig | awk '$1 == "inet" && $2 !~ /^127\./ {print $2}')}"
@@ -40,14 +45,24 @@ else
   set -- "$@" --network host
 fi
 
+if [ "$system" = windows ]; then
+  set -- "$@" -e OFFICINA_APPS=/apps
+  for dir in "$HOME"/.claude "$HOME"/.claude[0-9]* "$HOME"/.codex "$HOME"/.codex[0-9]* "$HOME"/.gemini; do
+    [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    set -- "$@" --mount "type=bind,src=$dir,dst=/apps/${dir##*/}"
+  done
+  for app in claude codex agy; do
+    file=$HOME/.local/bin/$app
+    [ -x "$file" ] || continue
+    set -- "$@" --mount "type=bind,src=$file,dst=/usr/local/bin/$app,readonly"
+  done
+  # With only the WSL home, the app mounts above already contain the records.
+  if [ "$ROOT" = "$HOME" ]; then ROOT=/nonexistent; fi
+fi
 for dir in "$ROOT"/.claude* "$ROOT"/.config/claude "$ROOT"/.codex* "$ROOT"/.gemini/antigravity*; do
   [ -d "$dir" ] && [ ! -L "$dir" ] || continue
   [ -d "$dir/projects" ] || [ -d "$dir/sessions" ] || [ -d "$dir/archived_sessions" ] ||
     [ -d "$dir/conversations" ] || [ -f "$dir/conversation_summaries.db" ] || continue
-  source=$dir
-  case $os in
-    MINGW*|MSYS*) source=/mnt$(cygpath -u "$dir") ;;
-  esac
-  set -- "$@" --mount "type=bind,src=$source,dst=/records/${dir#"$ROOT"/},readonly"
+  set -- "$@" --mount "type=bind,src=$dir,dst=/records/${dir#"$ROOT"/},readonly"
 done
-MSYS_NO_PATHCONV=1 docker run "$@" -e "OFFICINA_CONTAINER=$system" "$IMAGE"
+docker run "$@" -e "OFFICINA_CONTAINER=$system" "$IMAGE"
