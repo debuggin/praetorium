@@ -9,7 +9,7 @@ use axum::extract::connect_info::Connected;
 use axum::serve::{IncomingStream, Listener};
 use serde_json::{Value, json};
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -26,6 +26,7 @@ const KEY: usize = 16;
 /// The setting as it stands, and the key.
 pub struct Network {
     pub port: u16,
+    pub(crate) published: Vec<Ipv4Addr>,
     data: PathBuf,
     now: Mutex<Now>,
     /// Held while the setting or the key changes, so that two pages do it one after the other.
@@ -46,6 +47,7 @@ type Order = (Listen, oneshot::Sender<io::Result<()>>);
 pub struct Door {
     port: u16,
     all: Ipv4Addr,
+    gateway: Option<IpAddr>,
     here: Option<TcpListener>,
     everywhere: Option<TcpListener>,
     cut: watch::Sender<()>,
@@ -55,7 +57,32 @@ pub struct Door {
 /// Opens the door on 127.0.0.1, and on `all` as well when that is the setting. That it cannot be opened there is said
 /// and ends nothing.
 pub async fn open(data: &Path, port: Option<u16>, listen: Listen, all: Ipv4Addr) -> Result<(Door, Arc<Network>), String> {
+    // Docker forwards the host's 127.0.0.1 to a separate port. Even the gateway needs a key on the LAN port.
+    let published = std::env::var("OFFICINA_PUBLISH").ok();
+    let port = port.or_else(|| published.as_ref().map(|_| settings::PORT));
+    let gateway = if published.is_some() {
+        Some(
+            ("officina-host", 0)
+                .to_socket_addrs()
+                .map_err(|e| e.to_string())?
+                .find(|a| a.is_ipv4())
+                .ok_or("No Docker gateway")?
+                .ip(),
+        )
+    } else {
+        None
+    };
+    let published = published
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::parse)
+        .collect::<Result<Vec<Ipv4Addr>, _>>()
+        .map_err(|e| e.to_string())?;
     let here = match port {
+        Some(port) if gateway.is_some() => {
+            let local = port.checked_add(1).ok_or("No port left for Docker loopback")?;
+            TcpListener::bind((all, local)).await.map_err(|e| e.to_string())?
+        }
         Some(port) => {
             TcpListener::bind((HERE, port)).await.map_err(|e| format!("port {port}, which settings.toml names: {e}"))?
         }
@@ -65,14 +92,15 @@ pub async fn open(data: &Path, port: Option<u16>, listen: Listen, all: Ipv4Addr)
             Err(_) => TcpListener::bind((HERE, 0)).await.map_err(|e| e.to_string())?,
         },
     };
-    let port = here.local_addr().map_err(|e| e.to_string())?.port();
+    let port = if gateway.is_some() { port.unwrap() } else { here.local_addr().map_err(|e| e.to_string())?.port() };
     let (ordering, orders) = mpsc::channel(1);
     let cut = watch::Sender::new(());
-    let mut door = Door { port, all, here: Some(here), everywhere: None, cut: cut.clone(), orders };
+    let mut door = Door { port, all, gateway, here: Some(here), everywhere: None, cut: cut.clone(), orders };
     let key =
         std::fs::read_to_string(key_file(data)).ok().filter(|key| key.len() == KEY && key.bytes().all(|b| SIGNS.contains(&b)));
     let network = Network {
         port,
+        published,
         data: data.into(),
         now: Mutex::new(Now { listen: Listen::Loopback, key, wrong: None }),
         changing: Mutex::new(()),
@@ -169,7 +197,8 @@ impl Network {
         let Some(key) = key.filter(|_| listen == Listen::All) else {
             return json!({"listen": listen, "wrong": wrong, "links": []});
         };
-        let (addresses, none) = match addresses() {
+        let places = if self.published.is_empty() { addresses() } else { Ok(self.published.clone()) };
+        let (addresses, none) = match places {
             Ok(found) if found.is_empty() => (found, Some("This machine is in no network.".to_string())),
             Ok(found) => (found, None),
             Err(why) => (Vec::new(), Some(why)),
@@ -195,7 +224,7 @@ impl Door {
             Listen::All if self.everywhere.is_none() => {
                 // Linux gives nobody a port on all addresses while somebody listens on it on one of them. The
                 // connections that are open stay so.
-                let alone = cfg!(target_os = "linux") && self.all.is_unspecified();
+                let alone = self.gateway.is_none() && cfg!(target_os = "linux") && self.all.is_unspecified();
                 if alone {
                     self.here = None;
                 }
@@ -234,7 +263,17 @@ impl Listener for Door {
             };
             // One that is gone already has no address any more.
             let Ok(at) = stream.local_addr() else { continue };
-            let ends = Ends { peer, at };
+            let here = match self.gateway {
+                Some(ip) if at.port() != self.port => {
+                    if peer.ip() != ip && !peer.ip().is_loopback() {
+                        continue;
+                    }
+                    true
+                }
+                Some(_) => false,
+                None => at.ip() == HERE && peer.ip().is_loopback(),
+            };
+            let ends = Ends { here, at };
             let cut: Option<Cut> = (!ends.here()).then(|| {
                 let mut cut = self.cut.subscribe();
                 Box::pin(async move { drop(cut.changed().await) }) as Cut
@@ -245,21 +284,21 @@ impl Listener for Door {
 
     fn local_addr(&self) -> io::Result<Ends> {
         let at = SocketAddr::from((HERE, self.port));
-        Ok(Ends { peer: at, at })
+        Ok(Ends { here: true, at })
     }
 }
 
 /// Who is at the other end of a connection, and which address of this machine they came to.
 #[derive(Clone, Copy, Debug)]
 pub struct Ends {
-    peer: SocketAddr,
+    here: bool,
     pub at: SocketAddr,
 }
 
 impl Ends {
     /// Whether it is the machine itself that asks.
     pub fn here(&self) -> bool {
-        self.at.ip() == HERE && self.peer.ip().is_loopback()
+        self.here
     }
 }
 

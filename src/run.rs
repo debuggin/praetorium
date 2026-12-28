@@ -82,8 +82,13 @@ pub fn serve(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Result<
 }
 
 async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Result<(), String> {
-    let (door, network) =
-        network::open(&office.data, office.settings.port, office.settings.network, Ipv4Addr::UNSPECIFIED).await?;
+    let port = std::env::var("OFFICINA_PORT")
+        .ok()
+        .map(|p| p.parse::<u16>())
+        .transpose()
+        .map_err(|e| e.to_string())?
+        .or(office.settings.port);
+    let (door, network) = network::open(&office.data, port, office.settings.network, Ipv4Addr::UNSPECIFIED).await?;
     let port = network.port;
     let stop = Arc::new(Notify::new());
     let secret = secret().map_err(|e| format!("no random number from the system: {e}"))?;

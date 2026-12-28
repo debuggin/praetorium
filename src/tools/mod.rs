@@ -203,6 +203,13 @@ pub fn locate(user: &Path, homes: &[Home], projects: &[PathBuf], settings: &Sett
                 seat.authorization = Some(format!("Bearer {}", token.trim()));
             }
         }
+        if std::env::var_os("OFFICINA_PUBLISH").is_some() {
+            for host in ["127.0.0.1", "localhost"] {
+                if let Some(rest) = seat.url.strip_prefix(&format!("http://{host}:")) {
+                    seat.url = format!("http://host.docker.internal:{rest}");
+                }
+            }
+        }
         seats.insert(tool, seat);
     }
     Ok(seats)

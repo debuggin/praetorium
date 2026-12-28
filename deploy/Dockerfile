@@ -28,9 +28,9 @@ RUN --mount=type=cache,id=officina-registry,target=/usr/local/cargo/registry \
  && cp target/release/officina /officina
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
-RUN install -d -o 1000 -g 1000 /data /records
+RUN install -d /records && install -d -m 1777 /data
 COPY --from=build /officina /usr/local/bin/
-ENV HOME=/records OFFICINA_DATA=/data OFFICINA_CONTAINER=linux
+ENV HOME=/records OFFICINA_DATA=/data/officina OFFICINA_CONTAINER=linux
 USER 1000:1000
 WORKDIR /data
 STOPSIGNAL SIGINT

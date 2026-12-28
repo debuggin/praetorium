@@ -100,7 +100,9 @@ async fn only_who_may(
         vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")]
     } else {
         let name = sysinfo::System::host_name().unwrap_or_default().to_lowercase();
-        vec![ends.at.to_string(), format!("{name}:{port}"), format!("{name}.local:{port}")]
+        let mut names = vec![ends.at.to_string(), format!("{name}:{port}"), format!("{name}.local:{port}")];
+        names.extend(site.network.published.iter().map(|ip| format!("{ip}:{port}")));
+        names
     };
     let path = request.uri().path();
     let private = private(request.uri());
