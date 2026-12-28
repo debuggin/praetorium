@@ -1,103 +1,131 @@
 <script lang="ts">
-  // How much of each account's limits is used, beside how much of their time is over: an account whose joint lies left of
-  // the mark has more room than its time needs.
+  // How much of each account's limits is used, a line for each limit, beside how much of its time is over: an account whose
+  // joint lies left of the mark has more room than its time needs. What else is known of it stands in the tooltips.
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { brief, percent, anew, span, stands, until, type Limit } from '../lib/usage.ts'
-  import { chosen, usage } from '../lib/usage.svelte.ts'
-  import { app, count, when } from '../lib/words.ts'
+  import { anew, brief, percent, span, stands, until, type Allowance, type Limit } from '../lib/usage.ts'
+  import { usage } from '../lib/usage.svelte.ts'
+  import { app, many, when } from '../lib/words.ts'
   import Mark from '../parts/Mark.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Card from './Card.svelte'
   const accounts = $derived(usage.limits?.map((one) => ({ ...one, key: `${one.app}/${one.account}` })) ?? [])
   const own = $derived(route.ask('account'))
   const used = (key: string) => usage.used?.account.all.find((one) => one.name === key)?.sum
-  /** Whose limit it is, where an account has several for the same time. */
-  const whose = (limit: Limit, all: Limit[]) => (limit.minutes && all.some((one) => one !== limit && one.minutes === limit.minutes) ? `${limit.name}: ` : '')
-  const tells = (limit: Limit, now: number) => {
-    const { over, passed } = stands(limit, now)
-    if (over) return `began anew ${when(limit.until, now)}; nothing was told since`
-    const anew = limit.until ? `begins anew ${when(limit.until, now)}, in ${until(limit.until - now)}` : 'when it begins anew is not told'
-    return `${anew}${passed === null ? '' : `; ${Math.round(passed)}% of its time is over`}`
+  const pick = (key: string) => route.set({ account: own === key ? '' : key })
+  /** What a limit holds for, where an account has several. */
+  const holds = (limit: Limit, all: Limit[]) => (all.length < 2 ? '' : limit.name === 'All models' ? limit.name : limit.name.replace(/ models$/i, ''))
+  const resets = (limit: Limit, now: number) => {
+    if (limit.until === null) return ''
+    return limit.until <= now ? 'has reset' : `resets in ${until(limit.until - now).replace(/ days?/, ' d')}`
   }
+  const more = (limit: Limit, one: Allowance, now: number) => {
+    const { passed } = stands(limit, now)
+    return [
+      limit.name,
+      limit.until !== null && `Resets ${when(limit.until, now)}`,
+      passed !== null && `${Math.round(passed)}% of its time is over`,
+      `As of ${when(limit.at, now)}`,
+      one.why && `Not newer: ${one.why}`,
+      limit.about,
+    ].filter(Boolean).join('\n')
+  }
+  const whose = (one: Allowance) => `${app(one.app)}${one.limits[0]?.plan ? `, plan ${one.limits[0].plan}` : ''}\nShow the tokens of this account alone`
 </script>
 
 <Card title="How much of each account is used" whole>
-  {#each accounts as one (one.key)}
-    {const sum = $derived(used(one.key))}
-    <button class="row account" aria-pressed={own === one.key} aria-current={own === one.key || undefined} data-tip="Show the tokens of this account alone" onclick={() => route.set({ account: own === one.key ? '' : one.key })}>
-      <span class="who_"><Mark name={one.app} size={16} /><span class="two"><span class="lines">{one.account === one.app ? app(one.app) : one.account}</span><span class="small quiet">{one.account === one.app ? '' : app(one.app)}{one.limits[0]?.plan ? `${one.account === one.app ? '' : ', '}plan ${one.limits[0].plan}` : ''}</span></span></span>
-      <span class="limits">
-        {#each one.limits as limit (`${limit.name} ${limit.minutes}`)}
-          {const { over, passed } = $derived(stands(limit, clock.now))}
-          <span class="limit">
-            <span class="small quiet">{span(limit)}</span>
-            <span class={['track', { over, full: limit.used >= 90 && !over }]}>
-              {#if passed !== null}<u style:left="{passed}%" data-tip="{Math.round(passed)}% of its time is over"></u>{/if}
-              {#if !over}<i style:transform="scaleX({Math.min(1, limit.used / 100)})"></i><b style:left="{Math.min(100, limit.used)}%"></b>{/if}
-            </span>
-            <span class="percent">{over ? '?' : percent(limit.used)}</span>
-            <span class="small quiet says" data-tip={limit.about ?? undefined}>{whose(limit, one.limits)}{tells(limit, clock.now)}<span>, as of {when(limit.at, clock.now)}</span></span>
-          </span>
-        {:else}
-          <span class="limit unknown"><span class="small quiet">limit</span><span class="track"></span><span class="percent quiet">?</span><span class="lines small quiet says" style:--n="4">Unknown: {one.why}</span></span>
-        {/each}
-        {#if one.limits.length && one.why}<span class="lines small quiet wrong">Not newer: {one.why}</span>{/if}
-      </span>
-      <span class="tokens">{sum ? brief(anew(sum)) : usage.used ? '0' : ''}<span class="small quiet">{sum ? `${count(sum.answers)} answers` : usage.used ? 'no answer recorded' : ''}</span></span>
-    </button>
+  {#if accounts.length}
+    <div class="accounts">
+      {#each accounts as one (one.key)}
+        {const sum = $derived(used(one.key))}
+        <div class="account" aria-current={own === one.key || undefined}>
+          <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span class="cut">{one.account === one.app ? app(one.app) : one.account}</span></button>
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <span class="tokens" role="note" tabindex="0" data-tip={sum ? many(sum.answers, 'answer') : 'no answer recorded'}>{sum ? brief(anew(sum)) : usage.used ? '0' : ''}</span>
+          {#each one.limits as limit (`${limit.name} ${limit.minutes}`)}
+            {const { over, passed } = $derived(stands(limit, clock.now))}
+            <button class="limit" data-tip={more(limit, one, clock.now)} onclick={() => pick(one.key)}>
+              <span class="holds cut">{holds(limit, one.limits)}</span>
+              <span class="span quiet">{span(limit)}</span>
+              <span class={['track', { over, full: limit.used >= 90 && !over }]}>
+                {#if passed !== null}<u style:left="{passed}%"></u>{/if}
+                {#if !over}<i style:transform="scaleX({Math.min(1, limit.used / 100)})"></i><b style:left="{Math.min(100, limit.used)}%"></b>{/if}
+              </span>
+              <span class={['percent', { old: one.why }]}>{over ? '?' : percent(limit.used)}</span>
+              <span class="resets small quiet">{resets(limit, clock.now)}</span>
+            </button>
+          {:else}<button class="limit" data-tip={one.why} onclick={() => pick(one.key)}><span class="none quiet">not known</span></button>{/each}
+        </div>
+      {/each}
+    </div>
   {:else}
     <Nothing kind={usage.limits ? 'empty' : 'loading'} says={usage.limits && data.state ? 'No home folder of Claude Code, Codex or Antigravity was found on this machine.' : 'Looking which accounts there are'} />
-  {/each}
+  {/if}
 </Card>
 
 <style>
+  /* One grid for all accounts, so that their columns line up. */
+  .accounts {
+    display: grid;
+    grid-template-columns: fit-content(180px) fit-content(150px) max-content minmax(60px, 1fr) max-content max-content max-content;
+    gap: 6px 14px;
+    margin: 0 -10px;
+  }
   .account {
     display: grid;
-    grid-template-columns: minmax(0, 170px) minmax(0, 1fr) 96px;
-    align-items: center;
-    gap: 16px;
-    width: calc(100% + 24px);
-    margin: 0 -12px;
-    padding: 8px 12px;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    row-gap: 0;
+    padding: 2px 10px;
     border-radius: var(--radius-in);
   }
-  .who_ {
+  .account:hover {
+    background: var(--raised);
+  }
+  .account[aria-current] {
+    background: var(--raised);
+    box-shadow: inset 2px 0 var(--ember);
+  }
+  .name {
     display: flex;
+    grid-row: 1;
+    grid-column: 1;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     min-width: 0;
   }
-  .two,
-  .limits,
   .tokens {
-    display: grid;
-    min-width: 0;
-  }
-  .limits {
-    gap: 8px;
+    grid-row: 1;
+    grid-column: 7;
+    align-self: center;
+    text-align: right;
   }
   .limit {
     display: grid;
-    grid-template-columns: 56px minmax(60px, 1fr) 44px;
+    grid-column: 2 / 7;
+    grid-template-columns: subgrid;
     align-items: center;
-    gap: 0 12px;
+    min-height: 24px;
+    text-align: left;
   }
-  .wrong {
-    padding-left: 68px;
+  .none {
+    grid-column: 1 / -1;
   }
-  .says {
-    grid-column: 2 / -1;
-  }
-  .percent,
-  .tokens {
+  .percent {
+    font-weight: 500;
     text-align: right;
+  }
+  .old {
+    opacity: 0.45;
+  }
+  .resets {
+    white-space: nowrap;
   }
   .track {
     position: relative;
     height: 12px;
-    margin-right: 5px;
+    margin: 0 5px;
   }
   .track::before {
     content: '';
@@ -108,7 +136,6 @@
     height: 1.5px;
     background: var(--line-strong);
   }
-  .unknown .track::before,
   .track.over::before {
     background: repeating-linear-gradient(90deg, var(--line-strong) 0 5px, transparent 5px 10px);
   }
@@ -142,14 +169,35 @@
   .full b {
     background: var(--red);
   }
-  @container list (max-width: 600px) {
-    .account {
-      grid-template-columns: minmax(0, 1fr) 90px;
-      gap: 8px 16px;
+  /* Narrow, the name and the tokens stand above the lines of their account. */
+  @container list (max-width: 620px) {
+    .accounts {
+      grid-template-columns: fit-content(150px) max-content minmax(60px, 1fr) max-content max-content;
     }
-    .limits {
+    .name {
+      grid-column: 1 / 5;
+    }
+    .tokens {
+      grid-column: 5;
+    }
+    .limit {
       grid-column: 1 / -1;
+    }
+  }
+  /* Narrower still, the bar has a line of its own. */
+  @container list (max-width: 440px) {
+    .accounts {
+      grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+    }
+    .name {
+      grid-column: 1 / 4;
+    }
+    .tokens {
+      grid-column: 4;
+    }
+    .track {
       grid-row: 2;
+      grid-column: 1 / -1;
     }
   }
 </style>
