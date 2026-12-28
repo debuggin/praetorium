@@ -1,0 +1,43 @@
+use officina::boards::Boards;
+use serde_json::{Value, json};
+use std::fs;
+use std::path::PathBuf;
+
+#[test]
+fn two_windows_a_restart_a_copy_and_a_damaged_file() {
+    let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("boards-{}", std::process::id()));
+    let other = data.join("other");
+    fs::create_dir_all(&other).unwrap();
+    let file = data.join("boards.toml");
+    let save = |change: Value| Boards::change(&data, serde_json::from_value(change).unwrap());
+    let left = json!({"id":"a", "name":"Across"});
+    let right = json!({"id":"b", "name":"Upright", "main":true, "cards":[{"source":"waiting", "x":0,"y":0,"w":6,"h":8}]});
+    std::thread::scope(|scope| {
+        scope.spawn(|| save(json!({"board":left})).unwrap());
+        scope.spawn(|| save(json!({"board":right})).unwrap());
+    });
+    let new = json!({"id":"b", "name":"On deck"});
+    save(json!({"was":right,"board":new})).unwrap();
+    assert!(save(json!({"was":right})).unwrap_err().contains("another window"));
+    assert!(save(json!({"board":{"id":"c","name":"on deck"}})).is_err());
+    let copy = other.join("boards.toml");
+    fs::copy(&file, &copy).unwrap();
+    let all = Boards::read(&other).unwrap();
+    assert_eq!(all.boards.len(), 2);
+    assert!(all.boards.iter().any(|b| b.name == "On deck"));
+    assert_eq!(json!(all), json!(Boards::read(&data).unwrap()));
+    assert_eq!(save(json!({"was":left})).unwrap().boards.len(), 1);
+    for bad in [
+        "",
+        "[boards",
+        "version = 2\nboards = []",
+        "version = 1\nboards = []\nextra = true",
+        "version = 1\n[[boards]]\nid='a'\nname='Pier'\ncards=[{source='day',x=1,y=0,w=12,h=2}]",
+        "version = 1\n[[boards]]\nid='a'\nname='Pier'\ncards=[{source='day',x=0,y=0,w=6,h=6},{source='crew',x=5,y=5,w=6,h=6}]",
+    ] {
+        fs::write(&file, bad).unwrap();
+        assert!(save(json!({"board":left})).unwrap_err().contains("boards.toml"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), bad);
+    }
+    fs::remove_dir_all(data).unwrap();
+}
