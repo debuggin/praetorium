@@ -57,6 +57,8 @@ fn every_answer() {
         let done = child
             .args(["--exact", "every_answer", "--nocapture"])
             .env("OFFICINA_TEST_PICTURE", "1")
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("CODEX_HOME")
             .env("USERNAME", "ed")
             .env("LOGNAME", "p")
             .env("COMPUTERNAME", "dock-pc")
@@ -76,7 +78,7 @@ fn every_answer() {
     let tools = desk(harbour.now, &harbour.project);
     let home = |name: &str| format!("'{}'", harbour.user.join(name).display());
     let settings = format!(
-        "find = false\nclaude = [{}, {}]\ncodex = [{}]\n{}",
+        "claude = [{}, {}]\ncodex = [{}]\n{}",
         home(".claude"),
         home(".claude-night"),
         home(".codex"),
@@ -90,13 +92,20 @@ fn every_answer() {
     office.mirror.sync_memories(&office.tools, &office.index, &|| {});
     office.mirror.tasks.write().unwrap().items[0].item.title = PERSONAL.into();
     office.mirror.memories.write().unwrap().all[0].text = PERSONAL.into();
+    // A working folder outside any repository, including the checkout that holds the test binaries.
+    let plain = std::env::temp_dir().join(format!("notes-Wren72-{}", std::process::id()));
+    std::fs::create_dir(&plain).unwrap();
+    let reason = "Limits unavailable for Skipper39 at Mate+Fares@jetty.example";
     office
         .index
         .write(|c| {
+            c.execute("UPDATE agent SET cwd=?1 WHERE id=?2", [plain.to_str().unwrap(), MAIN])?;
             c.execute("UPDATE agent SET prompt=?1,name=?1 WHERE id=?2", [PERSONAL, MAIN])?;
             c.execute("UPDATE call SET args=?1,answer=?2 WHERE n=1", [&json!({"command": PERSONAL}).to_string(), PERSONAL])?;
-            index::put_name(c, App::Claude, "claude-night", "Skipper39")?;
-            index::put_name(c, App::Claude, "claude", "Mate+Fares@jetty.example")
+            // All three checks are recent, so the server restores their answers without starting any app.
+            index::put_asked(c, App::Claude, "claude-night", harbour.now, Some("Skipper39"), Some(reason))?;
+            index::put_asked(c, App::Claude, "claude", harbour.now, Some("Mate+Fares@jetty.example"), None)?;
+            index::put_asked(c, App::Codex, "codex", harbour.now, None, None)
         })
         .unwrap();
     let http = ureq::Agent::config_builder()
@@ -169,6 +178,28 @@ fn every_answer() {
         assert_eq!(status, 200, "{path}");
         if !path.starts_with("/api/") {
             assert!(plain == hidden);
+        }
+    }
+    let roots = json("/api/roots", false);
+    let at = roots.as_array().unwrap().iter().position(|root| *root == json!(plain)).expect("plain working folder");
+    let hidden = json("/api/roots", true);
+    assert!(hidden[at].as_str().unwrap().contains("notes-"));
+    std::fs::remove_dir(&plain).unwrap();
+    // A damaged record and unavailable tools can appear together.
+    office.wrong.write().unwrap().push("Unreadable /home/Wren72/.claude-night/broken.db".into());
+    office.mirror.tasks.write().unwrap().away = Some("Cannot reach pensum on DOCK-PC".into());
+    office.mirror.memories.write().unwrap().away = Some("Cannot reach tabula at 192.168.57.25".into());
+    for (path, field, message) in [
+        ("/api/allowances", "/1/why", "Limits unavailable"),
+        ("/api/state", "/wrong/0", "Unreadable"),
+        ("/api/tasks", "/away", "Cannot reach pensum"),
+        ("/api/memories", "/away", "Cannot reach tabula"),
+    ] {
+        for private in [false, true] {
+            let answer = json(path, private);
+            let text = answer.pointer(field).unwrap().as_str().unwrap();
+            assert!(text.starts_with(message), "{path}");
+            assert_eq!(hits(text) == 0, private, "{path}");
         }
     }
     assert_eq!(hits(&get(&agent, false).1), NEEDLES.len());
