@@ -46,6 +46,11 @@ const forms: [RegExp, (found: RegExpMatchArray) => Named][] = [
   [/\bforma:([^/\n"]+)\/([^\n"]+?)(?::(\d+))? "([^"\n]*)"/g, ([, project, path, line, name]) => ({ kind: 'code', project, path, line: line ? Number(line) : null, name })],
   [/\b(?!pensum|tabula|forma)[a-z]+:[^/\n"]+\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/[\w-]+)?)(?::(\d+))?/g, ([, id, line]) => (line ? { kind: 'call', agent: id, line: Number(line) } : { kind: 'agent', id })],
 ]
+/** Every whole reference in a text, with where it stands up to its title. */
+export function spans(text: string) {
+  const found = forms.flatMap(([form, named]) => [...text.matchAll(form)].map((hit) => ({ from: hit.index, to: hit.index + hit[0].replace(/ "[^"\n]*"$/, '').length, named: named(hit) })))
+  return found.sort((a, b) => a.from - b.from)
+}
 const bare = /\b[a-z]{1,8}-[a-z0-9]{4,6}\b|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/[\w-]+)?\b/g
 
 /**
@@ -54,12 +59,10 @@ const bare = /\b[a-z]{1,8}-[a-z0-9]{4,6}\b|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9
  */
 export function read(text: string, known: (id: string) => 'task' | 'memory' | 'missing' | null): Named[] {
   const found: { at: number; named: Named }[] = []
-  for (const [form, named] of forms)
-    for (const hit of text.matchAll(form)) {
-      const one = named(hit)
-      const is = one.kind === 'task' || one.kind === 'memory' ? known(one.id) : null
-      found.push({ at: hit.index, named: is === 'missing' ? { kind: 'missing', id: hit[1] } : one })
-    }
+  for (const { from, named: one } of spans(text)) {
+    const is = one.kind === 'task' || one.kind === 'memory' ? known(one.id) : null
+    found.push({ at: from, named: is === 'missing' && 'id' in one ? { kind: 'missing', id: one.id } : one })
+  }
   if (!found.length)
     for (const hit of text.matchAll(bare)) {
       const kind = hit[0].length > 30 ? 'agent' : known(hit[0])

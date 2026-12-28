@@ -32,7 +32,8 @@ The name is Latin for workshop. What is being worked on glows, and it cools when
 Everything that stands for something can be opened, one step at a time; the browser's back and forward, also on the
 mouse, go the same way. The small glyph on every row copies a line such as
 `pensum:harbour/p-5tb8e "Sell a ticket in one step"` that you can paste to an agent, and the search box finds the thing
-again from such a line, or from an id in the middle of a sentence.
+again from such a line, or from an id in the middle of a sentence. Paste a text from a chat there, and it lists all that
+the text names.
 
 What counts a set also switches it: a click on "running 5", on a state over the board or a graph, or on a line in the
 legend of a chart hides it, a second click brings it back. A text that had to be cut shows itself whole in a tooltip.

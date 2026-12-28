@@ -1,9 +1,13 @@
 <script lang="ts">
   // One box over everything. Each kind answers by itself, so that a slow one holds up no other.
-  import { get, stage, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
-  import { route, to } from '../lib/route.svelte.ts'
+  import { untrack } from 'svelte'
+  import { above, last, plain } from '../lib/code.ts'
+  import { data, get, stage, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
+  import { route, split, to } from '../lib/route.svelte.ts'
   import { boxOf } from '../lib/move.ts'
-  import { named, wayTo } from '../lib/named.svelte.ts'
+  import { groupOf, named, wayTo } from '../lib/named.svelte.ts'
+  import { lookUp, type Learned } from '../lib/spoken.ts'
+  import { isReference, type Spoken } from '../lib/text.ts'
   import { app, when } from '../lib/words.ts'
   import Chip from './Chip.svelte'
   import Middle from './Middle.svelte'
@@ -30,7 +34,7 @@
   $effect(() => {
     const asked = q.trim()
     at = 0
-    if (asked.length < 2) return void (parts = {})
+    if (asked.length < 2 || isLong) return void (parts = {})
     const stop = new AbortController()
     const timer = setTimeout(() => {
       for (const [kind, [name, rows]] of Object.entries(kinds)) {
@@ -55,15 +59,63 @@
   }
   let missing = $state(false)
   function paste(event: ClipboardEvent) {
-    const all = named(event.clipboardData?.getData('text') ?? '')
+    const text = (event.clipboardData?.getData('text') ?? '').replaceAll('\r\n', '\n').trim()
+    const all = named(text)
     // What is not known is said first, so it stays here to be read.
-    if (all.length && all.every((one) => one.kind !== 'missing')) goTo(all)
+    if (isReference(text) && all.length && all.every((one) => one.kind !== 'missing')) return void goTo(all)
+    // The box has one line: it shows the text in one, and the text itself is read as it is.
+    event.preventDefault()
+    document.execCommand('insertText', false, line(text))
+    if (line(text) === q) pasted = text
   }
+
+  // What a pasted text names is listed, each thing once, in the order of the text.
+  let pasted = $state('')
+  /** A whole text is only read for what it names; it is nothing to search for. */
+  const isLong = $derived(!!pasted && (pasted.includes('\n') || pasted.length > 200))
+  let spoken = $state.raw<Spoken[]>([])
+  let learned = $state.raw<Learned>({ agents: new Map(), calls: new Map(), gone: new Map() })
+  let failed = $state.raw<string[]>([])
+  /** The rows as they stood when one began to go through them: what is found later comes after those. */
+  let held = $state.raw<string[]>([])
+  const hold = () => held.length || (held = told.map((row) => row.key))
+  $effect(() => {
+    const text = pasted
+    spoken = []
+    failed = []
+    held = []
+    if (!text || !data.has.tasks || !data.has.memories) return
+    const stop = new AbortController()
+    untrack(() => lookUp(text, (all, more) => ((spoken = all), (learned = { ...more })), stop.signal)).then((why) => stop.signal.aborted || (failed = why))
+    return () => stop.abort()
+  })
+  function rowOf(thing: string, word: string): Row {
+    const [kind, id] = split(thing)
+    const own = { key: thing, thing, id: word, title: id, note: '' }
+    if (kind === 'task' && data.byId.has(id)) return kinds.tasks[1]([data.byId.get(id)!] as never[])[0]
+    const gone = kind === 'memory' && learned.gone.get(id)
+    if (gone) return { ...kinds.memories[1]([gone.memory] as never[])[0], note: gone.gone?.split(' | ')[0] ?? gone.memory.place }
+    if (kind === 'memory' && data.memoryById.has(id)) return kinds.memories[1]([data.memoryById.get(id)!] as never[])[0]
+    const agent = kind === 'agent' && (data.liveById.get(id) ?? learned.agents.get(id))
+    if (agent) return kinds.agents[1]([agent] as never[])[0]
+    if (kind === 'call' && learned.calls.has(id)) return kinds.calls[1]([learned.calls.get(id)!] as never[])[0]
+    if (thing.startsWith('file:')) return { ...own, thing: undefined, href: to('code', { path: id.replace(/:\d+$/, '') }), id: 'code', title: plain(id).slice(above(id.replace(/:\d+$/, ''), data.roots).length + 1) || id }
+    if (kind === 'code') return { ...own, id: 'code', title: last(id.split('#')[1].split(':')[0]), note: `${id.split('#')[0].split('/').at(-1)}${id.match(/:\d+$/)?.[0] ?? ''}` }
+    return own
+  }
+  const told = $derived(
+    spoken.filter(({ answer }) => !answer.lost).map(({ key, token, answer: { things } }): Row => {
+      const row = things.length === 1 ? rowOf(things[0], token.text) : { key, thing: groupOf(things), id: token.text, title: `Open the ${things.length} things this names`, note: '' }
+      return { ...row, key, id: token.what === 'commit' ? token.text : row.id }
+    }).sort((a, b) => (held.indexOf(a.key) + 1 || Infinity) - (held.indexOf(b.key) + 1 || Infinity) || 0),
+  )
+  const missed = $derived(pasted ? spoken.flatMap(({ token, answer }) => (answer.lost ? [token.text] : [])) : lost)
+
   const shown = $derived(Object.keys(kinds).map((kind) => parts[kind]).filter(Boolean))
   const rows = $derived([
-    ...(names.length ? [{ key: 'named', id: names.length === 1 ? 'id' in names[0] ? names[0].id.slice(0, 13) : names[0].kind : 'together', title: names.length === 1 ? 'Open what this names' : `Open the ${names.length} things this names`, note: '' } as Row] : []),
+    ...(pasted ? told : names.length ? [{ key: 'named', id: names.length === 1 ? 'id' in names[0] ? names[0].id.slice(0, 13) : names[0].kind : 'together', title: names.length === 1 ? 'Open what this names' : `Open the ${names.length} things this names`, note: '' } as Row] : []),
     ...shown.flatMap((part) => part.rows),
-    ...(q.trim().length > 1 ? [{ key: 'code', href: to('code', { pattern: q.trim() }), id: 'code', title: `Search the code for "${q.trim()}"`, note: '' }] : []),
+    ...(q.trim().length > 1 && !isLong ? [{ key: 'code', href: to('code', { pattern: q.trim() }), id: 'code', title: `Search the code for "${q.trim()}"`, note: '' }] : []),
   ])
   function open(row: Row, from: Element | null) {
     if (row.key === 'named') return void goTo(names)
@@ -75,6 +127,7 @@
   function key(event: KeyboardEvent) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
+      hold()
       at = (at + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % Math.max(1, rows.length)
       queueMicrotask(() => dialog.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }))
     } else if (event.key === 'Enter' && rows[at]) open(rows[at], dialog.querySelector('[aria-selected="true"]'))
@@ -88,12 +141,13 @@
   </button>
 {/snippet}
 
-<dialog bind:this={dialog} onclose={close} onclick={(event) => event.target === dialog && close()} aria-label="Search">
+<dialog bind:this={dialog} onclose={close} onclick={(event) => event.target === dialog && close()} onpointermove={(event) => (event.target as Element).closest('.scroll') && hold()} aria-label="Search">
   <div class="card box">
-    <label class="ask"><Icon name="search" /><input bind:value={q} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" /></label>
+    <label class="ask"><Icon name="search" /><input bind:value={q} oninput={() => (pasted = '')} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" /></label>
     <div class="scroll" role="listbox" aria-label="Found">
-      {#if names.length}{@render found(rows[0])}{/if}
-      {#if lost.length}<p class="small wrong" role="alert">Not known here: {lost.join(', ')}</p>{/if}
+      {#if pasted}{#each told as row (row.key)}{@render found(row)}{/each}{:else if names.length}{@render found(rows[0])}{/if}
+      {#if missed.length}<p class="small wrong" role="alert">Not known here: {missed.join(', ')}</p>{/if}
+      {#each failed as why (why)}<p class="quiet small wrong">{why}</p>{/each}
       {#if missing}<p class="quiet small wrong" role="alert">This names something that is not known on this machine.</p>{/if}
       {#each shown as part (part.name)}
         {#if part.rows.length || part.wrong}
@@ -102,7 +156,7 @@
           {#each part.rows as row (row.key)}{@render found(row)}{/each}
         {/if}
       {:else}
-        <p class="tell">Tasks and memories are found by what they mean as well as by their words. A copied reference, one or a whole group, goes straight to what it names. Arrow keys choose, Enter opens. Outside this box the keys 1 to 9 change the view, j and k go through a list, and c copies a reference to what is chosen; Ctrl and Shift with a click choose several.</p>
+        {#if !pasted}<p class="tell">Tasks and memories are found by what they mean as well as by their words. A copied reference, one or a whole group, goes straight to what it names. Arrow keys choose, Enter opens. Outside this box the keys 1 to 9 change the view, j and k go through a list, and c copies a reference to what is chosen; Ctrl and Shift with a click choose several.</p>{/if}
       {/each}
       {#if rows.at(-1)?.key === 'code'}{@render found(rows.at(-1)!)}{/if}
     </div>

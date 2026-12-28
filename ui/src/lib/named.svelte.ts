@@ -3,7 +3,7 @@ import { asThing, plain } from './code.ts'
 import { data, get, type Agent, type Call } from './data.svelte.ts'
 import { read, write, type Named } from './reference.ts'
 
-const known = (id: string) => {
+export const known = (id: string) => {
   if (data.byId.has(id)) return 'task'
   if (data.memoryById.has(id)) return 'memory'
   // It looks like one of ours, by how those that are known begin.
