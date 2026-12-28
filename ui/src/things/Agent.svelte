@@ -84,7 +84,7 @@
   dl {
     display: grid;
     grid-template-columns: 84px minmax(0, 1fr);
-    gap: 5px 12px;
+    gap: 4px 12px;
     margin: 0;
   }
   dt {

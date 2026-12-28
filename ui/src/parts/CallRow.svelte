@@ -5,8 +5,8 @@
   import { app, asked, lasting, when, whole } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
   import Hold from './Hold.svelte'
-  /** `by` is left out where it is plain who called. */
-  let { call, by = true }: { call: Call; by?: boolean } = $props()
+  /** `by` is left out where it is plain who called, `what` where it is plain what was asked. */
+  let { call, by = true, what = true }: { call: Call; by?: boolean; what?: boolean } = $props()
 </script>
 
 <Hold thing="call:{call.n}" line={() => write.call(call)}>
@@ -14,8 +14,8 @@
     <Glyph state={call.outcome === 'open' ? 'unanswered' : call.outcome} />
     <time class="small quiet" data-tip={whole(call.at)}>{when(call.at)}</time>
     <span class="tool">{call.tool}<b>{call.name}</b></span>
-    <span class="lines args">{asked(call.args)}</span>
-    {#if by}<span class="lines by" data-tip={call.model ?? app(call.app)}>{call.by ?? call.agent.slice(0, 8)}</span>{/if}
+    {#if what}<span class="lines args">{asked(call.args)}</span>{/if}
+    {#if by}<span class={['lines by', { alone: !what }]} data-tip={call.model ?? app(call.app)}>{call.by ?? call.agent.slice(0, 8)}</span>{/if}
     <span class="small quiet took">{lasting(call.took)}</span>
   </a>
 </Hold>
@@ -27,12 +27,12 @@
     gap: 12px;
     min-height: 34px;
     padding: 6px 12px;
-    border-radius: 9px;
+    border-radius: var(--radius-in);
     content-visibility: auto;
     contain-intrinsic-height: auto 34px;
   }
   time {
-    flex: 0 0 88px;
+    flex: 0 0 92px;
   }
   .tool {
     flex: 0 0 132px;
@@ -51,12 +51,16 @@
     flex: 0 0 170px;
     text-align: right;
   }
+  .alone {
+    flex: 1;
+    text-align: left;
+  }
   .took {
     flex: 0 0 52px;
     text-align: right;
   }
   @container list (max-width: 700px) {
-    .by {
+    .by:not(.alone) {
       display: none;
     }
   }

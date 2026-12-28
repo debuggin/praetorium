@@ -49,11 +49,11 @@
     display: grid;
     grid-template-columns: 12px minmax(0, 1.2fr) minmax(0, 1fr) 160px 124px;
     align-items: center;
-    gap: 14px;
+    gap: 16px;
     min-height: 50px;
     margin-left: calc(var(--d) * 28px);
-    padding: 6px 14px;
-    border-radius: 10px;
+    padding: 6px 16px;
+    border-radius: var(--radius-in);
     content-visibility: auto;
     contain-intrinsic-height: auto 50px;
   }

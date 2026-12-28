@@ -89,8 +89,9 @@
   const groups = $derived.by((): Group[] => {
     const all = facet('tool').reduce((sum, [, n]) => sum + n, 0)
     const parts: Part[] = [{ key: '', name: 'All three tools', count: all, on: !asked.tool, pick: () => route.set({ tool: '', name: '' }) }]
-    for (const [tool, n] of facet('tool')) {
-      parts.push({ key: tool!, name: tool!, count: n, on: asked.tool === tool && !asked.name, pick: () => route.set({ tool: tool!, name: '' }) })
+    const asks = new Map(facet('tool'))
+    for (const tool of [...new Set(['pensum', 'tabula', 'forma', ...asks.keys()])]) {
+      parts.push({ key: tool!, name: tool!, count: page ? (asks.get(tool) ?? 0) : undefined, on: asked.tool === tool && !asked.name, pick: () => route.set({ tool: tool!, name: '' }) })
       if (asked.tool === tool)
         for (const [name, n] of facet('name')) parts.push({ key: `${tool}.${name}`, name: name!, depth: 2, count: n, on: asked.name === name, pick: () => route.set({ name: asked.name === name ? '' : name! }) })
     }
@@ -110,7 +111,6 @@
       <Choice of={facet('project').map(([key, n]) => ({ key: key ?? '?', n }))} />
       <span class="total">{page ? many(page.total, 'call') : ''}</span>
       <States of={outcomes} />
-      <Copy all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
       {#each pickers as [name, any, say] (name)}
         <select class={['field small', { set: asked[name] }]} aria-label={any} value={asked[name]} onchange={(event) => route.set({ [name]: event.currentTarget.value })}>
           <option value="">{any}</option>
@@ -122,6 +122,7 @@
         <button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>{asked.since ? when(Number(asked.since)) : 'start'} to {asked.until ? when(Number(asked.until)) : 'now'}<Icon name="close" size={12} /></button>
       {/if}
       {#if asked.agent}<button class="pill tight on" onclick={() => route.set({ agent: '' })}><span class="cut">by {by}</span><Icon name="close" size={12} /></button>{/if}
+      <Copy all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
       <input class="field push" placeholder="Words asked or answered" aria-label="Words" bind:value={q} oninput={() => route.set({ q })} />
     </header>
     <Times bins={page?.times ?? null} what="call" {now} since={asked.since} until={asked.until} narrow={(since, until) => route.set({ since, until })} />

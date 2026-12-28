@@ -179,8 +179,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 14px;
-    padding: 12px 18px;
+    gap: 6px 16px;
+    padding: 12px 20px;
     border-bottom: 1px solid var(--line);
   }
   .legend {

@@ -12,11 +12,11 @@
     align-items: center;
     gap: 6px;
     height: 22px;
-    padding: 0 10px 0 7px;
+    padding: 0 12px 0 8px;
     border: 1px solid var(--line);
     border-radius: 99px;
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: 12.5px;
     white-space: nowrap;
   }
   .hot {

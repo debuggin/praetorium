@@ -91,11 +91,11 @@
     opacity: 0.6;
   }
   h2 {
-    margin: 18px 8px 6px;
-    font-size: 13px;
+    margin: 20px 8px 6px;
+    font-size: 12.5px;
   }
   .part {
-    margin-bottom: 10px;
+    margin-bottom: 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius-in);
     background: var(--well);
@@ -104,13 +104,13 @@
     display: flex;
     align-items: baseline;
     gap: 12px;
-    padding: 7px 14px;
+    padding: 8px 16px;
     border-radius: var(--radius-in);
   }
   b {
     font-weight: 500;
   }
   .lines {
-    padding: 6px 14px 10px;
+    padding: 6px 16px 12px;
   }
 </style>

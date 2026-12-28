@@ -126,9 +126,9 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     min-width: 0;
-    padding: 16px 18px;
+    padding: 16px 20px;
   }
   .wide {
     grid-column: 1 / -1;
@@ -146,12 +146,12 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 84px 64px minmax(80px, 26%);
     align-items: center;
-    gap: 14px;
-    width: calc(100% + 20px);
+    gap: 16px;
+    width: calc(100% + 24px);
     min-height: 31px;
-    margin: 0 -10px;
-    padding: 5px 10px;
-    border-radius: 9px;
+    margin: 0 -12px;
+    padding: 4px 12px;
+    border-radius: var(--radius-in);
     content-visibility: auto;
     contain-intrinsic-height: auto 31px;
   }
@@ -179,7 +179,7 @@
   }
   .note {
     max-width: 90ch;
-    padding: 0 4px 10px;
+    padding: 0 4px 12px;
   }
   @container place (max-width: 620px) {
     .page {

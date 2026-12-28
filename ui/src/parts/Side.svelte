@@ -14,11 +14,12 @@
   import { count } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
   import Mark from './Mark.svelte'
-  let { name, groups, children }: { name: string; groups: Group[]; children?: Snippet } = $props()
+  let { name, groups, first, children }: { name: string; groups: Group[]; /** What stands above the groups. */ first?: Snippet; children?: Snippet } = $props()
 </script>
 
 {#if side.open}
   <aside class="scroll" aria-label="Parts of {name}">
+    {@render first?.()}
     {#each groups as group, g (g)}
       {#if group.parts.length}
         {#if group.name}<h2 class="small quiet">{group.name}</h2>{/if}
@@ -42,16 +43,16 @@
 <style>
   aside {
     flex: 0 0 232px;
-    padding: 2px 10px 16px 2px;
+    padding: 2px 12px 16px 2px;
   }
   h2 {
-    padding: 6px 8px 5px;
+    padding: 6px 8px 4px;
   }
   .line + h2 {
     padding-top: 16px;
   }
   .line {
-    margin-left: 11px;
+    margin-left: 12px;
     border-left: 1px solid var(--line);
   }
   .part {
@@ -62,8 +63,8 @@
     width: calc(100% - 6px);
     min-height: 30px;
     margin-left: 6px;
-    padding: 5px 9px 5px calc(9px + var(--d) * 12px);
-    border-radius: 8px;
+    padding: 4px 8px 4px calc(8px + var(--d) * 12px);
+    border-radius: var(--radius-in);
     color: var(--ink-2);
   }
   .part:hover {

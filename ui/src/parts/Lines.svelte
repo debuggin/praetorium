@@ -33,7 +33,7 @@
   i {
     display: inline-block;
     width: 44px;
-    padding-right: 14px;
+    padding-right: 16px;
     text-align: right;
     font-style: normal;
     color: var(--ink-3);

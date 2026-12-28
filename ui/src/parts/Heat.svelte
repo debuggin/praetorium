@@ -32,7 +32,7 @@
   .heat {
     display: grid;
     grid-template-columns: 34px repeat(24, minmax(0, 1fr));
-    gap: 3px;
+    gap: 4px;
     grid-template-rows: repeat(7, minmax(16px, 1fr)) auto;
     align-items: center;
     flex: 1;

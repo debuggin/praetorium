@@ -125,7 +125,7 @@
     justify-content: space-between;
     gap: 8px;
     height: 100%;
-    padding: 0 10px;
+    padding: 0 12px;
     font-size: 12.5px;
   }
   .label b {

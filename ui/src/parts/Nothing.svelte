@@ -24,10 +24,10 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 14px;
+    gap: 16px;
     min-height: 130px;
     height: 100%;
-    padding: 24px 18px;
+    padding: 24px 20px;
     color: var(--ink-2);
     text-align: center;
   }

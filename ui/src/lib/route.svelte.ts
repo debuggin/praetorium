@@ -128,6 +128,8 @@ class Route {
     const [was, is] = [old.way.at(-1), next.way.at(-1)]
     const same = old.view === next.view
     const out = was && was !== is && next.way.length < old.way.length
+    const held = document.activeElement
+    const inPanel = !!held?.closest('.panel')
     const surface = out && same ? panel()?.querySelector('.surface') : null
     const leaves = surface && boxOf(surface)
     const source = !same || out || !is || is === was ? null : (from ?? placeOf(is))
@@ -135,6 +137,11 @@ class Route {
     else this.now = next
     void tick().then(() => {
       const now = panel()
+      // The keyboard goes back to what the panel came from.
+      if (inPanel && !held!.isConnected) {
+        const back = now?.querySelector<HTMLElement>('.inner') ?? document.querySelector<HTMLElement>(`[data-in="${CSS.escape(was!)}"], .graph canvas`)
+        back?.focus({ preventScroll: true })
+      }
       if (source && now) become(now, source)
       else if (leaves) giveBack(leaves, placeOf(was!))
     })
@@ -149,6 +156,8 @@ export const into = (thing: string) => ({
   'aria-current': (route.last === thing || undefined) as true | undefined,
 })
 
+export const intoPanel = () => void tick().then(() => document.querySelector<HTMLElement>('.panel .inner')?.focus({ preventScroll: true }))
+
 /** Takes the clicks on all links of the pages. */
 export function follow(event: MouseEvent) {
   if (event.defaultPrevented || event.button || event.altKey) return
@@ -160,7 +169,11 @@ export function follow(event: MouseEvent) {
   event.preventDefault()
   if (choose) return picks.take(link, event.shiftKey)
   const thing = link.dataset.in
-  if (thing) route.open(thing, boxOf(link), !!link.closest('.panel'))
+  if (thing) {
+    route.open(thing, boxOf(link), !!link.closest('.panel'))
+    // Opened by the keyboard: that goes on in the panel. Going through a list with j and k stays in the list.
+    if (event.isTrusted && !event.detail) intoPanel()
+  }
   else route.go(link.getAttribute('href')!)
 }
 

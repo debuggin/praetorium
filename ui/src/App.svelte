@@ -148,7 +148,7 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    padding: 14px 0;
+    padding: 16px 0;
     overflow: auto;
     scrollbar-width: none;
   }
@@ -159,7 +159,7 @@
     flex: none;
     width: 40px;
     height: 40px;
-    border-radius: 12px;
+    border-radius: var(--radius-in);
     color: var(--ink-3);
   }
   .way:hover,
@@ -170,7 +170,7 @@
     position: absolute;
     z-index: -1;
     inset: 0;
-    border-radius: 12px;
+    border-radius: var(--radius-in);
     background: var(--raised);
   }
   .brand {
@@ -185,7 +185,7 @@
     border-radius: 99px;
     background: var(--ember);
     color: var(--on-ember);
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
     line-height: 16px;
     text-align: center;
@@ -196,10 +196,10 @@
   .main {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     min-width: 0;
     min-height: 0;
-    padding: 12px 14px 14px 0;
+    padding: 12px 16px 16px 0;
   }
   header {
     display: flex;
@@ -209,11 +209,11 @@
   .command {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     flex: 0 1 420px;
     min-width: 0;
     height: 40px;
-    padding: 0 7px 0 15px;
+    padding: 0 8px 0 16px;
     border: 1px solid var(--line);
     border-top-color: var(--lamp);
     border-radius: 99px;
@@ -225,7 +225,7 @@
   }
   kbd {
     margin-left: auto;
-    padding: 3px 10px;
+    padding: 4px 12px;
     border: 1px solid var(--line);
     border-radius: 99px;
     font: 11.5px var(--mono);
@@ -242,7 +242,7 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 8px;
     color: var(--ink-2);
     white-space: nowrap;
   }
@@ -252,7 +252,7 @@
     top: 26px;
     right: 0;
     width: 420px;
-    padding: 12px 14px;
+    padding: 12px 16px;
     white-space: normal;
     overflow-wrap: anywhere;
   }

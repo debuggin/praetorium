@@ -28,7 +28,8 @@
     {#key route.last}
       {const [kind, id] = $derived(split(route.last))}
       {const Thing = $derived(kinds[kind])}
-      <div class="scroll inner" {@attach keep(`panel ${route.last}`)}>
+      <!-- The keyboard comes here when it opens something. -->
+      <div class="scroll inner" tabindex="-1" {@attach keep(`panel ${route.last}`)}>
         {#if Thing}<Thing {id} />{/if}
       </div>
     {/key}
@@ -56,7 +57,8 @@
     will-change: transform;
   }
   .inner {
-    padding: 14px 20px 26px;
+    outline: none;
+    padding: 16px 20px 24px;
   }
   .whole .inner {
     padding-inline: max(20px, calc(50% - 480px));
@@ -74,7 +76,7 @@
     place-items: center;
     width: 30px;
     height: 30px;
-    border-radius: 9px;
+    border-radius: var(--radius-in);
     background: var(--card);
     color: var(--ink-3);
   }

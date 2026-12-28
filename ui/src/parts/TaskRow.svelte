@@ -30,10 +30,10 @@
   .task {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 8px;
     min-height: 32px;
-    padding: 5px 10px;
-    border-radius: 9px;
+    padding: 4px 12px;
+    border-radius: var(--radius-in);
     content-visibility: auto;
     contain-intrinsic-height: auto 32px;
   }
@@ -43,7 +43,7 @@
   i {
     flex: 0 0 9px;
     font-style: normal;
-    font-size: 12px;
+    font-size: 12.5px;
     text-align: center;
     color: var(--ink-3);
   }
@@ -67,17 +67,17 @@
   @container list (max-width: 300px) {
     .task {
       flex-wrap: wrap;
-      gap: 0 9px;
+      gap: 0 8px;
       padding-block: 6px;
       contain-intrinsic-height: auto 50px;
     }
     .title {
       flex: 1 0 60%;
-      --n: 5;
+      --n: 8;
     }
     .small {
       flex-basis: 100%;
-      padding-left: 18px;
+      padding-left: 17px;
     }
   }
 </style>

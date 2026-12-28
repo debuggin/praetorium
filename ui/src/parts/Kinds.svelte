@@ -43,7 +43,7 @@
 
 <style>
   svg {
-    margin: 12px 0 0;
+    margin: 8px 0 16px;
   }
   .n {
     fill: var(--ink);

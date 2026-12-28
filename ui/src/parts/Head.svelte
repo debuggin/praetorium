@@ -24,8 +24,8 @@
 <style>
   header {
     display: grid;
-    gap: 9px;
-    margin-bottom: 18px;
+    gap: 8px;
+    margin-bottom: 20px;
   }
   .bar:first-child {
     flex-wrap: nowrap;

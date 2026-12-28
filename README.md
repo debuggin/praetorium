@@ -30,6 +30,10 @@ mouse, go the same way. The small glyph on every row copies a line such as
 `pensum:harbour/p-5tb8e "Sell a ticket in one step"` that you can paste to an agent, and the search box finds the thing
 again from such a line, or from an id in the middle of a sentence.
 
+What counts a set also switches it: a click on "running 5", on a state over the board or a graph, or on a line in the
+legend of a chart hides it, a second click brings it back. A text that had to be cut shows itself whole in a tooltip.
+Everything can be done from the keyboard; in a graph the arrow keys go from one thing to the next.
+
 Every page shows the present by itself: a call stands there a moment after it was made, and a list you have your pointer
 in keeps its order until you leave it.
 

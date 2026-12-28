@@ -35,7 +35,7 @@
     margin-top: 20px;
   }
   .line {
-    margin: 10px 0 0 4px;
+    margin: 12px 0 0 4px;
     border-left: 1px solid var(--line-strong);
   }
   .entry {

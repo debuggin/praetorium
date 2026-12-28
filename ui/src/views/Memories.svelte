@@ -63,11 +63,12 @@
       <Copy all={() => shown.map(write.memory)} n={shown.length} says="memories{query ? ` found for ${JSON.stringify(query)}` : ''}" />
       <input class="field push" placeholder={exact ? 'These very words' : 'What it is about'} aria-label="Search memories" bind:value={q} oninput={() => route.set({ q })} />
     </header>
-    {#if data.memories.length}<Mass groups={mass} what="memory" />{/if}
+    {#if !data.memoriesAway}<Mass groups={mass} what="memory" />{/if}
     <div class="scroll rows" {@attach keep('list')} {@attach rows.hold}>
       <Fresh n={rows.fresh} take={rows.take} />
       {#if data.memoriesAway || wrong}<Nothing kind="failed" says={data.memoriesAway ?? wrong} />
       {:else}
+        <div class="all">
         {#each rows.all.slice(0, most) as memory (memory.id)}
           <Hold thing="memory:{memory.id}" line={() => write.memory(memory)}><a class="row memory" {...into(`memory:${memory.id}`)}>
             <p class="lines">{memory.text}</p>
@@ -81,6 +82,7 @@
         {:else}
           <Nothing kind={data.has.memories ? 'empty' : 'loading'} says={!data.has.memories ? 'Asking tabula' : exact ? 'No memory has these words. A search by meaning also finds other words for the same.' : 'No memory was found. Try other words, or search everywhere.'} />
         {/each}
+        </div>
         {#if shown.length > most}<button class="pill more" onclick={() => ((most += 300), route.sight('most', most))}>Show 300 more</button>{/if}
       {/if}
     </div>
@@ -97,8 +99,8 @@
     grid-template-columns: minmax(0, 130ch) 200px;
     justify-content: space-between;
     gap: 4px 32px;
-    padding: 9px 14px;
-    border-radius: 10px;
+    padding: 8px 16px;
+    border-radius: var(--radius-in);
     content-visibility: auto;
     contain-intrinsic-height: auto 78px;
   }
@@ -118,6 +120,14 @@
   .facts > :nth-child(n + 3) {
     grid-column: 1 / -1;
   }
+  /* On a very wide screen two stand beside each other, so that the eye need not cross it. */
+  @container list (min-width: 1900px) {
+    .all {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 24px;
+    }
+  }
   @container list (max-width: 900px) {
     .memory {
       grid-template-columns: minmax(0, 1fr);
@@ -128,6 +138,6 @@
     }
   }
   .more {
-    margin: 10px 12px;
+    margin: 12px 12px;
   }
 </style>

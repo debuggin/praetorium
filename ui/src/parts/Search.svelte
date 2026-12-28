@@ -126,7 +126,7 @@
     display: flex;
     flex-direction: column;
     max-height: 78vh;
-    padding: 10px;
+    padding: 12px;
     border-color: var(--line-strong);
   }
   .ask {
@@ -142,7 +142,7 @@
     outline: 0;
     background: none;
     color: var(--ink);
-    font-size: 20px;
+    font-size: 16px;
     font-weight: 300;
   }
   h2 {
@@ -151,7 +151,7 @@
     font-size: 12.5px;
   }
   .tell {
-    padding: 10px 12px 16px;
+    padding: 12px 12px 16px;
     color: var(--ink-2);
   }
   .wrong {
@@ -163,8 +163,8 @@
     gap: 12px;
     width: 100%;
     min-height: 34px;
-    padding: 5px 12px;
-    border-radius: 10px;
+    padding: 4px 12px;
+    border-radius: var(--radius-in);
   }
   .row .id {
     flex: 0 0 112px;

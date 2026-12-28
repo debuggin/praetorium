@@ -105,7 +105,7 @@
 </script>
 
 <div class="view">
-  <Side name="Objects" {groups}><h2 class="small quiet kinds">All kinds and their links</h2><Kinds /></Side>
+  <Side name="Objects" {groups}>{#snippet first()}<h2 class="small quiet kinds">All kinds and their links</h2><Kinds />{/snippet}</Side>
   <section class="card picture">
     {#if nodes.length}
       <div class="facts bar">
@@ -132,13 +132,13 @@
     flex: 1;
   }
   .facts {
-    padding: 12px 18px;
+    padding: 12px 20px;
     border-bottom: 1px solid var(--line);
   }
   b {
     font-weight: 500;
   }
   .kinds {
-    padding: 18px 8px 0;
+    padding: 6px 8px 0;
   }
 </style>

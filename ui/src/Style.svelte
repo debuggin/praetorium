@@ -82,16 +82,16 @@
   .page {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 14px;
+    gap: 16px;
     max-width: 1500px;
     margin: auto;
-    padding: 26px;
+    padding: 24px;
   }
   header {
     grid-column: 1 / -1;
     display: flex;
     align-items: baseline;
-    gap: 14px;
+    gap: 16px;
     padding: 0 4px 8px;
   }
   header :global(svg) {
@@ -101,8 +101,8 @@
     grid-column: span 6;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 18px 20px;
+    gap: 16px;
+    padding: 20px 20px;
   }
   .colours,
   .type,
@@ -111,13 +111,13 @@
   }
   .heat {
     display: grid;
-    gap: 9px;
+    gap: 8px;
   }
   .heat div {
     display: grid;
     grid-template-columns: 24px 64px 1fr;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
   }
   .heat i {
     width: 22px;
@@ -136,7 +136,7 @@
     border-radius: 6px;
   }
   .greys span {
-    font-size: 10.5px;
+    font-size: 11.5px;
   }
   .type {
     gap: 8px;
@@ -146,7 +146,7 @@
   }
   .marks {
     display: flex;
-    gap: 22px;
+    gap: 24px;
     margin-top: auto;
   }
   .marks span {

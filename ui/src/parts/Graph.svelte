@@ -20,7 +20,7 @@
   import { look } from '../lib/heat.ts'
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
-  import { drawn as places, route } from '../lib/route.svelte.ts'
+  import { drawn as places, intoPanel, route } from '../lib/route.svelte.ts'
   import { tip } from '../lib/tip.svelte.ts'
   import { picks } from '../lib/picks.svelte.ts'
   import Copy from './Copy.svelte'
@@ -235,7 +235,7 @@
 
   const WORDS = 0.62
   /** Room at the sides of the whole picture, for the titles of what stands at its edge: in layers that is what comes first. */
-  const SIDE = $derived(kind === 'layers' ? 212 : 130)
+  const SIDE = $derived(Math.min(kind === 'layers' ? 212 : 130, size.w * 0.23))
   let frame = 0
   $effect(() => {
     void [laid, news, size.w, size.h, eye, t, hover, theme, picked, lit, picks.has]
@@ -750,7 +750,7 @@
       ArrowRight: arrow(1, 0),
       ArrowUp: arrow(0, -1),
       ArrowDown: arrow(0, 1),
-      Enter: () => hover >= 0 && onpick(drawn.nodes[hover].id, boxAt(hover)),
+      Enter: () => hover >= 0 && (onpick(drawn.nodes[hover].id, boxAt(hover)), intoPanel()),
       '+': () => zoom(1.25),
       '=': () => zoom(1.25),
       '-': () => zoom(0.8),
@@ -835,7 +835,7 @@
     position: absolute;
     top: 2px;
     left: -34px;
-    border-radius: 8px;
+    border-radius: var(--radius-in);
     background: var(--raised);
   }
   .mark > :global(.copy) {

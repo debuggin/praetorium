@@ -103,8 +103,8 @@
     <header class="bar">
       <Choice of={projects} />
       <States of={[...['running', 'idle', 'unknown'].filter((state) => state !== 'unknown' || states[state]).map((state) => ({ state, n: states[state] ?? 0 })), { state: 'ended', n: total }]} />
-      <Copy all={async () => [...tree.map(({ agent }) => agent), ...(hidden.has('ended') ? [] : await everyone())].map(write.agent)} n={tree.length + (hidden.has('ended') ? 0 : total)} says="agents{filtered ? ' that fit the filter' : ''}" />
       {#if filter.since}<button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>began {when(Number(filter.since))} to {when(Number(filter.until))}<Icon name="close" size={12} /></button>{/if}
+      <Copy all={async () => [...tree.map(({ agent }) => agent), ...(hidden.has('ended') ? [] : await everyone())].map(write.agent)} n={tree.length + (hidden.has('ended') ? 0 : total)} says="agents{filtered ? ' that fit the filter' : ''}" />
       <input class="field push" placeholder="Name, prompt, model or id" aria-label="Filter agents" bind:value={q} oninput={() => route.set({ q })} />
     </header>
     <Times bins={times} what="agent" now={clock.now} since={filter.since} until={filter.until} narrow={(since, until) => route.set({ since, until })} />
@@ -112,7 +112,7 @@
       <Fresh n={alive.fresh + over.fresh} take={() => (alive.take(), over.take())} />
       {#each alive.all as { agent, depth } (agent.id)}<AgentRow {agent} {depth} now={clock.now} />
       {:else}<div class="none"><Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? (hidden.has('running') ? 'Those that run are hidden.' : `No agent runs now${filtered ? ' that fits the filter' : ''}.`) : 'Looking who is at work'} /></div>{/each}
-      {#if !hidden.has('ended')}
+      {#if data.has.agents && !hidden.has('ended')}
         <h2 class="ended" data-move="ended">Ended</h2>
         {#each over.all as agent (agent.id)}<AgentRow {agent} now={clock.now} />{/each}
         {#if ended.length < total}<button class="pill more" onclick={more}>Show 100 more</button>{/if}
@@ -123,7 +123,7 @@
 
 <style>
   .gone {
-    padding: 14px 8px 0;
+    padding: 16px 8px 0;
   }
   .none {
     height: 170px;
@@ -132,9 +132,9 @@
     width: 250px;
   }
   .ended {
-    margin: 18px 14px 6px;
+    margin: 20px 16px 6px;
   }
   .more {
-    margin: 10px 12px;
+    margin: 12px 12px;
   }
 </style>

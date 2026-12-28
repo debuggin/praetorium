@@ -34,11 +34,11 @@
 {:else}
   <Head line={() => write.memory({ id, place, text })} {id} title={place === 'global' ? 'Memory for all projects' : `Memory of ${place}`} {ways} />
   <p class="says"><Rich {text} /></p>
-  {#if whole.is}<p class="small quiet">Saved {when(Date.parse(whole.is.created))}{whole.is.source ? `, from: ${whole.is.source}` : ''}</p>{/if}
+  <p class="small quiet">{#if whole.is}Saved {when(Date.parse(whole.is.created))}{whole.is.source ? `, from: ${whole.is.source}` : ''}{:else}&nbsp;{/if}</p>
   {#if resting.length}<h2 class="copies">{many(resting.length, 'item')} {resting.length === 1 ? 'rests' : 'rest'} on it<Copy all={() => resting.map(write.task)} n={resting.length} says="items resting on {id}" /></h2><div class="rows">{#each resting as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
   {#if whole.is?.links.length}<h2>Linked to</h2><div class="rows">{#each whole.is.links as other (other.id)}<MemoryLink id={other.id} text={other.text} />{/each}</div>{/if}
-  {#if changes.length}<h2>Who saved or changed it</h2><div class="rows">{#each changes as call (call.n)}<CallRow {call} />{/each}</div>{/if}
-  {#if whole.is?.history.length}
+  {#if whole.is && changes.length}<h2>Who saved or changed it</h2><div class="rows">{#each changes as call (call.n)}<CallRow {call} what={false} />{/each}</div>{/if}
+  {#if calls.is && whole.is?.history.length}
     <h2>History</h2>
     {#each whole.is.history as event, n (n)}
       {#if event.old_text}<details><summary class="small">{when(Date.parse(event.at))}, <Rich text={event.what} /></summary><p class="said"><Rich text={event.old_text} /></p></details>

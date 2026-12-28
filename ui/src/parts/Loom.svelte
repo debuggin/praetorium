@@ -36,6 +36,8 @@
   })
 
   function open(event: MouseEvent) {
+    // The keyboard points at no moment.
+    if (!event.detail) return route.go(to('history', { since: String(Math.round(since)) }))
     const area = (event.currentTarget as HTMLElement).getBoundingClientRect()
     const at = since + ((event.clientX - area.left - L) / (width - L)) * (now - since)
     const half = 15 * 60_000
@@ -65,7 +67,7 @@
     height: 42px;
   }
   text {
-    font-size: 11px;
+    font-size: 11.5px;
   }
   .run {
     animation: run calc(var(--travel) * 3) var(--ease) forwards;

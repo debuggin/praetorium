@@ -121,18 +121,20 @@
 <div class="view">
   <Side name="Tasks" {groups} />
   <section class="card bench">
-    <header class="bar">
-      <Choice of={projects()} all="all" />
-      <span>{data.has.tasks ? many(filtering ? fitting.length : items.length, 'item') : ''}</span>
-      <Copy all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that fit the filter' : ' in all'}" />
-      {#if data.unread}<span class="small quiet">reading the links of {count(data.unread)} more</span>{/if}
-      <States of={states} />
-      <select class="field small push" aria-label="Priority" value={route.ask('p')} onchange={(event) => route.set({ p: event.currentTarget.value })}>
-        <option value="">Any priority</option>{#each priorities as says, p (p)}<option value={String(p)}>{p}: {says}</option>{/each}
-      </select>
-      <input class="field" placeholder="Words in the title" aria-label="Words in the title" bind:value={q} oninput={() => route.set({ q })} />
-    </header>
-    {#if items.length}<Mass groups={mass} what="item" />{/if}
+    {#if data.has.tasks || data.tasksAway}
+      <header class="bar">
+        <Choice of={projects()} all="all" />
+        <span>{data.has.tasks ? many(filtering ? fitting.length : items.length, 'item') : ''}</span>
+        {#if data.unread}<span class="small quiet">reading the links of {count(data.unread)} more</span>{/if}
+        <States of={states} />
+        <select class="field small push" aria-label="Priority" value={route.ask('p')} onchange={(event) => route.set({ p: event.currentTarget.value })}>
+          <option value="">Any priority</option>{#each priorities as says, p (p)}<option value={String(p)}>{p}: {says}</option>{/each}
+        </select>
+        <Copy all={() => fitting.map(write.task)} n={fitting.length} says="items{filtering ? ' that fit the filter' : ' in all'}" />
+        <input class="field" placeholder="Words in the title" aria-label="Words in the title" bind:value={q} oninput={() => route.set({ q })} />
+      </header>
+      {#if !data.tasksAway}<Mass groups={mass} what="item" />{/if}
+    {/if}
     {#if data.tasksAway}
       <Nothing kind="failed" says={data.tasksAway} />
     {:else if !data.has.tasks}
@@ -177,7 +179,7 @@
   .board {
     display: grid;
     grid-template-columns: repeat(var(--columns), minmax(200px, 1fr));
-    gap: 10px;
+    gap: 12px;
     flex: 1;
     min-height: 0;
     padding: 0 6px 12px;
@@ -189,7 +191,7 @@
     min-height: 0;
     padding: 12px 4px 4px;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius-in);
     background: var(--well);
   }
   .column h2 {
@@ -197,7 +199,7 @@
     align-items: center;
     gap: 8px;
     min-height: 36px;
-    padding: 0 10px 8px;
+    padding: 0 12px 8px;
   }
   .column .number {
     margin-left: auto;
@@ -218,6 +220,9 @@
     padding-left: calc(var(--d) * 20px);
     content-visibility: auto;
     contain-intrinsic-height: auto 32px;
+  }
+  .branch:nth-child(-n + 40) {
+    content-visibility: visible;
   }
   .branch > button,
   .branch > i {
@@ -252,7 +257,7 @@
   }
   .share {
     flex: 0 0 64px;
-    margin-right: 10px;
+    margin-right: 12px;
     color: var(--ink-2);
     text-align: right;
   }

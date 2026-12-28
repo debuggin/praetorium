@@ -19,10 +19,10 @@
   .memory {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     min-height: 32px;
-    padding: 5px 10px;
-    border-radius: 9px;
+    padding: 4px 12px;
+    border-radius: var(--radius-in);
   }
   .lines,
   .cut {

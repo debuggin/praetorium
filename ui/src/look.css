@@ -39,7 +39,7 @@
   --line-strong: #b9b3a5;
   --ink: #23211d;
   --ink-2: #55514a;
-  --ink-3: #6f6a61;
+  --ink-3: #666157;
   --ember: #cf4a08;
   --warm: #a8694a;
   --ash: #98928a;
@@ -118,9 +118,9 @@ a {
 .card > header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 30px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .push {
   margin-left: auto;
@@ -177,9 +177,9 @@ a {
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   height: 32px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid var(--line);
   border-radius: 99px;
   color: var(--ink-2);
@@ -197,13 +197,13 @@ a {
 }
 .pill.tight {
   height: 26px;
-  padding: 0 11px;
+  padding: 0 12px;
   font-size: 12.5px;
 }
 .field {
   height: 32px;
   min-width: 0;
-  padding: 0 13px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 99px;
   background: var(--well);
@@ -212,6 +212,8 @@ a {
   color: var(--ink-3);
 }
 select.field {
+  /* As wide as what is chosen, not as the longest there is to choose. */
+  field-sizing: content;
   padding-right: 8px;
 }
 select.field option {
@@ -235,6 +237,11 @@ select.field option {
 .hold > .row {
   padding-right: 38px !important;
 }
+/* The first rows are drawn at once in their true height, so that nothing below them moves; further ones when they come
+   into sight. */
+.hold:nth-child(-n + 40) > .row {
+  content-visibility: visible;
+}
 .hold.picked > .row {
   background: color-mix(in srgb, var(--ember) 13%, var(--card));
 }
@@ -242,14 +249,14 @@ select.field option {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   flex: none;
   min-width: 30px;
   height: 26px;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: var(--radius-in);
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 400;
 }
 .copy:hover {
@@ -268,6 +275,17 @@ select.field option {
 }
 .hold > .copy:hover {
   background: var(--line);
+}
+/* A narrow list gives the words that room; the glyph then lies over the end of the last line. */
+@container list (max-width: 300px) {
+  .hold > .row {
+    padding-right: 12px !important;
+  }
+  .hold > .copy {
+    top: auto;
+    bottom: 4px;
+    translate: none;
+  }
 }
 /* Beside the name of a list it is quiet until one looks there. */
 :is(header, h2, .bar) > .copy:not(:hover, :focus-visible, .done) {
@@ -314,7 +332,7 @@ select.field option {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 12px 10px 0;
+  padding: 12px 12px 0;
 }
 .bench > .bar {
   flex: none;
@@ -332,7 +350,7 @@ select.field option {
   color: var(--ink-3);
 }
 .inner .rows {
-  margin-inline: -10px;
+  margin-inline: -12px;
 }
 .text {
   max-width: 76ch;
@@ -340,10 +358,10 @@ select.field option {
 .who {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 32px;
-  padding: 5px 10px;
-  border-radius: 9px;
+  padding: 4px 12px;
+  border-radius: var(--radius-in);
 }
 .ghost {
   position: fixed;
@@ -353,7 +371,7 @@ select.field option {
 }
 /* Text that was written elsewhere stands in a well. */
 .said {
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-in);
   background: var(--well);

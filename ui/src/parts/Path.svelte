@@ -28,7 +28,7 @@
     display: flex;
     align-items: center;
     min-width: 0;
-    gap: 9px;
+    gap: 8px;
     height: 24px;
     padding: 0 4px;
     color: var(--ink-3);
