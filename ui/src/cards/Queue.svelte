@@ -2,7 +2,7 @@
   import { question, urgent } from '../lib/board.ts'
   import { data, holderOf, titleOf, type Item } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
-  import { into, route } from '../lib/route.svelte.ts'
+  import { into, route, to } from '../lib/route.svelte.ts'
   import { steady } from '../lib/steady.svelte.ts'
   import { workOf } from '../lib/work.ts'
   import Glyph from '../parts/Glyph.svelte'
@@ -13,7 +13,22 @@
   const all = $derived(workOf(''))
   const ready = $derived(all.filter((item) => item.state === 'open' && !item.waits.length).sort(urgent))
   const claimed = $derived(all.filter((item) => item.state === 'claimed').sort(urgent))
-  const list = steady(() => [...ready, ...claimed], (one) => one.id)
+  let room = $state(0)
+  // Allow two lines per title and a third for the reason. Keep both totals in view.
+  const open = $derived(!route.hides().has('open'))
+  const held = $derived(!route.hides().has('claimed'))
+  const compact = $derived(room < 490)
+  const space = $derived(room - (compact ? 98 : 144))
+  const line = $derived(compact ? 53 : 74)
+  const why = $derived(compact ? 76 : 105)
+  const first = $derived.by(() => {
+    if (!open) return 0
+    const reserve = held ? Math.min(claimed.length, Math.max(1, Math.floor(space * 0.48 / why))) : 0
+    return Math.min(ready.length, Math.max(1, Math.floor((space - why * reserve) / line)))
+  })
+  const working = $derived(held ? Math.max(1, Math.floor((space - first * line) / why)) : 0)
+  const list = steady(() => [...ready.slice(0, first), ...claimed.slice(0, working)], (one) => one.id, () => [first, working])
+  const tasks = (state: string) => to('tasks', { project: 'all', hide: (state === 'open' ? 'claimed' : 'open') + ',waiting,completed' })
   function reason(item: Item) {
     if (item.waits.length) return 'Waits for ' + item.waits.map((id) => data.byId.get(id)?.title ?? id).join(', ')
     const agent = data.liveById.get(holderOf(item) ?? '')
@@ -23,10 +38,16 @@
 </script>
 
 <Card title="Next" needs="tasks" {list}>
+  <div class="portion" class:compact bind:clientHeight={room}>
   {#each [['open', 'Ready to start', ready], ['claimed', 'Claimed', claimed]] as const as [state, title, items] (state)}
+    <div class="group">
     <button class="switch" aria-expanded={!route.hides().has(state)} onclick={() => route.flip(state)}>
       <span class="number">{items.length}</span>{title}
     </button>
+    {#if items.length > (state === 'open' ? first : working)}
+      <a class="pill push" href={tasks(state)} aria-label="All {items.length} {title} in Tasks">Tasks</a>
+    {/if}
+    </div>
     {#if !route.hides().has(state)}
       {#each list.all.filter((item) => item.state === state && data.byId.get(item.id) === item) as item (item.id)}
         {#if state === 'open'}<TaskRow {item} bare />
@@ -34,16 +55,22 @@
           <Hold thing="task:{item.id}" line={() => write.task(item)}>
             <a class="row claimed" {...into(`task:${item.id}`)}>
               <Glyph state="claimed" /><span class="priority">{item.priority ?? ''}</span>
-              <span>{item.title}<span class="why">{reason(item)}</span></span>
+              <span><span class="lines">{item.title}</span><span class="why lines">{reason(item)}</span></span>
             </a>
           </Hold>
         {/if}
       {/each}
     {/if}
   {/each}
+  </div>
 </Card>
 
 <style>
+  .portion { height: 100% }
+  .portion :global(.hold) { margin-inline: -10px }
+  .portion :global(.task .title) { --n: 2 !important }
+  .group { display: flex; align-items: center; gap: 6px }
+  .group a { font-size: 15px; height: 44px }
   .switch {
     display: flex;
     align-items: center;
@@ -52,7 +79,7 @@
     padding: 4px 0;
     color: var(--ink-2);
   }
-  .switch:not(:first-child) { margin-top: 16px }
+  .group:not(:first-child) { margin-top: 16px }
   .switch[aria-expanded='false'] { text-decoration: line-through }
   .number { font-size: clamp(32px, 8cqh, 54px); color: var(--ink) }
   .claimed {
@@ -65,15 +92,15 @@
   .claimed :global(svg) { margin-top: 6px }
   .priority { font-size: 0.8em; padding-top: 2px }
   .why {
-    display: block;
+    --n: 1;
     margin-top: 3px;
     font-size: 0.87em;
     color: var(--ink-3);
   }
-  @container card (max-height: 540px) {
-    .switch { min-height: 44px; padding: 0 }
-    .switch:not(:first-child) { margin-top: 6px }
-    .claimed { padding-block: 6px }
-    .priority, .why { font-size: 14px }
-  }
+  .compact { font-size: 16px }
+  .compact .switch { min-height: 44px; padding: 0 }
+  .compact .group:not(:first-child) { margin-top: 6px }
+  .compact .claimed { padding-block: 5px }
+  .compact :global(.task) { padding-block: 4px }
+  .compact .priority, .compact .why { font-size: 14px }
 </style>

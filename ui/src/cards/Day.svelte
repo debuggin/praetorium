@@ -61,10 +61,13 @@
   .quiet { display: block; font-size: max(14px, 0.8em) }
   .number { font-size: clamp(34px, 8cqi, 56px) }
   .recent { margin-inline: -10px }
+  .recent :global(.task .title) { --n: 2 !important }
   .recent p { margin-inline: 10px }
   .chart { min-width: 0; height: clamp(142px, 47cqh, 240px) }
   @container card (min-width: 700px) {
     .day { grid-template-columns: 43% minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px }
+    .recent { min-height: 0; overflow: auto; scrollbar-gutter: stable }
+    .day { height: 100% }
     .chart { grid-area: 1 / 2 / 3 / 3; height: max(160px, 100cqh - 58px) }
     .totals { gap: 16px }
     .number { font-size: clamp(36px, 5cqi, 56px) }
