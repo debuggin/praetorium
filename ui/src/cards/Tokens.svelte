@@ -4,7 +4,7 @@
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
   import { tones } from '../lib/tones.ts'
-  import { brief, daysOf, large, NAMES, THREE, three, total, type Named, type Three } from '../lib/usage.ts'
+  import { brief, briefly, daysOf, large, NAMES, THREE, three, total, type Named, type Three } from '../lib/usage.ts'
   import { chosen, DAYS, usage } from '../lib/usage.svelte.ts'
   import { count, dayOf } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
@@ -15,6 +15,7 @@
   import Num from '../parts/Num.svelte'
   const TONES = tones(THREE.length)
   const used = $derived(usage.used)
+  const parts = $derived(used && briefly(three(used.whole)))
   const whole = $derived(large(used ? total(used.whole) : 0))
   const name = (one: Pick<Named, 'name'>) => (one.name === '?' ? 'account unknown' : data.accountOf(one.name.split('/')[0], one.name.split('/').slice(1).join('/')))
   const days = $derived(
@@ -22,8 +23,8 @@
       const sum = (part: (one: Named) => number) => of.reduce((sum, one) => sum + part(one), 0)
       const all: Three = { output: sum((one) => three(one.sum).output), uncached: sum((one) => three(one.sum).uncached), cached: sum((one) => three(one.sum).cached) }
       const each = of.map((one) => `${name(one)}: ${THREE.map((part) => brief(three(one.sum)[part])).join(', ')}`)
-      const parts = `(input ${brief(sum((one) => one.sum.fresh))}, cache writes ${brief(sum((one) => one.sum.written))})`
-      const says = [...THREE.map((part) => `${NAMES[part]}: ${brief(all[part])}${part === 'uncached' ? ` ${parts}` : ''}`), ...each].join('\n')
+      const input = `(input ${brief(sum((one) => one.sum.fresh))}, cache writes ${brief(sum((one) => one.sum.written))})`
+      const says = [...THREE.map((part) => `${NAMES[part]}: ${brief(all[part])}${part === 'uncached' ? ` ${input}` : ''}`), ...each].join('\n')
       return { at, of: all, says: all.output + all.uncached + all.cached ? `\n${says}` : 'nothing recorded' }
     }),
   )
@@ -60,12 +61,12 @@
         <p class="number"><Num of={whole.value} digits={whole.digits} /></p>
         <p>{whole.word} tokens {at >= 0 ? `on ${dayOf(chosen.day)}` : chosen.range === 1 ? 'today' : `in ${chosen.range} days`}</p>
         <dl class="small quiet">
-          {#each THREE as part (part)}<dt>{NAMES[part]}</dt><dd>{brief(three(used.whole)[part])}</dd>{/each}
+          {#each THREE as part (part)}<dt>{NAMES[part]}</dt><dd>{parts?.[part]}</dd>{/each}
         </dl>
         <dl class="small quiet"><dt>Answers</dt><dd>{count(used.whole.answers)}</dd></dl>
       </div>
       <div>
-        <Key of={THREE.map((part, n) => [`${NAMES[part]} ${brief(three(used.whole)[part])}`, TONES[n], 'bar', part])} />
+        <Key of={THREE.map((part, n) => [`${NAMES[part]} ${parts?.[part]}`, TONES[n], 'bar', part])} />
         <Days {days} {since} until={end} first={used.first} pick={(day) => route.set({ day: chosen.day === day ? '' : String(day) })} />
       </div>
     </div>
@@ -79,9 +80,11 @@
     padding: 16px 20px;
   }
   .days input {
-    width: 2em;
+    field-sizing: content;
+    min-width: 1.4em;
     padding: 0;
     border: 0;
+    border-bottom: 1px solid var(--line-strong);
     background: none;
     color: inherit;
     font: inherit;

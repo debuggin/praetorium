@@ -4,7 +4,7 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { brief, NAMES, percent, span, stands, THREE, three, total, until, type Allowance, type Limit } from '../lib/usage.ts'
+  import { brief, percent, span, stands, three, told, total, until, type Allowance, type Limit, type Three } from '../lib/usage.ts'
   import { usage } from '../lib/usage.svelte.ts'
   import { app, many, when } from '../lib/words.ts'
   import Mark from '../parts/Mark.svelte'
@@ -16,7 +16,8 @@
   /** The tokens of all homes of an account. */
   function spent(key: string) {
     const sums = key.split('|').flatMap((home) => used(home) ?? [])
-    return sums.length ? { tokens: sums.reduce((all, sum) => all + total(sum), 0), answers: sums.reduce((all, sum) => all + sum.answers, 0), told: THREE.map((part) => `${NAMES[part]}: ${brief(sums.reduce((all, sum) => all + three(sum)[part], 0))}`).join('\n') } : undefined
+    const sum = (part: keyof Three) => sums.reduce((all, one) => all + three(one)[part], 0)
+    return sums.length ? { tokens: sums.reduce((all, one) => all + total(one), 0), answers: sums.reduce((all, one) => all + one.answers, 0), told: told({ output: sum('output'), uncached: sum('uncached'), cached: sum('cached') }) } : undefined
   }
   const pick = (key: string) => route.set({ account: own === key ? '' : key })
   /** What a limit holds for, where an account has several. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { brief, bytes, daysOf, lastDays, linesOf, parts, percent, span, stands, sums, tens, three, total, until } from './usage.ts'
+import { brief, briefly, bytes, daysOf, large, lastDays, linesOf, parts, percent, span, stands, sums, tens, three, total, until } from './usage.ts'
 
 test('large numbers are said in three figures', () => {
   assert.deepEqual([0, 7, 999, 1500, 45_670, 999_600, 1_152_000_000].map(brief), ['0', '7', '999', '1.50 k', '45.7 k', '1.00 M', '1.15 bn'])
@@ -11,6 +11,21 @@ test('the large number is the sum of the three parts below it', () => {
   const sum = { fresh: 3, cached: 1000, written: 200, output: 50, answers: 1 }
   assert.equal(total(sum), 1253)
   assert.deepEqual(three(sum), { output: 50, uncached: 203, cached: 1000 })
+})
+test('the parts as they are shown add up to the sum as it is shown', () => {
+  const back = (text: string) => parseFloat(text) * ({ k: 1e3, M: 1e6, bn: 1e9 }[text.split(' ')[1]] ?? 1)
+  let seed = 7
+  const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let n = 0; n < 5000; n++) {
+    const parts = { output: Math.round(10 ** (chance() * 9)), uncached: Math.round(10 ** (chance() * 10)), cached: Math.round(10 ** (chance() * 11)) }
+    const shown = briefly(parts)
+    const sum = Object.values(shown).reduce((all, text) => all + back(text), 0)
+    // Rounded to the figures of the sum, a half may go either way.
+    const whole = back(brief(parts.output + parts.uncached + parts.cached))
+    assert.ok(Math.abs(sum - whole) <= whole * 0.00500001, `${JSON.stringify(shown)} beside ${whole}`)
+    const { value, digits } = large(whole)
+    assert.ok(Math.abs(sum - whole) <= (whole / value) * 10 ** -digits * 0.500001, `${JSON.stringify(shown)} beside ${whole}`)
+  }
 })
 test('a number of days is put right to the nearest that there is', () => {
   assert.deepEqual(['12', ' 3.6 ', '0', '-4', '900', 'some', ''].map((text) => daysOf(text, 57, 7)), [12, 4, 1, 1, 57, 7, 7])

@@ -4,7 +4,7 @@
   import { write } from '../lib/reference.ts'
   import { route } from '../lib/route.svelte.ts'
   import { steady } from '../lib/steady.svelte.ts'
-  import { brief, percent, told, total, type Named } from '../lib/usage.ts'
+  import { brief, percent, three, told, total, type Named } from '../lib/usage.ts'
   import { chosen, usage } from '../lib/usage.svelte.ts'
   import { count, many } from '../lib/words.ts'
   import Glyph from '../parts/Glyph.svelte'
@@ -43,7 +43,7 @@
 <Card {list} title={titles[by]} all={by === 'task' || by === 'agent' ? () => lines.map(line) : undefined} n={lines.length} says="{by}s by the tokens they used, the most first">
   {#each list.all as one (one.name)}
     <ShareRow thing={thing(one)} line={() => line(one)} pick={pick(one)} on={own === one.name} part={one.name === '?' ? null : of(one) / most} hot={by === 'agent' && data.liveById.get(one.name)?.state === 'running'} name={title(one)} note={note(one)}
-      columns={[{ text: brief(of(one)), tip: told(one.sum) }, { text: own && own !== one.name ? '' : percent((of(one) / whole) * 100) }]}>
+      columns={[{ text: brief(of(one)), tip: told(three(one.sum)) }, { text: own && own !== one.name ? '' : percent((of(one) / whole) * 100) }]}>
       {#snippet lead()}
         {#if by === 'agent'}{#if one.about}<Mark name={one.about.app ?? ''} size={14} />{/if}
         {:else if task(one)}<Glyph state={stage(task(one)!)} />{/if}

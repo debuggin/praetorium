@@ -33,8 +33,25 @@ export type Three = Record<(typeof THREE)[number], number>
 export const three = (sum: Sum): Three => ({ output: sum.output, uncached: sum.fresh + sum.written, cached: sum.cached })
 /** All tokens: the three parts together. */
 export const total = (sum: Sum) => THREE.reduce((all, part) => all + three(sum)[part], 0)
+/** A number as `large` shows it, and how much its last figure stands for. */
+function seen(n: number) {
+  const { value, digits } = large(n)
+  const unit = n / (value || 1)
+  return { shown: Number(value.toFixed(digits)) * unit, step: unit * 10 ** -digits }
+}
+/** The three parts as they are shown: whoever adds them up comes to the sum as it is shown. Each is rounded by itself, so the
+    largest is rounded the other way where they would not. */
+export function briefly(parts: Three): Record<keyof Three, string> {
+  const all = { ...parts }
+  const most = THREE.reduce((a, b) => (parts[b] > parts[a] ? b : a))
+  const whole = seen(THREE.reduce((sum, part) => sum + parts[part], 0))
+  const { shown, step } = seen(parts[most])
+  const fits = (n: number) => Math.abs(THREE.reduce((sum, part) => sum + seen(part === most ? n : parts[part]).shown, 0) - whole.shown) <= (whole.step / 2) * 1.000001
+  all[most] = [parts[most], shown + step, shown - step].find(fits) ?? parts[most]
+  return { output: brief(all.output), uncached: brief(all.uncached), cached: brief(all.cached) }
+}
 /** The three parts by their names, a line for each. */
-export const told = (sum: Sum) => THREE.map((part) => `${NAMES[part]}: ${brief(three(sum)[part])}`).join('\n')
+export const told = (parts: Three) => THREE.map((part) => `${NAMES[part]}: ${briefly(parts)[part]}`).join('\n')
 /** The sums of all numbers up to each. */
 export function sums(numbers: number[]) {
   let sum = 0
