@@ -2,10 +2,11 @@
 
 export type Needing = { id: string; needs: string[] }
 
-/** With the root first, show every epic but link only the starts of visible chains.
+/** With the root first, link the starts of visible chains in each project. A prerequisite
+ * from another project cannot lead back to this one's root.
  * With the root last, follow the ends up to it. Neither counts for reach or longest. */
-export function epicLinks<T extends Needing & { kind: string; place: string | null }>(shown: T[], byId: Map<string, T>, rootLast = false) {
-  const visible = new Set(shown.map((item) => item.id))
+export function epicLinks<T extends Needing & { project: string; kind: string; place: string | null }>(shown: T[], byId: Map<string, T>, rootLast = false) {
+  const visible = new Map(shown.map((item) => [item.id, item.project]))
   const needed = new Set(rootLast ? shown.flatMap((item) => item.needs) : [])
   const epics = new Map<string, T>()
   const links: { from: string; to: string }[] = []
@@ -15,7 +16,7 @@ export function epicLinks<T extends Needing & { kind: string; place: string | nu
       const parent = byId.get(item.place)
       if (parent?.kind !== 'epic') break
       if (rootLast) links.push({ from: item.id, to: parent.id })
-      else if (epics.has(item.id) || !item.needs.some((need) => visible.has(need))) links.push({ from: parent.id, to: item.id })
+      else if (epics.has(item.id) || !item.needs.some((need) => visible.get(need) === item.project)) links.push({ from: parent.id, to: item.id })
       if (visible.has(parent.id) || epics.has(parent.id)) break
       epics.set(parent.id, parent)
       item = parent
