@@ -707,8 +707,9 @@
         if (step) for (let far = 1; far < 6; far++) spots.push([a, b - 3 - h - far * 34], [a, bottom + 3 + h + far * 34])
         return spots.find(([x, y]) => free(x - 3, y - h, x + w + 3, y + h))
       }
-      // In a dense graph most nodes have no room for even a single letter. Avoid measuring their titles.
-      if (!room(0, HALF + 1)) continue
+      // Even a wrapped title takes at least half a line: two shorter lines would fit together.
+      // Check for that space before trying the different widths and cuts.
+      if (kind === 'order' && !room(Math.min(100, c.measureText(title).width), HALF + 1)) continue
       // Whole where there is room for that, on two lines or three or wider ones; else cut, on two lines or on one.
       const forms = [wrapped(c, title, 200), wrapped(c, title, 200, 3), wrapped(c, title, 300), wrapped(c, title, 300, 3)].filter((form) => form.whole)
       for (const form of [...forms, wrapped(c, title, 200), wrapped(c, title, 200, 1)]) {

@@ -285,20 +285,24 @@ function one(
     }
   }
   // Heights: each wants to stand beside its neighbours; who stands in the way is moved up or down, half each.
-  for (const spots of columns) spots.reduce((top, spot) => ((spot.y = top), top + spot.h + GAP.y), 0)
+  // The order and the neighbours stay the same through all the sweeps.
+  const rowsOf = columns.map((spots) => {
+    let top = 0
+    return spots.map((spot) => {
+      spot.y = top
+      top += spot.h + GAP.y
+      return { spot, offset: spot.y, near: [...spot.before, ...spot.after] }
+    })
+  })
   const centre = (spot: Spot) => spot.y + spot.h / 2
   for (let sweep = 0; sweep < 14; sweep++) {
-    for (const spots of sweep % 2 ? columns.toReversed() : columns) {
-      const want = spots.map((spot) => {
-        const target = middle([...spot.before, ...spot.after], centre)
-        return Number.isNaN(target) ? spot.y : target - spot.h / 2
-      })
+    for (const column of sweep % 2 ? rowsOf.toReversed() : rowsOf) {
       // Runs of spots that touch take the mean of what they want.
       const runs: { from: number; to: number; at: number; sum: number }[] = []
-      let offset = 0
-      const offsets = spots.map((spot) => ((offset += spot.h + GAP.y), offset - spot.h - GAP.y))
-      spots.forEach((_, k) => {
-        let run = { from: k, to: k, at: want[k] - offsets[k], sum: want[k] - offsets[k] }
+      column.forEach(({ spot, offset, near }, k) => {
+        const target = middle(near, centre)
+        const at = (Number.isNaN(target) ? spot.y : target - spot.h / 2) - offset
+        let run = { from: k, to: k, at, sum: at }
         while (runs.length && runs[runs.length - 1].at > run.at) {
           const last = runs.pop()!
           const sum = last.sum + run.sum
@@ -306,7 +310,7 @@ function one(
         }
         runs.push(run)
       })
-      for (const run of runs) for (let k = run.from; k <= run.to; k++) spots[k].y = run.at + offsets[k]
+      for (const run of runs) for (let k = run.from; k <= run.to; k++) column[k].spot.y = run.at + column[k].offset
     }
   }
   const widths = columns.map((spots) => Math.max(0, ...spots.map((spot) => (spot.n < 0 ? 0 : nodes[spot.n].w))))
