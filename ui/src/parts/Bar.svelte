@@ -29,7 +29,7 @@
     flex: none;
     border-top: 1px solid var(--line);
     background: var(--ground);
-    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
   }
   .to {
     position: relative;
@@ -107,6 +107,7 @@
   @media (min-width: 641px) {
     .bar {
       flex-direction: column;
+      padding-inline: env(safe-area-inset-left) 0;
       width: calc(72px + env(safe-area-inset-left));
       border: 0;
       border-right: 1px solid var(--line);

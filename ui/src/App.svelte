@@ -108,7 +108,7 @@
     <p class="note"><Glyph state="running" />Reading what agents wrote, {count(reading.done)} of {count(reading.total)}</p>
   {:else if data.state?.wrong.length}
     <details class="note">
-      <summary>{data.state.wrong.length} could not be read{#if data.away.length} · {data.away.map(({ tool }) => tool).join(', ')} unavailable{/if}</summary>
+      <summary>{data.state.wrong.length} could not be read{#if data.away.length}{' · '}{data.away.map(({ tool }) => tool).join(', ')} unavailable{/if}</summary>
       <div class="card small">
         {#each data.state.wrong.slice(0, 8) as wrong (wrong)}<p>{wrong}</p>{/each}
         {#each data.away as one (one.tool)}<p>{one.why}</p>{/each}
