@@ -18,7 +18,7 @@ export function waiting(agents: Agent[], claimed: Map<string, Item[]>, after: Ma
 
 /** Only a conversation that is still open to its user can take an answer. */
 export function replies(agents: Agent[]) {
-  return agents.filter((a) => a.state === 'idle' && !a.sub && !a.parent && !a.scripted && a.turn === 'done' && a.last_line)
+  return agents.filter((a) => (a.state === 'idle' || a.state === 'running') && !a.sub && !a.parent && !a.scripted && a.turn === 'done' && a.last_line)
     .sort((a, b) => (b.turned ?? 0) - (a.turned ?? 0))
 }
 

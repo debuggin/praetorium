@@ -11,6 +11,9 @@ const item = (id: string, waits: string[] = []) => ({ id, waits } as Item)
 test('only personal conversations still open for an answer stand below questions, in turn order', () => {
   const one = { ...agent('First', 10), state: 'idle', turn: 'done', last_line: 'Ready?', turned: 1, updated: 9 } as Agent
   const two = { ...one, id: 'Second', turned: 2, updated: 3 }
+  const busy = { ...two, state: 'running' } as Agent
+  assert.deepEqual(replies([busy]), [busy])
+  assert.equal(question(busy), undefined)
   assert.deepEqual(replies([one, two, { ...one, sub: true }, { ...one, parent: 'Second' }, { ...one, scripted: true },
     { ...one, state: 'ended' }, { ...one, state: 'unknown' }, { ...one, turn: 'open' }, { ...one, last_line: null }]), [two, one])
 })

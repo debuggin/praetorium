@@ -31,9 +31,9 @@
     {const waits = $derived((data.claimedBy.get(agent.id) ?? []).flatMap((item) => item.waits))}
     <Hold thing="agent:{agent.id}" line={() => write.agent(agent)}>
       <a class="row entry" {...into(`agent:${agent.id}`)}>
-        <span class="name"><Glyph state={gone ? 'ended' : agent.state} size={16} />{titleOf(agent)}</span>
+        <span class="name"><Glyph state={gone ? 'ended' : agent.state} size={16} /><span class="cut">{titleOf(agent)}</span></span>
         <span class="quiet age">{gone ? '' : age(ask?.at ?? doing?.at ?? agent.updated)}</span>
-        <span class="detail">
+        <span class="detail lines">
           {#if gone}No longer live
           {:else if ask}<span class="asks">Waits for you</span>
           {:else if doing}<span class="code">{step(doing) || doing.tool}</span>
@@ -61,7 +61,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 10px;
-    padding: clamp(8px, 2.8cqh, 24px) 10px;
+    padding: clamp(8px, 1.8cqh, 16px) 10px;
     border-radius: var(--radius-in);
   }
   .name, .source {
@@ -77,11 +77,12 @@
     font-size: 0.9em;
   }
   .age { font-size: 0.9em }
+  .detail { --n: 3 }
   .source { color: var(--ink-3); font-size: max(14px, 0.8em) }
   .asks { color: var(--ember) }
   button { margin-top: 8px }
   @container card (min-height: 650px) {
-    .entry { gap: 7px 10px }
+    .entry { gap: 4px 10px }
   }
   @container card (max-height: 540px) {
     .entry { padding-block: 10px }
