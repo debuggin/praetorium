@@ -2,7 +2,7 @@
 
 export type Node = { id: string; w: number; h: number; group?: string }
 export type Edge = { from: string; to: string; name?: string }
-export type Asked = { kind: 'order' | 'layers' | 'tree' | 'web'; nodes: Node[]; edges: Edge[]; /** Height of the order graph at full size. */ height?: number; /** Room between the columns, for links that carry names. */ gap?: number; /** On a phone: what comes first stands above, and so many nodes stand beside each other at most. */ across?: number }
+export type Asked = { kind: 'order' | 'layers' | 'tree' | 'web'; nodes: Node[]; edges: Edge[]; rootLast?: boolean; /** Height of the order graph at full size. */ height?: number; /** Room between the columns, for links that carry names. */ gap?: number; /** On a phone: what comes first stands above, and so many nodes stand beside each other at most. */ across?: number }
 export type Laid = { x: Float64Array; y: Float64Array; ways: (Float64Array | null)[]; width: number; height: number; /** Where the name of a link stands that says it for a whole block; null when it is said there already. */ tags?: ([number, number] | null | undefined)[] }
 
 const GAP = { x: 84, y: 12, part: 46 }
@@ -82,7 +82,7 @@ function down(nodes: Node[], edges: Edge[], most: number): Laid {
 }
 const BLOCK = { x: 10, y: 26, gap: 44, named: 58, head: 28 }
 
-function level({ kind, nodes, edges, gap = GAP.x, height = 0 }: Asked, close = false): Laid {
+function level({ kind, nodes, edges, gap = GAP.x, height = 0, rootLast }: Asked, close = false): Laid {
   const x = new Float64Array(nodes.length)
   const y = new Float64Array(nodes.length)
   const ways: (Float64Array | null)[] = edges.map(() => null)
@@ -90,7 +90,7 @@ function level({ kind, nodes, edges, gap = GAP.x, height = 0 }: Asked, close = f
   const pairs = edges.map((edge) => [at.get(edge.from) ?? -1, at.get(edge.to) ?? -1] as const)
   if (kind === 'web') web(nodes, pairs, x, y)
   else if (kind === 'tree') tree(nodes, pairs, x, y, ways)
-  else layers(nodes, pairs, x, y, ways, gap, close ? 'close' : kind, height)
+  else layers(nodes, pairs, x, y, ways, gap, close ? 'close' : rootLast ? 'last' : kind, height)
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
   nodes.forEach((node, n) => {
     left = Math.min(left, x[n])
@@ -128,7 +128,7 @@ function parts(count: number, pairs: (readonly [number, number])[]) {
  * What comes first stands left. Each part is laid out by itself: columns by the longest way to a node, then the order in
  * the columns by the middle of a node's neighbours, with a place kept in between for links that pass a column.
  */
-type Columns = 'layers' | 'order' | 'close'
+type Columns = 'layers' | 'order' | 'last' | 'close'
 function layers(nodes: Node[], pairs: (readonly [number, number])[], x: Float64Array, y: Float64Array, ways: (Float64Array | null)[], gap: number, how: Columns, height: number) {
   const all = parts(nodes.length, pairs)
   const linked = all.filter((part) => part.length > 1)
@@ -195,18 +195,21 @@ function one(
   // Columns. A circle cannot be in pensum; in other graphs the link that closes one is passed over here.
   const next = new Map<number, number[]>(part.map((n) => [n, []]))
   for (const e of edges) next.get(pairs[e][0])!.push(pairs[e][1])
-  const rooted = how === 'order'
+  // Walk out from the root in either picture. The work itself always runs to the right.
+  const first = how === 'order', last = how === 'last'
   const into = new Set(edges.map((e) => pairs[e][1]))
+  const walk = last ? new Map<number, number[]>(part.map((n) => [n, []])) : next
+  if (last) for (const e of edges) walk.get(pairs[e][1])!.push(pairs[e][0])
   const column = new Map<number, number>()
   const seen = new Map<number, 1 | 2>()
   const order: number[] = []
-  for (const root of rooted ? [...part.filter((n) => !into.has(n)), ...part] : part) {
+  for (const root of first || last ? [...part.filter((n) => last ? !next.get(n)!.length : !into.has(n)), ...part] : part) {
     if (seen.has(root)) continue
     const path: [number, number][] = [[root, 0]]
     seen.set(root, 1)
     while (path.length) {
       const top = path[path.length - 1]
-      const to = next.get(top[0])![top[1]++]
+      const to = walk.get(top[0])![top[1]++]
       if (to === undefined) {
         seen.set(top[0], 2)
         order.push(top[0])
@@ -217,23 +220,28 @@ function one(
       }
     }
   }
-  order.reverse()
+  if (!last) order.reverse()
   const rank = new Map(order.map((n, k) => [n, k]))
+  const limit = Math.ceil(Math.sqrt(part.length))
+  const rows: number[] = []
   for (const n of order) {
-    const own = column.get(n) ?? 0
+    let own = column.get(n) ?? 0
+    if (last) {
+      while (rows[own] >= limit) own++
+      rows[own] = (rows[own] ?? 0) + 1
+    }
     column.set(n, own)
     for (const to of next.get(n)!) if (rank.get(to)! > rank.get(n)!) column.set(to, Math.max(column.get(to) ?? 0, own + 1))
   }
   const within = new Set<number>()
-  if (rooted) {
+  if (first) {
     // Keep a step together. Only a tall one needs several columns, close to one another.
     const fit = Math.floor((height + GAP.y) / (nodes[part[0]].h + GAP.y))
-    const limit = Math.max(fit, Math.ceil(Math.sqrt(part.length)))
     const steps = Map.groupBy(order, (n) => column.get(n)!)
     let left = 0
     for (let k = 0; k < steps.size; k++) {
       const step = steps.get(k)!
-      const count = Math.ceil(step.length / limit)
+      const count = Math.ceil(step.length / Math.max(fit, limit))
       const rows = Math.ceil(step.length / count)
       step.forEach((n, i) => column.set(n, left + Math.floor(i / rows)))
       for (let c = 1; c < count; c++) within.add(left + c)
@@ -262,7 +270,7 @@ function one(
     const through: Spot[] = []
     let last = spots.get(a)!
     for (let c = column.get(a)! + 1; c < column.get(b)!; c++) {
-      const between = spot(-1, rooted ? 0 : 6)
+      const between = spot(-1, first ? 0 : 6)
       columns[c].push(between)
       through.push(between)
       join(last, between)
@@ -283,7 +291,7 @@ function one(
   columns.forEach(number)
   for (let sweep = 0; sweep < 10; sweep++) {
     // In the order graph, sort from the work towards the root first. Many chains share that one neighbour.
-    const down = sweep % 2 === (rooted ? 1 : 0)
+    const down = sweep % 2 === (first ? 1 : 0)
     for (const spots of down ? columns : columns.toReversed()) {
       // Neighbours are in the next column, so this column can hold its own sort keys.
       for (const spot of spots) {
@@ -300,7 +308,7 @@ function one(
     let top = 0
     return spots.map((spot) => {
       spot.y = top
-      top += rooted && spot.n < 0 ? 4 : spot.h + GAP.y
+      top += first && spot.n < 0 ? 4 : spot.h + GAP.y
       return { spot, offset: spot.y, near: [...spot.before, ...spot.after] }
     })
   })
@@ -342,7 +350,7 @@ function one(
   for (const [e, through] of passing) {
     if (!through.length) continue
     // Cross a column between cards. The curves on either side stay in the gaps.
-    ways[e] = Float64Array.from(through.flatMap((spot) => rooted ? [spot.x - nodes[part[0]].w / 2, spot.y, spot.x + nodes[part[0]].w / 2, spot.y] : [spot.x, spot.y + spot.h / 2]))
+    ways[e] = Float64Array.from(through.flatMap((spot) => first ? [spot.x - nodes[part[0]].w / 2, spot.y, spot.x + nodes[part[0]].w / 2, spot.y] : [spot.x, spot.y + spot.h / 2]))
     if (column.get(pairs[e][0])! > column.get(pairs[e][1])!) ways[e] = turned(ways[e]!)
   }
   return { width: right, height: bottom }

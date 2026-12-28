@@ -15,7 +15,7 @@
     /** Its title broken into lines, when the node is made for it. */
     lines?: string[]
   }
-  export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; /** From an epic to a chain start or another epic, outside the dependencies. */ epic?: boolean; name?: string; /** Its name is read from `to` to `from`. */ back?: boolean; ends?: [string, string] }
+  export type Line = { from: string; to: string; colour?: string; /** Not settled yet. */ dashed?: boolean; /** Between an epic and its work, outside the dependencies. */ epic?: boolean; name?: string; /** Its name is read from `to` to `from`. */ back?: boolean; ends?: [string, string] }
 </script>
 
 <script lang="ts">
@@ -47,6 +47,7 @@
     thingOf,
     lineOf,
     round = false,
+    rootLast = false,
     by = '',
     near = null,
     under: sheet = 0,
@@ -66,6 +67,7 @@
     lineOf: (id: string) => string
     /** Small round nodes, for graphs where the shape says more than the words. */
     round?: boolean
+    rootLast?: boolean
     /** What the user asked to see: when that changes the graph is laid out at once, and else not under the hand. */
     by?: string
     /** On a phone: the node at which one begins, near enough to read, since all at once would be dust. What comes first
@@ -192,7 +194,7 @@
     waiting = graph
     const plain = graph.nodes.map(({ id, w, h, group }) => ({ id, w, h, group }))
     const gap = graph.lines.some((line) => line.name) ? 190 : undefined
-    worker.postMessage({ n: ++asked, kind: graph.kind, gap, height, across: upright ? across() : undefined, nodes: plain, edges: graph.lines.map(({ from, to, name }) => ({ from, to, name })) })
+    worker.postMessage({ n: ++asked, kind: graph.kind, gap, height, rootLast, across: upright ? across() : undefined, nodes: plain, edges: graph.lines.map(({ from, to, name }) => ({ from, to, name })) })
   }
   $effect(() => {
     const graph = { nodes, lines, kind }
@@ -251,7 +253,7 @@
     if (at.has(picked) && (aimed('all')?.k ?? 1) < WORDS) bring(beside(picked), moving)
     else bring('all', moving)
   }
-  $effect(() => untrack(() => keeps('eye', {
+  $effect(() => untrack(() => keeps(rootLast ? 'eye-last' : 'eye', {
     save: seen,
     load(value) {
       restore = (value as Seen | undefined) ?? null

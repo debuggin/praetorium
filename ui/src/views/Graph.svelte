@@ -3,7 +3,7 @@
   import { card } from '../lib/cards.ts'
   import { phone } from '../lib/phone.ts'
   import Near from '../parts/Near.svelte'
-  import { fromEpics, longest, reach } from '../lib/chain.ts'
+  import { epicLinks, longest, reach } from '../lib/chain.ts'
   import { inChosen, places, projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
@@ -21,6 +21,12 @@
   settleProject(() => route.ask('by') !== 'memories')
   let graph = $state<Graph>()
   const by = $derived(route.ask('by') || 'order')
+  const ROOT = 'graph-root'
+  let rootLast = $state(localStorage.getItem(ROOT) === 'last')
+  function placeRoot(last: boolean) {
+    rootLast = last
+    localStorage.setItem(ROOT, last ? 'last' : 'first')
+  }
   const kind = $derived(by === 'memories' ? 'memory' : 'task')
   const project = $derived(route.ask('project'))
   /** What is finished is hidden until one asks for it. */
@@ -102,7 +108,7 @@
   })
   const roots = $derived.by(() => {
     if (by !== 'order' || only) return { epics: [], links: [] }
-    const roots = fromEpics(shown, data.byId)
+    const roots = epicLinks(shown, data.byId, rootLast)
     // A project with no visible dependency still has its root, even when 'alone' hides all its work.
     const represented = new Set(shown.map((item) => item.project))
     for (const item of items) if (!represented.has(item.project) && item.kind === 'epic' && !item.place) roots.epics.push(item)
@@ -167,7 +173,7 @@
   const graphs: Record<string, { name: string; asks: string; key: Drawn[] }> = $derived({
     order: {
       name: 'What waits for what', asks: 'What has to be finished before what',
-      key: [[phone.current ? 'from above, what comes first, to what waits for it' : 'from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], ['from its epic', 'steel', 'dotted'], ['hangs on the chosen one', 'ember', 'line']],
+      key: [[phone.current ? 'from above, what comes first, to what waits for it' : 'from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], [rootLast ? 'leads to its epic' : 'from its epic', 'steel', 'dotted'], ['hangs on the chosen one', 'ember', 'line']],
     },
     place: {
       name: 'What belongs to what', asks: 'Which epic holds which work',
@@ -197,7 +203,11 @@
         <h2>{about.asks}</h2>
         <p class="quiet"><Num of={nodes.length} /> {kind === 'memory' ? 'linked memories' : nodes.length === 1 ? 'item' : 'items'} shown, {many(lines.length - roots.links.length, 'link')}{#if roots.links.length}{` + ${many(roots.links.length, 'epic link')}`}{/if}</p>
         <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all that hangs on ${picked}` : ''}" />
-                {#if by === 'order'}<div class="bar walk">
+        {#if by === 'order'}<div class="bar walk">
+          <div class="bar" role="group" aria-label="Root epic">
+            <button class="pill tight" aria-pressed={!rootLast} onclick={() => placeRoot(false)}><span aria-hidden="true">{phone.current ? '↑' : '←'}</span>{phone.current ? 'Root at top' : 'Root on left'}</button>
+            <button class="pill tight" aria-pressed={rootLast} onclick={() => placeRoot(true)}>{phone.current ? 'Root at bottom' : 'Root on right'}<span aria-hidden="true">{phone.current ? '↓' : '→'}</span></button>
+          </div>
           {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest open chain, {chain.length} steps</button>{/if}
           {#if onChain}
             <button class="pill tight" disabled={step < 2} onclick={() => walk(-1)}>Step before</button>
@@ -220,9 +230,9 @@
       {#if !phone.current}{@render facts()}{/if}
     {/if}
     {#if nodes.length}
-      {#key by}
+      {#key by === 'order' ? rootLast : by}
         <Graph bind:this={graph} by={[by, project, [...hidden], only && picked].join(' ')} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory' && !phone.current} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'order'}
-          near={start} under={picked && phone.current ? covered : 0}
+          rootLast={by === 'order' && rootLast} near={start} under={picked && phone.current ? covered : 0}
           onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
       {/key}
       {#if phone.current && picked}<Near id={picked} title={row(picked).name} state={row(picked).state} go={(thing) => route.open(thing, null, false)} groups={joined} empty={by === 'order' ? 'It waits for nothing and nothing waits for it.' : undefined} bind:height={covered} />{/if}
