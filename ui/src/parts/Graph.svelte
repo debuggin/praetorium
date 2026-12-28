@@ -105,7 +105,7 @@
       run()
       // What was brought into view stays in view, as long as it can be read as well as before.
       if (restored()) return
-      if (afresh) return begin()
+      if (afresh) return ((afresh = false), begin())
       if (aim) {
         const to = aimed(aim)
         if (to && (to.k >= WORDS || eye.k < WORDS)) lead(to)
@@ -228,8 +228,8 @@
   }
   /** As one sees it on coming in: all of it, or what is chosen when all would be too small to read. */
   function begin(moving = true) {
-    if (at.has(picked) && (aimed('all')?.k ?? 1) < WORDS) show(beside(picked), moving)
-    else fit(moving)
+    if (at.has(picked) && (aimed('all')?.k ?? 1) < WORDS) bring(beside(picked), moving)
+    else bring('all', moving)
   }
   $effect(() => untrack(() => keeps('eye', {
     save: seen,
@@ -239,6 +239,8 @@
       else if (ready) begin()
       afresh = !restore
     },
+    // From here one goes on: what was brought back is now the place one is in.
+    leave: () => ((restore = null), (afresh = false)),
   })))
 
   /** What was brought into view last: all, or some nodes. It is held there when the room changes, as when the panel
@@ -258,13 +260,14 @@
   function bring(what: NonNullable<typeof aim>, moving = true) {
     const to = aimed(what)
     aim = what
-    restore = null
-    afresh = false
     if (to) lead(to, moving)
   }
-  export const fit = (moving = true) => bring('all', moving)
-  /** Brings these into view, all of them. */
-  export const show = (ids: string[], moving = true) => bring(ids, moving)
+  /** All of the picture, or all of these, as the user asks for it. */
+  export const show = (what: NonNullable<typeof aim> = 'all') => {
+    restore = null
+    afresh = false
+    bring(what)
+  }
   function boxAt(n: number): Box {
     const [area, node, { x, y }] = [boxOf(canvas), drawn.nodes[n], spot(n)]
     return { x: area.x + (x - eye.x) * eye.k, y: area.y + (y - eye.y) * eye.k, w: node.w * eye.k, h: node.h * eye.k }
@@ -279,11 +282,13 @@
   })
   /** Brings a node into view, unless it is seen well already. */
   function keepSeen(n: number) {
+    // The place that one came back to, or into, is on its way and says itself where to look.
+    if (restore || afresh) return
     // Among those of a row that is shown whole, one is lit and nothing moves.
     if (goal.k > 0.45 || (Array.isArray(aim) && aim.length > 1 && aim.includes(drawn.nodes[n].id))) {
       if (sees(boxOfNode(n), goal, free(size, true))) return
     }
-    show(beside(drawn.nodes[n].id))
+    bring(beside(drawn.nodes[n].id))
   }
   /** A node with all that is linked to it, when they can be read together; else the node alone. */
   function beside(id: string) {
@@ -858,7 +863,7 @@
       '+': () => zoom(1.25),
       '=': () => zoom(1.25),
       '-': () => zoom(0.8),
-      '0': () => fit(),
+      '0': () => show(),
     }
     if (event.ctrlKey || event.metaKey || !ways[event.key]) return
     event.preventDefault()
@@ -889,7 +894,7 @@
   {#if marked}<div class="mark" style:transform="translate({marked.x}px, {marked.y}px)"><Copy line={() => lineOf(marked!.id)} /></div>{/if}
   <div class="tools">
     <button class="pill tight solid" onclick={() => zoom(0.8)} aria-label="Zoom out">−</button>
-    <button class="pill tight solid" onclick={() => fit()}>Show all</button>
+    <button class="pill tight solid" onclick={() => show()}>Show all</button>
     <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
     <Again opened />
   </div>

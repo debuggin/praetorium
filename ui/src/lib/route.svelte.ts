@@ -46,7 +46,7 @@ const address = () => location.hash || '#/start'
 
 /** What each place looked like: how far it was scrolled, where one looked, what was folded. And the addresses of the way
     one went, by their depth. The browser keeps both for the tab, so that they outlive a reload. */
-type Keeper = { save: () => unknown; load: (value: unknown) => void }
+type Keeper = { save: () => unknown; load: (value: unknown) => void; /** One goes on from the place. */ leave?: () => void }
 const STORE = 'officina.places'
 const MOST = 100
 const stored = JSON.parse(sessionStorage.getItem(STORE) ?? '{"sights":[],"trail":[]}') as { sights: [string, Record<string, unknown>][]; trail: string[] }
@@ -137,6 +137,7 @@ class Route {
   /** One step on. What is opened from a place looks at first like that place; what one comes into anew does not. */
   #push(to: string, came: string, like: boolean) {
     this.#remember()
+    for (const { leave } of keepers.values()) leave?.()
     const next: Entry = { key: fresh(), depth: entry().depth + 1, came }
     if (like) sights.set(next.key, { ...sights.get(this.#key) })
     history.pushState(next, '', to)

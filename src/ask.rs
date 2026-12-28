@@ -91,6 +91,8 @@ pub struct AgentsAsked {
     pub until: Option<i64>,
     /// Only those that live: what every page keeps up to date.
     pub live: bool,
+    /// All together, those that live among them, with the most `calls`, `started` agents or `links` of both kinds first.
+    pub most: String,
 }
 
 /// So many of a list come at a time, unless the page asks for more to copy them all.
@@ -120,7 +122,7 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         all.query_map([ids], |r| shown(r, living))?.collect()
     })?;
     let mut filter = String::from("a.id NOT IN (SELECT value FROM json_each(?))");
-    let alive: Vec<&String> = living.keys().collect();
+    let alive: Vec<&String> = if asked.most.is_empty() { living.keys().collect() } else { Vec::new() };
     let mut values: Vec<Sql> = vec![serde_json::to_string(&alive).unwrap_or_default().into()];
     for (column, value) in [("a.app", &asked.app), ("a.account", &asked.account), ("a.project", &asked.project)] {
         if !value.is_empty() {
@@ -139,6 +141,19 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
             values.push(at.into());
         }
     }
+    let mut below: HashMap<&str, (usize, usize)> = HashMap::new();
+    for (child, parent) in parents.iter() {
+        let count = below.entry(parent).or_default();
+        count.0 += 1;
+        count.1 += usize::from(!living.contains_key(child));
+    }
+    let (calls, kin) = ("(SELECT count(*) FROM call c WHERE c.agent = a.id)", "coalesce(k.value, 0)");
+    let (order, only) = match asked.most.as_str() {
+        "calls" => (calls.to_string(), format!("{calls} > 0")),
+        "started" => (kin.to_string(), format!("{kin} > 0")),
+        "links" => (format!("{calls} + {kin}"), "1".to_string()),
+        _ => ("a.updated".to_string(), "1".to_string()),
+    };
     let mut times = Value::Null;
     let (total, mut ended) = index.read(|c| {
         if asked.live {
@@ -147,22 +162,20 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         // All there are on the time they span; those that live stand among them.
         any[0] = "[]".to_string().into();
         times = begun(c, &all, &any)?;
-        let total: i64 =
-            c.query_row(&format!("SELECT count(*) FROM agent a WHERE {filter}"), params_from_iter(&values), |r| r.get(0))?;
+        let started: HashMap<&str, usize> =
+            if asked.most.is_empty() { HashMap::new() } else { below.iter().map(|(id, count)| (*id, count.0)).collect() };
+        values.insert(0, serde_json::to_string(&started).unwrap_or_default().into());
+        let kin = "WITH kin AS MATERIALIZED (SELECT key, value FROM json_each(?))";
+        let from = format!("FROM agent a LEFT JOIN kin k ON k.key = a.id WHERE {filter} AND {only}");
+        let total: i64 = c.query_row(&format!("{kin} SELECT count(*) {from}"), params_from_iter(&values), |r| r.get(0))?;
         let sql = format!(
-            "SELECT {COLUMNS}, {cut} FROM agent a WHERE {filter} ORDER BY a.updated DESC LIMIT {page} OFFSET {}",
+            "{kin} SELECT {COLUMNS}, {cut} {from} ORDER BY {order} DESC, a.updated DESC LIMIT {page} OFFSET {}",
             asked.offset
         );
         let mut all = c.prepare(&sql)?;
         let ended = all.query_map(params_from_iter(&values), |r| shown(r, living))?.collect::<Result<Vec<_>>>()?;
         Ok((total, ended))
     })?;
-    let mut below: HashMap<&str, (usize, usize)> = HashMap::new();
-    for (child, parent) in parents.iter() {
-        let count = below.entry(parent).or_default();
-        count.0 += 1;
-        count.1 += usize::from(!living.contains_key(child));
-    }
     for agent in live.iter_mut().chain(&mut ended) {
         agent.parent = parents.get(&agent.id).cloned();
         (agent.children, agent.ended) = below.get(agent.id.as_str()).copied().unwrap_or_default();

@@ -22,9 +22,10 @@ The name is Latin for workshop. What is being worked on glows, and it cools when
 - **History:** every call to the three tools, with its question, its answer and who asked.
 - **Tasks** as a board and as a tree, and as a **graph** of what waits for what, with the longest open chain.
 - **Progress:** what was finished and opened, day by day, and what is left.
-- **Objects:** start from anything and open what hangs on it.
+- **Objects:** start from anything and open what hangs on it. Its legend lists all things of a type, or all that have one
+  kind of link, the most first, to start from.
 - **Usage:** how loaded the machine is, now and over the last hour, and which agent's programs load it; how much of each
-  account's limits is used and when they begin anew; the tokens by day, model, project, task and agent, with what came
+  account's limits is used and when they reset; the tokens by day, model, project, task and agent, with what came
   from the cache told apart.
 - **Memories** and **code**, by meaning, by words or by syntax.
 

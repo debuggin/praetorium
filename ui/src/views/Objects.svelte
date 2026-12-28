@@ -1,12 +1,13 @@
 <script lang="ts">
   // From any thing outward: what it hangs on, by which name, and how many stand at either end. A click on a node opens
   // its neighbours beside it.
-  import { data, stage, titleOf } from '../lib/data.svelte.ts'
+  import { data, get, stage, titleOf, type Agent, type Call } from '../lib/data.svelte.ts'
+  import { isList, lists, ofAgent, ofCall, startsOf, type Start } from '../lib/begin.ts'
   import { reach } from '../lib/chain.ts'
   import { linksOf, type Known, type Link } from '../lib/objects.ts'
   import { lineFor } from '../lib/named.svelte.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
-  import { line, many } from '../lib/words.ts'
+  import { count, line, many } from '../lib/words.ts'
   import Copy from '../parts/Copy.svelte'
   import Graph, { type Dot, type Line } from '../parts/Graph.svelte'
   import Kinds from '../parts/Kinds.svelte'
@@ -26,11 +27,12 @@
   })
   const from = $derived(route.ask('from'))
   const opened = $derived([from, ...route.ask('open').split('~').filter(Boolean).map(decodeURIComponent)])
-  const picked = $derived(route.last || from)
 
   const known: Known = { agents: new Map(), calls: new Map() }
-  /** The links of all that is opened. They are taken together when all are there, so that the graph changes once. */
-  let links = $state.raw(new Map<string, Link[]>())
+  /** What is drawn: the links of all that is opened, taken together when all are there. Until then the graph before it
+      stands, so that it changes once and never shows a mixture of both. */
+  let drawn = $state.raw({ opened: [] as string[], links: new Map<string, Link[]>() })
+  const links = $derived(drawn.links)
   let wrong = $state('')
   /** Of which links more were asked for, and how many. */
   const most = $derived(new Map(route.ask('more').split('~').filter(Boolean).map((one) => [decodeURIComponent(one.split('*')[0]), Number(one.split('*')[1])] as const)))
@@ -40,7 +42,7 @@
     const wanted = opened.filter(Boolean)
     let stale = false
     Promise.all(wanted.map(async (thing) => [thing, await linksOf(thing, known)] as const)).then(
-      (all) => stale || ((links = new Map(all)), (wrong = '')),
+      (all) => stale || ((drawn = { opened: wanted, links: new Map(all) }), (wrong = '')),
       (e) => stale || (wrong = e.message),
     )
     return () => void (stale = true)
@@ -49,7 +51,7 @@
   const other = (link: Link, thing: string) => (link.from === thing ? link.to : link.from)
   const hidden = $derived(route.hides())
   const shown = $derived.by(() => {
-    const things = new Set(opened.filter((thing) => links.has(thing)))
+    const things = new Set(drawn.opened)
     const lines = new Map<string, Link>()
     const rest: { id: string; thing: string; name: string; out: boolean; left: number }[] = []
     for (const [thing, all] of links) {
@@ -64,11 +66,12 @@
         if (group.length > n) rest.push({ id, thing, name: group[0].name, out: group[0].from === thing, left: group.length - n })
       }
     }
-    const hides = (thing: string) => hidden.has(split(thing)[0]) && !opened.includes(thing)
+    const hides = (thing: string) => hidden.has(split(thing)[0]) && !drawn.opened.includes(thing)
     return { every: [...things], things: [...things].filter((thing) => !hides(thing)), lines: [...lines.values()].filter((link) => !hides(link.from) && !hides(link.to)), rest }
   })
+  const picked = $derived([route.last, from].find((thing) => shown.things.includes(thing)) ?? drawn.opened[0] ?? '')
   const names: Record<string, string> = { project: 'projects', task: 'items', memory: 'memories', agent: 'agents', call: 'calls', code: 'code' }
-  const kinds = $derived([...Map.groupBy(shown.every.filter((thing) => !opened.includes(thing)), (thing) => split(thing)[0])].map(([kind, all]) => ({ state: kind, name: names[kind], n: all.length })))
+  const kinds = $derived([...Map.groupBy(shown.every.filter((thing) => !drawn.opened.includes(thing)), (thing) => split(thing)[0])].map(([kind, all]) => ({ state: kind, name: names[kind], n: all.length })))
 
   function about(thing: string): { title: string; sub: string; state: string } {
     const [kind, id] = split(thing)
@@ -91,7 +94,7 @@
   const lineOf = (thing: string) => lineFor(thing, known)
   const nodes = $derived.by((): Dot[] => {
     void links
-    const things = shown.things.map((thing) => ({ id: thing, w: 280, h: 62, ...about(thing), weight: thing === from ? 9 : 1 }))
+    const things = shown.things.map((thing) => ({ id: thing, w: 280, h: 62, ...about(thing), weight: thing === drawn.opened[0] ? 9 : 1 }))
     return [...things, ...shown.rest.map(({ id, left }) => ({ id: `more ${id}`, w: 280, h: 30, title: `${left} more`, state: 'waiting' }))]
   })
   // What holds, comes before or is rested on stands left of what hangs on it.
@@ -117,26 +120,74 @@
     if (id === route.last) return id === from ? route.back(0) : route.set({ open: spell(still(id)) }, true, [])
     route.open(id, box, false, { words: { open: spell(opened.includes(id) ? opened.slice(1) : [...opened.slice(1), id]) } })
   }
+  // The legend: a kind or a link in it lists what one can begin from.
+  const list = $derived(isList(route.ask('list')) ? (route.ask('list') as keyof typeof lists) : null)
+  const find = $derived(route.ask('find'))
+  const own = $derived(list && startsOf(list))
+  let told = $state.raw<{ of: string; all: Start[]; total: number } | null>(null)
+  $effect(() => {
+    if (!list || own) return
+    void data.agents
+    const [of, name, q] = [`${list} ${find}`, list, find]
+    const stop = new AbortController()
+    const timer = setTimeout(() => {
+      const asked = name === 'call'
+        ? get<{ calls: Call[]; total: number }>('calls', { q }, stop.signal).then(({ calls, total }) => ({ all: calls.map(ofCall), total }))
+        : get<{ ended: Agent[]; total: number }>('agents', { q, most: { made: 'calls', started: 'started' }[name as string] ?? 'links', limit: MOST }, stop.signal).then(({ ended, total }) => ({ all: ended.map((agent) => ofAgent(agent, name)), total }))
+      asked.then((found) => (told = { of, ...found }), (e) => stop.signal.aborted || (wrong = e.message))
+    }, find ? 160 : 0)
+    return () => (clearTimeout(timer), stop.abort())
+  })
+  const MOST = 80
+  const starts = $derived.by(() => {
+    if (!own) return told
+    const words = find.toLowerCase().split(/\s+/).filter(Boolean)
+    const all = own.filter((one) => words.every((word) => `${one.id} ${one.name}`.toLowerCase().includes(word)))
+    return { of: '', all, total: all.length }
+  })
+  /** From a list of links one begins with those opened out. */
+  function begin({ thing, n = 0 }: Start) {
+    const more = lists[list!].open.map((link) => `${encodeURIComponent(`${thing} ${link}`)}*${Math.min(20, Math.max(FIRST, n))}`).join('~')
+    return () => route.go(to('objects', { from: thing, more, list: list!, find }))
+  }
+  // The kind in the legend that is pointed at is lit in the picture.
+  let pointed = $state('')
+  const kindOf = (thing: string) => {
+    const [kind, id] = split(thing)
+    return kind === 'task' ? (data.byId.get(id)?.kind === 'epic' ? 'epic' : 'item') : kind
+  }
+  const lit = $derived.by(() => {
+    const all = pointed ? shown.things.filter((thing) => kindOf(thing) === pointed) : []
+    return all.length ? new Set(all) : null
+  })
+
   const groups = $derived.by((): Group[] => {
+    if (list) {
+      const parts = (starts?.all ?? []).slice(0, MOST).map((one) => ({ key: one.thing, name: one.name, count: one.n, on: from === one.thing, pick: begin(one) }))
+      return [{ name: lists[list].says, parts }]
+    }
     const start = (thing: string) => () => route.go(to('objects', { from: thing }))
     const agents = data.live.filter((agent) => agent.state === 'running').slice(0, 6).map((agent) => ({ key: agent.id, name: titleOf(agent), state: agent.state, on: from === `agent:${agent.id}`, pick: start(`agent:${agent.id}`) }))
-    return [{ name: 'Start from a project', parts: data.projects.map((name) => ({ key: name, name, on: from === `project:${name}`, pick: start(`project:${name}`) })) }, { name: 'Or from an agent at work', parts: agents }]
+    return [{ name: 'Start from a project', parts: data.projects.map((name) => ({ key: name, name, on: from === `project:${name}`, pick: start(`project:${name}`) })) }, { name: 'Or from a running agent', parts: agents }]
   })
 </script>
 
 <div class="view">
-  <Side name="Objects" {groups}>{#snippet first()}<h2 class="small quiet kinds">All kinds and their links</h2><Kinds />{/snippet}</Side>
+  <Side name="Objects" {groups}>{#snippet first()}<h2 class="small quiet kinds">Types and links</h2><Kinds on={list ?? ''} pick={(next) => route.set({ list: next === list ? '' : next, find: '' })} light={(kind) => (pointed = kind)} />
+    {#if list}<input class="field find" placeholder={lists[list].filter} aria-label={lists[list].filter} value={find} oninput={(event) => route.set({ find: event.currentTarget.value }, false)} />{/if}{/snippet}
+    {#if list && starts}<p class="small quiet rest">{!starts.all.length ? 'Nothing found.' : starts.total > Math.min(MOST, starts.all.length) ? `The first ${Math.min(MOST, starts.all.length)} of ${count(starts.total)}. Filter to find others.` : ''}</p>{/if}
+  </Side>
   <section class="card picture">
     {#if nodes.length}
       <div class="facts bar">
-        <p><b>{about(from).title}</b> <span class="quiet">and what hangs on it: {many(shown.things.length, 'object')}, {many(shown.lines.length, 'link')}</span></p>
+        <p><b>{about(from).title}</b> <span class="quiet">and its connections: {many(shown.things.length, 'object')}, {many(shown.lines.length, 'link')}</span></p>
         <Copy all={() => shown.things.map(lineOf)} n={shown.things.length} says="things around {split(from)[1]}" />
         <States of={kinds} />
-        <span class="small quiet push">A click opens what hangs on a node, a second one folds it away. Dashed is what it has from the one above it.</span>
+        <span class="small quiet push">Click a node to expand it, click again to collapse. Dashed links are inherited.</span>
       </div>
-      <Graph by={[from, route.ask('open'), route.ask('more'), route.ask('hide'), links.size].join(' ')} {nodes} {lines} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick} />
+      <Graph by={[...drawn.opened, route.ask('more'), route.ask('hide')].join(' ')} {nodes} {lines} {lit} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick} />
     {:else}
-      <Nothing kind={wrong ? 'failed' : data.has.agents && data.has.tasks && !from ? 'empty' : 'loading'} says={wrong || (from ? 'Gathering its links' : 'There is nothing to start from yet: no project and no agent is known.')} />
+      <Nothing kind={wrong ? 'failed' : data.has.agents && data.has.tasks && !from ? 'empty' : 'loading'} says={wrong || (from ? 'Loading links' : 'No projects or agents found yet.')} />
     {/if}
   </section>
 </div>
@@ -161,5 +212,13 @@
   }
   .kinds {
     padding: 6px 8px 0;
+  }
+  .find {
+    width: 100%;
+    margin-bottom: 8px;
+    font-size: 12.5px;
+  }
+  .rest {
+    padding: 8px 8px 0 20px;
   }
 </style>

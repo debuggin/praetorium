@@ -113,6 +113,22 @@ fn all_apps_together_and_who_started_whom() {
     ] {
         assert_eq!(seen.agent(&child)["agent"]["parent"], parent, "{child}");
     }
+    // All together with the most first: those that live are among them.
+    let most = |by: &str| {
+        let all = ask::agents(&seen.index, &seen.living, &AgentsAsked { most: by.into(), ..Default::default() }).unwrap();
+        let each = |agent: &Value| {
+            (agent["id"].as_str().unwrap().to_string(), agent["children"].as_u64().unwrap(), agent["calls"].as_u64().unwrap())
+        };
+        (all["total"].as_u64().unwrap(), all["ended"].as_array().unwrap().iter().map(each).collect::<Vec<_>>())
+    };
+    let (n, started) = most("started");
+    assert_eq!((n, started[0].0.as_str(), started[0].1), (4, MAIN, 3));
+    let (n, called) = most("calls");
+    assert!(n > 0 && called.iter().all(|one| one.2 > 0) && called.is_sorted_by(|a, b| a.2 >= b.2));
+    let (n, linked) = most("links");
+    let every: u64 = seen.agents()["homes"].as_array().unwrap().iter().map(|home| home["agents"].as_u64().unwrap()).sum();
+    assert_eq!(n, every);
+    assert!(linked.is_sorted_by(|a, b| a.1 + a.2 >= b.1 + b.2));
     let main = seen.agent(MAIN);
     assert_eq!((main["agent"]["children"].as_u64(), &main["parent"]), (Some(3), &Value::Null));
     assert_eq!(main["agent"]["name"], "Spring at the ticket office");
