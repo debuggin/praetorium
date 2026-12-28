@@ -30,7 +30,8 @@ let browser: Browser
 let dists: string[]
 before(async () => {
   dists = [await pagesOf(commit), await pagesNow('wide')]
-  browser = await chromium.launch({ channel: 'chrome', headless: true })
+  // Drawn by the graphics card the same line comes out in two ways, now and then: of the same page, with the same svg.
+  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu-rasterization'] })
 })
 after(() => browser?.close())
 
