@@ -15,7 +15,8 @@ COPY . .
 # Clean Officina itself each time so Cargo never takes an executable from a newer commit in the cache.
 RUN --mount=type=cache,id=officina-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=officina-target,target=/src/target,sharing=locked \
-    nice -n 5 cargo clean --locked -p officina && nice -n 5 cargo test --locked -- --include-ignored \
+    nice -n 5 cargo clean --locked -p officina && nice -n 5 timeout 10m cargo test --locked \
+ && nice -n 5 cargo test --locked --test setups -- --ignored \
  && nice -n 5 cargo build --locked --bin officina --example harbour \
  && git init -q && git --work-tree=before add -f ui && export OFFICINA_BEFORE=$(git write-tree) \
  && cd ui && nice -n 5 timeout 15m node --test --test-concurrency=2 tests/*.test.ts
