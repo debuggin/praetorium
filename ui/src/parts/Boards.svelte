@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte'
 
   let box: HTMLDialogElement
-  let field: HTMLInputElement
+  let field = $state<HTMLInputElement>()
   let mode = $state<'choose' | 'make' | 'rename' | 'remove'>('choose')
   let was = $state.raw<Board | null>(null)
   let name = $state('')
