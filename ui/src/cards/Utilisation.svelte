@@ -31,23 +31,26 @@
   const agent = $derived(most && (data.liveById.get(most.agent) ?? most.about))
   let room = $state(0)
   let wide = $state(0)
-  const height = $derived(Math.max(56, Math.floor((room - 98) / Math.ceil(meters.length / (wide >= 700 ? 2 : 1))) - 12))
+  let below = $state(0)
+  const columns = $derived(wide >= 700 ? 2 : 1)
+  const rows = $derived(Math.ceil(meters.length / columns))
+  const height = $derived(Math.max(56, Math.floor((room - below) / rows) - 12))
 </script>
 
 <Card title="Utilisation">
   <div class="load" bind:clientHeight={room} bind:clientWidth={wide}>
     {#if load}
-      <div class="meters">
-        {#each meters as meter (meter.name)}
+      <div class="meters" style:--columns={columns}>
+        {#each meters as meter, n (meter.name)}
           <div class="reading">
             <p>{meter.name}<span>{meter.value === null ? 'Unknown' : percent(meter.value)}</span></p>
             {#if meter.points.some((p) => p.value !== null)}
-              <Hour lines={[meter]} now={Math.max(clock.now, load.at)} says={meter.name} {height} bare />
+              <Hour lines={[meter]} now={Math.max(clock.now, load.at)} says={meter.name} {height} bare={n + columns < meters.length} />
             {/if}
           </div>
         {/each}
       </div>
-      <p class="axis"><span>An hour ago</span><span>Now</span></p>
+      <div bind:clientHeight={below}>
       {#if most && agent && most.cpu > 0 && load.whole.cpu !== null}
         <Hold thing="agent:{agent.id}" line={() => write.agent(agent!)}>
           <a class="row top" {...into(`agent:${agent.id}`)}>
@@ -56,6 +59,7 @@
           </a>
         </Hold>
       {/if}
+      </div>
     {:else}<Nothing kind="loading" says="Measuring" />{/if}
   </div>
 </Card>
@@ -64,6 +68,7 @@
   .load { height: 100% }
   .meters {
     display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     gap: 12px 32px;
   }
   .reading {
@@ -75,13 +80,6 @@
   }
   .reading p { font-size: max(14px, 0.85em); color: var(--ink-2) }
   .reading span { display: block; color: var(--ink); font-size: clamp(22px, 5.5cqi, 34px); line-height: 1.15 }
-  .axis {
-    display: flex;
-    justify-content: space-between;
-    color: var(--ink-3);
-    margin: 0 0 8px calc(29% + 12px);
-    font-size: max(14px, 0.78em);
-  }
   .top {
     display: grid;
     padding: 10px 0;
@@ -90,8 +88,4 @@
   }
   .top > span:first-child { display: flex; gap: 8px; align-items: center }
   .quiet { padding-left: 24px; font-size: max(14px, 0.85em) }
-  @container card (min-width: 700px) {
-    .meters { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-    .axis { margin-left: 0 }
-  }
 </style>
