@@ -2,6 +2,7 @@ import { toned } from './tones.ts'
 import { app, nameOf } from './words.ts'
 import { travel } from './move.ts'
 import { toldSince } from './progress.ts'
+import { visits } from './store.ts'
 
 // What the program told, kept while the page is open, and fetched again when it says that something changed.
 
@@ -117,7 +118,7 @@ class Data {
   claims = $state.raw<Claim[]>([])
   live = $state.raw<Agent[]>([])
   /** The tone of ember that each agent has. The browser remembers it, so that it is the same after a reload. */
-  tones = $state.raw(new Map<string, string>(JSON.parse(localStorage.getItem('tones') ?? '[]')))
+  tones = $state.raw(new Map<string, string>(JSON.parse(visits.getItem('tones') ?? '[]')))
   homes = $state.raw<{ app: string; account: string; /** The folders that stand for it. */ homes: string[]; /** As whom its app says one is signed in. */ called: string | null; agents: number }[]>([])
   marks = $state.raw<Mark[]>([])
   /** Since when the program does not answer, and since when a tool does not. What was known stays. */
@@ -260,7 +261,7 @@ class Data {
         this.live = agents.live
         const living = agents.live.filter(({ state }) => state !== 'ended')
         const tones = toned(this.tones, living)
-        if (living.some(({ id }) => !this.tones.has(id))) localStorage.setItem('tones', JSON.stringify([...tones]))
+        if (living.some(({ id }) => !this.tones.has(id))) visits.setItem('tones', JSON.stringify([...tones]))
         this.tones = tones
         this.homes = agents.homes
         this.has.agents = true

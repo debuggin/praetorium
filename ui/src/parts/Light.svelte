@@ -2,6 +2,7 @@
   // Light or dark: as the system has it, unless one of the two is chosen. The button shows what is set and opens the
   // three that there are.
   import Icon from './Icon.svelte'
+  import { visits } from '../lib/store.ts'
   const ways = [
     { key: 'system', name: 'System' },
     { key: 'light', name: 'Light' },
@@ -10,8 +11,8 @@
   // What was chosen is remembered under this name. Under `theme` the first version wrote light or dark by itself, which nobody
   // had chosen.
   const KEPT = 'light-or-dark'
-  localStorage.removeItem('theme')
-  const kept = localStorage.getItem(KEPT)
+  visits.removeItem('theme')
+  const kept = visits.getItem(KEPT)
   let set = $state(ways.some(({ key }) => key === kept) ? kept! : 'system')
   const machine = matchMedia('(prefers-color-scheme: light)')
   let light = $state(machine.matches)
@@ -26,7 +27,7 @@
   let menu: HTMLDivElement
   function choose(key: string) {
     set = key
-    localStorage.setItem(KEPT, key)
+    visits.setItem(KEPT, key)
     menu.hidePopover()
   }
   const name = $derived(ways.find(({ key }) => key === set)!.name)

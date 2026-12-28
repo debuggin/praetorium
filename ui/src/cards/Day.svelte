@@ -8,6 +8,7 @@
   import TaskRow from '../parts/TaskRow.svelte'
   import Today from '../parts/Today.svelte'
   import Card from './Card.svelte'
+  import { tab } from '../lib/store.ts'
 
   const work = $derived(workOf(''))
   const speed = $derived(pace(work, data.since, clock.now))
@@ -16,12 +17,12 @@
 
   // A visit ends when this tab leaves the board or is put away. A first visit has no earlier comparison.
   const key = 'board.lastVisit.' + boards.id
-  let left = $state(Number(sessionStorage.getItem(key)))
+  let left = $state(Number(tab.getItem(key)))
   onMount(() => {
     const leave = () => {
-      if (data.has.tasks && !data.tasksAway && !data.gone) sessionStorage.setItem(key, String(Date.now()))
+      if (data.has.tasks && !data.tasksAway && !data.gone) tab.setItem(key, String(Date.now()))
     }
-    const change = () => document.hidden ? leave() : (left = Number(sessionStorage.getItem(key)))
+    const change = () => document.hidden ? leave() : (left = Number(tab.getItem(key)))
     document.addEventListener('visibilitychange', change)
     return () => {
       document.removeEventListener('visibilitychange', change)

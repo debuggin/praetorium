@@ -1,20 +1,20 @@
 // A board within a page of somebody else, as a program that shows a web address in a widget does it, used by finger: it
 // loads, stays live, and does all it does in a window of its own.
 import assert from 'node:assert/strict'
-import { appendFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import type { Frame, Locator, Page } from 'playwright-core'
+import { chromium, type Frame, type Locator, type Page } from 'playwright-core'
 import { officina, type Officina } from './officina.ts'
 
 let site: Officina
 let around: Server
 let other: string
 const widget = (address: string, width: number, height: number) =>
-  `<!doctype html><body style="margin:0;background:#234"><iframe src="${address}" style="display:block;border:0;width:${width}px;height:${height}px"></iframe>`
+  `<!doctype html><body style="margin:0;background:#234"><textarea style="position:fixed;top:0;opacity:0;pointer-events:none"></textarea><iframe src="${address}" style="display:block;border:0;width:${width}px;height:${height}px"></iframe>`
 before(async () => {
   site = await officina()
   // Under another name of this machine, which for a browser is another site.
@@ -72,20 +72,22 @@ for (const [width, height] of [[2560, 720], [1280, 720], [840, 720]])
       // In, and back.
       await frame.locator('.waiting .question').tap()
       await frame.locator('.panel .inner').waitFor()
-      await frame.locator('.panel').getByRole('button', { name: /close/i }).first().tap()
+      await frame.locator('.panel').getByRole('button', { name: 'One step out' }).tap()
       await frame.locator('.panel').waitFor({ state: 'detached' })
 
       // A list within a card.
       const list = frame.locator('.crew .content')
       await list.evaluate((one) => one.append(Object.assign(document.createElement('div'), { style: 'height: 900px' })))
       await drag(page, list, 0, -160)
-      await page.waitForFunction(() => true)
       assert.ok((await list.evaluate((one) => one.scrollTop)) > 60, 'the list goes with the finger')
       await list.evaluate((one) => ((one.scrollTop = 0), one.lastElementChild!.remove()))
 
       // A reference, although a page of another site keeps the clipboard from it.
       await frame.locator('.waiting .hold .copy').first().tap()
       await frame.getByText(/^Copied/).waitFor()
+      await page.locator('textarea').focus()
+      await page.keyboard.press('Control+V')
+      assert.match(await page.locator('textarea').inputValue(), /^claude:.*Fares for groups/)
 
       // Arranged, and kept.
       const crew = frame.locator('.tile.crew')
@@ -106,6 +108,28 @@ for (const [width, height] of [[2560, 720], [1280, 720], [840, 720]])
       await context.close()
     }
   })
+
+test('a board in a frame shows also where the browser blocks the cookies of other sites, and with them what it keeps', async () => {
+  const profile = join(import.meta.dirname, `../../target/blocks-${process.pid}`)
+  mkdirSync(join(profile, 'Default'), { recursive: true })
+  writeFileSync(join(profile, 'Default/Preferences'), JSON.stringify({ profile: { cookie_controls_mode: 1, block_third_party_cookies: true } }))
+  const context = await chromium.launchPersistentContext(profile, { channel: 'chrome', headless: true, viewport: { width: 1280, height: 720 } })
+  try {
+    const page = await context.newPage()
+    const wrong: string[] = []
+    page.on('pageerror', (e) => wrong.push(e.message))
+    await make(page, { id: 'fb', name: 'Blocked' })
+    await page.goto(`${other}?board=fb&w=1280&h=720`)
+    const frame = await inside(page)
+    assert.match(await frame.evaluate(() => { try { return `kept ${localStorage.length}` } catch (e) { return (e as Error).name } }), /SecurityError/)
+    await frame.locator('.waiting .question').click()
+    await frame.locator('.panel .inner').waitFor()
+    assert.deepEqual(wrong, [])
+  } finally {
+    await context.close()
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10 })
+  }
+})
 
 test('a board in a frame of a file stays live, and what is pinned within the frame comes onto it', async () => {
   const file = join(import.meta.dirname, `../../target/widget-${process.pid}.html`)
@@ -130,7 +154,6 @@ test('a board in a frame of a file stays live, and what is pinned within the fra
     await frame.locator('.tile').nth(5).waitFor()
   } finally {
     await context.close()
-    const { rmSync } = await import('node:fs')
     rmSync(file, { force: true })
   }
 })

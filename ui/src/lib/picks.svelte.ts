@@ -45,8 +45,8 @@ export const here = $state<{ line: (() => string) | null }>({ line: null })
 export const copied = $state({ text: '', wrong: '' })
 let timer = 0
 
-/** A browser gives a page the clipboard only from this machine or over https. Another device in the network opens these
-    pages without, and there the page copies as one does by hand. */
+/** A browser gives a page the clipboard only from this machine or over https, and not within a frame of another site. There
+    the page copies as one does by hand. */
 function byHand(text: string) {
   const field = Object.assign(document.createElement('textarea'), { value: text, readOnly: true })
   field.style.cssText = 'position: fixed; top: 0; opacity: 0'
@@ -66,7 +66,10 @@ export async function copy(text: string | Promise<string>) {
   try {
     const whole = Promise.resolve(text)
     if (!navigator.clipboard) byHand(await whole)
-    else await navigator.clipboard.write([new ClipboardItem({ 'text/plain': whole.then((text) => new Blob([text], { type: 'text/plain' })) })])
+    else {
+      const item = new ClipboardItem({ 'text/plain': whole.then((text) => new Blob([text], { type: 'text/plain' })) })
+      await navigator.clipboard.write([item]).catch(async () => byHand(await whole))
+    }
     Object.assign(copied, { text: (await whole).split('\n')[0], wrong: '' })
   } catch (e) {
     Object.assign(copied, { text: '', wrong: `It could not be copied: ${(e as Error).message}` })

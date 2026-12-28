@@ -2,6 +2,7 @@ import { add, preset, shape, titles, type Shape } from './grid.ts'
 import { travel } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
 import { route, to } from './route.svelte.ts'
+import { visits } from './store.ts'
 
 export type Card = { source: string; x: number; y: number; w: number; h: number }
 export type Board = { id: string; name: string; main: boolean; cards: Card[] | null; shelf: string[] }
@@ -14,7 +15,7 @@ export const fresh = (name: string): Board => ({
 })
 
 function shapeFor(id: string): Shape {
-  const last = localStorage.getItem('board.shape.' + id)
+  const last = visits.getItem('board.shape.' + id)
   if (last === 'wide' || last === 'across' || last === 'narrow' || last === 'tall') return last
   return shape(innerWidth, innerHeight - 66)
 }
@@ -131,7 +132,7 @@ const own = crypto.getRandomValues(new Uint32Array(2)).join('-')
 const onBoard = () => route.view === 'board' || !!boards.id
 export function followWindows() {
   const focus = () => {
-    if (!onBoard()) localStorage.setItem(group, own)
+    if (!onBoard()) visits.setItem(group, own)
   }
   addEventListener('focus', focus)
   $effect(() => {
@@ -158,7 +159,7 @@ export function inMain(event: MouseEvent) {
 }
 
 export function sendToMain(href: string) {
-  const toWindow = localStorage.getItem(group)
+  const toWindow = visits.getItem(group)
   const open = () => window.open(location.pathname + location.search + href, group)
   if (!toWindow || toWindow === own) return void open()
   const request = own + performance.now()

@@ -4,6 +4,7 @@
 import { tick } from 'svelte'
 import { picks } from './picks.svelte.ts'
 import { become, boxOf, giveBack, travel, type Box } from './move.ts'
+import { tab } from './store.ts'
 
 export type Kind = 'task' | 'memory' | 'agent' | 'call' | 'code' | 'project' | 'group'
 type Entry = { key: string; depth: number; /** The address with which one came into the view. */ came: string }
@@ -49,7 +50,7 @@ const address = () => location.hash || '#/start'
 type Keeper = { save: () => unknown; load: (value: unknown) => void; /** One goes on from the place. */ leave?: () => void }
 const STORE = 'officina.places'
 const MOST = 100
-const stored = JSON.parse(sessionStorage.getItem(STORE) ?? '{"sights":[],"trail":[]}') as { sights: [string, Record<string, unknown>][]; trail: string[] }
+const stored = JSON.parse(tab.getItem(STORE) ?? '{"sights":[],"trail":[]}') as { sights: [string, Record<string, unknown>][]; trail: string[] }
 const sights = new Map(stored.sights)
 const trail = stored.trail
 const keepers = new Map<string, Keeper>()
@@ -78,7 +79,7 @@ class Route {
     })
     addEventListener('pagehide', () => {
       this.#remember()
-      sessionStorage.setItem(STORE, JSON.stringify({ sights: [...sights].slice(-MOST), trail }))
+      tab.setItem(STORE, JSON.stringify({ sights: [...sights].slice(-MOST), trail }))
     })
   }
   #own() {

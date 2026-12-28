@@ -1,18 +1,19 @@
 <script lang="ts" module>
+  import { visits } from '../lib/store.ts'
   import { MediaQuery } from 'svelte/reactivity'
   import { phone } from '../lib/phone.ts'
   export type Part = { key: string; name: string; count?: number; on?: boolean; depth?: number; /** A quiet name on one line: whose the part above it is. */ short?: boolean; state?: string; mark?: string; pick: () => void; title?: string }
   export type Group = { name?: string; parts: Part[] }
   const narrow = new MediaQuery('max-width: 760px')
   /** Whether the menu's second column is open, and whether the view that is there has one. */
-  export const side = $state({ open: localStorage.getItem('side') !== 'shut', there: 0 })
+  export const side = $state({ open: visits.getItem('side') !== 'shut', there: 0 })
   /** Whether it can be shown or hidden now: the view has one, and the window has room for it. */
   export const turns = () => side.there > 0 && !narrow.current
   /** Whether it comes over the view, by a button of its own. */
   export const besides = () => side.there > 0 && phone.current
   export function turn() {
     side.open = !side.open
-    localStorage.setItem('side', side.open ? 'open' : 'shut')
+    visits.setItem('side', side.open ? 'open' : 'shut')
   }
 </script>
 

@@ -10,6 +10,7 @@
   import Queue from '../cards/Queue.svelte'
   import Utilisation from '../cards/Utilisation.svelte'
   import Waiting from '../cards/Waiting.svelte'
+  import { visits } from '../lib/store.ts'
   const kinds: Partial<Record<string, typeof Crew>> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
   const needsLoad = $derived(boards.cards.some(({ source }) => ['load', 'list:loaded', 'chart:cpu', 'chart:memory', 'chart:gpu', 'chart:disks'].includes(source)))
   followLoad(() => needsLoad)
@@ -18,7 +19,7 @@
   const fixed = $derived(!!(boards.draft ?? boards.current)?.cards)
   $effect(() => { if (width && height) boards.shape = shape(width, height) })
   $effect(() => {
-    if (boards.current && !fixed && width && height) localStorage.setItem('board.shape.' + boards.id, shape(width, height))
+    if (boards.current && !fixed && width && height) visits.setItem('board.shape.' + boards.id, shape(width, height))
   })
   onDestroy(() => {
     boards.original = boards.draft = null
