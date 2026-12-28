@@ -470,6 +470,8 @@
     for (const { path, colour: name, dashed, epic, bright } of strokes.values()) {
       // Many links seen at once are a texture, not lines to follow.
       c.globalAlpha = bright ? 1 : lit ? 0.14 : epic ? 0.48 : round && drawn.lines.length > 600 ? Math.min(1, 0.25 + k * 0.5) : 1
+      // At the scale of a whole project, parallel lines through a step would make a solid band.
+      if (kind === 'order' && !rootLast && !bright && k < 0.4) c.globalAlpha *= Math.max(0.25, k / 0.4)
       c.strokeStyle = colour(bright ? 'ember' : name)
       c.lineWidth = (bright ? 1.8 : 1.2) / Math.min(1, Math.max(k, 0.3))
       // Far out dashes would only be noise.
