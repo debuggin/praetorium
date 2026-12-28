@@ -16,6 +16,10 @@ COPY Cargo.* build.rs ./
 COPY src/ src/
 COPY examples/ examples/
 COPY tests/ tests/
+# A test holds the documentation against the program.
+COPY README.md LICENSE NOTICE ./
+COPY docs/ docs/
+COPY deploy/ deploy/
 COPY before/ before/
 # Keep test databases out of the cache. A new container can reuse the same pid and hence the same test folder.
 # Clean Praetorium itself each time so Cargo never takes an executable from a newer commit in the cache.
