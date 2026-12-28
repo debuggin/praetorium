@@ -52,12 +52,7 @@
     color: var(--ink);
   }
   .menu {
-    position: fixed;
-    inset: auto auto 16px 54px;
     width: 176px;
-    margin: 0;
-    padding: 8px;
-    color: var(--ink);
   }
   .row {
     display: flex;

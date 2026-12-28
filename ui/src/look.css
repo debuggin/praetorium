@@ -9,6 +9,7 @@
   --raised: #1e1e21;
   --line: #29292d;
   --lamp: #3d3d42;
+  --shade: #000000;
   --line-strong: #46464c;
   --ink: #f1efec;
   --ink-2: #b4b2af;
@@ -59,6 +60,7 @@
   --raised: #ebe7de;
   --line: #dcd7cb;
   --lamp: #ffffff;
+  --shade: #b9b3a5;
   --line-strong: #b9b3a5;
   --ink: #23211d;
   --ink-2: #55514a;
@@ -347,6 +349,25 @@ select.field option {
   align-items: center;
   gap: 8px;
   min-height: 26px;
+}
+/* What a button in the corner opens floats within the lower left corner of the page: as far from the left edge of its cards
+   as from their lower one, and raised above them. What is raised in it is so by one step more. */
+.menu {
+  --float: 24px;
+  --step: var(--line);
+  position: fixed;
+  inset: auto auto calc(var(--page-below) + var(--float)) calc(var(--page-left) + var(--float));
+  max-height: calc(100% - 2 * (var(--page-below) + var(--float)));
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-color: var(--line-strong);
+  background: var(--raised);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shade) 60%, transparent);
+  color: var(--ink);
+}
+.menu > * {
+  --raised: var(--step);
 }
 .row[aria-current] {
   background: var(--raised);

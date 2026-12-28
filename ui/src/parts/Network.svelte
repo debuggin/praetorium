@@ -79,14 +79,7 @@
     color: var(--ink);
   }
   .menu {
-    position: fixed;
-    inset: auto auto 16px 54px;
     width: 272px;
-    max-height: calc(100% - 32px);
-    margin: 0;
-    padding: 8px;
-    overflow: auto;
-    color: var(--ink);
   }
   /* Lower than all of it can be, it scrolls, with the same room at both sides. */
   @media (max-height: 460px) {

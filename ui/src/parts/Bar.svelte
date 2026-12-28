@@ -73,7 +73,7 @@
   }
   .sheet {
     position: fixed;
-    inset: auto 8px calc(66px + env(safe-area-inset-bottom)) 8px;
+    inset: auto 8px var(--page-below) var(--page-left);
     width: auto;
     max-height: calc(100% - 82px);
     margin: 0;
@@ -125,7 +125,7 @@
       height: 34px;
     }
     .sheet {
-      inset: 8px auto 8px calc(80px + env(safe-area-inset-left));
+      inset: 8px auto var(--page-below) var(--page-left);
       width: 400px;
       max-height: none;
     }

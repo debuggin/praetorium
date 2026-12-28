@@ -169,9 +169,13 @@
 {#if searching}<Search close={() => (searching = false)} />{/if}
 
 <style>
+  /* How far the page is from the left and the lower edge of the window: its cards, and what opens from a corner over them
+     (.menu in look.css). */
   .shell {
+    --page-left: 58px;
+    --page-below: 14px;
     display: grid;
-    grid-template-columns: 58px minmax(0, 1fr);
+    grid-template-columns: var(--page-left) minmax(0, 1fr);
     height: 100%;
   }
   nav {
@@ -241,7 +245,7 @@
     gap: 10px;
     min-width: 0;
     min-height: 0;
-    padding: 12px 14px 14px 0;
+    padding: 12px 14px var(--page-below) 0;
   }
   header {
     display: flex;
@@ -315,6 +319,8 @@
   }
   /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */
   .phone {
+    --page-left: 8px;
+    --page-below: calc(67px + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
   }
@@ -351,6 +357,8 @@
   }
   @media (min-width: 641px) {
     .phone {
+      --page-left: calc(80px + env(safe-area-inset-left));
+      --page-below: 8px;
       flex-direction: row-reverse;
     }
     .phone .main {

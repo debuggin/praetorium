@@ -505,9 +505,8 @@
     order: 1;
   }
   #app .menu {
-    inset: auto 16px calc(74px + env(safe-area-inset-bottom)) auto;
-    width: min(300px, calc(100% - 32px));
-    max-height: calc(100% - 90px);
+    inset: auto calc(8px + var(--float)) calc(var(--page-below) + var(--float)) auto;
+    width: min(300px, calc(100% - 2 * (8px + var(--float))));
   }
 }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
@@ -521,6 +520,9 @@
     scrollbar-gutter: auto;
     border: 0;
     border-radius: 0;
+    --step: var(--raised);
+    background: var(--card);
+    box-shadow: none;
   }
 }
 @media (min-width: 641px) and (max-height: 500px) and (pointer: coarse) {
@@ -535,9 +537,6 @@
   }
   #app .share .value ~ .value ~ .value {
     grid-column: 5;
-  }
-  #app .menu {
-    inset: auto auto 8px 96px;
   }
   #app .bench > :is(.times, .mass) {
     display: none;
