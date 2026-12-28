@@ -328,13 +328,43 @@ fn a_share_finds_new_folders_and_follows_appends_without_walking_again() {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, "").unwrap();
     }
-    let next = share.poll(&seen.index, &seen.homes, true).unwrap();
+    let next = share.poll(&seen.index, &seen.homes, &Living::new(), true).unwrap();
     assert!(next.contains(&path) && next.contains(&sub) && next.contains(&day));
     assert_eq!(read(&next).files, 3);
     let line = json!({"type":"assistant","timestamp":iso(when::now()),"message":{"role":"assistant","id":"msg_tide","content":[{"type":"tool_use","id":"tide","name":"mcp__pensum__read","input":{}}]}});
     std::fs::write(&path, format!("{line}\n")).unwrap();
-    assert!(read(&share.poll(&seen.index, &seen.homes, false).unwrap()).calls);
-    assert!(share.poll(&seen.index, &seen.homes, false).unwrap().contains(&path));
+    assert!(read(&share.poll(&seen.index, &seen.homes, &Living::new(), false).unwrap()).calls);
+    assert!(share.poll(&seen.index, &seen.homes, &Living::new(), false).unwrap().contains(&path));
+}
+
+/// An agent in a long step writes nothing for an hour, and then goes on. On a share that tells of no change its record is
+/// looked at on every turn all the same, with those of its subagents that are still at work.
+#[test]
+fn a_share_follows_whoever_works_however_long_the_silence() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let seen = look(&folder, &harbour, None);
+    let mut share = praetorium::eyes::Share::default();
+    share.first(&seen.index, &seen.homes).unwrap();
+    let sub = format!("{MAIN}/a1ongs1ence");
+    let (main, below): (String, String) = seen
+        .index
+        .write(|c| {
+            c.execute("INSERT INTO agent(id, app, account, sub, turn, file) SELECT ?1, app, account, 1, 'open', 'below.jsonl' FROM agent WHERE id = ?2", [&sub, MAIN])?;
+            c.execute("UPDATE agent SET updated = ?1", [when::now() - 3_600_000])?;
+            let file = |id: &str| c.query_row("SELECT file FROM agent WHERE id = ?1", [id], |r| r.get(0));
+            Ok((file(MAIN)?, file(&sub)?))
+        })
+        .unwrap();
+    let told = Told { state: State::Unknown, why: String::new() };
+    let living = Living::from([(MAIN.to_string(), told)]);
+    let turns = seen.index.marks().unwrap().len().div_ceil(4) + 1;
+    let mut looked = |living: &Living| {
+        let all: Vec<_> = (0..turns).map(|_| share.poll(&seen.index, &seen.homes, living, false).unwrap()).collect();
+        [&main, &below].map(|file| all.iter().filter(|files| files.contains(&PathBuf::from(file))).count())
+    };
+    assert!(looked(&Living::new())[0] < turns, "a record of nobody at work waits for its turn");
+    assert_eq!(looked(&living), [turns, turns]);
 }
 
 #[test]

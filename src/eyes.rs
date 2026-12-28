@@ -3,6 +3,7 @@
 
 use crate::homes::{App, Home};
 use crate::index::Index;
+use crate::live::Living;
 use crate::when;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -108,7 +109,9 @@ impl Share {
         Ok(files)
     }
 
-    pub fn poll(&mut self, index: &Index, homes: &[Home], discover: bool) -> rusqlite::Result<Vec<PathBuf>> {
+    /// `living` are those that work as far as is known. Their records are looked at on every turn however long they are
+    /// silent, since one can write again after an hour in a long step.
+    pub fn poll(&mut self, index: &Index, homes: &[Home], living: &Living, discover: bool) -> rusqlite::Result<Vec<PathBuf>> {
         if discover {
             let paths = self.discover(homes);
             self.new.extend(paths.into_iter().map(|path| (path, Instant::now())));
@@ -122,6 +125,15 @@ impl Share {
             let mut active = c.prepare_cached("SELECT file FROM agent WHERE updated > ? AND file IS NOT NULL")?;
             for file in active.query_map([when::now() - 600_000], |r| r.get::<_, String>(0))? {
                 files.push(file?.into());
+            }
+            // Each with its subagents that have not answered yet.
+            let mut works = c.prepare_cached(
+                "SELECT file FROM agent WHERE file IS NOT NULL AND (id = ?1 OR id > ?1 || '/' AND id < ?1 || '0' AND turn = 'open')",
+            )?;
+            for id in living.keys() {
+                for file in works.query_map([id], |r| r.get::<_, String>(0))? {
+                    files.push(file?.into());
+                }
             }
             Ok(files)
         })

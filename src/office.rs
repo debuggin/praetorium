@@ -172,7 +172,8 @@ impl Office {
                 if discover {
                     recent = Instant::now();
                 }
-                match share.poll(&self.index, &homes, discover) {
+                let living = self.living.read().unwrap().clone();
+                match share.poll(&self.index, &homes, &living, discover) {
                     Ok(paths) => self.read(&homes, Which::These(&paths)),
                     Err(e) => {
                         self.wrong.write().unwrap().push(e.to_string());
