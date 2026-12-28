@@ -7,6 +7,8 @@
   import { keep, route } from '../lib/route.svelte.ts'
   import { count, many, priorities } from '../lib/words.ts'
   import Copy from '../parts/Copy.svelte'
+  import { steady } from '../lib/steady.svelte.ts'
+  import Fresh from '../parts/Fresh.svelte'
   import Glyph from '../parts/Glyph.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
@@ -36,6 +38,8 @@
       { key: 'completed', name: 'Finished', all: work.filter(finished).sort((a, b) => ended(b) - ended(a)) },
     ]
   })
+  const asked = $derived([route.ask('project'), route.ask('q'), route.ask('kind'), route.ask('p')].join(' '))
+  const lists = [0, 1, 2, 3].map((n) => steady(() => columns[n].all, (item) => item.id, () => asked))
   const groups = $derived.by((): Group[] => {
     const shapes = [{ key: 'board', name: 'Board', on: as === 'board', pick: () => route.set({ as: '' }) }, { key: 'tree', name: 'Tree of epics', on: as === 'tree', pick: () => route.set({ as: 'tree' }) }]
     const kinds = [...Map.groupBy(items, (item) => item.kind)].map(([kind, all]) => ({ key: kind, name: kind, count: all.length, on: route.ask('kind') === kind, pick: () => route.set({ kind: route.ask('kind') === kind ? '' : kind }) }))
@@ -58,6 +62,7 @@
     return found
   })
   const whole = (item: Item) => [...reach(item.id, (id) => (data.held.get(id) ?? []).map((one) => one.id))].map((id) => data.byId.get(id)!)
+  const branches = steady(() => rows, ({ item }) => item.id, () => [asked, shut])
   function toggle(id: string) {
     const next = new Set(shut)
     if (!next.delete(id)) next.add(id)
@@ -100,8 +105,9 @@
     {:else if !data.has.tasks}
       <Nothing kind="loading" says="Asking pensum" />
     {:else if as === 'tree'}
-      <div class="scroll rows" {@attach keep('tree')}>
-        {#each rows as { item, depth, below } (item.id)}
+      <div class="scroll rows" {@attach keep('tree')} {@attach branches.hold}>
+        <Fresh n={branches.fresh} take={branches.take} />
+        {#each branches.all as { item, depth, below } (item.id)}
           <div class="branch" style:--d={depth}>
             {#if below}<button aria-label={shut.has(item.id) ? 'Open' : 'Shut'} aria-expanded={!shut.has(item.id)} onclick={() => toggle(item.id)}></button>{:else}<i></i>{/if}
             <div class="grow"><TaskRow {item} /></div>
@@ -115,11 +121,12 @@
       </div>
     {:else}
       <div class="board">
-        {#each columns as column (column.key)}
+        {#each columns as column, n (column.key)}
           <div class="column">
             <h2><Glyph state={column.key} /><span class="cut">{column.name}</span><Copy all={() => column.all.map(write.task)} n={column.all.length} says="items, {column.name.toLowerCase()}{filtering ? ', that fit the filter' : ''}" /><span class="number"><Num of={column.all.length} /></span></h2>
-            <div class="scroll rows" {@attach keep(column.key)}>
-              {#each column.all as item (item.id)}<TaskRow {item} glyph={false} bare />{:else}<p class="quiet small nil">{filtering ? 'Nothing fits' : 'Nothing here'}</p>{/each}
+            <div class="scroll rows" {@attach keep(column.key)} {@attach lists[n].hold}>
+              <Fresh n={lists[n].fresh} take={lists[n].take} />
+              {#each lists[n].all as item (item.id)}<TaskRow {item} glyph={false} bare />{:else}<p class="quiet small nil">{filtering ? 'Nothing fits' : 'Nothing here'}</p>{/each}
             </div>
           </div>
         {/each}

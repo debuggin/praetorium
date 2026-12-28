@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
 const VERSION: i64 = 3;
@@ -145,7 +145,11 @@ pub struct Index {
     file: PathBuf,
     writer: Mutex<Connection>,
     readers: Mutex<Vec<Connection>>,
+    /// Which agent started which, and the numbers of records it was made from.
+    kin: Mutex<Kin>,
 }
+
+type Kin = ([i64; 4], Arc<HashMap<String, String>>);
 
 impl Index {
     pub fn open(folder: &Path) -> Result<Self> {
@@ -163,7 +167,7 @@ impl Index {
         if version(&writer)? == 0 {
             writer.execute_batch(&format!("BEGIN; {TABLES} PRAGMA user_version={VERSION}; COMMIT;"))?;
         }
-        Ok(Self { file, writer: Mutex::new(writer), readers: Mutex::default() })
+        Ok(Self { file, writer: Mutex::new(writer), readers: Mutex::default(), kin: Mutex::default() })
     }
 
     pub fn read<T>(&self, ask: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
@@ -181,6 +185,28 @@ impl Index {
         answer
     }
 
+    /// Which agent started which, for all of them. It is made anew when there are more records that tell of it.
+    pub fn parents(&self) -> Result<Arc<HashMap<String, String>>> {
+        self.read(|c| {
+            let mut counts = [0; 4];
+            for (count, table) in counts.iter_mut().zip(["agent", "spawn", "told", "started_by"]) {
+                *count = c.prepare_cached(&format!("SELECT count(*) FROM {table}"))?.query_row([], |r| r.get(0))?;
+            }
+            let known = self.kin.lock().unwrap().clone();
+            if known.0 == counts {
+                return Ok(known.1);
+            }
+            let mut all = c.prepare_cached(&format!("SELECT a.id, {PARENT} FROM agent a"))?;
+            let pairs = all.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
+            let made = pairs
+                .filter_map(|pair| pair.map(|(id, parent)| Some((id, parent?))).transpose())
+                .collect::<Result<HashMap<_, _>>>()?;
+            let made = Arc::new(made);
+            *self.kin.lock().unwrap() = (counts, made.clone());
+            Ok(made)
+        })
+    }
+
     pub fn write<T>(&self, change: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         let mut writer = self.writer.lock().unwrap();
         let all = writer.transaction()?;
@@ -192,11 +218,29 @@ impl Index {
     pub fn marks(&self) -> Result<HashMap<String, Mark>> {
         self.read(|c| {
             let mut all = c.prepare("SELECT path, stamp, at, line, doing FROM file")?;
-            all.query_map([], |r| {
-                let doing = serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default();
-                Ok((r.get(0)?, Mark { stamp: r.get(1)?, stand: Stand { at: r.get(2)?, line: r.get(3)?, doing } }))
-            })?
-            .collect()
+            all.query_map([], mark)?.collect()
+        })
+    }
+
+    pub fn marks_of(&self, files: &[PathBuf]) -> Result<HashMap<String, Mark>> {
+        // The log beside a database speaks of the database, and the summaries have a mark of their own.
+        let mut names: Vec<String> =
+            files.iter().map(|file| file.to_string_lossy().trim_end_matches("-wal").to_string()).collect();
+        names.extend(
+            files.iter().filter_map(|file| Some(file.parent()?.join("conversation_summaries.db").to_string_lossy().to_string())),
+        );
+        self.read(|c| {
+            let mut one = c.prepare_cached("SELECT path, stamp, at, line, doing FROM file WHERE path = ?1")?;
+            let found = names.iter().map(|name| one.query_row([name], mark).optional());
+            found.filter_map(Result::transpose).collect()
+        })
+    }
+
+    /// Tool and name of calls that are known by their ids.
+    pub fn named(&self, ids: &[&String]) -> Result<Vec<(String, String)>> {
+        self.read(|c| {
+            let mut one = c.prepare_cached("SELECT tool, name FROM call WHERE id = ?1")?;
+            ids.iter().filter_map(|id| one.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).optional().transpose()).collect()
         })
     }
 
@@ -273,6 +317,11 @@ impl Index {
     }
 }
 
+fn mark(r: &rusqlite::Row) -> Result<(String, Mark)> {
+    let doing = serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default();
+    Ok((r.get(0)?, Mark { stamp: r.get(1)?, stand: Stand { at: r.get(2)?, line: r.get(3)?, doing } }))
+}
+
 pub fn put_mark(c: &Connection, file: &str, mark: &Mark) -> Result<()> {
     let doing = serde_json::to_string(&mark.stand.doing).unwrap_or_else(|_| "[]".into());
     c.prepare_cached(
@@ -334,7 +383,7 @@ fn put_answer(c: &Connection, id: &str, answer: &Answer) -> Result<()> {
 /// Who started an agent, by all that says so; `a` is the table of agents. The call that spawned a subagent comes first, then
 /// the conversation it lies in or the parent its record names, then what its environment said while it ran, then the
 /// command that printed its id and during which it began.
-pub const PARENT: &str = "coalesce(
+const PARENT: &str = "coalesce(
     (SELECT s.agent FROM spawn s WHERE s.id = a.parent),
     CASE WHEN instr(a.id, '/') > 0 THEN substr(a.id, 1, instr(a.id, '/') - 1) ELSE a.parent END,
     (SELECT b.parent FROM started_by b WHERE b.child = a.id),

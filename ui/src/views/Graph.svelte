@@ -121,7 +121,7 @@
         </div>
       </div>
       {#key by}
-        <Graph bind:this={graph} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory'} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'layers'}
+        <Graph bind:this={graph} by={[by, project, withFinished, route.ask('place'), only && picked].join(' ')} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory'} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'layers'}
           onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
       {/key}
     {:else}

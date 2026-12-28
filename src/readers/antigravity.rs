@@ -16,6 +16,13 @@ pub fn files(home: &Path) -> Vec<PathBuf> {
     entries.map(|e| e.path()).filter(|p| p.extension().is_some_and(|end| end == "db")).collect()
 }
 
+/// The database a changed file belongs to: that itself, or the log beside it.
+pub fn file_of(home: &Path, changed: &Path) -> Option<PathBuf> {
+    let name = changed.to_str()?.trim_end_matches("-wal");
+    let file = PathBuf::from(name);
+    (file.parent()? == home.join("conversations") && file.extension()? == "db").then_some(file)
+}
+
 /// Size and time of a file and of the log beside it, so that every write changes it.
 pub fn stamp(path: &Path) -> String {
     let of = |path: &Path| {

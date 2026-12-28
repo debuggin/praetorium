@@ -24,37 +24,76 @@ struct Job<'a> {
     changed: i64,
 }
 
-/// Reads what changed since the last pass; says how many files that were, and what could not be read. A pass that is not
-/// `whole` leaves out the many files that did not change for a day: whether one of them did after all, the next whole
-/// pass sees.
-pub fn pass(
-    index: &Index,
-    homes: &[Home],
-    copies: &Path,
-    progress: &Progress,
-    whole: bool,
-) -> Result<(usize, Vec<String>), String> {
+/// Which files a pass looks at.
+#[derive(Clone, Copy)]
+pub enum Which<'a> {
+    All,
+    /// All but the many that did not change for a day: whether one of them did after all, the next look at all sees.
+    Recent,
+    /// Those that the system said have changed, and what lies beside them.
+    These(&'a [PathBuf]),
+}
+
+/// What a pass found.
+#[derive(Debug, Default)]
+pub struct Found {
+    pub files: usize,
+    /// Files that could not be read, and why.
+    pub wrong: Vec<String>,
+    /// Whether there are new calls or answers.
+    pub calls: bool,
+    /// The tools in which an answered call changed something.
+    pub wrote: Vec<&'static str>,
+}
+
+/// Whether a call of that name only reads; what is not known may have changed something.
+fn reads(tool: &str, name: &str) -> bool {
+    matches!((tool, name), ("pensum", "read" | "find" | "next") | ("tabula", "recall" | "read" | "list") | ("forma", _))
+}
+
+/// Reads what changed since the last pass.
+pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, which: Which) -> Result<Found, String> {
     let told = |e: rusqlite::Error| format!("officina's own index: {e}");
-    let (marks, waiting) = (index.marks().map_err(told)?, index.waiting().map_err(told)?);
+    let marks = match which {
+        Which::These(files) => index.marks_of(files),
+        _ => index.marks(),
+    };
+    let (marks, waiting) = (marks.map_err(told)?, index.waiting().map_err(told)?);
     let projects = Projects::default();
-    let mut wrong = Vec::new();
-    let mut changed = 0;
+    let mut found = Found::default();
     let mut jobs = Vec::new();
     for home in homes {
-        if home.app == App::Antigravity {
+        let looked = match which {
+            Which::These(files) => files.iter().any(|file| file.parent() == Some(&home.path)),
+            _ => true,
+        };
+        if home.app == App::Antigravity && looked {
             match summaries(index, home, copies, &marks, &projects) {
-                Ok(new) => changed += usize::from(new),
-                Err(e) => wrong.push(e),
+                Ok(new) => found.files += usize::from(new),
+                Err(e) => found.wrong.push(e),
             }
         }
-        let files = match home.app {
-            App::Claude => claude::files(&home.path),
-            App::Codex => codex::files(&home.path),
-            App::Antigravity => antigravity::files(&home.path),
+        let files: Vec<PathBuf> = match which {
+            Which::These(files) => {
+                let of = match home.app {
+                    App::Claude => claude::file_of,
+                    App::Codex => codex::file_of,
+                    App::Antigravity => antigravity::file_of,
+                };
+                let mut files: Vec<PathBuf> = files.iter().filter_map(|file| of(&home.path, file)).collect();
+                files.sort();
+                files.dedup();
+                files
+            }
+            _ => match home.app {
+                App::Claude => claude::files(&home.path),
+                App::Codex => codex::files(&home.path),
+                App::Antigravity => antigravity::files(&home.path),
+            },
         };
         for path in files {
             let known = marks.get(path.to_string_lossy().as_ref());
-            if !whole && known.is_some_and(|mark| changed_at(&mark.stamp) < when::now() - 86_400_000) {
+            if matches!(which, Which::Recent) && known.is_some_and(|mark| changed_at(&mark.stamp) < when::now() - 86_400_000) {
                 continue;
             }
             let Ok(about) = std::fs::metadata(&path) else { continue };
@@ -109,9 +148,23 @@ pub fn pass(
                     // A conversation that says nothing yet is no agent; Antigravity's are known from the summaries.
                     let empty = Batch::default();
                     let batch = if batch.agent.updated.is_none() && job.home.app != App::Antigravity { &empty } else { &batch };
+                    for call in batch.calls.iter().filter(|call| call.answer.is_some() && !reads(call.tool, &call.name)) {
+                        found.wrote.push(call.tool);
+                    }
+                    let answered: Vec<&String> = batch.answers.iter().map(|(id, _)| id).collect();
+                    if !answered.is_empty() {
+                        let calls = index.named(&answered).map_err(told)?;
+                        found.wrote.extend(
+                            calls
+                                .iter()
+                                .filter(|(tool, name)| !reads(tool, name))
+                                .filter_map(|(tool, _)| crate::readers::tool_of(tool)),
+                        );
+                    }
+                    found.calls |= !batch.calls.is_empty() || !batch.answers.is_empty();
                     index.put(job.home.app, &job.home.account, &file, project.as_deref(), batch, &mark).map_err(told)?;
                 }
-                Err(e) => wrong.push(e),
+                Err(e) => found.wrong.push(e),
             }
             progress.done.fetch_add(1, Ordering::Relaxed);
         }
@@ -119,7 +172,8 @@ pub fn pass(
     });
     progress.total.store(0, Ordering::Relaxed);
     failed?;
-    Ok((changed + jobs.len(), wrong))
+    found.files += jobs.len();
+    Ok(found)
 }
 
 /// The later of the times in a stamp, that of the file and that of the log beside it.

@@ -1,6 +1,6 @@
 //! What the pages ask the index: agents, calls and counts.
 
-use crate::index::{Doing, Index, PARENT};
+use crate::index::{Doing, Index};
 use crate::live::{Living, State};
 use rusqlite::types::Value as Sql;
 use rusqlite::{OptionalExtension, Result, params_from_iter};
@@ -77,15 +77,6 @@ fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
     })
 }
 
-/// Which agent started which, for all of them.
-fn parents(index: &Index) -> Result<HashMap<String, String>> {
-    index.read(|c| {
-        let mut all = c.prepare_cached(&format!("SELECT a.id, {PARENT} FROM agent a"))?;
-        let pairs = all.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
-        pairs.filter_map(|pair| pair.map(|(id, parent)| Some((id, parent?))).transpose()).collect()
-    })
-}
-
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct AgentsAsked {
@@ -95,6 +86,8 @@ pub struct AgentsAsked {
     pub project: String,
     pub offset: usize,
     pub limit: Option<usize>,
+    /// Only those that live: what every page keeps up to date.
+    pub live: bool,
 }
 
 /// So many of a list come at a time, unless the page asks for more to copy them all.
@@ -105,7 +98,7 @@ fn page(asked: Option<usize>, usual: usize) -> usize {
 /// The agents that live, with those above them, and a page of those that have ended.
 pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Value> {
     let page = page(asked.limit, 100);
-    let parents = parents(index)?;
+    let parents = index.parents()?;
     let mut wanted: HashSet<&str> = living.keys().map(String::as_str).collect();
     for id in living.keys() {
         let mut at = id.as_str();
@@ -137,6 +130,9 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         values.push(like(word).into());
     }
     let (total, mut ended) = index.read(|c| {
+        if asked.live {
+            return Ok((0, Vec::new()));
+        }
         let total: i64 =
             c.query_row(&format!("SELECT count(*) FROM agent a WHERE {filter}"), params_from_iter(&values), |r| r.get(0))?;
         let sql = format!(
@@ -148,7 +144,7 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         Ok((total, ended))
     })?;
     let mut below: HashMap<&str, (usize, usize)> = HashMap::new();
-    for (child, parent) in &parents {
+    for (child, parent) in parents.iter() {
         let count = below.entry(parent).or_default();
         count.0 += 1;
         count.1 += usize::from(!living.contains_key(child));
@@ -175,7 +171,7 @@ pub fn agent(index: &Index, living: &Living, id: &str) -> Result<Value> {
         })
     };
     let mut agent = one(id)?;
-    let parents = parents(index)?;
+    let parents = index.parents()?;
     agent.parent = parents.get(id).cloned();
     let mut children: Vec<Shown> =
         parents.iter().filter(|(_, parent)| *parent == id).filter_map(|(child, _)| one(child).ok()).collect();
@@ -398,7 +394,7 @@ pub fn flow(index: &Index, since: i64) -> Result<Value> {
 
 /// How many agents and calls there are, and how many agents were started by another one.
 pub fn counts(index: &Index) -> Result<Value> {
-    let started = parents(index)?;
+    let started = index.parents()?;
     let parents: HashSet<&String> = started.values().collect();
     index.read(|c| {
         let one = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0));

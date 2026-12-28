@@ -1,6 +1,7 @@
 //! Officina: a workbench that shows what AI agents have to do, what they know, what they do, and what they asked.
 
 pub mod ask;
+pub mod eyes;
 pub mod held;
 pub mod homes;
 pub mod index;

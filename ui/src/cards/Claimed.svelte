@@ -2,6 +2,7 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data, titleOf, type Claim } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
+  import { steady } from '../lib/steady.svelte.ts'
   import { lasting } from '../lib/words.ts'
   import { within } from '../lib/work.ts'
   import Nothing from '../parts/Nothing.svelte'
@@ -15,6 +16,7 @@
       .filter(({ item }) => item?.state === 'claimed' && (!project || item.project === project))
       .sort((a, b) => (a.claim.named ?? 0) - (b.claim.named ?? 0)),
   )
+  const list = steady(() => claims, ({ item }) => item.id, () => project)
   const left = $derived(claims.filter(({ claim }) => claim.state === 'ended').length)
   const ago = (at: number) => `${lasting(clock.now - at)} ago`
   function why({ holder, seen, named }: Claim) {
@@ -24,9 +26,9 @@
   }
 </script>
 
-<Card title="Claimed, the longest untouched first" number={claims.length} needs="tasks" all={() => claims.map(({ item }) => write.task(item))} n={claims.length} says="claimed items{within(project)}, the longest untouched first">
+<Card {list} title="Claimed, the longest untouched first" number={claims.length} needs="tasks" all={() => claims.map(({ item }) => write.task(item))} n={claims.length} says="claimed items{within(project)}, the longest untouched first">
   {#snippet about()}in work{left ? `, ${left} by agents that have ended` : ''}{/snippet}
-  {#each claims as { claim, item } (item.id)}
+  {#each list.all as { claim, item } (item.id)}
     <TaskRow {item} glyph={false} bare>
       {#snippet more()}<span class="small quiet" title={why(claim)}>{claim.state === 'ended' ? 'agent ended, ' : ''}{claim.named ? lasting(clock.now - claim.named) : 'never named'}</span>{/snippet}
     </TaskRow>

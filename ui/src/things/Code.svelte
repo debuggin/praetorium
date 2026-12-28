@@ -13,7 +13,7 @@
   let { id }: { id: string } = $props()
   const [file, rest] = $derived(id.split('#'))
   const [name, line] = $derived(rest.split(':'))
-  const whole = thing<Found>(() => 'code', () => ({ pattern: `\\b${name}\\b`, path: file }))
+  const whole = thing<Found>(() => 'code', () => ({ pattern: `\\b${name}\\b`, path: file }), () => data.code)
   // Several may have the name: the one at the line that was meant, or else the first.
   const far = (part: { from: number; to: number }) => (line ? Math.max(0, part.from - Number(line), Number(line) - part.to) : part.from)
   const root = $derived(above(file, data.roots))

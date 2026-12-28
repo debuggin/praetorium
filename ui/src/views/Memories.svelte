@@ -6,6 +6,8 @@
   import { count, many } from '../lib/words.ts'
   import Copy from '../parts/Copy.svelte'
   import Hold from '../parts/Hold.svelte'
+  import { steady } from '../lib/steady.svelte.ts'
+  import Fresh from '../parts/Fresh.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
 
@@ -18,6 +20,7 @@
   let most = $state((route.sight('most') as number) ?? 200)
 
   $effect(() => {
+    void (exact || data.memories)
     const words = { q: query, exact, project: place === 'global' ? '' : place }
     if (!words.q) return void ((found = null), (wrong = ''))
     const stop = new AbortController()
@@ -29,6 +32,7 @@
   })
   // Tabula gives the global ones beside those of a project; here a place means just that place.
   const shown = $derived((found ?? data.memories).filter((memory) => !place || memory.place === place))
+  const rows = steady(() => shown, (memory) => memory.id, () => [found, place])
   const groups = $derived.by((): Group[] => {
     const places = [...Map.groupBy(data.memories, (memory) => memory.place)].sort((a, b) => b[1].length - a[1].length)
     const every = { key: '', name: 'Everywhere', count: data.memories.length, on: !place, pick: () => route.set({ place: '' }) }
@@ -45,10 +49,11 @@
       <Copy all={() => shown.map(write.memory)} n={shown.length} says="memories{query ? ` found for ${JSON.stringify(query)}` : ''}" />
       <input class="field push" placeholder={exact ? 'These very words' : 'What it is about'} aria-label="Search memories" bind:value={q} oninput={() => route.set({ q })} />
     </header>
-    <div class="scroll rows" {@attach keep('list')}>
+    <div class="scroll rows" {@attach keep('list')} {@attach rows.hold}>
+      <Fresh n={rows.fresh} take={rows.take} />
       {#if data.memoriesAway || wrong}<Nothing kind="failed" says={data.memoriesAway ?? wrong} />
       {:else}
-        {#each shown.slice(0, most) as memory (memory.id)}
+        {#each rows.all.slice(0, most) as memory (memory.id)}
           <Hold thing="memory:{memory.id}" line={() => write.memory(memory)}><a class="row memory" {...into(`memory:${memory.id}`)}>
             {#if memory.near !== null}<span class="near small quiet" title="How near it is to what was asked, of 1">{memory.near.toFixed(2)}</span>{/if}
             <p>{memory.text.length > 420 ? `${memory.text.slice(0, 420)}…` : memory.text}</p>

@@ -43,7 +43,9 @@
     return () => (clearTimeout(timer), stop.abort())
   })
   // What was copied in officina, or a sentence that names things, leads to them.
-  const names = $derived(named(q))
+  const all = $derived(named(q))
+  const names = $derived(all.filter((one) => one.kind !== 'missing'))
+  const lost = $derived(all.flatMap((one) => (one.kind === 'missing' ? [one.id] : [])))
   async function goTo(all: ReturnType<typeof named>) {
     const thing = await wayTo(all)
     if (!thing) return void (missing = true)
@@ -53,7 +55,8 @@
   let missing = $state(false)
   function paste(event: ClipboardEvent) {
     const all = named(event.clipboardData?.getData('text') ?? '')
-    if (all.length) goTo(all)
+    // What is not known is said first, so it stays here to be read.
+    if (all.length && all.every((one) => one.kind !== 'missing')) goTo(all)
   }
   const shown = $derived(Object.keys(kinds).map((kind) => parts[kind]).filter(Boolean))
   const rows = $derived([
@@ -89,6 +92,7 @@
     <label class="ask"><Icon name="search" /><input bind:value={q} onkeydown={key} onpaste={paste} placeholder="A word, an id, a copied reference, or what it is about" aria-label="Search for" /></label>
     <div class="scroll" role="listbox" aria-label="Found">
       {#if names.length}{@render found(rows[0])}{/if}
+      {#if lost.length}<p class="small wrong" role="alert">Not known here: {lost.join(', ')}</p>{/if}
       {#if missing}<p class="quiet small wrong" role="alert">This names something that is not known on this machine.</p>{/if}
       {#each shown as part (part.name)}
         {#if part.rows.length || part.wrong}

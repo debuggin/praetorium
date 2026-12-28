@@ -1,16 +1,18 @@
 //! All that the pages are made from, and the two threads that keep it up to date.
 
+use crate::eyes::Eyes;
 use crate::homes::{self, Home};
 use crate::index::Index;
 use crate::live::{Living, Watch};
 use crate::mirror::Mirror;
-use crate::scan::{self, Progress};
+use crate::scan::{self, Progress, Which};
 use crate::settings::Settings;
 use crate::tools::{self, Tools};
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, RwLock};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
+use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::broadcast;
 
 pub struct Office {
@@ -25,13 +27,22 @@ pub struct Office {
     pub progress: Progress,
     /// What could not be read or found, for people.
     pub wrong: RwLock<Vec<String>>,
-    /// What changed: "agents", "calls", "tasks" or "memories".
+    /// What changed: "agents", "calls", "tasks", "memories" or "code".
     pub news: broadcast::Sender<&'static str>,
     /// How many pages are open. Without one there is little to do.
     pub watchers: AtomicUsize,
     /// When all files had been read for the first time since the start, in milliseconds after it.
     pub ready: AtomicUsize,
+    /// The tools in which an agent has just changed something, and who waits to hear of it.
+    rung: Mutex<Vec<&'static str>>,
+    bell: Condvar,
+    /// The files of the code that the pages asked for last, and when each was changed.
+    shown: Mutex<VecDeque<Vec<(PathBuf, Option<SystemTime>)>>>,
 }
+
+/// So long nothing is asked while somebody looks, when no agent is seen to change anything. Changes by a script or an app
+/// that is not known here are found then.
+const TOOLS_ASKED: Duration = Duration::from_secs(5);
 
 impl Office {
     pub fn open(user: PathBuf, data: PathBuf) -> Result<Arc<Self>, String> {
@@ -60,6 +71,9 @@ impl Office {
             news: broadcast::channel(64).0,
             watchers: AtomicUsize::new(0),
             ready: AtomicUsize::new(0),
+            rung: Mutex::default(),
+            bell: Condvar::new(),
+            shown: Mutex::default(),
         }))
     }
 
@@ -75,57 +89,112 @@ impl Office {
         let _ = self.news.send(what);
     }
 
-    /// Waits until the next round is due: soon while somebody looks, else seldom.
-    fn rest(&self, watched: Duration, alone: Duration) {
-        let since = Instant::now();
-        loop {
-            std::thread::sleep(Duration::from_millis(250));
-            let due = if self.watchers.load(Ordering::Relaxed) > 0 { watched } else { alone };
-            if since.elapsed() >= due {
-                return;
-            }
-        }
+    fn watched(&self) -> bool {
+        self.watchers.load(Ordering::Relaxed) > 0
     }
 
     fn follow_agents(&self) {
         let since = Instant::now();
-        let mut last = None;
         let mut watch = match Watch::new() {
             Ok(watch) => watch,
             Err(e) => return self.wrong.write().unwrap().push(e),
         };
+        let mut eyes = Eyes::new();
+        self.round(&mut watch, &mut eyes, Which::All);
+        self.ready.store(since.elapsed().as_millis().max(1) as usize, Ordering::Relaxed);
+        self.tell("agents");
+        let (mut all, mut recent, mut living) = (Instant::now(), Instant::now(), Instant::now());
         loop {
-            let whole = last.is_none_or(|last: Instant| last.elapsed().as_secs() >= 30);
-            if whole {
-                last = Some(Instant::now());
+            // While somebody looks, what the system tells is read at once; else it is gathered.
+            let files = eyes.wait(|| Duration::from_secs(if self.watched() { 1 } else { 20 }));
+            if all.elapsed() >= Duration::from_secs(60) {
+                (all, recent, living) = (Instant::now(), Instant::now(), Instant::now());
+                self.round(&mut watch, &mut eyes, Which::All);
+                continue;
             }
-            self.round(&mut watch, whole);
-            if self.ready.load(Ordering::Relaxed) == 0 {
-                self.ready.store(since.elapsed().as_millis().max(1) as usize, Ordering::Relaxed);
-                self.tell("agents");
+            let homes = self.homes.read().unwrap().clone();
+            let mut changed = false;
+            if recent.elapsed() >= Duration::from_secs(10) {
+                recent = Instant::now();
+                changed = self.read(&homes, Which::Recent);
+            } else if !files.is_empty() {
+                changed = self.read(&homes, Which::These(&files));
             }
-            self.rest(Duration::from_secs(2), Duration::from_secs(20));
+            let due = if changed || !files.is_empty() { 1 } else { 3 };
+            if living.elapsed() >= Duration::from_secs(due) {
+                living = Instant::now();
+                watch.look();
+                self.see_living(&mut watch, &homes);
+            }
+            self.see_code();
         }
     }
 
-    /// One look at all homes: what was added to their files, and who lives.
-    pub fn round(&self, watch: &mut Watch, whole: bool) {
+    /// One look at everything: which homes there are, who lives, and what was added to the files.
+    fn round(&self, watch: &mut Watch, eyes: &mut Eyes, which: Which) {
         watch.look();
         let mut named = homes::named_by(|name| std::env::var(name).ok());
         named.extend(watch.homes());
         let homes = homes::find(&self.user, &named, &self.settings);
         *self.homes.write().unwrap() = homes.clone();
+        // Whoever writes from now on is heard, so nothing is lost between this look and the next.
+        eyes.open(&homes);
         // Who lives is known at once; what they said takes longer the first time.
         self.see_living(watch, &homes);
-        match scan::pass(&self.index, &homes, &self.data.join("copies"), &self.progress, whole) {
-            Ok((changed, wrong)) => {
-                *self.wrong.write().unwrap() = wrong;
-                if changed > 0 {
-                    self.tell("calls");
-                    self.see_living(watch, &homes);
+        if self.read(&homes, which) {
+            self.see_living(watch, &homes);
+        }
+    }
+
+    /// Reads what changed, and tells it.
+    fn read(&self, homes: &[Home], which: Which) -> bool {
+        match scan::pass(&self.index, homes, &self.data.join("copies"), &self.progress, which) {
+            Ok(found) => {
+                // One file that cannot be read now may be readable the next time all are looked at.
+                if !matches!(which, Which::These(_)) || !found.wrong.is_empty() {
+                    *self.wrong.write().unwrap() = found.wrong;
                 }
+                if found.calls {
+                    self.tell("calls");
+                }
+                if found.files > 0 {
+                    self.tell("agents");
+                }
+                if !found.wrote.is_empty() {
+                    self.rung.lock().unwrap().extend(found.wrote);
+                    self.bell.notify_all();
+                }
+                found.files > 0
             }
-            Err(e) => *self.wrong.write().unwrap() = vec![e],
+            Err(e) => {
+                *self.wrong.write().unwrap() = vec![e];
+                false
+            }
+        }
+    }
+
+    /// Notes the files of code that a page shows; when one of them changes, the page is told.
+    pub fn show_code(&self, files: Vec<PathBuf>) {
+        let mut shown = self.shown.lock().unwrap();
+        let times = files.into_iter().map(|file| (changed(&file), file)).map(|(at, file)| (file, at));
+        shown.push_back(times.collect());
+        if shown.len() > 8 {
+            shown.pop_front();
+        }
+    }
+
+    fn see_code(&self) {
+        if !self.watched() {
+            return;
+        }
+        let mut is_new = false;
+        for (file, at) in self.shown.lock().unwrap().iter_mut().flatten() {
+            let now = changed(file);
+            is_new |= now != *at;
+            *at = now;
+        }
+        if is_new {
+            self.tell("code");
         }
     }
 
@@ -144,19 +213,48 @@ impl Office {
 
     fn follow_tools(&self) {
         let mut last_epics = Instant::now();
+        let mut rung: Vec<&'static str> = Vec::new();
         loop {
             // An agent's settings may have changed, or a home may be new.
             let homes = self.homes.read().unwrap().clone();
             if let Ok(seats) = tools::locate(&self.user, &homes, &self.roots(), &self.settings) {
                 self.tools.seat(seats);
             }
-            let epics = last_epics.elapsed().as_secs() >= 60;
-            if epics {
-                last_epics = Instant::now();
+            let asked = |tool: &str| rung.is_empty() || rung.contains(&tool);
+            if asked("pensum") {
+                let epics = last_epics.elapsed().as_secs() >= 60;
+                if epics {
+                    last_epics = Instant::now();
+                }
+                self.mirror.sync_tasks(&self.tools, &self.index, epics, &|| self.tell("tasks"));
             }
-            self.mirror.sync_tasks(&self.tools, &self.index, epics, &|| self.tell("tasks"));
-            self.mirror.sync_memories(&self.tools, &self.index, &|| self.tell("memories"));
-            self.rest(Duration::from_secs(5), Duration::from_secs(600));
+            if asked("tabula") {
+                self.mirror.sync_memories(&self.tools, &self.index, &|| self.tell("memories"));
+            }
+            // A comment does not show in a list, but it does in the item that a page has open.
+            for (tool, what) in [("pensum", "tasks"), ("tabula", "memories")] {
+                if rung.contains(&tool) {
+                    self.tell(what);
+                }
+            }
+            rung = self.listen();
+        }
+    }
+
+    /// Waits until an agent has changed something in a tool, and says in which; or until it is time to ask all.
+    fn listen(&self) -> Vec<&'static str> {
+        let since = Instant::now();
+        let mut rung = self.rung.lock().unwrap();
+        loop {
+            let watched = self.watched();
+            if watched && !rung.is_empty() {
+                return std::mem::take(&mut *rung);
+            }
+            if since.elapsed() >= if watched { TOOLS_ASKED } else { Duration::from_secs(600) } {
+                rung.clear();
+                return Vec::new();
+            }
+            rung = self.bell.wait_timeout(rung, Duration::from_millis(250)).unwrap().0;
         }
     }
 
@@ -178,4 +276,8 @@ impl Office {
         roots.truncate(40);
         roots
     }
+}
+
+fn changed(file: &PathBuf) -> Option<SystemTime> {
+    std::fs::metadata(file).ok()?.modified().ok()
 }

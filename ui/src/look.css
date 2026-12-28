@@ -271,6 +271,7 @@ select.field option {
 }
 .scroll {
   overflow: auto;
+  scrollbar-gutter: stable;
   min-height: 0;
 }
 /* A view stands on benches. The panel beside it belongs to all views. */

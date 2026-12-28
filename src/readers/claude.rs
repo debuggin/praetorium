@@ -28,6 +28,14 @@ pub fn files(home: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The conversation a changed file belongs to.
+pub fn file_of(home: &Path, changed: &Path) -> Option<PathBuf> {
+    let parts: Vec<_> = changed.strip_prefix(home.join("projects")).ok()?.iter().map(|part| part.to_string_lossy()).collect();
+    let name = parts.last().filter(|name| name.ends_with(".jsonl"))?;
+    let is_one = if parts.iter().any(|part| part == "subagents") { name.starts_with("agent-") } else { parts.len() == 2 };
+    is_one.then(|| changed.to_path_buf())
+}
+
 /// The id of the agent whose file this is: that of its session, for a subagent with its own behind it.
 pub fn id_of(path: &Path) -> Option<(String, bool)> {
     let name = path.file_stem()?.to_str()?;

@@ -3,11 +3,18 @@ import { asThing, plain } from './code.ts'
 import { data, get, type Agent, type Call } from './data.svelte.ts'
 import { read, write, type Named } from './reference.ts'
 
-const known = (id: string) => (data.byId.has(id) ? 'task' : data.memoryById.has(id) ? 'memory' : null)
+const known = (id: string) => {
+  if (data.byId.has(id)) return 'task'
+  if (data.memoryById.has(id)) return 'memory'
+  // It looks like one of ours, by how those that are known begin.
+  const alike = (one: { id: string }) => one.id.split('-')[0] === id.split('-')[0]
+  return /\d/.test(id) && (data.tasks.some(alike) || data.memories.some(alike)) ? 'missing' : null
+}
 export const named = (text: string) => read(text, known)
 
 /** The name that the ways of officina use; none when it is not known here. */
 export async function thingOf(one: Named): Promise<string | null> {
+  if (one.kind === 'missing') return null
   if (one.kind === 'call') {
     const call = await get<{ n: number }>('call_at', { agent: one.agent, line: one.line }).catch(() => null)
     return call && `call:${call.n}`

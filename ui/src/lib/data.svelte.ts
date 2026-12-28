@@ -103,12 +103,17 @@ class Data {
   live = $state.raw<Agent[]>([])
   homes = $state.raw<{ app: string; account: string; agents: number }[]>([])
   marks = $state.raw<Mark[]>([])
-  gone = $state(false)
+  /** Since when the program does not answer, and since when a tool does not. What was known stays. */
+  gone = $state<number | null>(null)
+  away = $state.raw<{ tool: string; why: string; since: number }[]>([])
   /** Whether the first answer is there: until then a view says that it waits, and not that there is nothing. */
   has = $state({ tasks: false, memories: false, agents: false, marks: false })
   /** Goes up when there are new calls or agents, for the views that ask for pages of them. */
   calls = $state(0)
   agents = $state(0)
+  /** Goes up when an agent begins or ends, and when code that is shown was changed. */
+  ends = $state(0)
+  code = $state(0)
 
   byId = $derived(new Map(this.tasks.map((item) => [item.id, item])))
   held = $derived(gather(this.tasks, (item) => (item.place ? [item.place] : [])))
@@ -125,6 +130,9 @@ class Data {
     if (this.#named.get(id) !== name) this.#named = new Map(this.#named).set(id, name)
   }
   roots = $state.raw<string[]>([])
+  #away(tool: string, { away, since }: { away: string | null; since: number | null }) {
+    this.away = [...this.away.filter((one) => one.tool !== tool), ...(away ? [{ tool, why: away, since: since ?? Date.now() }] : [])]
+  }
 
   /** Listens for news while the page is in sight. A browser has only six lines to one address, so a page that nobody
       looks at gives its own back, and catches up when it is seen again. */
@@ -132,24 +140,26 @@ class Data {
     let news: EventSource | null = null
     const due = new Set<string>()
     let timer = 0
+    let last = 0
     const listen = () => {
       if (document.hidden || news) return
       this.refresh('all')
       news = new EventSource('/api/news')
       news.onmessage = (message) => {
         due.add(message.data)
-        // Several pieces of news within a moment are one refresh.
+        // What comes alone is shown at once; many agents that write at the same time make one refresh in a second.
         timer ||= window.setTimeout(() => {
           timer = 0
+          last = performance.now()
           for (const what of due) this.refresh(what)
           due.clear()
-        }, 250)
+        }, Math.max(30, 1000 - (performance.now() - last)))
       }
       news.onopen = () => {
         if (this.gone) this.refresh('all')
-        this.gone = false
+        this.gone = null
       }
-      news.onerror = () => (this.gone = true)
+      news.onerror = () => (this.gone ??= Date.now())
     }
     const rest = () => {
       news?.close()
@@ -165,12 +175,14 @@ class Data {
   async refresh(what: string) {
     const all = what === 'all'
     const quiet = (e: unknown) => console.warn(e)
-    if (what !== 'memories' && what !== 'state') get<Claim[]>('claims').then((claims) => travel(() => (this.claims = claims)), quiet)
+    if (what === 'code') return void this.code++
+    if (all || what === 'tasks' || what === 'calls') get<Claim[]>('claims').then((claims) => travel(() => (this.claims = claims)), quiet)
     if (all) get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
     get<State>('state').then((state) => (this.state = state), quiet)
     if (all || what === 'tasks') {
-      get<{ away: string | null; projects: string[]; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
-        this.tasksAway = tasks.away
+      get<{ away: string | null; since: number | null; projects: string[]; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
+        this.tasksAway = tasks.items.length ? null : tasks.away
+        this.#away('pensum', tasks)
         this.projects = tasks.projects
         this.tasks = tasks.items
         this.unread = tasks.unread
@@ -178,20 +190,25 @@ class Data {
       }), quiet)
     }
     if (all || what === 'memories') {
-      get<{ away: string | null; all: Memory[]; links: Record<string, string[]> }>('memories').then((memories) => {
-        this.memoriesAway = memories.away
+      get<{ away: string | null; since: number | null; all: Memory[]; links: Record<string, string[]> }>('memories').then((memories) => {
+        this.memoriesAway = memories.all.length ? null : memories.away
+        this.#away('tabula', memories)
         this.memories = memories.all
         this.links = memories.links
         this.has.memories = !!memories.away || memories.all.length > 0 || this.has.memories
       }, quiet)
     }
     if (all || what === 'agents' || what === 'calls') {
-      get<{ live: Agent[]; homes: Data['homes'] }>('agents').then((agents) => travel(() => {
+      get<{ live: Agent[]; homes: Data['homes'] }>('agents', { live: true }).then((agents) => travel(() => {
+        const ids = (all: Agent[]) => all.map((agent) => agent.id).sort().join()
+        if (!this.has.agents || ids(agents.live) !== ids(this.live)) this.ends++
         this.live = agents.live
         this.homes = agents.homes
         this.has.agents = true
         this.agents++
       }), quiet)
+    }
+    if (all || what === 'calls') {
       get<Mark[]>('strip', { hours: 24 * 90 }).then((marks) => {
         this.marks = marks
         this.has.marks = true

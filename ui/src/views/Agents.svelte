@@ -1,35 +1,37 @@
 <script lang="ts">
+  import { clock } from '../lib/clock.svelte.ts'
   import { data, get, type Agent } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
   import { keep, route } from '../lib/route.svelte.ts'
   import { app, apps, count } from '../lib/words.ts'
+  import { steady } from '../lib/steady.svelte.ts'
+  import Fresh from '../parts/Fresh.svelte'
   import AgentRow from '../parts/AgentRow.svelte'
   import Copy from '../parts/Copy.svelte'
   import Chip from '../parts/Chip.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group, type Part } from '../parts/Side.svelte'
 
-  let now = $state(Date.now())
-  $effect(() => {
-    const timer = setInterval(() => (now = Date.now()), 10_000)
-    return () => clearInterval(timer)
-  })
   let ended = $state.raw<Agent[]>([])
   let total = $state(0)
+  /** The filter that the ended ones were asked for with. */
+  let of = $state('')
   let q = $state(route.ask('q'))
   const filter = $derived({ q: route.ask('q'), app: route.ask('app'), account: route.ask('account') })
   const key = $derived(JSON.stringify(filter))
   $effect(() => {
-    void data.agents
+    void data.ends
     const stop = new AbortController()
-    get<{ ended: Agent[]; total: number }>('agents', JSON.parse(key), stop.signal).then((found) => travel(() => ((ended = found.ended), (total = found.total))), () => {})
+    get<{ ended: Agent[]; total: number }>('agents', JSON.parse(key), stop.signal).then((found) => travel(() => ((ended = found.ended), (total = found.total), (of = key))), () => {})
     return () => stop.abort()
   })
   async function more() {
     const found = await get<{ ended: Agent[] }>('agents', { ...filter, offset: ended.length })
     const known = new Set(ended.map((agent) => agent.id))
-    ended = [...ended, ...found.ended.filter((agent) => !known.has(agent.id))]
+    const more_ = found.ended.filter((agent) => !known.has(agent.id))
+    ended = [...ended, ...more_]
+    over.add(more_)
   }
 
   /** All that have ended and fit, however many. */
@@ -61,6 +63,12 @@
     add('', 0)
     return rows
   })
+  const alive = steady(() => tree, ({ agent }) => agent.id, () => key)
+  const over = steady(() => ended, (agent) => agent.id, () => of)
+  const hold = (element: HTMLElement) => {
+    const both = [alive.hold(element), over.hold(element)]
+    return () => both.forEach((end) => end())
+  }
   const states = $derived(Object.fromEntries([...Map.groupBy(data.live, (agent) => agent.state)].map(([state, all]) => [state, all.length])))
   const choose = (app = '', account = '') => route.set({ app, account })
   const groups = $derived.by((): Group[] => {
@@ -88,11 +96,12 @@
       <Copy all={async () => [...tree.map(({ agent }) => agent), ...(await everyone())].map(write.agent)} n={tree.length + total} says="agents{filtered ? ' that fit the filter' : ''}" />
       <input class="field push" placeholder="Name, prompt, model or id" aria-label="Filter agents" bind:value={q} oninput={() => route.set({ q })} />
     </header>
-    <div class="scroll rows" {@attach keep('list')}>
-      {#each tree as { agent, depth } (agent.id)}<AgentRow {agent} {depth} {now} />
+    <div class="scroll rows" {@attach keep('list')} {@attach hold}>
+      <Fresh n={alive.fresh + over.fresh} take={() => (alive.take(), over.take())} />
+      {#each alive.all as { agent, depth } (agent.id)}<AgentRow {agent} {depth} now={clock.now} />
       {:else}<div class="none"><Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? `No agent runs now${filtered ? ' that fits the filter' : ''}.` : 'Looking who is at work'} /></div>{/each}
       <h2 class="ended" data-move="ended">Ended <span class="quiet">{count(total)}</span></h2>
-      {#each ended as agent (agent.id)}<AgentRow {agent} {now} />{/each}
+      {#each over.all as agent (agent.id)}<AgentRow {agent} now={clock.now} />{/each}
       {#if ended.length < total}<button class="pill more" onclick={more}>Show 100 more</button>{/if}
     </div>
   </section>
@@ -106,7 +115,7 @@
     height: 170px;
   }
   .n {
-    min-width: 18px;
+    min-width: 3ch;
     margin-right: 6px;
   }
   input {

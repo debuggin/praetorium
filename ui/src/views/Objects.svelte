@@ -113,7 +113,7 @@
         <Copy all={() => shown.things.map(lineOf)} n={shown.things.length} says="things around {split(from)[1]}" />
         <span class="small quiet push">A click opens a node's neighbours. Dashed is what it has from the one above it.</span>
       </div>
-      <Graph {nodes} {lines} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick} />
+      <Graph by={[from, route.ask('open'), ...most.keys(), ...most.values(), links.size].join(' ')} {nodes} {lines} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick} />
     {:else}
       <Nothing kind={wrong ? 'failed' : data.has.agents && data.has.tasks && !from ? 'empty' : 'loading'} says={wrong || (from ? 'Gathering its links' : 'There is nothing to start from yet: no project and no agent is known.')} />
     {/if}

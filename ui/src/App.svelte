@@ -3,7 +3,7 @@
   import { follow, route, to } from './lib/route.svelte.ts'
   import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
   import { groupOf } from './lib/named.svelte.ts'
-  import { count } from './lib/words.ts'
+  import { count, timeOf } from './lib/words.ts'
   import Copy from './parts/Copy.svelte'
   import Glyph from './parts/Glyph.svelte'
   import Icon from './parts/Icon.svelte'
@@ -115,7 +115,9 @@
           <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open together</button>
           <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
       {:else if data.gone}
-        <p class="note"><Glyph state="failed" />Officina has stopped. What you see is as it was.</p>
+        <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: officina has stopped. What you see is as it was.</p>
+      {:else if data.away.length}
+        <p class="note" title={data.away.map(({ why }) => why).join('\n')}><Glyph state="failed" />{data.away.map(({ tool, since }) => `${tool} does not answer since ${timeOf(since)}`).join(', ')}{data.tasks.length || data.memories.length ? '; what it said before still stands here' : ''}</p>
       {:else if reading && reading.total > 50}
         <p class="note"><Glyph state="running" />Reading what agents wrote, {count(reading.done)} of {count(reading.total)}</p>
       {:else if data.state?.wrong.length}

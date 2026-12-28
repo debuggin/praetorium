@@ -8,7 +8,7 @@ use officina::homes::{self, App, Home};
 use officina::index::Index;
 use officina::live::{Living, State, Told, Watch};
 use officina::mirror::Mirror;
-use officina::scan::{self, Progress};
+use officina::scan::{self, Progress, Which};
 use officina::settings::{Place, Settings};
 use officina::tools::{self, Tools};
 use officina::when;
@@ -45,8 +45,8 @@ fn look(folder: &Folder, harbour: &Harbour, watch: Option<&mut Watch>) -> Seen {
     std::fs::create_dir_all(&data).unwrap();
     let index = Index::open(&data).unwrap();
     let homes = homes::find(&harbour.user, &[], &Settings::default());
-    let (_, wrong) = scan::pass(&index, &homes, &data.join("copies"), &Progress::default(), true).unwrap();
-    assert!(wrong.is_empty(), "{wrong:?}");
+    let found = scan::pass(&index, &homes, &data.join("copies"), &Progress::default(), Which::All).unwrap();
+    assert!(found.wrong.is_empty(), "{:?}", found.wrong);
     let living = watch.map_or_else(Living::new, |watch| {
         watch.look();
         watch.living(&index, &homes).unwrap()
@@ -196,6 +196,39 @@ fn what_was_read_in_two_parts_is_the_same_as_in_one() {
     ] {
         assert_eq!(table(&once, sql), table(&parts, sql));
     }
+}
+
+#[test]
+fn a_file_that_grew_is_read_alone_and_says_what_it_changed() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    let seen = look(&folder, &harbour, None);
+    let read = |files: &[PathBuf]| {
+        scan::pass(&seen.index, &seen.homes, &folder.0.join("data/copies"), &Progress::default(), Which::These(files)).unwrap()
+    };
+    let file = |id: &str| {
+        all_of(&harbour.user).into_keys().find(|file| file.to_string_lossy().contains(&format!("{id}.jsonl"))).unwrap()
+    };
+    let main = file(MAIN);
+    assert_eq!(read(std::slice::from_ref(&main)).files, 0, "nothing was added");
+    let add = |file: &Path, lines: &[Value]| {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new().append(true).open(file).unwrap();
+        lines.iter().for_each(|line| writeln!(file, "{line}").unwrap());
+    };
+    let at = iso(harbour.now);
+    let asked = |id: &str, name: &str| json!({"type": "assistant", "timestamp": at, "message": {"id": format!("msg_{id}"), "role": "assistant", "content": [{"type": "tool_use", "id": id, "name": name, "input": {"id": "p-5tb8e"}}]}});
+    let answered = |id: &str| json!({"type": "user", "timestamp": at, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": id, "content": "Done."}]}});
+    add(&main, &[asked("toolu_x1", "mcp__pensum__claim")]);
+    let found = read(std::slice::from_ref(&main));
+    assert_eq!((found.files, found.calls, found.wrote.len()), (1, true, 0), "it has no answer yet");
+    add(&main, &[answered("toolu_x1"), asked("toolu_x2", "mcp__tabula__read"), answered("toolu_x2")]);
+    assert_eq!(
+        read(&[main.clone(), folder.0.join("home/.claude/settings.json")]).wrote,
+        ["pensum"],
+        "a call that only reads changes nothing"
+    );
+    assert_eq!(seen.total("claude"), 9);
 }
 
 #[test]

@@ -19,6 +19,7 @@
   let wrong = $state('')
   let busy = $state(false)
   $effect(() => {
+    void data.code
     const words = JSON.parse(key)
     if (!words.pattern || !words.path) return void ((found = null), (wrong = ''))
     const stop = new AbortController()

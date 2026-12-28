@@ -9,6 +9,8 @@
 
 export type Named =
   | { kind: 'task' | 'memory' | 'project' | 'agent'; id: string }
+  /** An id of a known form that nothing here has. */
+  | { kind: 'missing'; id: string }
   | { kind: 'call'; agent: string; line: number }
   | { kind: 'code'; project: string; path: string; line: number | null; name: string }
 
@@ -50,9 +52,14 @@ const bare = /\b[a-z]{1,8}-[a-z0-9]{4,6}\b|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9
  * All things that a text names, each once, in their order. Whole references count first; without one, ids that stand
  * alone or within a sentence, as far as `known` knows what they are.
  */
-export function read(text: string, known: (id: string) => 'task' | 'memory' | null): Named[] {
+export function read(text: string, known: (id: string) => 'task' | 'memory' | 'missing' | null): Named[] {
   const found: { at: number; named: Named }[] = []
-  for (const [form, named] of forms) for (const hit of text.matchAll(form)) found.push({ at: hit.index, named: named(hit) })
+  for (const [form, named] of forms)
+    for (const hit of text.matchAll(form)) {
+      const one = named(hit)
+      const is = one.kind === 'task' || one.kind === 'memory' ? known(one.id) : null
+      found.push({ at: hit.index, named: is === 'missing' ? { kind: 'missing', id: hit[1] } : one })
+    }
   if (!found.length)
     for (const hit of text.matchAll(bare)) {
       const kind = hit[0].length > 30 ? 'agent' : known(hit[0])

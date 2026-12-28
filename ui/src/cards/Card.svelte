@@ -3,10 +3,11 @@
   // rest itself, so it can stand on any page; it looks at the room it has and not at the window.
   import type { Snippet } from 'svelte'
   import { data } from '../lib/data.svelte.ts'
+  import Fresh from '../parts/Fresh.svelte'
   import Copy from '../parts/Copy.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
-  let { title, number, about, all, n = 0, says, link, needs, children }: {
+  let { title, number, about, all, n = 0, says, link, needs, list, children }: {
     title: string
     number?: number
     about?: Snippet
@@ -17,6 +18,8 @@
     link?: { name: string; href: string }
     /** Without this there is nothing to show but why. */
     needs?: 'tasks'
+    /** What stands in it, when it is a list that keeps still under the hand. */
+    list?: { fresh: number; take: () => void; hold: (element: HTMLElement) => () => void }
     children: Snippet
   } = $props()
   const away = $derived(needs === 'tasks' && (data.tasksAway || !data.has.tasks))
@@ -32,7 +35,7 @@
     <Nothing kind={data.tasksAway ? 'failed' : 'loading'} says={data.tasksAway ?? 'Asking pensum'} />
   {:else}
     {#if number !== undefined}<p class="big"><span class="number"><Num of={number} /></span><span class="quiet">{@render about?.()}</span></p>{/if}
-    <div class="content scroll">{@render children()}</div>
+    <div class="content scroll" {@attach list?.hold}>{#if list}<Fresh n={list.fresh} take={list.take} />{/if}{@render children()}</div>
   {/if}
 </section>
 
@@ -56,6 +59,10 @@
     margin: 0 -10px;
     padding: 0 10px;
     container: list / inline-size;
+  }
+  /* A number has room for one digit more, so that nothing beside it moves when it grows. */
+  .big .number {
+    min-width: 1.35em;
   }
   .content > :global(.hold) {
     margin-inline: -10px;

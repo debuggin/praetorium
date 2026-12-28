@@ -258,7 +258,12 @@ async fn code(State(site): State<Site>, Query(asked): Query<FindCode>) -> Answer
             arguments["lang"] = asked.lang.into();
             "ast_grep"
         };
-        Ok(json!(forma::found(&office.tools.ask(Tool::Forma, call, arguments)?)))
+        let found = forma::found(&office.tools.ask(Tool::Forma, call, arguments)?);
+        // When one file alone was searched, what is told as the folder is the file itself.
+        let base = std::path::Path::new(&found.base);
+        let whole = |path: &String| if base.is_file() { base.to_path_buf() } else { base.join(path) };
+        office.show_code(found.files.iter().map(|file| whole(&file.path)).collect());
+        Ok(json!(found))
     })
     .await
 }

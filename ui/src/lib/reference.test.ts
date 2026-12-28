@@ -40,4 +40,6 @@ test('an id in a sentence is enough when it is known', () => {
   assert.deepEqual(read('see p-5tb8e and t-x2k9d, p-5tb8e first; not x-large', known), [{ kind: 'task', id: 'p-5tb8e' }, { kind: 'memory', id: 't-x2k9d' }])
   assert.deepEqual(read(`resume ${session} please`, known), [{ kind: 'agent', id: session }])
   assert.deepEqual(read('a well-known word', () => null), [])
+  assert.deepEqual(read('p-zzzzz or pensum:harbour/p-yyyyy "Gone"', () => 'missing'), [{ kind: 'missing', id: 'p-yyyyy' }])
+  assert.deepEqual(read('p-zzzzz', () => 'missing'), [{ kind: 'missing', id: 'p-zzzzz' }])
 })

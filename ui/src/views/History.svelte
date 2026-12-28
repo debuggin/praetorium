@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { data, get, type Call } from '../lib/data.svelte.ts'
   import { cooled } from '../lib/heat.ts'
   import { travel } from '../lib/move.ts'
@@ -6,6 +7,8 @@
   import { keep, route } from '../lib/route.svelte.ts'
   import { app, count, many, when } from '../lib/words.ts'
   import Copy from '../parts/Copy.svelte'
+  import { steady } from '../lib/steady.svelte.ts'
+  import Fresh from '../parts/Fresh.svelte'
   import CallRow from '../parts/CallRow.svelte'
   import Icon from '../parts/Icon.svelte'
   import Nothing from '../parts/Nothing.svelte'
@@ -28,18 +31,20 @@
   let busy = false
   let wrong = $state('')
   let list = $state<HTMLElement>()
-  let shown = ''
+  let shown = $state('')
+  const rows = steady(() => calls, (call) => call.n, () => shown)
 
   $effect(() => {
     void data.calls
     const own = key
+    const before = untrack(() => shown)
     const stop = new AbortController()
     get<Page>('calls', JSON.parse(own), stop.signal).then(
       (found) =>
         travel(() => {
           // New calls come on top; what was loaded further down stays.
           const known = new Set(found.calls.map((call) => call.n))
-          const older = shown === own ? calls.filter((call) => !known.has(call.n)) : []
+          const older = before === own ? calls.filter((call) => !known.has(call.n)) : []
           calls = [...found.calls, ...older]
           if (!older.length) more = found.more
           page = found
@@ -57,6 +62,7 @@
     const found = await get<Page>('calls', { ...asked, at: last.at, n: last.n }).finally(() => (busy = false))
     if (own !== key) return
     calls = [...calls, ...found.calls]
+    rows.add(found.calls)
     more = found.more
   }
 
@@ -156,8 +162,9 @@
         {#if chosen}<rect x={chosen.x} width={chosen.w} height="48" class="span" />{/if}
       </svg>
     </div>
-    <div class="scroll rows" bind:this={list} {@attach keep('list')} onscroll={() => list && list.scrollHeight - list.scrollTop - list.clientHeight < 1200 && next()}>
-      {#each calls as call (call.n)}<CallRow {call} />
+    <div class="scroll rows" bind:this={list} {@attach keep('list')} {@attach rows.hold} onscroll={() => list && list.scrollHeight - list.scrollTop - list.clientHeight < 1200 && next()}>
+      <Fresh n={rows.fresh} take={rows.take} />
+      {#each rows.all as call (call.n)}<CallRow {call} />
       {:else}
         {#if wrong}<Nothing kind="failed" says={wrong} />
         {:else if !page}<Nothing kind="loading" says="Looking up the calls" />

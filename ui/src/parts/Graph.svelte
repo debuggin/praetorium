@@ -23,6 +23,7 @@
   import { drawn as places, route } from '../lib/route.svelte.ts'
   import { picks } from '../lib/picks.svelte.ts'
   import Copy from './Copy.svelte'
+  import Fresh from './Fresh.svelte'
   import Nothing from './Nothing.svelte'
 
   let {
@@ -36,6 +37,7 @@
     thingOf,
     lineOf,
     round = false,
+    by = '',
   }: {
     nodes: Dot[]
     lines: Line[]
@@ -52,6 +54,8 @@
     lineOf: (id: string) => string
     /** Small round nodes, for graphs where the shape says more than the words. */
     round?: boolean
+    /** What the user asked to see: when that changes the graph is laid out at once, and else not under the hand. */
+    by?: string
   } = $props()
 
   let box: HTMLDivElement
@@ -69,11 +73,15 @@
   let waiting: typeof drawn | null = null
   let at = new Map<string, number>()
   let ready = false
+  /** The form of the graph that is laid out, and of the one that is being laid out. */
+  let stands = ''
+  let form = ''
   worker.onmessage = (message: MessageEvent<{ n: number; laid: Laid }>) => {
     if (message.data.n !== asked || !waiting) return
     const [old, same] = [standing(), drawn.kind === waiting.kind]
     const anchor = same ? old.get(picked) : undefined
     drawn = waiting
+    stands = form
     laid = message.data.laid
     at = new Map(drawn.nodes.map((node, n) => [node.id, n]))
     const n = at.get(picked)
@@ -148,11 +156,36 @@
   function standing() {
     return new Map(laid ? drawn.nodes.map((node, n) => [node.id, spot(n)] as const) : [])
   }
+  let asking = ''
+  let inside = false
+  let changed = $state.raw<{ graph: typeof drawn; form: string } | null>(null)
+  let news = $state(0)
+  function layOut(graph: typeof drawn, own: string) {
+    changed = null
+    form = own
+    waiting = graph
+    const plain = graph.nodes.map(({ id, w, h, group }) => ({ id, w, h, group }))
+    const gap = graph.lines.some((line) => line.name) ? 190 : undefined
+    worker.postMessage({ n: ++asked, kind: graph.kind, gap, nodes: plain, edges: graph.lines.map(({ from, to }) => ({ from, to })) })
+  }
   $effect(() => {
-    waiting = { nodes, lines, kind }
-    const plain = nodes.map(({ id, w, h, group }) => ({ id, w, h, group }))
-    worker.postMessage({ n: ++asked, kind, gap: lines.some((line) => line.name) ? 190 : undefined, nodes: plain, edges: lines.map(({ from, to }) => ({ from, to })) })
+    const graph = { nodes, lines, kind }
+    const own = `${kind} ${nodes.map((node) => `${node.id}:${node.w}`).join()} ${lines.map((line) => `${line.from}>${line.to}`).join()}`
+    const wanted = by
+    untrack(() => {
+      const same = wanted === asking
+      asking = wanted
+      if (own === form) {
+        // The same graph with other states or words: they change where they stand.
+        if (stands === own) drawn = graph
+        else waiting = graph
+        changed = null
+        news++
+      } else if (same && inside && laid) changed = { graph, form: own }
+      else layOut(graph, own)
+    })
   })
+  const take = () => changed && layOut(changed.graph, changed.form)
 
   export function fit(moving = true) {
     if (!laid || !size.w) return
@@ -201,7 +234,7 @@
 
   let frame = 0
   $effect(() => {
-    void [laid, size.w, size.h, eye, t, hover, theme, picked, lit, picks.has]
+    void [laid, news, size.w, size.h, eye, t, hover, theme, picked, lit, picks.has]
     untrack(() => (frame ||= requestAnimationFrame(draw)))
   })
 
@@ -588,7 +621,8 @@
   }
 </script>
 
-<div class="graph" bind:this={box}>
+<div class="graph" bind:this={box} role="presentation" onpointerenter={() => (inside = true)} onpointerleave={() => ((inside = false), take())}>
+  <div class="fresh"><Fresh n={changed ? 1 : 0} word="change, take it in" {take} /></div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <!-- A picture that is driven by keys and pointer is an application to a screen reader. -->
   <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
@@ -645,6 +679,14 @@
     border-radius: var(--radius-in);
     background: var(--card);
     cursor: crosshair;
+  }
+  .fresh {
+    position: absolute;
+    z-index: 3;
+    top: 8px;
+    left: 0;
+    right: 0;
+    height: 0;
   }
   .mark {
     position: absolute;

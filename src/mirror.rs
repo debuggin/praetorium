@@ -25,8 +25,9 @@ pub struct Mirror {
 
 #[derive(Default, Clone, Serialize)]
 pub struct Tasks {
-    /// Why there are none, when pensum cannot be asked.
+    /// Why pensum cannot be asked, and since when. What was known stays.
     pub away: Option<String>,
+    pub since: Option<i64>,
     pub projects: Vec<String>,
     pub items: Vec<Task>,
     /// So many of the items' links are not read yet.
@@ -45,6 +46,7 @@ pub struct Task {
 #[derive(Default, Clone, Serialize)]
 pub struct Memories {
     pub away: Option<String>,
+    pub since: Option<i64>,
     pub all: Vec<Memory>,
     pub links: HashMap<String, Vec<String>>,
     pub unread: usize,
@@ -113,7 +115,8 @@ impl Mirror {
         if let Err(e) = self.tasks_from(tools, index, epics, changed) {
             let mut tasks = self.tasks.write().unwrap();
             if tasks.away.as_ref() != Some(&e) {
-                *tasks = Tasks { away: Some(e), ..Default::default() };
+                tasks.since = tasks.since.or(Some(crate::when::now()));
+                tasks.away = Some(e);
                 drop(tasks);
                 changed();
             }
@@ -191,7 +194,7 @@ impl Mirror {
             .collect();
         let mut tasks = self.tasks.write().unwrap();
         let is_new = tasks.away.is_some() || tasks.projects != projects || tasks.items != items;
-        *tasks = Tasks { away: None, projects: projects.to_vec(), items, unread };
+        *tasks = Tasks { away: None, since: None, projects: projects.to_vec(), items, unread };
         drop(tasks);
         if is_new {
             changed();
@@ -209,7 +212,7 @@ impl Mirror {
             Err(e) => {
                 let mut memories = self.memories.write().unwrap();
                 if memories.away.is_none() {
-                    *memories = Memories { away: Some(e.to_string()), ..Default::default() };
+                    (memories.away, memories.since) = (Some(e.to_string()), Some(crate::when::now()));
                     drop(memories);
                     changed();
                 }
@@ -243,7 +246,7 @@ impl Mirror {
             .map(|memory| (memory.id.clone(), stamp(memory)))
             .filter(|(id, stamp)| before.get(id).is_none_or(|(known, _)| known != stamp))
             .collect();
-        *self.memories.write().unwrap() = Memories { away: None, all, links: links(&before), unread: wanted.len() };
+        *self.memories.write().unwrap() = Memories { away: None, since: None, all, links: links(&before), unread: wanted.len() };
         changed();
         if wanted.is_empty() {
             return;

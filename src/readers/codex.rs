@@ -24,6 +24,12 @@ pub fn files(home: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The conversation a changed file belongs to.
+pub fn file_of(home: &Path, changed: &Path) -> Option<PathBuf> {
+    let is_one = ["sessions", "archived_sessions"].iter().any(|folder| changed.starts_with(home.join(folder)));
+    (is_one && changed.extension().is_some_and(|end| end == "jsonl")).then(|| changed.to_path_buf())
+}
+
 /// The thread's id: the last 36 characters of the file's name.
 pub fn id_of(path: &Path) -> Option<String> {
     let name = path.file_stem()?.to_str()?;
