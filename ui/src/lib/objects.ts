@@ -1,5 +1,5 @@
 // What hangs on what: from any thing its links, each with its name and how many stand at either end.
-import { asThing, last, plain, type Found } from './code.ts'
+import { asThing, last, plain, sitesOf, type Found, type Site } from './code.ts'
 import { data, finished, get, holderOf, inherited, type Agent, type Call, type Item } from './data.svelte.ts'
 import { split } from './route.svelte.ts'
 
@@ -98,10 +98,11 @@ export async function linksOf(thing: string, known: Known): Promise<Link[]> {
   const part = found.files.flatMap((one) => one.parts).find((part) => part.name && last(part.name) === name)
   if (!part) return []
   const root = data.roots.map(plain).filter((root) => `${file.toLowerCase()}/`.startsWith(`${root.toLowerCase()}/`)).sort((a, b) => b.length - a.length)[0] ?? file
-  const of = (site: { path: string; name: string; line: number }) => asThing(`${root}/${site.path}`, site.name, site.line)
+  const of = (site: Site) => asThing(site.path ? `${root}/${site.path}` : file, site.name, site.from)
+  const [callers, calls] = [sitesOf(part, 'called by '), sitesOf(part, 'calls ')]
   // Forma tells the callers of the function that was asked for; how many others each of them calls it does not say.
   return [
-    ...part.called_by.map((site): Link => ({ name: 'calls', from: of(site), to: thing, ends: [part.called_by.length, 0] })),
-    ...part.calls.map((site): Link => ({ name: 'calls', from: thing, to: of(site), ends: [0, part.calls.length] })),
+    ...callers.map((site): Link => ({ name: 'calls', from: of(site), to: thing, ends: [callers.length, 0] })),
+    ...calls.map((site): Link => ({ name: 'calls', from: thing, to: of(site), ends: [0, calls.length] })),
   ]
 }

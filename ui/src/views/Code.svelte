@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { above, asThing, plain, type Found } from '../lib/code.ts'
+  import { above, asThing, counted, isCut, plain, type Found } from '../lib/code.ts'
   import { data, get } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { into, keep, route } from '../lib/route.svelte.ts'
@@ -69,12 +69,13 @@
             <div class="part">
               {#if part.name}
                 <Hold thing={asThing(file(path), part.name, part.from)} line={() => named(path, part.from, part.name)}><a class="row name" {...into(asThing(file(path), part.name, part.from))}><b>{part.name}</b><span class="quiet small">lines {part.from} to {part.to}</span>
-                  {#if part.called_by.length || part.calls.length}<span class="quiet small push">called by {part.called_by.length}, calls {part.calls.length}</span>{/if}</a></Hold>
+                  <span class="quiet small push">{[isCut(part) && 'not all of it is shown', ...counted(part)].filter(Boolean).join(', ')}</span></a></Hold>
               {/if}
-              <div class="lines"><Lines lines={part.lines} pattern={asked.lang ? '' : asked.pattern} ignoreCase={asked.ignore_case} /></div>
+              <div class="lines"><Lines lines={part.lines} pattern={asked.lang ? '' : asked.pattern} ignoreCase={asked.ignore_case} />{#if !part.name}{#each part.told.flatMap(({ says, sites, more }) => [says, ...sites.map((site) => `${site.path}:${site.from}-${site.to} ${site.name}`), ...more]) as line, k (k)}<p class="quiet small">{line}</p>{/each}{/if}</div>
             </div>
           {/each}
         {/each}
+        {#each found.rest as line, n (n)}<p class="quiet small">{line}</p>{/each}
       {:else if busy}<Nothing kind="loading" says="Asking forma" />
       {:else}<Nothing kind="empty" says="Forma searches any folder on this machine. When only a few functions are found it also knows who calls them and what they call: a click on one opens it." />{/if}
     </div>

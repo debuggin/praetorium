@@ -32,17 +32,25 @@ export function marked(line: string, pattern: string, ignoreCase: boolean): [num
   }
 }
 
-export type Site = { path: string; line: number; name: string }
+/** A function that forma names, with its lines; without a path it stands in the file of the one that is spoken of. */
+export type Site = { path: string; from: number; to: number; name: string; at: string | null; how: string | null }
+/** One thing that forma says of a function, in its own words. Where it says nothing, nothing is known. */
+export type Told = { says: string; sites: Site[]; more: string[] }
 export type Part = {
   name: string | null
   from: number
   to: number
   lines: { number: number; hit: boolean; text: string }[]
-  called_by: Site[]
-  calls: Site[]
-  notes: string[]
+  told: Told[]
 }
-export type Found = { notes: string[]; base: string; files: { path: string; parts: Part[] }[] }
+export type Found = { notes: string[]; base: string; files: { path: string; parts: Part[] }[]; rest: string[] }
+
+/** The functions that forma names below what begins so, as in `called by 2`. */
+export const sitesOf = (part: Part, begins: string) => part.told.filter(({ says }) => says.startsWith(begins)).flatMap(({ sites }) => sites)
+/** Who calls it and what it calls, or who builds a type, as forma counts them. */
+export const counted = (part: Part) => part.told.map(({ says }) => says).filter((says) => /^(?:called|referenced|built|named|calls|references) /.test(says))
+/** Whether forma left out some of its lines: then it tells the command that reads them. */
+export const isCut = (part: Part) => part.told.some(({ says, more }) => [says, ...more].some((line) => line.startsWith('searches: ')))
 
 export const plain = (path: string) => path.replaceAll('\\', '/')
 /** The last word of a full name such as `tickets::Fare::price`. */

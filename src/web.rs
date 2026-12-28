@@ -446,21 +446,19 @@ struct FindCode {
 
 async fn code(State(site): State<Site>, Query(asked): Query<FindCode>) -> Answer {
     aside(site, move |office| {
-        let mut arguments = json!({"pattern": asked.pattern, "path": [asked.path], "head_limit": 400});
         let globs: Vec<&str> = asked.glob.split_whitespace().collect();
-        if !globs.is_empty() {
-            arguments["glob"] = json!(globs);
-        }
-        let call = if asked.lang.is_empty() {
+        let found = if asked.lang.is_empty() {
+            let mut arguments = json!({"pattern": asked.pattern, "path": [asked.path], "head_limit": 400});
+            if !globs.is_empty() {
+                arguments["glob"] = json!(globs);
+            }
             if asked.ignore_case {
                 arguments["-i"] = true.into();
             }
-            "grep"
+            forma::found(&office.tools.ask(Tool::Forma, "grep", arguments)?)
         } else {
-            arguments["lang"] = asked.lang.into();
-            "ast_grep"
+            forma::found(&forma::by_syntax(&office.tools, &asked.pattern, &asked.lang, &globs, &asked.path)?)
         };
-        let found = forma::found(&office.tools.ask(Tool::Forma, call, arguments)?);
         // When one file alone was searched, what is told as the folder is the file itself.
         let base = std::path::Path::new(&found.base);
         let whole = |path: &String| if base.is_file() { base.to_path_buf() } else { base.join(path) };

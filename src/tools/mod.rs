@@ -37,7 +37,7 @@ impl Tool {
         match self {
             Tool::Pensum => &["read", "find"],
             Tool::Tabula => &["recall", "read", "list"],
-            Tool::Forma => &["grep", "ast_grep"],
+            Tool::Forma => &["grep", "searches"],
         }
     }
 

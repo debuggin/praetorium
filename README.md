@@ -45,6 +45,7 @@ Every page shows the present by itself: a call stands there a moment after it wa
 in keeps its order until you leave it.
 
 None of it is required: without one of the tools, or without one of the apps, only its own view is empty, and says why.
+To search code by syntax, praetorium needs a forma from 28 December 2026 or later.
 
 ## Taking pictures
 

@@ -574,7 +574,7 @@ impl Rollout {
 
 const TICKETS: &str = "/// What a ticket costs, in cents.\npub fn price(adults: u32, children: u32) -> u32 {\n    let whole = adults * 900 + children * 450;\n    if adults + children >= 10 { whole * 8 / 10 } else { whole }\n}\n\npub fn sell(adults: u32, children: u32) -> Ticket {\n    Ticket { paid: price(adults, children) }\n}\n";
 const REFUNDS_CODE: &str = "use crate::tickets::price;\n\npub fn give_back(ticket: &Ticket) -> u32 {\n    ticket.paid.min(price(ticket.adults, ticket.children))\n}\n";
-const GREP: &str = "1 hit in 1 file, from HARBOUR\nsrc/tickets.rs\n in price 2-5\n2:pub fn price(adults: u32, children: u32) -> u32 {\n3-    let whole = adults * 900 + children * 450;\n4-    if adults + children >= 10 { whole * 8 / 10 } else { whole }\n5-}\ncalled by 2:\n src/refunds.rs:4 refunds::give_back\n src/tickets.rs:8 tickets::sell";
+const GREP: &str = "1 hit in 1 file, from HARBOUR\nsrc/tickets.rs\n in price 2-5\n2:pub fn price(adults: u32, children: u32) -> u32 {\n3-    let whole = adults * 900 + children * 450;\n4-    if adults + children >= 10 { whole * 8 / 10 } else { whole }\n5-}\ncalled by 2:\n src/refunds.rs:3-5 refunds::give_back @4\n src/tickets.rs:7-9 tickets::sell @8";
 
 struct Item {
     id: &'static str,
@@ -889,6 +889,10 @@ fn pensum(call: &str, asked: &Value, now: i64) -> Result<String, String> {
 
 /// Forma knows one function, and finds each file by the end of its path.
 fn forma(asked: &Value, folder: &str) -> String {
+    if let Some(command) = asked["commands"][0].as_str() {
+        assert!(command.starts_with("ast-grep -p '"), "{command}");
+        return format!("$ {command}\n{}", GREP.replace("HARBOUR", folder));
+    }
     if asked["output_mode"] != "files_with_matches" {
         let pattern = asked["pattern"].as_str().unwrap_or("");
         return if pattern.contains("price") { GREP.replace("HARBOUR", folder) } else { "No hits in 2 files".into() };
