@@ -7,7 +7,7 @@
 #[path = "../tests/harbour/mod.rs"]
 mod harbour;
 
-use harbour::{ALL, Harbour, MAIN, desk};
+use harbour::{ALL, HELPED, Harbour, MAIN, NIGHT, desk};
 
 fn main() {
     let Some(folder) = std::env::args().nth(1).map(std::path::PathBuf::from) else {
@@ -22,6 +22,10 @@ fn main() {
     let folder = std::path::absolute(&folder).expect("the folder has a path");
     let harbour = Harbour::make(&folder, officina::when::now(), &ALL);
     harbour.runs(".claude", MAIN, "Spring at the ticket office", std::process::id(), "busy");
+    harbour.runs(".claude", HELPED, "Timetable review", std::process::id(), "idle");
+    harbour.runs(".claude-night", NIGHT, "Night watch", std::process::id(), "idle");
+    harbour.fares(true);
+    let _refunds = harbour.refunds();
     let tools = desk(harbour.now, &harbour.project);
     let port = std::env::args().nth(2).map(|port| port.parse::<u16>().unwrap());
     let home = |name: &str| format!("'{}'", harbour.user.join(name).display());

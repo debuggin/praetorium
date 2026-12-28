@@ -325,7 +325,10 @@ impl Office {
             Err(e) => self.wrong.write().unwrap().push(e),
         }
         let every = Duration::from_secs(if self.watched() { 3 } else { 15 });
-        if let Some(load) = watch.measure(&self.index, every) {
+        // An isolated server supplies its own readings. Its process is not a measure of the machine.
+        if watch.only.is_none()
+            && let Some(load) = watch.measure(&self.index, every)
+        {
             *self.load.write().unwrap() = load.clone();
             self.tell("load");
         }

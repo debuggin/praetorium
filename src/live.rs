@@ -42,7 +42,7 @@ const MARKS: [&str; 3] = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "ANTIGRAV
 
 pub struct Watch {
     system: System,
-    only: Option<Vec<Pid>>,
+    pub(crate) only: Option<Vec<Pid>>,
     /// What the environment of each program said, so that it is read once.
     marks: HashMap<(u32, u64), HashMap<String, String>>,
     held: Held,

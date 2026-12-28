@@ -67,7 +67,46 @@ pub const ALL: [Part; 4] = [Part::Claude, Part::ClaudeNight, Part::Codex, Part::
 /// Serve the harbour with just the program that represents its running agent.
 pub fn serve(folder: &Path) {
     let office = officina::office::Office::open(folder.join("home"), folder.join("data")).unwrap();
+    *office.load.write().unwrap() = readings(officina::when::now());
     officina::run::serve(office, false, Some(vec![std::process::id()])).unwrap();
+}
+
+/// The ticket office's machine, with a build in progress. No counters from the host.
+fn readings(now: i64) -> officina::load::Load {
+    use officina::load::{Disk, Gpu, Load, Point, Share, Whole};
+    let mut load = Load { at: now, ..Default::default() };
+    for n in 0..=120 {
+        let t = f64::from(n);
+        let build = if n >= 70 { 1.0 } else { 0.0 };
+        let cpu = 24.0 + 38.0 * build + 11.0 * (t / 4.0).sin() + 9.0 * (t * 2.2).sin();
+        let memory = 38.0 + 0.12 * t + build * 12.0 + 1.5 * (t / 7.0).cos();
+        let disk = 8.0 + (14.0 + 42.0 * build) * (t / 3.0).sin().powi(6);
+        let gpu = 12.0 + 8.0 * (t / 9.0).cos() + 4.0 * t.sin();
+        load.hour.push_back(Point {
+            at: now - i64::from(120 - n) * 30_000,
+            cpu: Some(cpu),
+            memory: Some(memory),
+            disks: [("Pier".into(), disk)].into(),
+            gpu: Some(gpu),
+            agents: (build * 32.0, build * 12.5),
+        });
+        load.whole = Whole {
+            threads: 8,
+            cpu: Some(cpu),
+            memory: Some(((memory * 320_000_000.0) as u64, 32_000_000_000)),
+            disks: vec![Disk { name: "Pier".into(), busy: disk, ..Disk::default() }],
+            gpu: Some(Gpu { busy: gpu, ..Gpu::default() }),
+        };
+    }
+    load.agents.push(Share {
+        agent: REFUNDS.into(),
+        cpu: 32.0,
+        memory: 4_000_000_000,
+        programs: 5,
+        most: Some(("rustc".into(), 4)),
+        gpu: 0.0,
+    });
+    load
 }
 
 /// Run a fixture without the session or home of the agent running the tests.
@@ -159,12 +198,7 @@ impl Harbour {
         lines(&home.join(format!("{MAIN}.jsonl")), &main.lines);
 
         let below = home.join(MAIN).join("subagents");
-        let mut fares = Talk::new(self, FARES, "claude-sonnet-5-6", now - 40 * MINUTE);
-        fares.asks("Work out what a group of ten pays, by p-5tb8e.");
-        fares.calls("mcp__forma__grep", json!({"pattern": "fn price", "path": ["src"]}), GREP, false);
-        fares.at = now - 12 * MINUTE;
-        fares.begins("Bash", json!({"command": "cargo test fares", "description": "Run the tests of the fares"}));
-        lines(&below.join(format!("agent-{FARES}.jsonl")), &fares.lines);
+        self.fares(false);
         write(
             &below.join(format!("agent-{FARES}.meta.json")),
             json!({"agentType": "worker", "description": "Fares for groups", "toolUseId": "toolu_fares"}).to_string(),
@@ -186,6 +220,30 @@ impl Harbour {
         helped.calls("mcp__pensum__comment", json!({"id": "p-tm3hv", "text": "Sunday is missing"}), "Said.", false);
         helped.says("Sunday is missing.");
         lines(&home.join(format!("{HELPED}.jsonl")), &helped.lines);
+    }
+
+    /// In the example the tests have ended and the agent has a question for the user.
+    pub fn fares(&self, ask: bool) {
+        let mut fares = Talk::new(self, FARES, "claude-sonnet-5-6", self.now - 40 * MINUTE);
+        fares.asks("Work out what a group of ten pays, by p-5tb8e.");
+        fares.calls("mcp__forma__grep", json!({"pattern": "fn price", "path": ["src"]}), GREP, false);
+        fares.at = self.now - 12 * MINUTE;
+        let test = fares.begins("Bash", json!({"command": "cargo test fares", "description": "Run the tests of the fares"}));
+        if ask {
+            fares.at = self.now - 8 * MINUTE;
+            fares.gets(&test, "The fares pass.", false);
+            fares.begins(
+                "AskUserQuestion",
+                json!({"questions":[{"question":"Should the group discount apply to the return crossing too?"}]}),
+            );
+        }
+        let below = self.user.join(".claude/projects/harbour").join(MAIN).join("subagents");
+        lines(&below.join(format!("agent-{FARES}.jsonl")), &fares.lines);
+    }
+
+    /// An open Codex conversation, as long as the example runs.
+    pub fn refunds(&self) -> fs::File {
+        fs::File::open(self.user.join(format!(".codex/sessions/2026/01/02/rollout-2026-01-02T09-00-00-{REFUNDS}.jsonl"))).unwrap()
     }
 
     fn night(&mut self) {
