@@ -1,6 +1,8 @@
 <script lang="ts" module>
   // Drawn for officina, on a grid of 20.
   const paths: Record<string, string> = {
+    move: 'M10 2v16M2 10h16M7 5l3-3 3 3M7 15l3 3 3-3M5 7l-3 3 3 3M15 7l3 3-3 3',
+    resize: 'M4 16 16 4M10 16l6-6M16 16h.01',
     board: 'M3 3h5v6H3zM3 12h5v5H3zM11 3h6v14h-6z',
     start: 'M3 9.5 10 3.5l7 6M5 8.5V16h10V8.5M8.5 16v-4h3v4',
     tasks: 'M3.5 5h2M3.5 10h2M3.5 15h2M8.5 5h8M8.5 10h8M8.5 15h5',

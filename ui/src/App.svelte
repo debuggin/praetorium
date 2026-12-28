@@ -1,5 +1,6 @@
 <script lang="ts">
   import { boards, followWindows, inMain } from './lib/boards.svelte.ts'
+  import Arrange from './parts/Arrange.svelte'
   import Boards from './parts/Boards.svelte'
   import { data } from './lib/data.svelte.ts'
   import { follow, route, to } from './lib/route.svelte.ts'
@@ -80,6 +81,10 @@
   }
   function key(event: KeyboardEvent) {
     if (document.querySelector('dialog[open]') && !searching) return
+    if (boards.draft) {
+      if (event.key === 'Escape' && !document.querySelector(':popover-open') && !boards.saving) boards.cancel()
+      return
+    }
     const typing = event.target instanceof HTMLElement && event.target.matches('input, select, textarea')
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey
     if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing)) {
@@ -151,8 +156,8 @@
         <Path view={now.name} />
         {@render note()}
         <span class="push"></span>
-        <Boards />
-        <Light />
+        {#if boards.current && !route.way.length}<Arrange />{/if}
+        {#if !boards.draft}<Boards /><Light />{/if}
       </div>
     {:else if phone.current}
       <div class="line">
@@ -341,6 +346,7 @@
   .screen :global(.path button) { min-height: 44px }
   .screen :global(.path h1), .screen :global(.path button) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .screen :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
+  .screen .line { flex: none }
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
   /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */
   .phone {

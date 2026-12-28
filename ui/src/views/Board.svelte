@@ -1,10 +1,22 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
+  import { shape } from '../lib/grid.ts'
+  import Handles from '../parts/Handles.svelte'
   import { boards, rememberScreen } from '../lib/boards.svelte.ts'
   import Crew from '../cards/Crew.svelte'
   import Day from '../cards/Day.svelte'
   import Queue from '../cards/Queue.svelte'
   import Utilisation from '../cards/Utilisation.svelte'
   import Waiting from '../cards/Waiting.svelte'
+  const kinds: Record<string, typeof Crew> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
+  let width = $state(0)
+  let height = $state(0)
+  const fixed = $derived(!!(boards.draft ?? boards.current)?.cards)
+  $effect(() => { if (width && height) boards.shape = shape(width, height) })
+  onDestroy(() => {
+    boards.original = boards.draft = null
+    boards.warning = ''
+  })
   $effect(() => rememberScreen(boards.current?.id ?? ''))
 </script>
 
@@ -14,18 +26,26 @@
   {:else if boards.id && !boards.current}
     <p>{boards.ready ? 'This board no longer exists. Choose another in Boards.' : 'Opening board'}</p>
   {:else}
-  <div class="cards">
-    <div class="waiting"><Waiting /></div>
-    <div class="crew"><Crew /></div>
-    <div class="queue"><Queue /></div>
-    <div class="day"><Day /></div>
-    <div class="load"><Utilisation /></div>
-  </div>
+    <div class={['cards', { fixed }]} bind:clientWidth={width} bind:clientHeight={height}>
+      {#each boards.cards as card (card.source)}
+        {const Kind = $derived(kinds[card.source])}
+        <div class={['tile', Kind && card.source]} data-move="place {card.source}"
+          style:grid-area={fixed ? `${card.y + 1} / ${card.x + 1} / span ${card.h} / span ${card.w}` : undefined}>
+          <div class="body" inert={!!boards.draft}>
+            {#if Kind}<Kind />{/if}
+          </div>
+          {#if boards.draft}<Handles {card} {width} {height} />{/if}
+        </div>
+      {:else}
+        <p class="empty quiet">{boards.draft ? 'Add a card to get started.' : 'No cards on this board.'}</p>
+      {/each}
+    </div>
+    {#if boards.warning}<p role="alert" class="card warning">{boards.warning}</p>{/if}
   {/if}
 </div>
 
 <style>
-  .room { height: 100%; container: room / size }
+  .room { position: relative; height: 100%; container: room / size; overflow: auto }
   .cards {
     display: grid;
     height: 100%;
@@ -41,7 +61,21 @@
   .queue { grid-area: queue }
   .day { grid-area: day }
   .load { grid-area: load }
-  .cards > div {
+  .cards.fixed { grid-template: repeat(12, minmax(0, 1fr)) / repeat(12, minmax(0, 1fr)) }
+  .tile { position: relative }
+  .body[inert] :global(.stand > header) { visibility: hidden }
+  .body[inert] :global(.content) { opacity: 0.7 }
+  .warning {
+    position: absolute;
+    left: 50%;
+    bottom: 18px;
+    translate: -50%;
+    border-color: var(--ember);
+    padding: 12px 16px;
+    pointer-events: none;
+  }
+  .empty { grid-area: 1 / 1 / -1 / -1; place-self: center }
+  .tile, .body {
     display: grid;
     min-width: 0;
     min-height: 0;
@@ -91,6 +125,7 @@
   }
   @container room (max-width: 680px) {
     .cards {
+      min-height: 1250px;
       grid-template:
         "waiting" 1fr
         "crew"    1.5fr

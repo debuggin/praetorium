@@ -1,3 +1,5 @@
+import { add, preset, titles, type Shape } from './grid.ts'
+import { travel } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
 import { route, to } from './route.svelte.ts'
 
@@ -13,6 +15,50 @@ export const fresh = (name: string): Board => ({
 
 class Boards {
   all = $state.raw<Board[]>([])
+  shape = $state<Shape>('wide')
+  draft = $state.raw<Board | null>(null)
+  original: Board | null = null
+  warning = $state('')
+  cards = $derived(this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
+
+  arrange() {
+    if (!this.current) return
+    this.original = this.current
+    const draft = { ...this.current, cards: this.cards }
+    travel(() => (this.draft = draft))
+  }
+
+  cancel() {
+    this.warning = ''
+    this.original = null
+    travel(() => (this.draft = null))
+  }
+
+  async done() {
+    try {
+      await this.save(this.original, this.draft)
+      this.cancel()
+    } catch (e) {
+      this.warning = (e as Error).message
+    }
+  }
+
+  change(cards: Card[] | null) {
+    if (!this.draft) return
+    if (!cards) {
+      this.warning = 'No room here. Make a card smaller or take one off.'
+      return
+    }
+    this.warning = ''
+    const shelf = [...new Set([...this.draft.shelf, ...this.cards.map((c) => c.source)])]
+      .filter((s) => !titles[s] && !cards.some((c) => c.source === s))
+    const draft = { ...this.draft, cards, shelf }
+    travel(() => (this.draft = draft))
+  }
+
+  add(source: string) {
+    this.change(add(this.cards, source, this.shape))
+  }
   ready = $state(false)
   error = $state('')
   saving = $state(false)

@@ -54,7 +54,7 @@ export function place(cards: Card[], chosen: Card, size: Shape): Card[] | null {
     if (!room) return null
     taken.push(room)
   }
-  const order = cards.includes(chosen) || others.length < cards.length ? cards : [...cards, chosen]
+  const order = others.length < cards.length ? cards : [...cards, chosen]
   return order.map(({ source }) => taken.find((c) => c.source === source)!)
 }
 

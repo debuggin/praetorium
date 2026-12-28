@@ -1,0 +1,38 @@
+<script lang="ts">
+  import { boards, local } from '../lib/boards.svelte.ts'
+  import { titles } from '../lib/grid.ts'
+  let tray: HTMLDivElement
+  const available = $derived([...Object.keys(titles), ...(boards.draft?.shelf ?? [])]
+    .filter((source) => !boards.cards.some((card) => card.source === source)))
+</script>
+
+{#if boards.draft}
+  <span class="hint cut quiet">Drag or use arrow keys to move and resize</span>
+  <button class="pill" popovertarget="tray">Add card</button>
+  <div class="menu card" id="tray" popover bind:this={tray}>
+    {#each available as source (source)}
+      <button class="row" onclick={() => { boards.add(source); tray.hidePopover() }}>{titles[source] ?? source}</button>
+    {:else}<p class="quiet">Every card is on the board. Pin more from a list or a detail.</p>{/each}
+  </div>
+  <button class="pill" disabled={boards.saving} onclick={() => boards.cancel()}>Cancel</button>
+  <button class="pill on" disabled={boards.saving} onclick={() => boards.done()}>Done</button>
+{:else if local}
+  <button class="pill" onclick={() => boards.arrange()}>Arrange</button>
+{/if}
+
+<style>
+  .pill { height: 44px; flex: none }
+  .hint { margin-right: 10px }
+  .on { color: var(--ember) }
+  #tray {
+    inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto;
+    width: min(320px, 88vw);
+    overflow-wrap: anywhere;
+  }
+  .row { display: block; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-in) }
+  p { padding: 12px }
+  @media(max-width: 700px) {
+    .hint { display: none }
+    .pill { padding-inline: 10px }
+  }
+</style>
