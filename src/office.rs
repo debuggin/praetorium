@@ -95,9 +95,9 @@ impl Office {
         }))
     }
 
-    pub fn start(self: &Arc<Self>) {
+    pub fn start(self: &Arc<Self>, only: Option<Vec<u32>>) {
         let office = self.clone();
-        std::thread::spawn(move || office.follow_agents());
+        std::thread::spawn(move || office.follow_agents(only.as_deref()));
         let office = self.clone();
         std::thread::spawn(move || office.follow_tools());
     }
@@ -111,9 +111,9 @@ impl Office {
         self.watchers.load(Ordering::Relaxed) > 0
     }
 
-    fn follow_agents(self: &Arc<Self>) {
+    fn follow_agents(self: &Arc<Self>, only: Option<&[u32]>) {
         let since = Instant::now();
-        let mut watch = match Watch::new() {
+        let mut watch = match Watch::new(only) {
             Ok(watch) => watch,
             Err(e) => return self.wrong.write().unwrap().push(e),
         };

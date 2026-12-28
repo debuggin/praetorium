@@ -48,17 +48,9 @@ fn address(path: &str, private: bool) -> String {
 fn every_answer() {
     // Set the system and Git names for this process alone. No other test shares its environment.
     if std::env::var_os("OFFICINA_TEST_PICTURE").is_none() {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(
-            &mut child,
-            windows_sys::Win32::System::Threading::CREATE_NO_WINDOW,
-        );
-        let done = child
+        let done = harbour::child(&std::env::current_exe().unwrap())
             .args(["--exact", "every_answer", "--nocapture"])
             .env("OFFICINA_TEST_PICTURE", "1")
-            .env_remove("CLAUDE_CONFIG_DIR")
-            .env_remove("CODEX_HOME")
             .env("USERNAME", "ed")
             .env("LOGNAME", "p")
             .env("COMPUTERNAME", "dock-pc")

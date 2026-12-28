@@ -23,9 +23,11 @@ fn main() {
     let harbour = Harbour::make(&folder, officina::when::now(), &ALL);
     harbour.runs(".claude", MAIN, "Spring at the ticket office", std::process::id(), "busy");
     let tools = desk(harbour.now, &harbour.project);
+    let port = std::env::args().nth(2).map(|port| port.parse::<u16>().unwrap());
     let home = |name: &str| format!("'{}'", harbour.user.join(name).display());
     let settings = format!(
-        "find = false\nport = 8791\nclaude = [{}, {}]\ncodex = [{}]\nantigravity = [{}]\n{}",
+        "find = false\nport = {}\nclaude = [{}, {}]\ncodex = [{}]\nantigravity = [{}]\n{}",
+        port.unwrap_or(8791),
         home(".claude"),
         home(".claude-night"),
         home(".codex"),
@@ -36,6 +38,10 @@ fn main() {
     std::fs::create_dir_all(&data)
         .and_then(|()| std::fs::write(data.join("settings.toml"), settings))
         .expect("the settings can be written");
+    // Browser tests supply a port and run the server in this same, isolated harbour.
+    if port.is_some() {
+        return harbour::serve(&folder);
+    }
     println!("The harbour is open. Start officina in another window with OFFICINA_DATA={}", data.display());
     println!("Ctrl+C shuts it.");
     loop {

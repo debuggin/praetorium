@@ -1,7 +1,6 @@
-// The program itself on the invented harbour, in a browser without a window. Both programs have to be built before:
-// `cargo build --example harbour --bin officina`.
+// The server on the invented harbour, in a browser without a window. Build with `cargo build --example harbour`.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright-core'
@@ -18,8 +17,8 @@ const freePort = () =>
   })
 
 /** Starts a program and waits until it has said something. */
-function start(program: string, words: string[], says: string, env = {}) {
-  const child = spawn(program, words, { env: { ...process.env, ...env } })
+function start(program: string, words: string[], says: string) {
+  const child = spawn(program, words, { windowsHide: true })
   return new Promise<ChildProcess>((done, failed) => {
     let said = ''
     const hear = (part: Buffer) => (said += part).includes(says) && done(child)
@@ -34,20 +33,17 @@ export type Officina = { url: string; browser: Browser; open: (address: string) 
 
 export async function officina(): Promise<Officina> {
   const folder = join(target, `browser-${process.pid}`)
-  const running: ChildProcess[] = []
+  let running: ChildProcess | undefined
   let browser: Browser | null = null
   const stop = async () => {
     await browser?.close()
-    await Promise.all(running.reverse().map((child) => new Promise((gone) => (child.once('exit', gone), child.kill()))))
+    const child = running
+    if (child && child.exitCode === null) await new Promise((gone) => (child.once('exit', gone), child.kill()))
     rmSync(folder, { recursive: true, force: true, maxRetries: 10 })
   }
   try {
-    running.push(await start(join(target, `debug/examples/harbour${end}`), [folder], 'Ctrl+C'))
-    const data = join(folder, 'data')
-    const settings = join(data, 'settings.toml')
     const port = await freePort()
-    writeFileSync(settings, readFileSync(settings, 'utf8').replace(/^port = .*/m, `port = ${port}`))
-    running.push(await start(join(target, `debug/officina${end}`), [], 'Ctrl+C', { OFFICINA_DATA: data }))
+    running = await start(join(target, `debug/examples/harbour${end}`), [folder, String(port)], 'Ctrl+C')
     browser = await chromium.launch({ channel: 'chrome', headless: true })
     const url = `http://127.0.0.1:${port}/`
     const context = await browser.newContext({ viewport: { width: 1900, height: 1100 }, permissions: ['clipboard-read', 'clipboard-write'] })

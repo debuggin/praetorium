@@ -46,24 +46,29 @@ pub fn start(open: bool) -> Result<(), String> {
         }
         return Ok(());
     }
-    let office = Office::open(user, data.clone())?;
+    serve(Office::open(user, data)?, open, None)
+}
+
+/// Run the server with all programs in view, or just those of an invented setup.
+pub fn serve(office: Arc<Office>, open: bool, only: Option<Vec<u32>>) -> Result<(), String> {
     let runtime =
         tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
-    runtime.block_on(serve(office, &data, open))?;
+    runtime.block_on(listen(office, open, only))?;
     // The threads that read files have nothing to finish: what they had not kept is read again.
     runtime.shutdown_background();
     Ok(())
 }
 
-async fn serve(office: Arc<Office>, data: &Path, open: bool) -> Result<(), String> {
-    let (door, network) = network::open(data, office.settings.port, office.settings.network, Ipv4Addr::UNSPECIFIED).await?;
+async fn listen(office: Arc<Office>, open: bool, only: Option<Vec<u32>>) -> Result<(), String> {
+    let (door, network) =
+        network::open(&office.data, office.settings.port, office.settings.network, Ipv4Addr::UNSPECIFIED).await?;
     let port = network.port;
     let stop = Arc::new(Notify::new());
     let secret = secret().map_err(|e| format!("no random number from the system: {e}"))?;
-    let file = data.join("running.json");
+    let file = office.data.join("running.json");
     keep(&file, &serde_json::to_vec(&Running { port, secret: secret.clone() }).unwrap_or_default())
         .map_err(|e| format!("{}: {e}", file.display()))?;
-    office.start();
+    office.start(only);
     let url = format!("http://127.0.0.1:{port}");
     println!("Officina is at {url}\nCtrl+C or `officina stop` ends it.");
     if let Some(wrong) = network.wrong() {

@@ -42,10 +42,11 @@ const MARKS: [&str; 3] = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "ANTIGRAV
 
 pub struct Watch {
     system: System,
+    only: Option<Vec<Pid>>,
     /// What the environment of each program said, so that it is read once.
     marks: HashMap<(u32, u64), HashMap<String, String>>,
     held: Held,
-    counters: Counters,
+    counters: Option<Counters>,
     /// The Windows around this Linux, when it is that of WSL; and what that said last.
     beyond: Option<Beyond>,
     seen: (u64, Arc<Seen>),
@@ -67,9 +68,11 @@ struct Held {
 }
 
 impl Watch {
-    pub fn new() -> Result<Self, String> {
+    /// With a list of programs, look only at those programs, without machine counters or another system.
+    pub fn new(only: Option<&[u32]>) -> Result<Self, String> {
         let system = System::new().map_err(|e| format!("the programs that run cannot be listed: {e}"))?;
-        let in_wsl = crate::beyond::in_wsl();
+        let machine = only.is_none();
+        let in_wsl = machine && crate::beyond::in_wsl();
         let beyond = if in_wsl { Beyond::open() } else { None };
         let mut meter = Meter::default();
         if in_wsl && beyond.is_none() {
@@ -77,10 +80,10 @@ impl Watch {
                 .now
                 .untold
                 .push("Only the Linux part of this PC is seen: no program of Windows can be started from here.".into());
-        } else if beyond.is_none() {
+        } else if machine && beyond.is_none() {
             meter.now.untold.extend(Counters::untold().map(str::to_string));
         }
-        if shut_in() {
+        if machine && shut_in() {
             meter
                 .now
                 .untold
@@ -88,9 +91,10 @@ impl Watch {
         }
         Ok(Self {
             system,
+            only: only.map(|pids| pids.iter().copied().map(Pid::from_u32).collect()),
             marks: HashMap::new(),
             held: Held::default(),
-            counters: Counters::new(),
+            counters: machine.then(Counters::new),
             beyond,
             seen: Default::default(),
             agents: HashMap::new(),
@@ -108,8 +112,9 @@ impl Watch {
             // Those that were held probably still are: each is asked for by itself, so that the others are one question.
             let (likely, others): (Vec<PathBuf>, Vec<PathBuf>) =
                 files.iter().cloned().partition(|file| self.held.by.iter().any(|(held, _)| held == file));
-            let mut by = crate::held::holders(&others);
-            by.extend(likely.chunks(1).flat_map(crate::held::holders));
+            let holders = |files: &[PathBuf]| crate::held::holders(files, self.only.as_deref());
+            let mut by = holders(&others);
+            by.extend(likely.chunks(1).flat_map(holders));
             self.held = Held { at: Some(Instant::now()), asked: files.iter().cloned().collect(), by };
         }
         let runs = |pid: &u32| self.system.process(Pid::from_u32(*pid)).is_some();
@@ -122,7 +127,12 @@ impl Watch {
     }
 
     pub fn look(&mut self) {
-        self.system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+        self.refresh(ProcessRefreshKind::nothing());
+    }
+
+    fn refresh(&mut self, kind: ProcessRefreshKind) {
+        let programs = self.only.as_deref().map_or(ProcessesToUpdate::All, ProcessesToUpdate::Some);
+        self.system.refresh_processes_specifics(programs, true, kind);
     }
 
     /// Measures how loaded the machine is and by whom, when the last time was so long ago. It goes by the agents that the
@@ -147,7 +157,7 @@ impl Watch {
         }
         self.measured = Some(Instant::now());
         let kind = ProcessRefreshKind::nothing().with_cpu().with_memory();
-        self.system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+        self.refresh(kind);
         let looked = Instant::now();
         let here: Programs = self.system.processes().iter().filter(|(_, p)| p.thread_kind().is_none()).map(program).collect();
         // Who started a program whose parents have ended, only an environment still says. That of the shell which Windows
@@ -159,15 +169,15 @@ impl Watch {
 
         let mut sides = vec![(looked, &here)];
         let seen = self.seen.1.clone();
-        let whole = match seen.at.filter(|_| self.beyond.is_some()) {
-            Some(at) => {
+        let whole = match (seen.at.filter(|_| self.beyond.is_some()), &mut self.counters) {
+            (Some(at), _) => {
                 sides.push((at, &seen.programs));
                 seen.whole.clone()
             }
-            None => {
+            (None, Some(counters)) => {
                 self.system.refresh_memory();
                 self.system.refresh_cpu_usage();
-                let (disks, gpu) = self.counters.look();
+                let (disks, gpu) = counters.look();
                 let all = self.system.total_memory();
                 Whole {
                     threads: self.system.cpus().len().max(1),
@@ -177,6 +187,8 @@ impl Watch {
                     gpu,
                 }
             }
+            // With no machine totals, express a program's CPU time in units of one processor.
+            (None, None) => Whole { threads: 1, ..Default::default() },
         };
         self.meter.take(when::now(), whole, &sides, &self.agents, |side, pid| said.get(&pid).filter(|_| side == HERE).cloned());
         Some(&self.meter.now)
@@ -202,7 +214,11 @@ impl Watch {
     /// Reads the environment of these programs, of each once. Only the few names we know are taken; the rest is not kept.
     fn learn(&mut self, pids: &[u32]) {
         let started = |system: &System, pid: u32| system.process(Pid::from_u32(pid)).map(|p| p.start_time());
-        let new = |pid: &u32| started(&self.system, *pid).is_some_and(|at| !self.marks.contains_key(&(*pid, at)));
+        let new = |pid: &u32| {
+            // The runner's own environment was inherited from outside the listed programs.
+            (self.only.is_none() || *pid != std::process::id())
+                && started(&self.system, *pid).is_some_and(|at| !self.marks.contains_key(&(*pid, at)))
+        };
         let new: Vec<Pid> = pids.iter().filter(|pid| new(pid)).map(|pid| Pid::from_u32(*pid)).collect();
         if new.is_empty() {
             return;

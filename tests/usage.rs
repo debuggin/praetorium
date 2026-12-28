@@ -252,14 +252,20 @@ fn stands_in(folder: &Path, name: &str, windows: &str, other: &str) {
 /// Officina itself, with programs in the place of the apps: of Claude's two accounts the limits fail, Codex is not there.
 #[test]
 fn one_look_asks_all_accounts_and_one_that_fails_holds_up_none() {
+    if let Some(folder) = std::env::var_os("OFFICINA_TEST_HARBOUR") {
+        serve(Path::new(&folder));
+        return;
+    }
     let folder = Folder::new("row");
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
-    let (data, apps) = (folder.0.join("own"), folder.0.join("apps"));
+    let tools = desk(harbour.now, &harbour.project);
+    let (data, apps) = (folder.0.join("data"), folder.0.join("apps"));
     std::fs::create_dir_all(&data).unwrap();
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = free.local_addr().unwrap().port();
     drop(free);
-    std::fs::write(data.join("settings.toml"), format!("port = {port}\n")).unwrap();
+    let seats = ["pensum", "tabula", "forma"].map(|tool| format!("[{tool}]\nurl = '{}/{tool}'\n", tools.url)).concat();
+    std::fs::write(data.join("settings.toml"), format!("port = {port}\n{seats}")).unwrap();
     stands_in(
         &apps,
         "claude",
@@ -285,12 +291,11 @@ fn one_look_asks_all_accounts_and_one_that_fails_holds_up_none() {
         }
     }
     let _officina = Ends(
-        std::process::Command::new(env!("CARGO_BIN_EXE_officina"))
+        child(&std::env::current_exe().unwrap())
+            .args(["--exact", "one_look_asks_all_accounts_and_one_that_fails_holds_up_none"])
+            .env("OFFICINA_TEST_HARBOUR", &folder.0)
             .env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, &harbour.user)
-            .env("OFFICINA_DATA", &data)
             .env("PATH", &apps)
-            .env_remove("CLAUDE_CONFIG_DIR")
-            .env_remove("CODEX_HOME")
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap(),
@@ -323,6 +328,7 @@ fn one_look_asks_all_accounts_and_one_that_fails_holds_up_none() {
     });
     let told = ask("/api/allowances").unwrap();
     let told: Value = serde_json::from_str(told.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(told.as_array().unwrap().len(), ALL.len());
     let why = |n: usize| told[n]["why"].as_str().unwrap_or_default().to_string();
     assert!(why(0).contains("Claude Code") && why(1).contains("Claude Code"), "{:?}", [why(0), why(1)]);
     assert!(why(2).contains("codex was not found"), "{}", why(2));
@@ -335,7 +341,7 @@ fn an_app_that_is_asked_for_its_limits_is_no_agent() {
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
     let (index, homes) = read(&folder, &harbour);
     let id = "0a1b2c3d-0000-4000-8000-0000000000aa";
-    let mut watch = Watch::new().unwrap();
+    let mut watch = Watch::new(Some(&[std::process::id()])).unwrap();
     let mut lives = |cwd: &Path| {
         let about = json!({"pid": std::process::id(), "sessionId": id, "cwd": cwd, "startedAt": when::now(), "status": "busy", "name": "asks"});
         let sessions = harbour.user.join(".claude/sessions");
@@ -372,14 +378,14 @@ fn a_program_counts_to_the_agent_that_started_it() {
     let harbour = Harbour::make(&folder.0, when::now(), &[Part::Claude]);
     harbour.runs(".claude", MAIN, "Spring at the ticket office", std::process::id(), "busy");
     let (index, homes) = read(&folder, &harbour);
-    let mut build = std::process::Command::new(std::env::current_exe().unwrap())
+    let mut build = child(&std::env::current_exe().unwrap())
         .args(["--exact", "keeps_busy", "--ignored"])
         .env("BUSY", "yes")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    let mut watch = Watch::new().unwrap();
+    let mut watch = Watch::new(Some(&[std::process::id(), build.id()])).unwrap();
     let mut load = None;
     for _ in 0..4 {
         watch.look();
@@ -391,12 +397,12 @@ fn a_program_counts_to_the_agent_that_started_it() {
     build.wait().unwrap();
     let load = load.unwrap();
     let share = load.agents.iter().find(|share| share.agent == MAIN).unwrap();
-    assert!(share.programs >= 2, "itself and what it started: {share:?}");
+    assert_eq!(share.programs, 2, "itself and what it started: {share:?}");
     // On a busy machine it gets less than the whole of one processor.
     let one = 100.0 / load.whole.threads as f64;
     assert!(share.cpu > one * 0.1 && share.memory > 0, "{share:?} of {} threads", load.whole.threads);
-    let (in_use, all) = load.whole.memory.unwrap();
-    assert!(load.whole.cpu.unwrap() > 0.0 && in_use > share.memory && in_use < all);
+    assert_eq!(load.agents.len(), 1);
+    assert!(load.whole.cpu.is_none() && load.whole.memory.is_none());
     // A point for each quarter of a minute in which it looked.
     assert!((1..=4).contains(&load.hour.len()));
 }

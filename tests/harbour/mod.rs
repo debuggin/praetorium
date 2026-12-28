@@ -64,6 +64,23 @@ pub enum Part {
 }
 pub const ALL: [Part; 4] = [Part::Claude, Part::ClaudeNight, Part::Codex, Part::Antigravity];
 
+/// Serve the harbour with just the program that represents its running agent.
+pub fn serve(folder: &Path) {
+    let office = officina::office::Office::open(folder.join("home"), folder.join("data")).unwrap();
+    officina::run::serve(office, false, Some(vec![std::process::id()])).unwrap();
+}
+
+/// Run a fixture without the session or home of the agent running the tests.
+pub fn child(program: &Path) -> std::process::Command {
+    let mut child = std::process::Command::new(program);
+    for name in ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "ANTIGRAVITY_CONVERSATION_ID"] {
+        child.env_remove(name);
+    }
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut child, windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    child
+}
+
 pub struct Harbour {
     pub user: PathBuf,
     pub project: PathBuf,

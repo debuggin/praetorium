@@ -432,9 +432,15 @@ fn a_running_an_idle_and_an_ended_agent() {
     // A program that has ended leaves its file behind now and then.
     harbour.runs(".claude", HELPED, "Gone", u32::MAX - 7, "busy");
     let file = all_of(&harbour.user).into_keys().find(|file| file.to_string_lossy().contains(REFUNDS)).unwrap();
-    let mut holder = std::process::Command::new(std::env::current_exe().unwrap())
+    // A live Codex outside the first look has a home of its own. The second look includes it.
+    let program = folder.0.join(format!("codex-holder{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+    let other = folder.0.join("another");
+    std::fs::create_dir_all(other.join("sessions")).unwrap();
+    let mut holder = child(&program)
         .args(["--exact", "holds_a_file_open", "--ignored", "--nocapture"])
         .env("HELD", &file)
+        .env("CODEX_HOME", &other)
         .env("CLAUDE_CODE_SESSION_ID", NIGHT)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -443,7 +449,13 @@ fn a_running_an_idle_and_an_ended_agent() {
     let mut said = std::io::BufReader::new(holder.stdout.take().unwrap()).lines();
     while !said.next().unwrap().unwrap().contains("holding") {}
 
-    let seen = look(&folder, &harbour, Some(&mut Watch::new().unwrap()));
+    let own = std::process::id();
+    let mut watch = Watch::new(Some(&[own])).unwrap();
+    watch.look();
+    assert!(watch.homes().is_empty());
+    let mut watch = Watch::new(Some(&[own, holder.id()])).unwrap();
+    let seen = look(&folder, &harbour, Some(&mut watch));
+    assert!(watch.homes() == [(App::Codex, other)]);
     let state = |id: &str| seen.agent(id)["agent"]["state"].as_str().unwrap().to_string();
     let doing = |id: &str| seen.agent(id)["agent"]["doing"][0].clone();
     assert_eq!((state(MAIN), state(NIGHT), state(HELPED)), ("running".into(), "idle".into(), "ended".into()));
@@ -464,7 +476,7 @@ fn a_running_an_idle_and_an_ended_agent() {
 
     drop(holder.stdin.take());
     holder.wait().unwrap();
-    let seen = look(&folder, &harbour, Some(&mut Watch::new().unwrap()));
+    let seen = look(&folder, &harbour, Some(&mut watch));
     assert_eq!(seen.agent(REFUNDS)["agent"]["state"], "ended");
     assert_eq!(seen.agent(REFUNDS)["agent"]["doing"], json!([]));
 }
