@@ -87,6 +87,12 @@ impl Tools {
             .timeout_connect(Some(Duration::from_secs(3)))
             .timeout_global(Some(Duration::from_secs(90)))
             .max_redirects(0);
+        #[cfg(any(windows, target_os = "macos"))]
+        let config = {
+            use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+            let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
+            config.tls_config(tls)
+        };
         Self { http: config.build().into(), seats: RwLock::new(seats) }
     }
 

@@ -108,6 +108,9 @@ url = "http://127.0.0.1:8770/mcp"
 token_file = "/home/you/.pensum/read-token.txt"
 ```
 
+For an HTTPS tool address, Officina trusts the system's certificate authorities on Windows and macOS.
+On Linux it uses the Mozilla authorities bundled with the program.
+
 A token that may only read is enough. The data folder holds an index that can be deleted at any time, how loaded the machine
 was in the last hour, and what the apps last said of your accounts. It is
 `%LOCALAPPDATA%\officina` on Windows, `~/.local/share/officina` on Linux and `~/Library/Application Support/officina` on
