@@ -131,6 +131,9 @@ The image contains no agent programs. On Linux and macOS, Docker shows the last 
 and marks Claude Code and Antigravity limits as unknown.
 
 On Windows, Git Bash hands the launch to WSL. From WSL itself, set `OFFICINA_HOME` to the Windows home as WSL sees it.
+If only root can reach Docker, run `sudo OFFICINA_HOME="$OFFICINA_HOME" sh deploy/run.sh IMAGE` from your WSL account.
+The container uses your user and group numbers. From a root shell, set `HOME` to your Linux home first.
+
 For limits, sign in to the Linux apps in WSL first. Officina shares their folders (`~/.claude`, `~/.codex`,
 numbered accounts and `~/.gemini`) writable as your WSL user so the apps can renew their sign-ins. It reads their
 conversations too. WSL's `~/.claude.json` settings and the programs in `~/.local/bin` are mounted read-only.

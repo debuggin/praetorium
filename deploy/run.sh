@@ -5,14 +5,13 @@ IMAGE=${1:?give the image as build.sh named it}
 VOLUME=${2:-officina-data}
 PORT=${OFFICINA_PORT:-8790}
 NAME=${OFFICINA_NAME:-officina}
-ROOT=${OFFICINA_HOME:-$HOME}
 case $VOLUME in *[!a-zA-Z0-9_.-]*) echo "Give a named volume" >&2; exit 2 ;; esac
 case $PORT in *[!0-9]*|0*) exit 2 ;; esac
 os=$(uname -s)
 # Run the same script as the WSL user whose Linux apps will answer. Pass only the Windows record root as a path.
 case $os in
   MINGW*|MSYS*)
-    OFFICINA_HOME=$(cygpath -w "$ROOT") WSLENV=OFFICINA_HOME/p \
+    OFFICINA_HOME=$(cygpath -w "${OFFICINA_HOME:-$HOME}") WSLENV=OFFICINA_HOME/p \
       exec wsl.exe -e env "OFFICINA_NAME=$NAME" "OFFICINA_PORT=$PORT" \
       ${OFFICINA_PUBLISH+"OFFICINA_PUBLISH=$OFFICINA_PUBLISH"} sh -s -- "$IMAGE" "$VOLUME" < "$0" ;;
 esac
@@ -24,7 +23,18 @@ case $os in
     : "${OFFICINA_PUBLISH=$(ifconfig | awk '$1 == "inet" && $2 !~ /^127\./ {print $2}')}"
     ;;
   Linux)
-    set -- "$@" --user "$(id -u):$(id -g)"
+    # sudo can reach Docker, but the apps must still renew sign-ins as the caller.
+    user=$(id -u):$(id -g)
+    if [ "$(id -u)" = 0 ]; then
+      if [ -n "${SUDO_UID:-}" ]; then
+        HOME=$(getent passwd "$SUDO_UID" | cut -d: -f6)
+        : "${HOME:?No home for the user who ran sudo}"
+        user=$SUDO_UID:$SUDO_GID
+      else
+        user=$(stat -c %u:%g "$HOME")
+      fi
+    fi
+    set -- "$@" --user "$user"
     case $(uname -r) in
       *microsoft*) system=windows ;;
       *) system=linux; set -- "$@" --pid=host ;;
@@ -45,6 +55,7 @@ else
   set -- "$@" --network host
 fi
 
+ROOT=${OFFICINA_HOME:-$HOME}
 if [ "$system" = windows ]; then
   set -- "$@" -e OFFICINA_APPS=/apps
   for dir in "$HOME"/.claude "$HOME"/.claude[0-9]* "$HOME"/.codex "$HOME"/.codex[0-9]* "$HOME"/.gemini; do
