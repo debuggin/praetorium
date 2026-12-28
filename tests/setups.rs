@@ -645,7 +645,13 @@ fn a_running_an_idle_and_an_ended_agent() {
     let file = all_of(&harbour.user).into_keys().find(|file| file.to_string_lossy().contains(REFUNDS)).unwrap();
     // A live Codex outside the first look has a home of its own. The second look includes it.
     let program = folder.0.join(format!("codex-holder{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+    // On Linux by another program: whatever test starts something while this one writes the copy would hand it on open for
+    // writing, and such a file can't be started ("Text file busy").
+    if cfg!(windows) {
+        std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+    } else {
+        assert!(child(Path::new("cp")).arg(std::env::current_exe().unwrap()).arg(&program).status().unwrap().success());
+    }
     let other = folder.0.join("another");
     std::fs::create_dir_all(other.join("sessions")).unwrap();
     let mut holder = child(&program)
