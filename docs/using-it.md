@@ -1,102 +1,111 @@
 # Using Praetorium
 
-Praetorium has eleven views, in the menu at the left. Most of the time you'll come with a question, so this page is
-sorted by the questions and says which view answers them. The last part covers what works the same everywhere.
+Praetorium has eleven views, in the menu on the left. Most of the time you'll come with a question, so this page is sorted by
+questions and says which view answers them. The one it leaves out is **Boards**, which has
+[a page to itself](boards.md). The last part covers what works the same everywhere.
 
 ## What is everybody doing, and is anything stuck?
 
-**Start** answers this without asking you anything. At the top is everyone at work, with the command they are in and for how
-long, and whoever has been silent the longest comes first. Praetorium never says that an agent is stuck, because it can't
-know. It tells you how long it has been quiet and in what, and a click takes you to its conversation.
+**Start** is the page for this. At the top is everyone who's working, with the command they're running and how long it has
+been running, and whoever has been quiet the longest comes first. Praetorium never says that an agent is stuck, because it
+can't know that. What it does know is one click away: what the agent is doing right now, what it was asked, which tasks it has
+claimed and what it last asked the three tools. At the very bottom is the path of the file with the whole conversation, in
+case you want to read all of it.
 
-Below that you see whether today is faster or slower than usual, what comes next and what it waits for, what was finished,
-and which tasks were claimed and then left alone.
+Below that you see whether today is faster or slower than usual, what comes next and what it's waiting for, what was
+finished, and which tasks somebody claimed and then left lying.
 
-**Agents** lists all of them, including the ones that have ended. An agent that was started by another stands below it,
-even if the two are from different apps.
+**Agents** lists all of them, including the ones that have ended. While an agent is alive, you'll find it below the one that
+started it, even if the two are from different apps. For one that has ended, click it to see who started it.
 
 ![An agent, one of its calls, the task it was about, and back again](images/agent-to-task.gif)
 
 ## What did this agent ask, and what was it told?
 
-**History** has every call that any agent made to Pensum, Tabula or Forma, with the question, the answer and who asked. You
-can narrow it by tool, project, app, account or model. To see only a certain time, draw over that part of the chart.
+**History** has every call that any agent made to Pensum, Tabula or Forma: what it asked, what it was told, and who asked.
+You can narrow it down by tool, project, app, account or model. If you only care about a certain time, drag across that part
+of the chart.
 
 ## What holds this up?
 
-**Graph** draws the tasks from left to right, starting at the root of the project, and a task stands to the right of what it
-waits for. Click one, and everything it waits for and everything that waits for it lights up. Finished work is hidden until
-you click "done" above the picture. The button for the longest open chain shows you the longest row of tasks that
-have to be done one after another, which is where hurrying helps.
+**Graph** draws the tasks from left to right, starting at the root of the project, and each task is to the right of the ones
+it's waiting for. Click one, and everything it waits for and everything that waits for it lights up. Finished tasks are
+hidden at first. The buttons above the picture bring them back, one for what was done today, one for what was done before that,
+and one for what was closed without being done. **Longest open chain** picks out the longest line of tasks that can only be
+done one after another. If you're in a hurry, those are the ones to hurry with.
 
 ![Finding what holds a task up](images/what-holds-it-up.gif)
 
-The same view has two more graphs: what belongs to what, and how the memories are linked. If you prefer the root at the
-right, switch it above the picture.
+If you'd rather have the root on the right, there's a switch for that above the picture. The same view also has two more
+graphs, one of what belongs to what and one of how the memories are linked.
 
-**Tasks** has the same tasks as a board, from what is in work to what is finished, and as a tree of epics.
+**Tasks** shows the same tasks in columns, from the ones being worked on to the finished ones, or as a tree of epics.
 
 ## Are we getting anywhere?
 
-**Progress** shows what was finished and what was opened on each day, how much is left, and how long that will take at the
-current pace, if there is a pace to go by. Click an epic to see only that one.
+**Progress** shows what was finished and what was opened each day, how much is left, and how long that will take at the
+current pace, if there's a pace to go by. Choose a project at the top and you also get its epics, and a click on one of them
+gives you the same numbers for that epic alone.
 
 ## What do we know about this?
 
-**Memories** searches Tabula, by meaning or by exact words. A memory opens with its history, the memories it is linked to
-and the tasks that rest on it.
+**Memories** searches Tabula, by meaning or by exact words. Open a memory and you see its history, the memories it's linked to
+and the tasks that rely on it.
 
-**Code** searches any folder on your machine with Forma, as text or as syntax. Each hit is shown in its function. When only
-a few functions are found, you also see who calls them and what they call, in Forma's own words. Searching by syntax needs
-a Forma from 28 December 2026 or later.
+**Code** searches any folder on your machine with Forma, as text or as syntax, and shows each hit inside its function. When
+the search comes down to a few functions, you also see how many others call them, and a click tells you which. Searching by
+syntax needs a Forma from 28 December 2026 or later.
 
-**Objects** starts from any one thing, be it a project, a task, a memory, an agent or a call, and shows everything that hangs
-on it. Click something in the picture to open what hangs on that, and click it again to fold it away.
+**Objects** starts from any one thing, be it a project, a task, a memory, an agent or a call, and shows everything connected
+to it. Click something in the picture to see what that is connected to, and click it again to fold it back up.
 
 ## Why is my machine so slow, and what have we used up?
 
-**Usage** shows the load of the processor, the memory, the disks and the graphics card, now and over the last hour, and
-which agent's programs cause it. Next to that is how much of each account's limits is used and when they reset, and below
-it the tokens for each day, by model, project, task and agent.
+**Usage** shows how busy the processor, the memory, the disks and the graphics card are, now and over the last hour, and
+which agent's programs are to blame. Next to that is how much of each account's limits you've used and when they reset, and
+below it the tokens for each day, by model, project, task and agent.
 
-Tokens that came from the cache are counted separately, because they cost far less than the others. The three kinds
-always add up to the number above them.
+Tokens that came from the cache are counted separately, because they cost far less than the others. Output, uncached input
+and cached input always add up to the number above them. We learned that one the hard way.
 
 ## Finding your way
 
-**Opening and going back.** Anything that stands for something can be clicked, and opens beside what you were looking at.
-From there you can go on to the next thing. The browser's back button, and the one on your mouse, take you back the same
-way, and close what lies on top first. If you go to another view and come back, it is as you left it, with its filters. Every
-place has an address of its own that you can keep.
+**Opening and going back.** Click almost anything, an agent, a task, a memory or a call, and it opens next to what you were
+looking at. From there you can click on to the next thing. The back button of your browser, and the one on your mouse, take
+you back the same way, and if something is open on top of the page, they close that first. Go to another view and come back,
+and it's just as you left it, filters included. Every place has its own address that you can keep.
 
-**Search.** `Ctrl+K` or `/` opens the search from anywhere. You can type words, or paste text from a chat: Praetorium lists
-the tasks, memories, commits, files, functions and agents that the text names, as they stand now. Nothing opens until you
-choose it, and what you typed last is still there when you open the search again.
+**Search.** `Ctrl+K` or `/` opens the search from anywhere. Type a few words, or paste a piece of a chat, and Praetorium lists the
+tasks, memories, commits, files, functions and agents it mentions, as they are now. Nothing opens until you choose it, and
+what you typed is still there the next time you open the search.
 
-**Copying a reference.** The small glyph on each row copies a line like this one, which you can paste to an agent:
+**Copying a reference.** Point at a row, and the copy button at its end gives you a line like this one, which you can paste to
+an agent:
 
 ```
 pensum:harbour/p-5tb8e "Sell a ticket in one step"
 ```
 
-Paste the line into the search and you find the thing again. To copy several at once, hold `Ctrl` or `Shift` while you
+Paste the line into the search and you'll find the thing again. To copy several at once, hold `Ctrl` or `Shift` while you
 click them.
 
-**Hiding what you don't need.** What counts something is also a switch. Click "running 5" and the running ones are hidden;
-click it again and they are back. The same goes for the states above a board or graph and for the legend of the tokens.
+**Hiding what you don't need.** Most numbers with a label are also switches. Click "running 5" and the running agents
+disappear; click it again and they're back. The states above a board or graph work the same way, and so does the legend of the
+tokens.
 
-**Lists that stand still.** Everything is up to date without reloading, but a list never moves while your pointer is in it.
-New rows wait at the top until you ask for them or move away.
+**Lists that stand still.** Everything stays up to date without reloading, but a list never moves while your pointer is on
+it. New rows wait at the top until you click for them or move the pointer away.
 
-**Keys.** `1` to `9` and `0` change the view, `j` and `k` go through a list, `Enter` opens and `Escape` goes one step out.
-`c` copies a reference to what is chosen. In a graph, the arrow keys go from one thing to the next, `+` and `-` zoom, and `0`
-shows all of it.
+**Keys.** `1` to `9` and `0` change the view, `j` and `k` go through a list, `Enter` opens something and `Escape` closes it again.
+`c` copies a reference to whatever is open. A graph has keys of its own once you've clicked into it: the arrow keys go from
+one thing to the next, `+` and `-` zoom, and `0` shows all of it.
 
 ## Showing it to others
 
 Put `?private=1` before the `#` in the address, as in `http://127.0.0.1:8790/?private=1#/usage`, and Praetorium replaces
-your name, your accounts, mail addresses, the name of your machine and the addresses of your network with stand-ins before
-anything reaches the page. It holds for that tab until you close it. That's how the pictures on these pages were made.
+your name, your accounts, your mail addresses, the name of your machine and the addresses of your network before anything
+reaches the page. It stays that way in that tab until you close it. That's how we made the pictures on these pages.
 
-It is a plain replacing of text for screenshots, so look at a picture before you send it to anyone. The names of your
-projects and whatever your agents wrote about are still there. You can [add words of your own](settings.md#words-to-hide-in-pictures).
+It's a plain search and replace for screenshots, so look at a picture before you send it to anyone. The names of your
+projects are still in it, and so is whatever your agents wrote about. You can
+[add words of your own](settings.md#words-to-hide-in-pictures).

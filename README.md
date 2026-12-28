@@ -134,7 +134,7 @@ What we do differently since then:
 - [Getting started](docs/getting-started.md) takes you from nothing to the first look, on Windows, Linux and macOS.
 - [Using Praetorium](docs/using-it.md) goes through the views by the questions they answer.
 - [Boards, second screens and widgets](docs/boards.md) shows how to put the cards you want on the screen you have.
-- [On a phone and under your own name](docs/other-devices.md) covers other devices, your own domain and its certificate.
+- [On your phone, and with a domain of your own](docs/other-devices.md) covers other devices, your domain and its certificate.
 - [Run it with Docker](docs/docker.md) covers the container, and what it can't see.
 - [Settings](docs/settings.md) lists everything that can be set.
 - [How Praetorium knows](docs/how-it-knows.md) says what it reads, what it never does, and what it can't know.
