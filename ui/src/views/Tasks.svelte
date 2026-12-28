@@ -117,8 +117,8 @@
       <div class="board">
         {#each columns as column (column.key)}
           <div class="column">
-            <h2><Glyph state={column.key} />{column.name}<Copy all={() => column.all.map(write.task)} n={column.all.length} says="items, {column.name.toLowerCase()}{filtering ? ', that fit the filter' : ''}" /><span class="number"><Num of={column.all.length} /></span></h2>
-            <div class="scroll" {@attach keep(column.key)}>
+            <h2><Glyph state={column.key} /><span class="cut">{column.name}</span><Copy all={() => column.all.map(write.task)} n={column.all.length} says="items, {column.name.toLowerCase()}{filtering ? ', that fit the filter' : ''}" /><span class="number"><Num of={column.all.length} /></span></h2>
+            <div class="scroll rows" {@attach keep(column.key)}>
               {#each column.all as item (item.id)}<TaskRow {item} glyph={false} bare />{:else}<p class="quiet small nil">{filtering ? 'Nothing fits' : 'Nothing here'}</p>{/each}
             </div>
           </div>
@@ -135,7 +135,7 @@
   }
   .board {
     display: grid;
-    grid-template-columns: repeat(4, minmax(210px, 1fr));
+    grid-template-columns: repeat(4, minmax(160px, 1fr));
     gap: 10px;
     flex: 1;
     min-height: 0;
@@ -154,12 +154,14 @@
   .column h2 {
     display: flex;
     align-items: center;
-    gap: 9px;
-    padding: 0 10px 10px;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 10px 8px;
   }
   .column .number {
     margin-left: auto;
     font-size: 24px;
+    white-space: nowrap;
   }
   .nil {
     padding: 4px 12px;

@@ -4,8 +4,10 @@
   import { projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
   import { look } from '../lib/heat.ts'
+  import { write } from '../lib/reference.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
   import { many } from '../lib/words.ts'
+  import Copy from '../parts/Copy.svelte'
   import Glyph from '../parts/Glyph.svelte'
   import Graph, { type Dot, type Line } from '../parts/Graph.svelte'
   import Nothing from '../parts/Nothing.svelte'
@@ -79,6 +81,8 @@
     if (by === 'place') return nodes.flatMap(({ id }) => above(id).filter((up) => ids.has(up)).map((up) => ({ from: up, to: id })))
     return nodes.flatMap(({ id }) => needs(id).filter((need) => ids.has(need)).map((need) => ({ from: need, to: id, dashed: !finished(data.byId.get(need)!) })))
   })
+  const lineOf = (id: string) => (kind === 'memory' ? write.memory(data.memoryById.get(id)!) : write.task(data.byId.get(id)!))
+  const named = () => nodes.map((node) => lineOf(node.id))
   const thing = (name: string) => (split(name)[0] === kind ? split(name)[1] : null)
   const away = $derived(kind === 'memory' ? data.memoriesAway : data.tasksAway)
   const has = $derived(kind === 'memory' ? data.has.memories : data.has.tasks)
@@ -106,19 +110,20 @@
   <Side name="Graph" {groups} />
   <section class="card picture">
     {#if nodes.length}
-      {#key by}
-        <Graph bind:this={graph} {nodes} {lines} {lit} {picked} {thing} round={kind === 'memory'} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'layers'}
-          onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
-      {/key}
-      <div class="facts">
-        <p class="number"><Num of={nodes.length} /></p>
+      <div class="facts bar">
+        <span class="number"><Num of={nodes.length} /></span>
+        <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all that hangs on ${picked}` : ''}" />
         <p class="quiet">{kind === 'memory' ? 'memories that are linked' : 'items'}, {many(lines.length, 'link')}</p>
         {#if kind === 'task'}<div class="key small">{#each states as state (state)}<span><Glyph {state} />{look(state).word}</span>{/each}</div>{/if}
-        <div class="bar">
+        <div class="bar push">
           {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest open chain, {chain.length} steps</button>{/if}
           {#if picked}<button class="pill tight" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only what hangs on the chosen one</button>{/if}
         </div>
       </div>
+      {#key by}
+        <Graph bind:this={graph} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory'} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'layers'}
+          onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
+      {/key}
     {:else}
       <Nothing kind={away ? 'failed' : has ? 'empty' : 'loading'} says={away ?? (has ? 'There is nothing to draw here yet.' : `Asking ${kind === 'memory' ? 'tabula' : 'pensum'}`)} />
     {/if}
@@ -127,25 +132,25 @@
 
 <style>
   .picture {
-    position: relative;
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
     background: var(--well);
   }
+  .picture > :global(.graph) {
+    flex: 1;
+  }
   .facts {
-    position: absolute;
-    top: 16px;
-    left: 20px;
-    display: grid;
-    gap: 7px;
-    max-width: calc(100% - 40px);
-    pointer-events: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
   }
-  .facts .bar {
-    pointer-events: auto;
-  }
-  .facts .pill {
-    background: var(--card);
+  .facts .number {
+    font-size: 32px;
   }
   .key {
     display: flex;

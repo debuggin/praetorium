@@ -31,7 +31,7 @@
   .start {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: minmax(300px, 1.1fr) minmax(250px, 0.9fr) minmax(290px, 1fr);
+    grid-template-rows: minmax(350px, 1.5fr) minmax(240px, 0.9fr) minmax(260px, 1fr);
     gap: 12px;
     height: 100%;
   }

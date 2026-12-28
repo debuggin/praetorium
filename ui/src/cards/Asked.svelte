@@ -19,7 +19,7 @@
 
 <Card title="Who asked what, the last {hours} hours" link={{ name: many(calls, 'call'), href: to('history', { since: String(found?.since ?? '') }) }}>
   <div class="fill" bind:clientHeight={height}>
-    {#if found?.ways.length}<Flow ways={found.ways} since={found.since} height={Math.max(200, height - 4)} />
+    {#if found?.ways.length}<Flow ways={found.ways} since={found.since} height={Math.max(190, height - 8)} />
     {:else}<Nothing kind={found ? 'empty' : 'loading'} says={found ? 'No agent has asked pensum, tabula or forma in this time.' : 'Counting the calls'} />{/if}
   </div>
 </Card>

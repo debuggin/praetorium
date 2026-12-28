@@ -54,4 +54,27 @@
   .small {
     white-space: nowrap;
   }
+  /* In a narrow place a title takes two lines, and what it waits for stands below it. */
+  @container list (max-width: 300px) {
+    .task {
+      flex-wrap: wrap;
+      gap: 0 9px;
+      height: auto;
+      padding-block: 6px;
+      contain-intrinsic-height: auto 50px;
+    }
+    .title {
+      flex: 1 0 60%;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      white-space: normal;
+      line-height: 1.35;
+    }
+    .small {
+      flex-basis: 100%;
+      padding-left: 18px;
+    }
+  }
 </style>

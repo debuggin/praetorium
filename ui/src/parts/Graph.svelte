@@ -21,6 +21,8 @@
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
   import { drawn as places, route } from '../lib/route.svelte.ts'
+  import { picks } from '../lib/picks.svelte.ts'
+  import Copy from './Copy.svelte'
   import Nothing from './Nothing.svelte'
 
   let {
@@ -31,6 +33,8 @@
     lit = null,
     onpick,
     thing,
+    thingOf,
+    lineOf,
     round = false,
   }: {
     nodes: Dot[]
@@ -43,6 +47,9 @@
     onpick: (id: string, from: Box | null) => void
     /** The node of a thing that the page speaks of, if it is in this graph. */
     thing: (name: string) => string | null
+    /** The name of a node as a thing, empty when it is none, and how it is named to an agent. */
+    thingOf: (id: string) => string
+    lineOf: (id: string) => string
     /** Small round nodes, for graphs where the shape says more than the words. */
     round?: boolean
   } = $props()
@@ -194,7 +201,7 @@
 
   let frame = 0
   $effect(() => {
-    void [laid, size.w, size.h, eye, t, hover, theme, picked, lit]
+    void [laid, size.w, size.h, eye, t, hover, theme, picked, lit, picks.has]
     untrack(() => (frame ||= requestAnimationFrame(draw)))
   })
 
@@ -295,6 +302,7 @@
       if (nx > right || ny > bottom || nx + node.w < left || ny + node.h < top) return
       const faint = lit && !lit.has(node.id)
       const own = node.id === picked
+      const chosen = picks.has.has(thingOf(node.id))
       const { shape, colour: name } = look(own && round ? 'chosen' : node.state)
       const tint = colour(name)
       c.globalAlpha = (faint ? 0.22 : 1) * (spots?.[n].k ?? 1)
@@ -321,6 +329,11 @@
           }
           c.fill()
         }
+        if (chosen) {
+          c.strokeStyle = colour('ember')
+          c.lineWidth = Math.min(8, 2 / k)
+          c.stroke()
+        }
         if (!faint) far.push({ node, n, rank: own ? 1e9 : n === hover ? 1e8 : (shape === 'live' ? 1e6 : 0) + (node.weight ?? 0) })
         return
       }
@@ -328,8 +341,8 @@
       c.roundRect(nx, ny, node.w, node.h, 10)
       c.fillStyle = colour(n === hover ? 'raised' : 'card')
       c.fill()
-      c.lineWidth = own ? 1.8 : 1
-      c.strokeStyle = own || shape === 'live' ? colour('ember') : colour('line-strong')
+      c.lineWidth = own || chosen ? 1.8 : 1
+      c.strokeStyle = own || chosen || shape === 'live' ? colour('ember') : colour('line-strong')
       c.stroke()
       glyph(c, shape, tint, nx + 15, ny + (node.sub === undefined ? node.h / 2 : 15))
       if (node.sub !== undefined) {
@@ -496,6 +509,16 @@
     return -1
   }
 
+  // The copy glyph stands at the right end of the node under the pointer, or of the chosen one.
+  const marked = $derived.by(() => {
+    void [eye, laid, t]
+    if (!laid || eye.k < 0.3) return null
+    const n = hover >= 0 ? hover : (at.get(picked) ?? -1)
+    if (n < 0 || !drawn.nodes[n] || !thingOf(drawn.nodes[n].id)) return null
+    const [node, { x, y }] = [drawn.nodes[n], spot(n)]
+    return { id: node.id, x: (x + node.w - eye.x) * eye.k, y: (y - eye.y) * eye.k }
+  })
+
   let grip: { x: number; y: number; moved: boolean } | null = null
   function down(event: PointerEvent) {
     grip = { x: event.clientX, y: event.clientY, moved: false }
@@ -511,7 +534,8 @@
   function up(event: PointerEvent) {
     if (grip && !grip.moved) {
       const n = hit(event)
-      onpick(n < 0 ? '' : drawn.nodes[n].id, n < 0 ? null : boxAt(n))
+      if (n >= 0 && (event.ctrlKey || event.metaKey || event.shiftKey)) picks.turn({ thing: thingOf(drawn.nodes[n].id), line: () => lineOf(drawn.nodes[n].id) })
+      else onpick(n < 0 ? '' : drawn.nodes[n].id, n < 0 ? null : boxAt(n))
     }
     grip = null
   }
@@ -560,10 +584,11 @@
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
-    onpointerleave={() => (hover = -1)}
+    onpointerleave={(event) => (event.relatedTarget as Element | null)?.closest?.('.mark') || (hover = -1)}
     onwheel={wheel}
     onkeydown={key}
   ></canvas>
+  {#if marked}<div class="mark" style:transform="translate({marked.x}px, {marked.y}px)"><Copy line={() => lineOf(marked!.id)} /></div>{/if}
   <div class="tools">
     <button class="pill tight solid" onclick={() => zoom(0.8)} aria-label="Zoom out">−</button>
     <button class="pill tight solid" onclick={() => fit()}>Show all</button>
@@ -603,6 +628,13 @@
     border-radius: var(--radius-in);
     background: var(--card);
     cursor: crosshair;
+  }
+  .mark {
+    position: absolute;
+    top: 2px;
+    left: -34px;
+    border-radius: 8px;
+    background: var(--raised);
   }
   .tools {
     position: absolute;
