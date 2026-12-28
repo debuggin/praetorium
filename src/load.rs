@@ -4,7 +4,7 @@
 //! programs; all that belongs to none is one sum, the whole less the agents' part.
 
 use serde::Serialize;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Instant;
 
 /// The state of the whole machine. What the system does not tell is None.
@@ -16,16 +16,17 @@ pub struct Whole {
     pub cpu: Option<f64>,
     /// In bytes: what is in use, and all there is.
     pub memory: Option<(u64, u64)>,
-    pub disk: Option<Disk>,
+    /// Every one there is, in the order of their names; none when the system does not tell.
+    pub disks: Vec<Disk>,
     pub gpu: Option<Gpu>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
 pub struct Disk {
-    /// The disk that is busiest, and in how many percent of the time it had something to do.
     pub name: String,
+    /// In how many percent of the time it had something to do.
     pub busy: f64,
-    /// Bytes in a second, of all disks.
+    /// Bytes in a second.
     pub read: f64,
     pub written: f64,
 }
@@ -71,7 +72,8 @@ pub struct Point {
     pub at: i64,
     pub cpu: Option<f64>,
     pub memory: Option<f64>,
-    pub disk: Option<f64>,
+    /// By their names. One that was not there has none.
+    pub disks: BTreeMap<String, f64>,
     pub gpu: Option<f64>,
     /// The agents' part of the processors and of the memory, in percent of all.
     pub agents: (f64, f64),
@@ -201,7 +203,7 @@ impl Meter {
             at,
             cpu: whole.cpu,
             memory: whole.memory.map(|(used, _)| of(used)),
-            disk: whole.disk.as_ref().map(|disk| disk.busy),
+            disks: whole.disks.iter().map(|disk| (disk.name.clone(), disk.busy)).collect(),
             gpu: whole.gpu.as_ref().map(|gpu| gpu.busy),
             agents: (agents.iter().map(|share| share.cpu).sum(), of(agents.iter().map(|share| share.memory).sum())),
         };
@@ -224,11 +226,16 @@ fn mean(at: i64, of: &[Point]) -> Point {
         let told: Vec<f64> = of.iter().filter_map(part).collect();
         (!told.is_empty()).then(|| told.iter().sum::<f64>() / told.len() as f64)
     };
+    let mut disks: BTreeMap<String, (f64, f64)> = BTreeMap::new();
+    for (name, busy) in of.iter().flat_map(|point| &point.disks) {
+        let sum = disks.entry(name.clone()).or_default();
+        *sum = (sum.0 + busy, sum.1 + 1.0);
+    }
     Point {
         at,
         cpu: all(&|p| p.cpu),
         memory: all(&|p| p.memory),
-        disk: all(&|p| p.disk),
+        disks: disks.into_iter().map(|(name, (sum, count))| (name, sum / count)).collect(),
         gpu: all(&|p| p.gpu),
         agents: (all(&|p| Some(p.agents.0)).unwrap_or(0.0), all(&|p| Some(p.agents.1)).unwrap_or(0.0)),
     }
@@ -293,6 +300,31 @@ mod tests {
             meter.take(look as i64 * 5000, whole, &[(at, &none)], &HashMap::new(), |_, _| None);
         }
         assert_eq!(meter.now.hour.len(), 241);
-        assert_eq!((meter.now.hour[7].cpu, meter.now.hour[7].disk), (Some(30.0), None));
+        assert_eq!((meter.now.hour[7].cpu, meter.now.hour[7].memory), (Some(30.0), None));
+    }
+
+    #[test]
+    fn a_disk_that_goes_away_leaves_a_gap_and_no_zero() {
+        let mut meter = Meter::default();
+        let begin = Instant::now();
+        let none = Programs::new();
+        // The third is there in the first and the last quarter of a minute only.
+        for (look, names) in [&["C:", "D:", "E:"][..], &["C:", "D:", "E:"], &["C:", "D:"], &["C:", "D:", "E:"]].iter().enumerate()
+        {
+            let disk =
+                |name: &&str| Disk { name: name.to_string(), busy: if *name == "D:" { 0.0 } else { 40.0 }, ..Default::default() };
+            let whole = Whole { threads: 1, disks: names.iter().map(disk).collect(), ..Default::default() };
+            let look = look as u64 * 15;
+            meter.take(
+                60_000 + look as i64 * 1000,
+                whole,
+                &[(begin + Duration::from_secs(look), &none)],
+                &HashMap::new(),
+                |_, _| None,
+            );
+        }
+        let hour: Vec<Option<f64>> = meter.now.hour.iter().map(|point| point.disks.get("E:").copied()).collect();
+        assert_eq!(hour, [Some(40.0), None, Some(40.0)]);
+        assert!(meter.now.hour.iter().all(|point| point.disks["D:"] == 0.0), "one at rest is there");
     }
 }

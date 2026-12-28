@@ -4,7 +4,7 @@ import { further, startOf } from './progress.ts'
 
 export type About = Pick<Agent, 'id' | 'app' | 'account' | 'project' | 'name' | 'role' | 'model' | 'prompt' | 'started' | 'file'>
 export type Share = { agent: string; about: About | null; cpu: number; memory: number; gpu: number; programs: number; most: [name: string, n: number] | null }
-export type Point = { at: number; cpu: number | null; memory: number | null; disk: number | null; gpu: number | null; /** Of the processors and of the memory. */ agents: [number, number] }
+export type Point = { at: number; cpu: number | null; memory: number | null; /** By name; one that was not there has none. */ disks: Record<string, number>; gpu: number | null; /** Of the processors and of the memory. */ agents: [number, number] }
 export type Load = {
   /** 0 until something was measured. */
   at: number
@@ -12,7 +12,7 @@ export type Load = {
     threads: number
     cpu: number | null
     memory: [used: number, all: number] | null
-    disk: { name: string; busy: number; read: number; written: number } | null
+    disks: { name: string; busy: number; read: number; written: number }[]
     gpu: { busy: number; memory: number | null } | null
   }
   agents: Share[]
@@ -47,6 +47,28 @@ export function brief(n: number) {
 }
 export const bytes = (n: number) => (n >= 1e12 / 2 ? `${(n / 2 ** 40).toFixed(1)} TB` : n >= 2 ** 30 / 2 ? `${(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`)
 export const percent = (n: number) => (n > 0 && n < 0.95 ? `${n < 0.05 ? '<0.1' : n.toFixed(1)}%` : `${Math.round(n)}%`)
+
+/** The disks' lines of the last hour, one for each that was there at any time, in the order of their names. */
+export function linesOf(hour: Point[], now: string[] = []) {
+  const names = [...new Set([...now, ...hour.flatMap((point) => Object.keys(point.disks))])].sort()
+  return names.map((name) => ({ name, points: hour.map((point) => ({ at: point.at, value: point.disks[name] ?? null })) }))
+}
+/** The parts of a line that hang together: where nothing was told there is a gap. */
+export function parts<T extends { value: number | null }>(points: T[]) {
+  const found: (T & { value: number })[][] = [[]]
+  for (const point of points) {
+    if (point.value !== null) found.at(-1)!.push(point as T & { value: number })
+    else if (found.at(-1)!.length) found.push([])
+  }
+  return found.filter((part) => part.length)
+}
+/** Heights for names at the ends of lines, at least `room` apart and none beyond `end`. */
+export function apart(heights: number[], room: number, end: number) {
+  const order = heights.map((y, n) => ({ y, n })).sort((a, b) => a.y - b.y)
+  for (let k = 1; k < order.length; k++) order[k].y = Math.max(order[k].y, order[k - 1].y + room)
+  for (let k = order.length - 1, most = end; k >= 0; k--, most -= room) order[k].y = Math.min(order[k].y, most)
+  return order.sort((a, b) => a.n - b.n).map(({ y }) => y)
+}
 
 /** So long a limit counts, in words. */
 export function span(limit: Pick<Limit, 'minutes' | 'name'>) {

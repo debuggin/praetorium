@@ -18,8 +18,8 @@ impl Counters {
         // By their English names, which every Windows knows whatever language it speaks.
         const NAMES: [&str; 5] = [
             r"\PhysicalDisk(*)\% Idle Time",
-            r"\PhysicalDisk(_Total)\Disk Read Bytes/sec",
-            r"\PhysicalDisk(_Total)\Disk Write Bytes/sec",
+            r"\PhysicalDisk(*)\Disk Read Bytes/sec",
+            r"\PhysicalDisk(*)\Disk Write Bytes/sec",
             r"\GPU Engine(*)\Utilization Percentage",
             r"\GPU Adapter Memory(*)\Dedicated Usage",
         ];
@@ -40,19 +40,16 @@ impl Counters {
     }
 
     /// The mean since the last look.
-    pub fn look(&mut self) -> (Option<Disk>, Option<Gpu>) {
+    pub fn look(&mut self) -> (Vec<Disk>, Option<Gpu>) {
         // SAFETY: the query is open as long as this lives.
         unsafe { windows_sys::Win32::System::Performance::PdhCollectQueryData(self.query) };
         let [idle, read, written, engines, card] = self.counters.map(values);
-        let sum = |all: Vec<(String, f64)>| all.iter().map(|(_, value)| value).sum::<f64>();
-        let busiest = idle.into_iter().filter(|(name, _)| name != "_Total").min_by(|a, b| a.1.total_cmp(&b.1));
-        let disk = busiest.map(|(name, idle)| {
-            // `0 C:`: its number and the drives on it.
-            let name = name.split_once(' ').map_or(name.as_str(), |(_, drives)| drives).to_string();
-            Disk { name, busy: (100.0 - idle).clamp(0.0, 100.0), read: sum(read), written: sum(written) }
-        });
+        let [read, written] = [read, written].map(|all| all.into_iter().collect::<HashMap<_, _>>());
+        let of = |all: &HashMap<String, f64>, name: &str| all.get(name).copied().unwrap_or(0.0);
+        let disks = idle.iter().map(|(name, idle)| (name.clone(), *idle, of(&read, name), of(&written, name)));
         let there = !card.is_empty();
-        (disk, there.then(|| gpu(engines, Some(sum(card) as u64))))
+        let used = card.iter().map(|(_, used)| used).sum::<f64>();
+        (physical(disks), there.then(|| gpu(engines, Some(used as u64))))
     }
 
     pub fn untold() -> Option<&'static str> {
@@ -94,6 +91,19 @@ impl Drop for Counters {
     }
 }
 
+/// The disks as Windows counts them, each as the counters name it (`0 C:`, `1 D: E:`, or `2` for one without a drive), its
+/// idle time in percent, and the bytes read and written in a second.
+pub fn physical(counted: impl IntoIterator<Item = (String, f64, f64, f64)>) -> Vec<Disk> {
+    let disks =
+        counted.into_iter().filter(|(name, ..)| !name.eq_ignore_ascii_case("_total")).map(|(name, idle, read, written)| {
+            let name = name.split_once(' ').map_or_else(|| format!("disk {name}"), |(_, drives)| drives.to_string());
+            Disk { name, busy: (100.0 - idle).clamp(0.0, 100.0), read, written }
+        });
+    let mut disks: Vec<Disk> = disks.collect();
+    disks.sort_by(|a, b| a.name.cmp(&b.name));
+    disks
+}
+
 /// How busy a card is, from the parts of it that each program keeps busy, as in `pid_12_luid_0x0_0x1_phys_0_eng_3_engtype_3D`.
 /// A card is as busy as its busiest part, which is also how the monitor of Windows sees it.
 pub fn gpu(engines: impl IntoIterator<Item = (String, f64)>, memory: Option<u64>) -> Gpu {
@@ -124,7 +134,7 @@ impl Counters {
     }
 
     /// The mean since the last look.
-    pub fn look(&mut self) -> (Option<Disk>, Option<Gpu>) {
+    pub fn look(&mut self) -> (Vec<Disk>, Option<Gpu>) {
         let text = std::fs::read_to_string("/proc/diskstats").unwrap_or_default();
         // The kernel lists whole disks here, without their parts. Those that only stand for others are left out.
         let whole = |name: &str| {
@@ -133,8 +143,9 @@ impl Counters {
         };
         let now: HashMap<String, [u64; 3]> = disks(&text).filter(|(name, _)| whole(name)).collect();
         let before = self.last.replace((std::time::Instant::now(), now.clone()));
-        let disk = before.and_then(|(at, before)| busiest(&before, &now, at.elapsed().as_secs_f64()));
-        (disk, card())
+        let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+        let disks = before.map(|(at, before)| each(&before, &now, at.elapsed().as_secs_f64(), &mounts));
+        (disks.unwrap_or_default(), card())
     }
 
     pub fn untold() -> Option<&'static str> {
@@ -153,24 +164,32 @@ fn disks(text: &str) -> impl Iterator<Item = (String, [u64; 3])> {
     })
 }
 
+/// What each disk did between two looks. It is named by where it is mounted, with the shortest such place, and by its own name.
 #[cfg(any(target_os = "linux", test))]
-fn busiest(before: &HashMap<String, [u64; 3]>, now: &HashMap<String, [u64; 3]>, seconds: f64) -> Option<Disk> {
+fn each(before: &HashMap<String, [u64; 3]>, now: &HashMap<String, [u64; 3]>, seconds: f64, mounts: &str) -> Vec<Disk> {
     if seconds <= 0.0 {
-        return None;
+        return Vec::new();
     }
-    let mut disk: Option<Disk> = None;
-    let (mut read, mut written) = (0.0, 0.0);
-    for (name, now) in now {
-        let Some(before) = before.get(name) else { continue };
-        let [busy, in_, out] = [0, 1, 2].map(|at| now[at].saturating_sub(before[at]) as f64 / seconds);
+    let place = |disk: &str| {
+        let on = mounts.lines().filter_map(|line| {
+            let mut parts = line.split(' ');
+            let (device, place) = (parts.next()?.strip_prefix("/dev/")?, parts.next()?);
+            // Its parts are `sda1`, or `nvme0n1p1`; another disk `sdab` begins alike.
+            let part = device.strip_prefix(disk)?;
+            part.chars().all(|c| c.is_ascii_digit() || c == 'p').then_some(place)
+        });
+        on.min_by_key(|place| place.len())
+    };
+    let disks = now.iter().filter_map(|(name, now)| {
+        let before = before.get(name)?;
+        let [busy, read, written] = [0, 1, 2].map(|at| now[at].saturating_sub(before[at]) as f64 / seconds);
+        let name = place(name).map_or_else(|| name.clone(), |place| format!("{place} ({name})"));
         // A sector is 512 bytes here, whatever the disk itself has.
-        (read, written) = (read + in_ * 512.0, written + out * 512.0);
-        let busy = (busy / 10.0).min(100.0);
-        if disk.as_ref().is_none_or(|most| busy > most.busy) {
-            disk = Some(Disk { name: name.clone(), busy, ..Default::default() });
-        }
-    }
-    disk.map(|disk| Disk { read, written, ..disk })
+        Some(Disk { name, busy: (busy / 10.0).min(100.0), read: read * 512.0, written: written * 512.0 })
+    });
+    let mut disks: Vec<Disk> = disks.collect();
+    disks.sort_by(|a, b| a.name.cmp(&b.name));
+    disks
 }
 
 #[cfg(target_os = "linux")]
@@ -192,8 +211,8 @@ impl Counters {
         Self
     }
 
-    pub fn look(&mut self) -> (Option<Disk>, Option<Gpu>) {
-        (None, None)
+    pub fn look(&mut self) -> (Vec<Disk>, Option<Gpu>) {
+        (Vec::new(), None)
     }
 
     pub fn untold() -> Option<&'static str> {
@@ -213,13 +232,25 @@ mod tests {
 
     #[test]
     fn the_kernels_table_of_disks_is_read() {
-        let before =
-            disks("   8       0 sda 100 0 2000 50 10 0 4000 20 0 500 70\n 259 0 nvme0n1 1 0 8 1 1 0 8 1 0 100 2\n").collect();
-        let now =
-            disks("   8       0 sda 200 0 4048 90 10 0 4000 20 0 1500 70\n 259 0 nvme0n1 1 0 8 1 9 0 2056 1 0 200 2\n").collect();
-        let disk = busiest(&before, &now, 2.0).unwrap();
-        assert_eq!(disk, Disk { name: "sda".into(), busy: 50.0, read: 524_288.0, written: 524_288.0 });
-        assert_eq!(busiest(&HashMap::new(), &now, 2.0), None, "one look alone says nothing");
+        let before = "8 0 sda 100 0 2000 50 10 0 4000 20 0 500 70\n 259 0 nvme0n1 1 0 8 1 1 0 8 1 0 100 2\n 8 16 sdb 0 0 0 0 0 0 0 0 0 0 0";
+        let now = "8 0 sda 200 0 4048 90 10 0 4000 20 0 1500 70\n 259 0 nvme0n1 1 0 8 1 9 0 2056 1 0 200 2\n 8 32 sdc 9 0 9 0 0 0 0 0 0 9 0";
+        let mounts = "/dev/sda1 /boot/efi vfat rw 0 0\n/dev/sda2 / ext4 rw 0 0\n/dev/sdab1 /x ext4 rw 0 0\n/dev/nvme0n1p1 /home ext4 rw 0 0";
+        let disk = |name: &str, busy, read, written| Disk { name: name.into(), busy, read, written };
+        let (before, now) = (disks(before).collect(), disks(now).collect());
+        assert_eq!(
+            each(&before, &now, 2.0, mounts),
+            [disk("/ (sda)", 50.0, 524_288.0, 0.0), disk("/home (nvme0n1)", 5.0, 0.0, 524_288.0)],
+            "one has gone, and one that is new has nothing to be compared with"
+        );
+        assert_eq!(each(&before, &now, 2.0, "")[1].name, "sda", "not mounted, it has its own name");
+    }
+
+    #[test]
+    fn each_disk_of_windows_has_its_own_numbers() {
+        let counted = [("1 D: E:", 80.0, 5.0, 6.0), ("_Total", 90.0, 5.0, 6.0), ("2", 100.0, 0.0, 0.0), ("0 C:", 99.0, 0.0, 1.0)];
+        let disks = physical(counted.map(|(name, idle, read, written)| (name.to_string(), idle, read, written)));
+        let told: Vec<_> = disks.iter().map(|disk| (disk.name.as_str(), disk.busy, disk.read)).collect();
+        assert_eq!(told, [("C:", 1.0, 0.0), ("D: E:", 20.0, 5.0), ("disk 2", 0.0, 0.0)]);
     }
 
     #[test]

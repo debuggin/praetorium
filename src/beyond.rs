@@ -1,8 +1,8 @@
 //! Officina in WSL, or in a container there, sees only the Linux part of the PC. A program of Windows, started from there,
 //! sees all of it. One runs as long as officina does and answers a look for each line it is given; it only asks.
 
-use crate::counters;
-use crate::load::{Disk, Program, Programs, Whole};
+use crate::counters::{gpu, physical};
+use crate::load::{Program, Programs, Whole};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -125,7 +125,7 @@ impl Drop for Beyond {
 
 fn read<'a>(lines: impl Iterator<Item = &'a str>) -> Seen {
     let mut seen = Seen::default();
-    let (mut engines, mut card) = (Vec::new(), None);
+    let (mut disks, mut engines, mut card) = (Vec::new(), Vec::new(), None);
     for line in lines {
         let parts: Vec<&str> = line.trim_end().split('|').collect();
         let number = |at: usize| parts.get(at).and_then(|text| text.parse::<f64>().ok());
@@ -135,13 +135,7 @@ fn read<'a>(lines: impl Iterator<Item = &'a str>) -> Seen {
             ("threads", Some(threads), _) => whole.threads = threads as usize,
             ("memory", Some(all), Some(free)) => whole.memory = Some((((all - free) * 1024.0) as u64, (all * 1024.0) as u64)),
             ("disk", _, Some(idle)) => {
-                let disk = whole.disk.get_or_insert_with(Disk::default);
-                if parts[1] == "_Total" {
-                    (disk.read, disk.written) = (number(3).unwrap_or(0.0), number(4).unwrap_or(0.0));
-                } else if disk.name.is_empty() || 100.0 - idle > disk.busy {
-                    disk.name = parts[1].split_once(' ').map_or(parts[1], |(_, drives)| drives).to_string();
-                    disk.busy = (100.0 - idle).max(0.0);
-                }
+                disks.push((parts[1].to_string(), idle, number(3).unwrap_or(0.0), number(4).unwrap_or(0.0)));
             }
             ("card", Some(used), _) => *card.get_or_insert(0) += used as u64,
             ("engine", _, Some(busy)) => engines.push((parts[1].to_string(), busy)),
@@ -154,7 +148,8 @@ fn read<'a>(lines: impl Iterator<Item = &'a str>) -> Seen {
             _ => {}
         }
     }
-    seen.whole.gpu = card.map(|used| counters::gpu(engines, Some(used)));
+    seen.whole.disks = physical(disks);
+    seen.whole.gpu = card.map(|used| gpu(engines, Some(used)));
     seen
 }
 
@@ -164,10 +159,11 @@ mod tests {
 
     #[test]
     fn an_answer_of_windows_is_read() {
-        let said = "cpu|37\r\nmemory|1000|400\r\ndisk|0 C:|90|0|0\r\ndisk|1 D: E:|20|0|0\r\ndisk|_Total|55|1024|2048\r\ncard|5000\r\nengine|pid_7_luid_0x0_0x1_phys_0_eng_0_engtype_3D|30\r\nengine|pid_9_luid_0x0_0x1_phys_0_eng_0_engtype_3D|20\r\nengine|pid_9_luid_0x0_0x1_phys_0_eng_5_engtype_Copy|40\r\nprogram|7|4|1700000000|1500|4096|ferry.exe\r\nprogram|4|0||0|0|System";
+        let said = "cpu|37\r\nmemory|1000|400\r\ndisk|0 C:|90|0|0\r\ndisk|1 D: E:|20|1024|2048\r\ndisk|_Total|55|1024|2048\r\ncard|5000\r\nengine|pid_7_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D|30\r\nengine|pid_9_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D|20\r\nengine|pid_9_luid_0x00000000_0x00000001_phys_0_eng_5_engtype_Copy|40\r\nprogram|7|4|1700000000|1500|4096|ferry.exe\r\nprogram|4|0||0|0|System";
         let seen = read(said.lines());
         assert_eq!((seen.whole.cpu, seen.whole.memory), (Some(37.0), Some((600 * 1024, 1000 * 1024))));
-        assert_eq!(seen.whole.disk, Some(Disk { name: "D: E:".into(), busy: 80.0, read: 1024.0, written: 2048.0 }));
+        let disks: Vec<_> = seen.whole.disks.iter().map(|disk| (disk.name.as_str(), disk.busy, disk.written)).collect();
+        assert_eq!(disks, [("C:", 10.0, 0.0), ("D: E:", 80.0, 2048.0)]);
         let gpu = seen.whole.gpu.unwrap();
         assert_eq!((gpu.busy, gpu.memory, gpu.by[&9]), (50.0, Some(5000), 40.0));
         assert_eq!(
@@ -195,10 +191,6 @@ mod tests {
         let (used, all) = seen.whole.memory.unwrap();
         assert!(used > 0 && used < all);
         assert_eq!(seen.whole.threads, std::thread::available_parallelism().unwrap().get());
-        assert!(
-            seen.whole.cpu.is_some() && seen.whole.disk.as_ref().is_some_and(|disk| !disk.name.is_empty()),
-            "{:?}",
-            seen.whole
-        );
+        assert!(seen.whole.cpu.is_some() && !seen.whole.disks.is_empty(), "{:?}", seen.whole);
     }
 }

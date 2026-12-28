@@ -162,13 +162,13 @@ impl Watch {
             None => {
                 self.system.refresh_memory();
                 self.system.refresh_cpu_usage();
-                let (disk, gpu) = self.counters.look();
+                let (disks, gpu) = self.counters.look();
                 let all = self.system.total_memory();
                 Whole {
                     threads: self.system.cpus().len().max(1),
                     cpu: Some(self.system.global_cpu_usage() as f64),
                     memory: Some((all.saturating_sub(self.system.available_memory()), all)),
-                    disk,
+                    disks,
                     gpu,
                 }
             }

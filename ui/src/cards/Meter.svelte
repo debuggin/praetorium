@@ -6,8 +6,8 @@
   import Hour from '../parts/Hour.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Card from './Card.svelte'
-  let { of }: { of: 'cpu' | 'memory' | 'disk' | 'gpu' } = $props()
-  const titles = { cpu: 'Processors', memory: 'Memory', disk: 'Disks', gpu: 'Graphics card' }
+  let { of }: { of: 'cpu' | 'memory' | 'gpu' } = $props()
+  const titles = { cpu: 'Processors', memory: 'Memory', gpu: 'Graphics card' }
   const load = $derived(usage.load)
   const whole = $derived(load?.at ? load.whole : null)
   const now = $derived.by((): number | null => {
@@ -30,11 +30,10 @@
   {#snippet about()}
     {#if of === 'cpu'}% of {whole?.threads} threads<br />{percent(by ?? 0)} by agents
     {:else if of === 'memory'}% of {bytes(whole?.memory?.[1] ?? 0)}<br />{percent(by ?? 0)} by agents
-    {:else if of === 'disk'}% busy: {whole?.disk?.name}<br />{bytes(whole?.disk?.read ?? 0)}/s read, {bytes(whole?.disk?.written ?? 0)}/s written
     {:else}% busy{#if whole?.gpu?.memory}<br />{bytes(whole.gpu.memory)} in use{/if}{/if}
   {/snippet}
   <div class="fill" bind:clientHeight={height}>
-    {#if now !== null}<Hour {points} now={Math.max(clock.now, load?.at ?? 0)} says={titles[of]} part={by === null ? undefined : 'agents'} height={Math.max(70, height)} />
+    {#if now !== null}<Hour lines={[{ name: titles[of], points }]} now={Math.max(clock.now, load?.at ?? 0)} says={titles[of]} part={by === null ? undefined : 'agents'} height={Math.max(70, height)} />
     {:else}<Nothing kind={whole ? 'empty' : 'loading'} says={whole ? 'This is not told here.' : 'Measuring'} />{/if}
   </div>
 </Card>

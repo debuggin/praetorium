@@ -2,6 +2,7 @@
   // How loaded the machine is and by whom, and which account still has room and what uses it up.
   import { keep } from '../lib/route.svelte.ts'
   import { follow } from '../lib/usage.svelte.ts'
+  import Disks from '../cards/Disks.svelte'
   import Limits from '../cards/Limits.svelte'
   import Loaded from '../cards/Loaded.svelte'
   import Meter from '../cards/Meter.svelte'
@@ -11,7 +12,9 @@
 </script>
 
 <div class="page scroll" {@attach keep('page')}>
-  {#each ['cpu', 'memory', 'disk', 'gpu'] as const as of (of)}<div class="low"><Meter {of} /></div>{/each}
+  {#each ['cpu', 'memory'] as const as of (of)}<div class="low"><Meter {of} /></div>{/each}
+  <div class="low double"><Disks /></div>
+  <div class="low"><Meter of="gpu" /></div>
   <div class="half high"><Loaded /></div>
   <div class="half high"><Limits /></div>
   <div class="wide"><Tokens /></div>
@@ -26,7 +29,7 @@
 <style>
   .page {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(10, minmax(0, 1fr));
     grid-auto-rows: max-content;
     gap: 12px;
     height: 100%;
@@ -37,13 +40,17 @@
     min-width: 0;
   }
   .low {
+    grid-column: span 2;
     height: 226px;
+  }
+  .double {
+    grid-column: span 4;
   }
   .high {
     height: 380px;
   }
   .half {
-    grid-column: span 2;
+    grid-column: span 5;
   }
   .wide {
     grid-column: 1 / -1;
@@ -52,9 +59,9 @@
     max-width: 90ch;
     padding: 0 4px 12px;
   }
-  @container place (max-width: 1080px) {
-    .page {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+  @container place (max-width: 1180px) {
+    .low {
+      grid-column: span 5;
     }
   }
   @container place (max-width: 760px) {
@@ -65,6 +72,9 @@
   @container place (max-width: 480px) {
     .low {
       grid-column: 1 / -1;
+    }
+    .double {
+      height: 290px;
     }
   }
 </style>

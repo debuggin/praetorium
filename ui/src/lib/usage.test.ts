@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { brief, bytes, lastDays, percent, size, span, stands, until } from './usage.ts'
+import { apart, brief, bytes, lastDays, linesOf, parts, percent, size, span, stands, until } from './usage.ts'
 
 test('large numbers are said in three figures', () => {
   assert.deepEqual([0, 7, 999, 1500, 45_670, 999_600, 1_152_000_000].map(brief), ['0', '7', '999', '1.50 k', '45.7 k', '1.00 M', '1.15 bn'])
@@ -19,6 +19,16 @@ test('a limit says how long it counts and how much of its time is over', () => {
   assert.deepEqual(stands({ ...week, until: now - 1 }, now), { passed: null, over: true })
   assert.deepEqual(stands({ ...week, until: null }, now), { passed: null, over: false })
   assert.deepEqual([until(90 * 60_000), until(50 * 3_600_000), until(86_400_000)], ['1 h 30 min', '2 days 2 h', '1 day'])
+})
+test('each disk has a line of its own, with a gap while it was away', () => {
+  const point = (at: number, disks: Record<string, number>) => ({ at, cpu: null, memory: null, disks, gpu: null, agents: [0, 0] as [number, number] })
+  const lines = linesOf([point(1, { 'D:': 0, 'C:': 5 }), point(2, { 'D:': 0 }), point(3, { 'D:': 0, 'C:': 7 })], ['E:'])
+  assert.deepEqual(lines.map((line) => line.name), ['C:', 'D:', 'E:'])
+  assert.deepEqual(lines.map((line) => parts(line.points).map((part) => part.map(({ value }) => value))), [[[5], [7]], [[0, 0, 0]], []])
+})
+test('names at the ends of lines do not lie over each other', () => {
+  assert.deepEqual(apart([50, 48, 10], 12, 60), [60, 48, 10])
+  assert.deepEqual(apart([60, 60, 60], 12, 60), [36, 48, 60])
 })
 test('days begin at midnight, also when the clock is changed', () => {
   const days = lastDays(new Date(2026, 2, 31, 15).getTime(), 5)
