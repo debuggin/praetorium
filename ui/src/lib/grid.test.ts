@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { add, fits, land, onward, preset, same, shape, type Held, type Shape } from './grid.ts'
+import { add, fits, land, onward, preset, same, shape, unitOf, type Held, type Shape, type Unit } from './grid.ts'
 import type { Card } from './boards.svelte.ts'
 
 function check(cards: Card[]) {
@@ -9,8 +9,10 @@ function check(cards: Card[]) {
     assert.ok(fits(c, cards.filter((other) => other !== c)))
   }
 }
+/** The boards of the Xeneon Edge, a notebook, an upright ZenScreen and a phone. */
+const units: Record<Shape, Unit> = { wide: unitOf(2532, 654), across: unitOf(1338, 702), tall: unitOf(1052, 1854), narrow: unitOf(374, 1250) }
 /** Taken at its middle and carried so many twelfths. */
-const carried = (cards: Card[], source: string, by: [number, number], corner = false, unit: [number, number] = [212, 55]): Held => {
+const carried = (cards: Card[], source: string, by: [number, number], corner = false, unit: Unit = units.wide): Held => {
   const c = cards.find((one) => one.source === source)!
   return { source, corner, by, at: [c.x + c.w / 2 + by[0], c.y + c.h / 2 + by[1]], unit }
 }
@@ -18,7 +20,7 @@ const at = (cards: Card[], source: string) => {
   const { x, y, w, h } = cards.find((c) => c.source === source)!
   return [x, y, w, h]
 }
-const by = (cards: Card[], source: string, move: [number, number], size: Shape, corner = false) => land(cards, carried(cards, source, move, corner), size)
+const by = (cards: Card[], source: string, move: [number, number], size: Shape, corner = false) => land(cards, carried(cards, source, move, corner, units[size]))
 
 for (const [w, h] of [[2560, 720], [1080, 1920], [1366, 768], [390, 844]])
   test(`${w} by ${h}: wherever a card or its corner is carried, all cards stay on the board, apart, and none is lost`, () => {
@@ -34,11 +36,12 @@ for (const [w, h] of [[2560, 720], [1080, 1920], [1366, 768], [390, 844]])
       }
       assert.ok(same(by(cards, c.source, [0, 0], size, corner), cards), 'where it was taken up everything is as it was')
     }
-    let more = add(cards, 'task:p-abcde', size)
-    assert.ok(more)
+    let more = add(cards, 'task:p-abcde', size, units[size])
+    // On a phone two halves of a row would be too narrow to read, and all rows are taken.
+    assert.equal(!!more, size !== 'narrow')
     for (let n = 0; more && n <= 144; n++) {
       check(more)
-      more = add(more, 'task:' + n, size)
+      more = add(more, 'task:' + n, size, units[size])
     }
     assert.equal(more, null)
     assert.deepEqual(cards, preset(size))
@@ -81,11 +84,27 @@ test('a step by key goes on to the next place that is another, and the step back
   for (const size of ['wide', 'across', 'tall', 'narrow'] as const) {
     const cards = preset(size)
     for (const c of cards) for (const corner of [true, false]) for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
-      const step = onward(cards, carried(cards, c.source, [0, 0], corner), [dx, dy], size)
+      const step = onward(cards, carried(cards, c.source, [0, 0], corner, units[size]), [dx, dy])
       if (!step) continue
       assert.ok(!same(step.cards, cards))
       check(step.cards)
-      assert.ok(same(onward(cards, step.held, [-dx, -dy], size)!.cards, cards), `${size} ${c.source} ${dx} ${dy}`)
+      assert.ok(same(onward(cards, step.held, [-dx, -dy])!.cards, cards), `${size} ${c.source} ${dx} ${dy}`)
     }
   }
+})
+
+test('what a card needs at least is counted in points: on the Xeneon Edge five stand side by side, on a phone none', () => {
+  const beside = (size: Shape) => {
+    let cards: Card[] = [{ source: '0', x: 0, y: 0, w: 12, h: 12 }]
+    for (let n = 0; n < 6; n++) {
+      // Each is made as narrow as it goes, and the next one takes the empty room beside it.
+      cards = by(cards, String(n), [-12, 0], size, true)
+      const { x, w } = cards[n]
+      if (x + w > 9) break
+      cards = [...cards, { source: String(n + 1), x: x + w, y: 0, w: 12 - x - w, h: 12 }]
+    }
+    return cards.filter((c) => c.w * units[size][0] - 12 >= 250).length
+  }
+  assert.ok(beside('wide') >= 5)
+  assert.equal(beside('narrow'), 1)
 })

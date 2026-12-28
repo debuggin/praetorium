@@ -1,0 +1,193 @@
+// A board arranged for a screen that is not this window: what lies in the outline is what that screen will show, only
+// drawn smaller, and it is dragged as exactly.
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import type { Frame, Page } from 'playwright-core'
+import { choose, known, turn, type Screen } from '../src/lib/screens.ts'
+import { officina, type Officina } from './officina.ts'
+
+let site: Officina
+before(async () => (site = await officina()))
+after(() => site?.stop())
+
+let made = 0
+async function arranging(viewport = { width: 1600, height: 900 }, hasTouch = false) {
+  const context = await site.browser.newContext({ viewport, hasTouch, reducedMotion: 'reduce' })
+  // "29 h 59 min" is not to become "30 h" between two pictures.
+  await context.clock.setFixedTime(new Date())
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  const wrong: string[] = []
+  page.on('pageerror', (e) => wrong.push(e.message))
+  const id = `0a${(made++).toString(16)}`
+  const saved = await page.request.post(`${site.url}api/boards/change`, { data: { board: { id, name: `Outline ${id}` } } })
+  assert.ok(saved.ok(), await saved.text())
+  await page.goto(`${site.url}#/board/${id}`)
+  await page.locator('.waiting .question').waitFor()
+  await page.getByRole('button', { name: 'Arrange', exact: true }).click()
+  return { page, context, id, wrong }
+}
+async function pick(page: Page, name: string) {
+  await page.getByRole('button', { name: /^Lay out for/ }).click()
+  await page.locator('#size .row').filter({ hasText: name }).first().click()
+}
+async function inside(page: Page): Promise<Frame> {
+  await page.locator('iframe.shown').waitFor()
+  const frame = (await (await page.locator('iframe').elementHandle())!.contentFrame())!
+  await frame.locator('.waiting .question').waitFor()
+  await frame.locator('.load .reading').first().waitFor()
+  return frame
+}
+/** Every element and every line of text on the board, with its place in points. */
+const picture = (from: Page | Frame) => from.evaluate(async () => {
+  await document.fonts.ready
+  await new Promise((done) => setTimeout(done, 400))
+  const all: string[] = []
+  const say = (what: string, { x, y, width, height }: DOMRect) => all.push([what, ...[x, y, width, height].map((n) => Math.round(n * 2) / 2)].join(' '))
+  const walk = document.createTreeWalker(document.querySelector('.cards')!, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const element = node instanceof Element ? node : node.parentElement!
+    // The curves move on with the time, and the handles are there only to arrange.
+    if (element.closest('path, circle, .move, .off, .resize')) continue
+    if (node instanceof Element) say(node.localName, node.getBoundingClientRect())
+    else {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const line of range.getClientRects()) say(node.data.replace(/\d+/g, '0'), line)
+    }
+  }
+  return all
+})
+
+for (const one of known)
+  test(`${one.name}: the outline across and upright is what a window of that size shows`, async () => {
+    const { page, context, id, wrong } = await arranging()
+    try {
+      await pick(page, one.short ?? one.name)
+      for (const screen of [choose(one), turn(choose(one))] as Screen[]) {
+        if (screen.width !== choose(one).width) await page.locator('.ways [aria-pressed=false]').click()
+        const frame = await inside(page)
+        await frame.waitForFunction((width) => innerWidth === width, screen.width)
+        const outline = await picture(frame)
+        const box = (await page.locator('iframe').boundingBox())!
+        assert.ok(box.width <= 1600 && box.height <= 900 && Math.abs(box.width / box.height - screen.width / screen.height) < 0.02)
+        await page.getByRole('button', { name: 'Done', exact: true }).click()
+        await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor()
+        const there = await context.newPage()
+        await there.setViewportSize({ width: screen.width, height: screen.height })
+        await there.goto(`${site.url}#/board/${id}`)
+        await there.locator('.waiting .question').waitFor()
+        await there.locator('.load .reading').first().waitFor()
+        assert.deepEqual(outline, await picture(there))
+        await there.close()
+        // The choice is kept with the board.
+        await page.reload()
+        // For Today a reload is a new visit, which the other window has not had.
+        await page.evaluate(() => sessionStorage.clear())
+        await page.getByRole('button', { name: 'Arrange', exact: true }).click()
+        await page.getByRole('button', { name: `Lay out for ${screen.name}`, exact: true }).getByText(`${screen.width} × ${screen.height}`).waitFor()
+      }
+      assert.deepEqual(wrong, [])
+    } finally {
+      await context.close()
+    }
+  })
+
+const drawn = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+const tiles = (frame: Frame) => frame.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.tile')].map((tile) => {
+  const { x, y, width, height } = tile.querySelector('.sheet')!.getBoundingClientRect()
+  return [tile.dataset.glide!, [x, y, width, height].map((n) => Math.round(n * 10) / 10)]
+})))
+
+for (const touch of [false, true])
+  test(`in the outline a card and its corner stay under the ${touch ? 'finger' : 'mouse'}, also while the window changes its size`, async () => {
+    const { page, context, wrong } = await arranging({ width: 1366, height: 768 }, touch)
+    try {
+      await pick(page, 'Corsair Xeneon Edge')
+      const frame = await inside(page)
+      const cdp = await context.newCDPSession(page)
+      const finger = (type: string, touchPoints: object[]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: touchPoints as { x: number; y: number }[] })
+      const go = async (x: number, y: number, first = false) => {
+        if (touch) await finger(first ? 'touchStart' : 'touchMove', [{ x, y }])
+        else await page.mouse.move(x, y, { steps: first ? 1 : 10 }).then(() => (first ? page.mouse.down() : undefined))
+        await drawn(page)
+      }
+      const up = () => (touch ? finger('touchEnd', []) : page.mouse.up())
+      const seen = async (name: string) => (await frame.locator(`.${name} .sheet`).boundingBox())!
+      const start = await tiles(frame)
+
+      const from = await seen('waiting')
+      const [x, y] = [from.x + 15, from.y + 15]
+      await go(x, y, true)
+      await go(x + 420, y + 60)
+      const held = await seen('waiting')
+      assert.ok(Math.hypot(held.x - from.x - 420, held.y - from.y - 60) < 1, `${held.x - from.x} and ${held.y - from.y} for 420 and 60`)
+      const lying = await tiles(frame)
+      assert.notDeepEqual(lying.crew, start.crew, 'the others make room')
+      // Drawn smaller or larger, nothing within changes.
+      const lines = (await picture(frame)).join('\n')
+      for (const size of [{ width: 1100, height: 600 }, { width: 1900, height: 1000 }]) {
+        await page.setViewportSize(size)
+        await page.waitForFunction((wide) => Math.abs(document.querySelector('iframe')!.getBoundingClientRect().right - wide) < 40, size.width)
+        assert.deepEqual(await tiles(frame), lying)
+        assert.equal((await picture(frame)).join('\n'), lines)
+      }
+      await page.setViewportSize({ width: 1366, height: 768 })
+      await go(x, y)
+      await up()
+      assert.deepEqual(await tiles(frame), start)
+
+      const crew = await seen('crew')
+      const [cx, cy] = [crew.x + crew.width - 15, crew.y + crew.height - 15]
+      await go(cx, cy, true)
+      await go(cx - 100, cy - 80)
+      const smaller = await seen('crew')
+      assert.ok(Math.hypot(smaller.x + smaller.width - crew.x - crew.width + 100, smaller.y + smaller.height - crew.y - crew.height + 80) < 1)
+      await up()
+      const after = await tiles(frame)
+      assert.ok(after.crew[2] < start.crew[2] && after.crew[3] < start.crew[3])
+      await page.getByRole('button', { name: 'Done', exact: true }).click()
+      await page.getByRole('button', { name: 'Arrange', exact: true }).click()
+      assert.deepEqual(await tiles(await inside(page)), after)
+      assert.deepEqual(wrong, [])
+    } finally {
+      await context.close()
+    }
+  })
+
+test('by key alone: a screen is chosen and turned, a card moved, put back, taken off and added, and all is undone', async () => {
+  const { page, context, wrong } = await arranging()
+  try {
+    const press = async (target: ReturnType<Page['locator']>) => (await target.focus(), page.keyboard.press('Enter'))
+    await press(page.getByRole('button', { name: /^Lay out for/ }))
+    await press(page.locator('#size .row').filter({ hasText: 'ZenScreen' }))
+    let frame = await inside(page)
+    assert.equal(await frame.evaluate(() => innerWidth), 1920)
+    await press(page.getByRole('button', { name: 'Upright', exact: true }))
+    await frame.waitForFunction(() => innerWidth === 1080)
+    await drawn(page)
+    const start = await tiles(frame)
+    await frame.locator('.waiting .move').focus()
+    await page.keyboard.press('ArrowDown')
+    const moved = await tiles(frame)
+    assert.ok(moved.waiting[1] > start.waiting[1] + 100)
+    await page.keyboard.press('Escape')
+    assert.deepEqual(await tiles(frame), start)
+    await press(frame.locator('.crew .off'))
+    assert.equal(await frame.locator('.tile').count(), 4)
+    await press(page.getByRole('button', { name: 'Add card', exact: true }))
+    await press(page.locator('#tray .row').filter({ hasText: 'Agents' }))
+    assert.equal(await frame.locator('.tile').count(), 5)
+    await frame.locator('.waiting .move').focus()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor()
+    assert.equal(await page.locator('iframe').count(), 0)
+    assert.equal(await page.locator('.tile').count(), 5)
+    // In this window the board goes with it, as ever.
+    await press(page.getByRole('button', { name: 'Arrange', exact: true }))
+    await page.getByRole('button', { name: 'Lay out for this window', exact: true }).waitFor()
+    assert.deepEqual(wrong, [])
+  } finally {
+    await context.close()
+  }
+})

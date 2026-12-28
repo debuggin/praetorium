@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { shape } from '../lib/grid.ts'
   import Handles from '../parts/Handles.svelte'
-  import { boards, rememberScreen, type Card } from '../lib/boards.svelte.ts'
+  import { boards, outlined, rememberScreen, type Card } from '../lib/boards.svelte.ts'
   import { followLoad } from '../lib/usage.svelte.ts'
   import Pinned from '../cards/Pinned.svelte'
   import Crew from '../cards/Crew.svelte'
@@ -10,6 +10,7 @@
   import Queue from '../cards/Queue.svelte'
   import Utilisation from '../cards/Utilisation.svelte'
   import Waiting from '../cards/Waiting.svelte'
+  import Outline from '../parts/Outline.svelte'
   import { visits } from '../lib/store.ts'
   const kinds: Partial<Record<string, typeof Crew>> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
   const needsLoad = $derived(boards.cards.some(({ source }) => ['load', 'list:loaded', 'chart:cpu', 'chart:memory', 'chart:gpu', 'chart:disks'].includes(source)))
@@ -19,15 +20,20 @@
   const area = (card: Card) => `${card.y + 1} / ${card.x + 1} / span ${card.h} / span ${card.w}`
   const landing = $derived(boards.grip?.now.find((card) => card.source === boards.grip!.source))
   const fixed = $derived(!!(boards.draft ?? boards.current)?.cards)
-  $effect(() => { if (width && height) boards.shape = shape(width, height) })
+  const screen = $derived(outlined ? null : boards.draft?.screen)
   $effect(() => {
-    if (boards.current && !fixed && width && height) visits.setItem('board.shape.' + boards.id, shape(width, height))
+    if (screen || !width || !height) return
+    const room = [width, height] as const
+    untrack(() => boards.measured(...room))
+  })
+  $effect(() => {
+    if (!outlined && boards.current && !fixed && width && height) visits.setItem('board.shape.' + boards.id, shape(width, height))
   })
   onDestroy(() => {
     boards.original = boards.draft = boards.grip = boards.keyed = null
     boards.warning = ''
   })
-  $effect(() => rememberScreen(boards.current?.id ?? ''))
+  $effect(() => outlined ? undefined : rememberScreen(boards.current?.id ?? ''))
 </script>
 
 <div class="room">
@@ -35,8 +41,10 @@
     <p role="alert">{boards.error}</p>
   {:else if boards.id && !boards.current}
     <p>{boards.ready ? 'This board no longer exists. Choose another in Boards.' : 'Opening board'}</p>
+  {:else if screen}
+    <Outline {screen} />
   {:else}
-    <div class={['cards', { fixed }]} bind:clientWidth={width} bind:clientHeight={height}>
+    <div class={['cards', { fixed }]} style:--grow={boards.grow} bind:clientWidth={width} bind:clientHeight={height}>
       {#each boards.cards as card (card.source)}
         {const Kind = $derived(kinds[card.source])}
         {const held = $derived(boards.grip?.source === card.source ? boards.grip.box : null)}
@@ -46,7 +54,7 @@
             <div class="body" inert={!!boards.draft}>
               {#if Kind}<Kind />{:else}<Pinned source={card.source} />{/if}
             </div>
-            {#if boards.draft}<Handles {card} {width} {height} />{/if}
+            {#if boards.draft}<Handles {card} />{/if}
           </div>
         </div>
       {:else}
@@ -54,8 +62,8 @@
       {/each}
       {#if landing}<div class="landing" data-glide="landing" style:grid-area={area(landing)}><div class="sheet"></div></div>{/if}
     </div>
-    {#if boards.warning}<p role="alert" class="card warning">{boards.warning}</p>{/if}
   {/if}
+  {#if boards.warning && !outlined}<p role="alert" class="card warning">{boards.warning}</p>{/if}
 </div>
 
 <style>

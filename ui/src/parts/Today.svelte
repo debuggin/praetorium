@@ -3,17 +3,18 @@
   import { hourOfDay, type Hours } from '../lib/progress.ts'
   import { route } from '../lib/route.svelte.ts'
   import Key from './Key.svelte'
-  let { hours, days, now, height: given }: { hours: Hours; days: number; now: number; height?: number } = $props()
+  let { hours, days, now, height: given, least = 90 }: { hours: Hours; days: number; now: number; height?: number; least?: number } = $props()
   let width = $state(400)
   let room = $state(150)
   let chart = $state<HTMLElement>()
   /** The legend takes one line, or more where it is narrow. */
   let above = $state(30)
   $effect(() => {
-    void width
-    if (chart) above = Math.max(30, chart.offsetTop - (chart.previousElementSibling as HTMLElement).offsetTop)
+    void width, room
+    const key = chart?.previousElementSibling as HTMLElement
+    if (chart) above = key.offsetHeight && Math.max(30, chart.offsetTop - key.offsetTop)
   })
-  const height = $derived(given ?? Math.max(90, room - above))
+  const height = $derived(given ?? Math.max(least, room - above))
   const [L, R, T, B] = [26, 10, 10, 20]
   const most = $derived(Math.max(4, hours.now, hours.mean[24]))
   const x = (hour: number) => L + (hour / 24) * (width - L - R)

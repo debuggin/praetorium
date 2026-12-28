@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { boards, followWindows, inMain } from './lib/boards.svelte.ts'
+  import { boards, followWindows, inMain, outlined } from './lib/boards.svelte.ts'
   import Arrange from './parts/Arrange.svelte'
   import PinTo from './parts/PinTo.svelte'
   import Boards from './parts/Boards.svelte'
@@ -159,13 +159,13 @@
   {/if}
   <div class="main">
     {#if board}
-      <div class="line">
+      <div class="line" inert={outlined}>
         {#if !phone.current}<a class="way" href="#/start" aria-label="Start"><Mark name="officina" size={26} /></a>{/if}
         <Path view={now.name} />
         {#if !phone.current}{@render note()}{/if}
         <span class="push"></span>
         {#if boards.current && !route.way.length}<Arrange />{/if}
-        {#if !boards.draft}<Boards />{#if !phone.current}<Light />{/if}{/if}
+        {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light />{/if}{/if}
       </div>
       {#if phone.current}{@render note()}{/if}
     {:else if phone.current}

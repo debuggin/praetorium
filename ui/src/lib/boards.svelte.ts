@@ -1,25 +1,34 @@
-import { add, land, onward, preset, same, shape, titles, type Held, type Shape } from './grid.ts'
+import { add, land, onward, preset, same, shape, titles, unitOf, type Held, type Shape, type Unit } from './grid.ts'
 import { glide, type Box } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
+import type { Screen } from './screens.ts'
 import { route, to } from './route.svelte.ts'
 import { visits } from './store.ts'
 
 export type Card = { source: string; x: number; y: number; w: number; h: number }
-export type Board = { id: string; name: string; main: boolean; cards: Card[] | null; shelf: string[] }
+export type Board = { id: string; name: string; main: boolean; cards: Card[] | null; shelf: string[]; screen?: Screen | null }
 type File = { boards: Board[] }
 export const local = document.documentElement.hasAttribute('data-local') || ['127.0.0.1', 'localhost'].includes(location.hostname)
 export const widgetOrigin = document.documentElement.dataset.origin ?? location.origin
+/** While a board is arranged for a screen, it lies in a frame of officina that has the size of that screen (parts/Outline).
+    The page in that frame knows itself by the frame's name. */
+export const OUTLINE = 'officina.outline'
+export const outlined = window.name === OUTLINE && parent !== window
 export const address = (id: string) => to('board/' + id)
 export const fresh = (name: string): Board => ({
   id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, '0')).join(''),
   name: name.trim(), main: false, cards: null, shelf: [],
 })
 
-function shapeFor(id: string): Shape {
+function shapeFor({ id, screen }: Board): Shape {
+  if (screen) return shape(screen.width, screen.height - 66)
   const last = visits.getItem('board.shape.' + id)
   if (last === 'wide' || last === 'across' || last === 'narrow' || last === 'tall') return last
   return shape(innerWidth, innerHeight - 66)
 }
+
+/** The room a board has on its screen, or in this window. */
+const unitFor = ({ screen }: Board) => unitOf((screen?.width ?? innerWidth) - 28, (screen?.height ?? innerHeight) - 66)
 
 export function filtered(view: string, extra: Record<string, string> = {}) {
   const { way, whole, ...filter } = Object.fromEntries(route.now.words)
@@ -29,6 +38,7 @@ export function filtered(view: string, extra: Record<string, string> = {}) {
 class Boards {
   all = $state.raw<Board[]>([])
   shape: Shape = $state('wide')
+  unit: Unit = $state.raw([1, 1])
   draft = $state.raw<Board | null>(null)
   original: Board | null = null
   /** What is in the hand: its place and the cards as they were when it was taken up, the cards as they would lie now, and
@@ -42,8 +52,8 @@ class Boards {
   #notice = 0
 
   async put(board: Board, make = false) {
-    const size = shapeFor(board.id)
-    const cards = add(board.cards ?? preset(size), this.pin, size)
+    const size = shapeFor(board)
+    const cards = add(board.cards ?? preset(size), this.pin, size, unitFor(board))
     if (!cards) throw new Error('No room on this board. Make a card smaller or take one off.')
     await this.save(make ? null : board, { ...board, cards, shelf: board.shelf.filter((s) => s !== this.pin) })
     this.pin = ''
@@ -59,7 +69,50 @@ class Boards {
     glide(() => (this.draft = draft))
   }
 
-  cancel() {
+  /** The boards of the page around the outline, for the page in it; and those in it, for the page around. The page in it
+      arranges, and the one around has its buttons, keeps and saves. */
+  over: Boards | null = null
+  below = $state.raw<Boards | null>(null)
+  /** How much larger than usual the handles are drawn. */
+  grow = $state(1)
+
+  /** Chooses the screen to lay the board out for; null is this window. */
+  lay(screen: Screen | null) {
+    if (this.draft) this.draft = { ...this.draft, screen }
+  }
+
+  /** In the outline: takes over the arrangement of the page around it. */
+  lie(over: Boards) {
+    this.over = over
+    const own = this.shape
+    this.shape = over.shape
+    this.draft = over.draft
+    this.#takes(own)
+  }
+
+  /** The room for the board. A ready arrangement that nobody has touched changes to the one for it. */
+  measured(width: number, height: number) {
+    this.unit = unitOf(width, height)
+    this.#takes(shape(width, height))
+  }
+
+  #takes(shape: Shape) {
+    const was = this.shape
+    this.shape = shape
+    if (this.draft?.cards && shape !== was && !this.grip && same(this.draft.cards, preset(was))) this.draft = { ...this.draft, cards: preset(shape) }
+    this.#tell()
+  }
+
+  #tell() {
+    const { over } = this
+    if (!over?.draft || !this.draft) return
+    over.shape = this.shape
+    over.warning = this.warning
+    over.draft = { ...over.draft, cards: this.draft.cards, shelf: this.draft.shelf }
+  }
+
+  cancel(): void {
+    if (this.over) return this.over.cancel()
     this.warning = ''
     this.original = null
     this.grip = this.keyed = null
@@ -79,6 +132,7 @@ class Boards {
     if (!this.draft) return
     if (!cards) {
       this.warning = 'No room here. Make a card smaller or take one off.'
+      this.#tell()
       return
     }
     this.warning = ''
@@ -87,6 +141,7 @@ class Boards {
       .filter((s) => !titles[s] && !cards.some((c) => c.source === s))
     const draft = { ...this.draft, cards, shelf }
     glide(() => (this.draft = draft))
+    this.#tell()
   }
 
   /** Take up a card, or its corner. `box` is where it is seen at that moment, counted from its place, which it may be on its way to. */
@@ -101,7 +156,7 @@ class Boards {
   carry(box: Box, held: Omit<Held, 'source' | 'corner'>) {
     const grip = this.grip
     if (!grip) return
-    const now = land(grip.before, { source: grip.source, corner: grip.corner, ...held }, this.shape)
+    const now = land(grip.before, { source: grip.source, corner: grip.corner, ...held })
     if (same(now, grip.now)) this.grip = { ...grip, box }
     else glide(() => (this.grip = { ...grip, box, now }), grip.source)
   }
@@ -111,13 +166,14 @@ class Boards {
   }
 
   /** One step by key. The steps of one card count from where it lay when the first was made, as those of a drag do. */
-  step(source: string, corner: boolean, by: [number, number], unit: [number, number]) {
+  step(source: string, corner: boolean, by: [number, number]) {
+    const { unit } = this
     const card = this.cards.find((c) => c.source === source)!
     const from = this.keyed ?? {
       before: this.cards,
       held: { source, corner, by: [0, 0], at: [card.x + card.w / 2, card.y + card.h / 2], unit } satisfies Held,
     }
-    const next = onward(from.before, from.held, by, this.shape)
+    const next = onward(from.before, from.held, by)
     if (!next) return
     this.change(next.cards)
     this.keyed = { before: from.before, held: next.held }
@@ -130,8 +186,9 @@ class Boards {
     return !!before
   }
 
-  add(source: string) {
-    this.change(add(this.cards, source, this.shape))
+  add(source: string): void {
+    if (this.below) return this.below.add(source)
+    this.change(add(this.cards, source, this.shape, this.unit))
   }
   ready = $state(false)
   error = $state('')
@@ -172,6 +229,7 @@ class Boards {
   }
 }
 export const boards = new Boards()
+if (outlined) Object.assign(window, { officina: boards })
 
 /** Open an item in the last ordinary window of this browser, if it is still there.
  * A private window only talks to other private windows. */

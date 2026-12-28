@@ -1,0 +1,42 @@
+<script lang="ts">
+  // The board on the screen it is meant for, while it is arranged: officina itself in a frame that has the size of that
+  // screen and is only drawn smaller, as large as there is room for. So it is not like the picture there, it is that
+  // picture, and the browser itself tells where on it the pointer is.
+  import { boards, OUTLINE } from '../lib/boards.svelte.ts'
+  import type { Screen } from '../lib/screens.ts'
+  import { touch } from '../lib/phone.ts'
+  let { screen }: { screen: Screen } = $props()
+  let width = $state(0)
+  let height = $state(0)
+  let shown = $state(false)
+  let frame: HTMLIFrameElement
+  const scale = $derived(width && height ? Math.min(1, (width - 2) / screen.width, (height - 2) / screen.height) : 0)
+  // Of its own address only what hides names goes with it.
+  const only = new URLSearchParams(location.search).get('private') === '1' ? '?private=1' : ''
+  const address = `${location.pathname}${only}#/board/${boards.id}`
+  // What one takes hold of stays as large as a finger, or a pointer, needs it, however small the screen is drawn.
+  const grow = $derived(scale ? Math.max(1, (touch ? 44 : 24) / 44 / scale) : 1)
+  $effect(() => {
+    if (shown && boards.below) boards.below.grow = grow
+  })
+  function begin() {
+    boards.below = (frame.contentWindow as Window & { officina?: typeof boards }).officina ?? null
+    boards.below?.lie(boards)
+    shown = !!boards.below
+  }
+  $effect(() => () => (boards.below = null))
+</script>
+
+<div class="around" bind:clientWidth={width} bind:clientHeight={height}>
+  <div class="screen" style:width="{screen.width * scale + 2}px" style:height="{screen.height * scale + 2}px">
+    <iframe bind:this={frame} name={OUTLINE} title="The board on {screen.name}" src={address} onload={begin} class={{ shown }}
+      style:width="{screen.width}px" style:height="{screen.height}px" style:scale={scale}></iframe>
+  </div>
+</div>
+
+<style>
+  .around { height: 100%; display: grid; place-items: center; overflow: hidden }
+  .screen { overflow: hidden; border: 1px solid var(--line-strong); border-radius: 8px }
+  iframe { display: block; border: 0; transform-origin: 0 0; opacity: 0; transition: opacity var(--quick) }
+  .shown { opacity: 1 }
+</style>

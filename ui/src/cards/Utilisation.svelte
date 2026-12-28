@@ -80,7 +80,7 @@
   }
   .reading {
     display: grid;
-    grid-template-columns: 29% minmax(0, 1fr);
+    grid-template-columns: minmax(84px, 29%) minmax(0, 1fr);
     align-items: center;
     gap: 12px;
     min-height: 58px;

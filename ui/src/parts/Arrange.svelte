@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { boards, local } from '../lib/boards.svelte.ts'
+  import { boards, local, outlined } from '../lib/boards.svelte.ts'
   import { label } from '../lib/pins.ts'
   import { titles } from '../lib/grid.ts'
+  import Size from './Size.svelte'
   let tray = $state<HTMLDivElement>()
   const available = $derived([...Object.keys(titles), ...(boards.draft?.shelf ?? [])]
     .filter((source) => !boards.cards.some((card) => card.source === source)))
 </script>
 
-{#if boards.draft}
+{#if boards.draft && !outlined}
   <span class="hint cut quiet">Drag or use arrow keys to move and resize</span>
+  <Size />
   <button class="pill" popovertarget="tray">Add card</button>
   <div class="menu card" id="tray" popover bind:this={tray}>
     {#each available as source (source)}
@@ -23,7 +25,8 @@
 
 <style>
   .pill { height: 44px; flex: none }
-  .hint { margin-right: 10px }
+  /* Where the bar is short, the hint gives way before all else. */
+  .hint { flex: 0 1000 auto; margin-right: 10px }
   .on { color: var(--ember) }
   #tray {
     inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto;
@@ -32,7 +35,7 @@
   }
   .row { display: block; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-in) }
   p { padding: 12px }
-  @media(max-width: 700px) {
+  @media(max-width: 1000px) {
     .hint { display: none }
     .pill { padding-inline: 10px }
   }

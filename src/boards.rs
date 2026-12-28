@@ -22,6 +22,18 @@ pub struct Board {
     cards: Option<Vec<Card>>,
     #[serde(default)]
     shelf: Vec<String>,
+    /// The screen it was laid out for. It is shown the same in any window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    screen: Option<Screen>,
+}
+
+/// In the points a browser has there.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Screen {
+    name: String,
+    width: u16,
+    height: u16,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -76,6 +88,9 @@ impl Boards {
             }
             if board.name.trim().is_empty() || !names.insert(board.name.trim().to_lowercase()) {
                 return Err("Give each board in boards.toml a different name.".into());
+            }
+            if board.screen.as_ref().is_some_and(|s| s.name.trim().is_empty() || s.width == 0 || s.height == 0) {
+                return Err("Give each screen in boards.toml a name, a width and a height.".into());
             }
             let mut sources = HashSet::new();
             let mut used = HashSet::new();

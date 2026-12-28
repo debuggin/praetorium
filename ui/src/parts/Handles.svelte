@@ -3,16 +3,14 @@
   import { boxOf } from '../lib/move.ts'
   import { label } from '../lib/pins.ts'
   import Icon from './Icon.svelte'
-  let { card, width, height }: { card: Card; width: number; height: number } = $props()
+  let { card }: { card: Card } = $props()
   const name = $derived(label(card.source))
-  /** A twelfth of the board with the gap beside it. */
-  const unit = $derived<[number, number]>([(width + 12) / 12, (height + 12) / 12])
 
   function key(event: KeyboardEvent, corner: boolean) {
     const by = { ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowUp: [0, -1] }[event.key] as [number, number] | undefined
     if (!by) return
     event.preventDefault()
-    boards.step(card.source, corner, by, unit)
+    boards.step(card.source, corner, by)
   }
 
   function drag(event: PointerEvent, corner: boolean) {
@@ -36,6 +34,7 @@
       if (e.pointerId !== event.pointerId) return
       last = e
       const at = on(e)
+      const { unit } = boards
       const [dx, dy] = [at[0] - start[0], at[1] - start[1]]
       const now = corner ? { ...box, w: Math.max(0, box.w + dx), h: Math.max(0, box.h + dy) } : { ...box, x: box.x + dx, y: box.y + dy }
       const by = corner ? [dx, dy] : [now.x, now.y]
@@ -74,6 +73,8 @@
     touch-action: none;
     user-select: none !important;
   }
+  /* Drawn small, a handle can still be hit as at full size. */
+  button::before { content: ''; position: absolute; inset: calc(22px - 22px * var(--grow)) }
   button:hover { color: var(--ink) }
   .move { top: 8px; left: 8px; right: 58px; justify-content: start; gap: 12px; padding: 0 12px; cursor: grab; color: var(--ink) }
   .move:active { cursor: grabbing }

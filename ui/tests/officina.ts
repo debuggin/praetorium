@@ -44,7 +44,9 @@ export async function officina(): Promise<Officina> {
   try {
     const port = await freePort()
     running = await start(join(target, `debug/examples/harbour${end}`), [folder, String(port)], 'Ctrl+C')
-    browser = await chromium.launch({ channel: 'chrome', headless: true })
+    // Another Chromium by its path, as for the older one that a program has within it.
+    const { OFFICINA_BROWSER: executablePath } = process.env
+    browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: 'chrome' }), headless: true })
     const url = `http://127.0.0.1:${port}/`
     const context = await browser.newContext({ viewport: { width: 1900, height: 1100 }, permissions: ['clipboard-read', 'clipboard-write'] })
     const open = async (address: string) => {

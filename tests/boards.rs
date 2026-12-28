@@ -16,7 +16,8 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
         scope.spawn(|| save(json!({"board":left})).unwrap());
         scope.spawn(|| save(json!({"board":right})).unwrap());
     });
-    let new = json!({"id":"b", "name":"On deck","shelf":["list:tasks?q=ferry","graph:objects?from=task:p-5tb8e","chart:cpu"]});
+    let new = json!({"id":"b", "name":"On deck","shelf":["list:tasks?q=ferry","graph:objects?from=task:p-5tb8e","chart:cpu"],
+        "screen":{"name":"Corsair Xeneon Edge","width":2560,"height":720}});
     save(json!({"was":right,"board":new})).unwrap();
     assert!(save(json!({"was":right})).unwrap_err().contains("another window"));
     assert!(save(json!({"board":{"id":"c","name":"on deck"}})).is_err());
@@ -26,6 +27,9 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
     assert_eq!(all.boards.len(), 2);
     assert!(all.boards.iter().any(|b| b.name == "On deck"));
     assert_eq!(json!(all), json!(Boards::read(&data).unwrap()));
+    let text = fs::read_to_string(&file).unwrap();
+    assert_eq!(text.matches("screen").count(), 1, "{text}");
+    assert_eq!(json!(all)["boards"].as_array().unwrap().iter().find(|b| b["id"] == "b").unwrap()["screen"]["width"], 2560);
     assert_eq!(save(json!({"was":left})).unwrap().boards.len(), 1);
     for bad in [
         "",
@@ -33,6 +37,7 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
         "version = 1\n[[boards]]\nid='a'\nname='Pier'\nshelf=['list:other']",
         "version = 1\n[[boards]]\nid='a'\nname='Pier'\nshelf=['graph:objects']",
         "version = 1\n[[boards]]\nid='a'\nname='Pier'\nshelf=['chart:weather']",
+        "version = 1\n[[boards]]\nid='a'\nname='Pier'\nscreen={name='Edge',width=0,height=720}",
         "version = 2\nboards = []",
         "version = 1\nboards = []\nextra = true",
         "version = 1\n[[boards]]\nid='a'\nname='Pier'\ncards=[{source='day',x=1,y=0,w=12,h=2}]",
