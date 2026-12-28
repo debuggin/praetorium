@@ -17,7 +17,7 @@
     if (!load) return []
     const { whole, hour } = load
     const metric = (name: string, key: 'cpu' | 'memory' | 'gpu', value: number | null) =>
-      ({ name, value, lines: [{ name, points: hour.map((point) => ({ at: point.at, value: point[key] })) }] })
+      ({ name, value, lines: [{ name, colour: undefined, points: hour.map((point) => ({ at: point.at, value: point[key] })) }] })
     const disks = linesOf(hour, whole.disks.map((disk) => disk.name))
     return [
       metric('Processors', 'cpu', whole.cpu),

@@ -21,12 +21,15 @@
   const space = $derived(room - (compact ? 98 : 144))
   const line = $derived(compact ? 53 : 74)
   const why = $derived(compact ? 76 : 105)
+  // A short list of single-line rows can fit in full.
+  const fits = $derived((ready.length * 49 + claimed.length * 76) <= space)
   const first = $derived.by(() => {
+    if (fits && open) return ready.length
     if (!open) return 0
     const reserve = held ? Math.min(claimed.length, Math.max(1, Math.floor(space * 0.48 / why))) : 0
     return Math.min(ready.length, Math.max(1, Math.floor((space - why * reserve) / line)))
   })
-  const working = $derived(held ? Math.max(1, Math.floor((space - first * line) / why)) : 0)
+  const working = $derived(!held ? 0 : fits ? claimed.length : Math.max(1, Math.floor((space - first * line) / why)))
   const list = steady(() => [...ready.slice(0, first), ...claimed.slice(0, working)], (one) => one.id, () => [first, working])
   const tasks = (state: string) => to('tasks', { project: 'all', hide: (state === 'open' ? 'claimed' : 'open') + ',waiting,completed' })
   function reason(item: Item) {
@@ -38,7 +41,7 @@
 </script>
 
 <Card title="Next" needs="tasks" {list}>
-  <div class="portion" class:compact bind:clientHeight={room}>
+  <div class={['portion', { compact }]} bind:clientHeight={room}>
   {#each [['open', 'Ready to start', ready], ['claimed', 'Claimed', claimed]] as const as [state, title, items] (state)}
     <div class="group">
     <button class="switch" aria-expanded={!route.hides().has(state)} onclick={() => route.flip(state)}>

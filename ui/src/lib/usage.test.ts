@@ -50,6 +50,7 @@ test('a limit says how long it counts and how much of its time is over', () => {
 test('each disk has a line of its own, with a gap while it was away', () => {
   const point = (at: number, disks: Record<string, number>) => ({ at, cpu: null, memory: null, disks, gpu: null, agents: [0, 0] as [number, number] })
   const lines = linesOf([point(1, { 'D:': 0, 'C:': 5 }), point(2, { 'D:': 0 }), point(3, { 'D:': 0, 'C:': 7 })], ['E:'])
+  assert.equal(new Set(lines.map((line) => line.colour)).size, 3)
   assert.deepEqual(lines.map((line) => line.name), ['C:', 'D:', 'E:'])
   assert.deepEqual(lines.map((line) => parts(line.points).map((part) => part.map(({ value }) => value))), [[[5], [7]], [[0, 0, 0]], []])
 })

@@ -83,6 +83,12 @@ test('an agent leaving while the pointer holds its row clears the question, and 
     await page.locator('.waiting .question').waitFor({ state: 'detached' })
     await page.locator('.waiting .reply').waitFor()
     assert.doesNotMatch(await page.locator('main').innerText(), /waits for you/i)
+    await page.route('**/api/agents?live=true', async (route) => {
+      const answer = await (await route.fetch()).json()
+      await route.fulfill({ json: { ...answer, live: [] } })
+    })
+    await page.evaluate(() => window.dispatchEvent(new Event('change-agents')))
+    await page.getByText('No open question recorded.').waitFor()
 
     await page.route('**/api/load', (route) => route.fulfill({ json: {
       at: Date.now(), whole: { threads: 1, cpu: null, memory: null, disks: [], gpu: null }, agents: [], hour: [], untold: [],
