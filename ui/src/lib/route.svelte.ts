@@ -15,8 +15,12 @@ function read() {
   return { view: view || 'start', words, way }
 }
 export function to(view: string, words: Record<string, string> = {}, way: string[] = []) {
-  const all = Object.entries({ ...words, way: way.map(encodeURIComponent).join('~') }).filter(([, value]) => value)
-  return `#/${view}${all.length ? `?${new URLSearchParams(all)}` : ''}`
+  // `~` parts the steps of a way, so within a step it is written otherwise. What an address may hold as it is stays readable.
+  const step = (thing: string) => thing.replace(/[%~]/g, (c) => (c === '%' ? '%25' : '%7E'))
+  const all = Object.entries({ ...words, way: way.map(step).join('~') }).filter(([, value]) => value)
+  const plain = { '%3A': ':', '%2F': '/', '%7E': '~', '%2C': ',' }
+  const query = new URLSearchParams(all).toString().replace(/%(?:3A|2F|7E|2C)/g, (code) => plain[code as keyof typeof plain])
+  return `#/${view}${query ? `?${query}` : ''}`
 }
 export const split = (thing: string): [Kind, string] => [thing.slice(0, thing.indexOf(':')) as Kind, thing.slice(thing.indexOf(':') + 1)]
 

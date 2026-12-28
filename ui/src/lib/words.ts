@@ -19,6 +19,9 @@ export function when(at: number | null, now = Date.now()) {
 
 /** A text on one line. */
 export const line = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
+/** What was asked, without the marks of JSON; it may be cut off in the middle. */
+export const asked = (args: string) =>
+  line(args.replace(/^\{|\}$/g, '').replace(/(^|,)\s*"([\w-]+)":/g, (_, comma, name) => `${comma ? '   ' : ''}${name}: `).replace(/\\n/g, ' ').replace(/\\(.)/g, '$1').replace(/(^|[\s[:,(])"|"(?=$|[\s\]:,)])/g, '$1'))
 /** A step as it is read at a glance: a command without the folder it goes to first. */
 export const step = (doing: { text: string }) => line(doing.text.replace(/^\s*cd\s+("[^"]*"|'[^']*'|\S+?)\s*(&&|;|\n)\s*/, ''))
 

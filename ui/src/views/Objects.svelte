@@ -89,7 +89,7 @@
   const nodes = $derived.by((): Dot[] => {
     void links
     const things = shown.things.map((thing) => ({ id: thing, w: 220, h: 46, ...about(thing), weight: thing === from ? 9 : 1 }))
-    return [...things, ...shown.rest.map(({ id, left }) => ({ id: `more ${id}`, w: 96, h: 30, title: `${left} more`, state: 'waiting' }))]
+    return [...things, ...shown.rest.map(({ id, left }) => ({ id: `more ${id}`, w: 220, h: 30, title: `${left} more`, state: 'waiting' }))]
   })
   // What holds, comes before or is rested on stands left of what hangs on it.
   const lines = $derived.by((): Line[] => [

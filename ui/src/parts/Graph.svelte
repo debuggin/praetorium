@@ -151,7 +151,7 @@
   $effect(() => {
     waiting = { nodes, lines, kind }
     const plain = nodes.map(({ id, w, h, group }) => ({ id, w, h, group }))
-    worker.postMessage({ n: ++asked, kind, nodes: plain, edges: lines.map(({ from, to }) => ({ from, to })) })
+    worker.postMessage({ n: ++asked, kind, gap: lines.some((line) => line.name) ? 190 : undefined, nodes: plain, edges: lines.map(({ from, to }) => ({ from, to })) })
   })
 
   export function fit(moving = true) {
@@ -284,7 +284,8 @@
       if (line.name && k > 0.55) names.push({ line, ax, ay, bx, by })
     })
     for (const { path, colour: name, dashed, bright } of strokes.values()) {
-      c.globalAlpha = bright ? 1 : lit ? 0.14 : 1
+      // Many links seen at once are a texture, not lines to follow.
+      c.globalAlpha = bright ? 1 : lit ? 0.14 : round && drawn.lines.length > 600 ? Math.min(1, 0.25 + k * 0.5) : 1
       c.strokeStyle = colour(bright ? 'ember' : name)
       c.lineWidth = (bright ? 1.8 : 1.2) / Math.min(1, Math.max(k, 0.3))
       // Far out dashes would only be noise.
@@ -380,24 +381,38 @@
     titles(c, far, colour)
     c.globalAlpha = 1
     c.textAlign = 'center'
+    const ends = new Map<string, number>()
+    const counts = new Map<string, Set<string>>()
+    for (const { from, to, ends: own } of drawn.lines)
+      for (const [n, id] of [from, to].entries()) {
+        ends.set(id, (ends.get(id) ?? 0) + 1)
+        if (own) (counts.get(id + n) ?? counts.set(id + n, new Set()).get(id + n)!).add(own[n])
+      }
     for (const { line, ax, ay, bx, by } of names) {
       if (lit && !(lit.has(line.from) && lit.has(line.to))) continue
-      const tag = (text: string, tx: number, ty: number, strong: boolean) => {
+      const tag = (text: string, tx: number, ty: number, strong: boolean, side = 0) => {
         c.font = strong ? '600 11px "Commit Mono"' : '500 11px "Hanken Grotesk Variable"'
         const width = c.measureText(text).width + 9
+        const middle = tx + (side * width) / 2
         c.fillStyle = colour('well')
         c.beginPath()
-        c.roundRect(tx - width / 2, ty - 8, width, 16, 8)
+        c.roundRect(middle - width / 2, ty - 8, width, 16, 8)
         c.fill()
         c.fillStyle = colour(strong ? 'ink' : 'ink-2')
-        c.fillText(text, tx, ty + 0.5)
+        c.fillText(text, middle, ty + 0.5)
       }
-      tag(line.name!, (ax + bx) / 2, (ay + by) / 2, false)
-      if (line.ends) {
-        const near = Math.sign(bx - ax || 1) * 15
-        tag(line.ends[0], ax + near, ay, true)
-        tag(line.ends[1], bx - near, by, true)
-      }
+      // The name stands at the end where fewer links meet, so that a bundle of them stays readable.
+      const [atFrom, way] = [ends.get(line.from)! <= ends.get(line.to)!, Math.sign(bx - ax || 1)]
+      const [fromCount, toCount] = line.ends ?? ['', '']
+      // Where links meet that have different counts at that end, each says its own beside its name.
+      const alike = counts.get(atFrom ? `${line.to}1` : `${line.from}0`)?.size === 1
+      if (alike) tag(atFrom ? toCount : fromCount, atFrom ? bx - way * 15 : ax + way * 15, atFrom ? by : ay, true)
+      const [sx, sy, side] = atFrom ? [ax + way * 8, ay, way] : [bx - way * 8, by, -way]
+      const own = atFrom ? fromCount : toCount
+      if (own !== '') tag(own, sx + side * 7, sy, true)
+      const far = atFrom ? toCount : fromCount
+      const says = alike || far === '' ? line.name! : `${line.name}, ${far}`
+      tag(says, sx + (own === '' ? 0 : side * (14 + 7 * own.length)), sy, false, side)
     }
     c.textAlign = 'start'
     drawMap(colour)
@@ -476,8 +491,7 @@
     }
     c.clearRect(0, 0, w, h)
     c.drawImage(mapPicture!, 0, 0)
-    // Where all is seen there is nothing to frame.
-    if (eye.x <= 0 && eye.y <= 0 && eye.x + size.w / eye.k >= laid.width && eye.y + size.h / eye.k >= laid.height) return
+    if (whole) return
     const inside = (value: number, most: number) => Math.max(1, Math.min(most - 1, value))
     const [fx, fy] = [inside(ox + eye.x * s, w), inside(oy + eye.y * s, h)]
     const [tx, ty] = [inside(ox + (eye.x + size.w / eye.k) * s, w), inside(oy + (eye.y + size.h / eye.k) * s, h)]
@@ -509,6 +523,8 @@
     return -1
   }
 
+  /** Where all is in sight, no map is needed. */
+  const whole = $derived(!!laid && eye.x <= 0 && eye.y <= 0 && eye.x + size.w / eye.k >= laid.width && eye.y + size.h / eye.k >= laid.height)
   // The copy glyph stands at the right end of the node under the pointer, or of the chosen one.
   const marked = $derived.by(() => {
     void [eye, laid, t]
@@ -594,7 +610,7 @@
     <button class="pill tight solid" onclick={() => fit()}>Show all</button>
     <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
   </div>
-  <canvas class="map" bind:this={map} width="400" height="240" onpointerdown={byMap} onpointermove={byMap} aria-hidden="true"></canvas>
+  <canvas class="map" style:visibility={whole ? 'hidden' : undefined} bind:this={map} width="400" height="240" onpointerdown={byMap} onpointermove={byMap} aria-hidden="true"></canvas>
   {#if !laid && nodes.length}<div class="wait"><Nothing kind="loading" says="Laying out {nodes.length} nodes" /></div>{/if}
 </div>
 

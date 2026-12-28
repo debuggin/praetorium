@@ -2,12 +2,12 @@
 
 export type Node = { id: string; w: number; h: number; group?: string }
 export type Edge = { from: string; to: string }
-export type Asked = { kind: 'layers' | 'tree' | 'web'; nodes: Node[]; edges: Edge[] }
+export type Asked = { kind: 'layers' | 'tree' | 'web'; nodes: Node[]; edges: Edge[]; /** Room between the columns, for links that carry names. */ gap?: number }
 export type Laid = { x: Float64Array; y: Float64Array; ways: (Float64Array | null)[]; width: number; height: number }
 
 const GAP = { x: 84, y: 12, part: 46 }
 
-export function lay({ kind, nodes, edges }: Asked): Laid {
+export function lay({ kind, nodes, edges, gap = GAP.x }: Asked): Laid {
   const x = new Float64Array(nodes.length)
   const y = new Float64Array(nodes.length)
   const ways: (Float64Array | null)[] = edges.map(() => null)
@@ -15,7 +15,7 @@ export function lay({ kind, nodes, edges }: Asked): Laid {
   const pairs = edges.map((edge) => [at.get(edge.from) ?? -1, at.get(edge.to) ?? -1] as const)
   if (kind === 'web') web(nodes, pairs, x, y)
   else if (kind === 'tree') tree(nodes, pairs, x, y)
-  else layers(nodes, pairs, x, y, ways)
+  else layers(nodes, pairs, x, y, ways, gap)
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
   nodes.forEach((node, n) => {
     left = Math.min(left, x[n])
@@ -53,7 +53,7 @@ function parts(count: number, pairs: (readonly [number, number])[]) {
  * What comes first stands left. Each part is laid out by itself: columns by the longest way to a node, then the order in
  * the columns by the middle of a node's neighbours, with a place kept in between for links that pass a column.
  */
-function layers(nodes: Node[], pairs: (readonly [number, number])[], x: Float64Array, y: Float64Array, ways: (Float64Array | null)[]) {
+function layers(nodes: Node[], pairs: (readonly [number, number])[], x: Float64Array, y: Float64Array, ways: (Float64Array | null)[], gap: number) {
   const all = parts(nodes.length, pairs)
   const linked = all.filter((part) => part.length > 1)
   const single = all.filter((part) => part.length === 1).map(([n]) => n)
@@ -61,7 +61,7 @@ function layers(nodes: Node[], pairs: (readonly [number, number])[], x: Float64A
   linked.forEach((part, p) => part.forEach((n) => (of[n] = p)))
   const inside: number[][] = linked.map(() => [])
   pairs.forEach(([a, b], e) => a >= 0 && b >= 0 && a !== b && inside[of[a]]?.push(e))
-  const boxes = linked.map((part, p) => ({ part, edges: inside[p], ...one(nodes, part, inside[p], pairs, x, y, ways) }))
+  const boxes = linked.map((part, p) => ({ part, edges: inside[p], ...one(nodes, part, inside[p], pairs, x, y, ways, gap) }))
   // What has no link stands in a block of its own, by the group it is in.
   if (single.length) {
     single.sort((a, b) => (nodes[a].group ?? '').localeCompare(nodes[b].group ?? '') || a - b)
@@ -113,7 +113,7 @@ export function pack(boxes: { width: number; height: number }[]): [number, numbe
 
 function one(
   nodes: Node[], part: number[], edges: number[], pairs: (readonly [number, number])[],
-  x: Float64Array, y: Float64Array, ways: (Float64Array | null)[],
+  x: Float64Array, y: Float64Array, ways: (Float64Array | null)[], gap: number,
 ) {
   // Columns. A circle cannot be in pensum; in other graphs the link that closes one is passed over here.
   const next = new Map<number, number[]>(part.map((n) => [n, []]))
@@ -220,7 +220,7 @@ function one(
   }
   const widths = columns.map((spots) => Math.max(0, ...spots.map((spot) => (spot.n < 0 ? 0 : nodes[spot.n].w))))
   const lefts: number[] = []
-  widths.reduce((left, width) => (lefts.push(left), left + width + GAP.x), 0)
+  widths.reduce((left, width) => (lefts.push(left), left + width + gap), 0)
   const top = Math.min(...columns.flat().map((spot) => spot.y))
   let bottom = 0
   columns.forEach((spots, c) => {

@@ -52,7 +52,7 @@
           <Hold thing="memory:{memory.id}" line={() => write.memory(memory)}><a class="row memory" {...into(`memory:${memory.id}`)}>
             {#if memory.near !== null}<span class="near small quiet" title="How near it is to what was asked, of 1">{memory.near.toFixed(2)}</span>{/if}
             <p>{memory.text.length > 420 ? `${memory.text.slice(0, 420)}…` : memory.text}</p>
-            <span class="small quiet"><span class="id">{memory.id}</span> {memory.place}{#if data.links[memory.id]}, {many(data.links[memory.id].length, 'link')}{/if}{#if data.resting.get(memory.id)}, {many(data.resting.get(memory.id)!.length, 'item')} rest on it{/if}</span>
+            <span class="small quiet"><span class="id">{memory.id}</span> {memory.place}{#if data.links[memory.id]}, {many(data.links[memory.id].length, 'link')}{/if}{#if data.resting.get(memory.id)}, {many(data.resting.get(memory.id)!.length, 'item rests', 'items rest')} on it{/if}</span>
           </a></Hold>
         {:else}
           <Nothing kind={data.has.memories ? 'empty' : 'loading'} says={!data.has.memories ? 'Asking tabula' : exact ? 'No memory has these words. A search by meaning also finds other words for the same.' : 'No memory was found. Try other words, or search everywhere.'} />

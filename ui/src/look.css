@@ -205,9 +205,12 @@ select.field option {
 .row:hover {
   background: var(--raised);
 }
-/* What holds a row carries its copy glyph, which covers the end of the row while the pointer or the keyboard is there. */
+/* What holds a row carries its copy glyph, for which every row leaves room at its end. */
 .hold {
   position: relative;
+}
+.hold > .row {
+  padding-right: 38px !important;
 }
 .hold.picked > .row {
   background: color-mix(in srgb, var(--ember) 13%, var(--card));
@@ -253,9 +256,6 @@ select.field option {
 @media (any-pointer: coarse) {
   .copy {
     opacity: 1 !important;
-  }
-  .hold > .row {
-    padding-right: 40px !important;
   }
 }
 .copies {
