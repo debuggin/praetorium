@@ -1,5 +1,14 @@
-Praetorium holds two typefaces, both under the SIL Open Font License 1.1:
-Hanken Grotesk, Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
-Commit Mono, by Eigil Nikolajsen (https://commitmono.com)
+Praetorium
 
-Their licences stand whole in ui/public/licences.txt, which the program also serves at /licences.txt.
+Built into the program
+- Hanken Grotesk, Copyright 2021 The Hanken Grotesk Project Authors
+  (https://github.com/marcologous/hanken-grotesk), and Commit Mono by
+  Eigil Nikolajsen (https://commitmono.com), both under the SIL Open Font
+  License 1.1. Their licences are in ui/public/licences.txt, which the program
+  also serves at /licences.txt
+- The runtime of Svelte, under the MIT licence (https://svelte.dev)
+- SQLite, in the public domain (https://sqlite.org)
+- The Rust libraries that Cargo.lock names, each under its own licence
+
+Added by deploy/Dockerfile to the image
+- Debian, whose packages hold their licences in /usr/share/doc
