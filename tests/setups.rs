@@ -211,7 +211,7 @@ fn what_was_read_in_two_parts_is_the_same_as_in_one() {
             .unwrap()
     };
     for sql in [
-        "SELECT id, agent, tool, name, at, took, state, args, answer, line FROM call ORDER BY id",
+        "SELECT id, agent, model, tool, name, at, took, state, args, answer, line FROM call ORDER BY id",
         "SELECT id, sub, parent, name, role, model, prompt, latest, started, updated, turn, last_line, turned, scripted FROM agent ORDER BY id",
         "SELECT child, agent FROM told ORDER BY 1",
         "SELECT line, doing FROM file ORDER BY path",

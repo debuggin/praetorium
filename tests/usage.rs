@@ -193,6 +193,49 @@ fn a_call_and_its_agent_find_the_model_by_number_then_by_label_in_the_same_conve
 }
 
 #[test]
+fn what_codex_does_in_a_later_reading_belongs_to_the_model_that_held_then() {
+    use std::io::Write;
+    let folder = Folder::new("later");
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Codex]);
+    let (index, homes) = read(&folder, &harbour);
+    let about = "SELECT file, model FROM agent WHERE id = ?1";
+    let (file, old): (String, String) = index.read(|c| c.query_row(about, [KEEPER], |r| Ok((r.get(0)?, r.get(1)?)))).unwrap();
+    let file = PathBuf::from(file);
+    let at = iso(harbour.now);
+    let record = |kind: &str, payload: Value| json!({"type": kind, "timestamp": at, "payload": payload});
+    let call = |id: &str| {
+        let words = json!({"type": "function_call", "call_id": id, "name": "mcp__tabula__recall", "arguments": "{}"});
+        record("response_item", words)
+    };
+    // Older versions tell the tokens without the model.
+    let tokens = |until: i64| {
+        let last = json!({"input_tokens": 7, "output_tokens": 1});
+        record(
+            "event_msg",
+            json!({"type": "token_count", "info": {"total_token_usage": {"total_tokens": until}, "last_token_usage": last}}),
+        )
+    };
+    let add = |lines: &[Value]| {
+        let mut end = std::fs::OpenOptions::new().append(true).open(&file).unwrap();
+        lines.iter().for_each(|line| writeln!(end, "{line}").unwrap());
+        let copies = folder.0.join("data/copies");
+        scan::pass(&index, &homes, &copies, &Progress::default(), Which::These(std::slice::from_ref(&file))).unwrap();
+    };
+    let before = of(&used(&index, Tokens::default()), "model", &old).unwrap();
+    add(&[call("same")]);
+    add(&[call("before"), tokens(1_000_001), record("turn_context", json!({"model": "tide"})), call("after")]);
+    add(&[call("later"), tokens(1_000_002)]);
+    let model = |id: &str| {
+        index.read(|c| c.query_row("SELECT model FROM call WHERE id = ?1", [id], |r| r.get::<_, Option<String>>(0))).unwrap()
+    };
+    let models = ["same", "before", "after", "later"].map(model);
+    assert_eq!(models.each_ref().map(|one| one.as_deref()), [Some(&*old), Some(&*old), Some("tide"), Some("tide")]);
+    let told = used(&index, Tokens::default());
+    assert_eq!(of(&told, "model", &old).unwrap()[4], before[4] + 1);
+    assert_eq!(of(&told, "model", "tide").unwrap()[4], 1);
+}
+
+#[test]
 fn antigravity_counts_a_step_even_when_the_generation_log_omits_it() {
     for logged in [true, false] {
         let folder = Folder::new(if logged { "both" } else { "step" });
