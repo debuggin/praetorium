@@ -10,6 +10,8 @@
   import { steady } from '../lib/steady.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
   import Glyph from '../parts/Glyph.svelte'
+  import { look } from '../lib/heat.ts'
+  import Mass from '../parts/Mass.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
@@ -37,6 +39,24 @@
       { key: 'waiting', name: 'Waits', all: of('waiting') },
       { key: 'completed', name: 'Finished', all: work.filter(finished).sort((a, b) => ended(b) - ended(a)) },
     ]
+  })
+  /** Every item under the epic it stands in, one step below the top; what is in work first, what is finished last. */
+  const mass = $derived.by(() => {
+    const work = items.filter((item) => item.kind !== 'epic')
+    const top = (item: Item) => {
+      const way = [item]
+      for (let up = item.place ? data.byId.get(item.place) : undefined; up && !way.includes(up); up = up.place ? data.byId.get(up.place) : undefined) way.push(up)
+      return way.length > 2 ? way.at(-2)! : way.at(-1)!
+    }
+    const order = ['claimed', 'open', 'waiting', 'fresh', 'completed', 'closed']
+    const groups = [...Map.groupBy(work, (item) => { const place = top(item); return place === item ? 'in no epic' : place.title })].sort((a, b) => b[1].length - a[1].length)
+    return groups.map(([name, all]) => ({
+      name: `${count(all.length)} ${name}`,
+      cells: all.map((item) => ({ item, at: order.indexOf(stage(item)) })).sort((a, b) => a.at - b.at || urgent(a.item, b.item)).map(({ item }) => ({
+        thing: `task:${item.id}`, title: `${item.id}, ${look(stage(item)).word}: ${item.title}`, colour: stage(item) === 'open' ? 'ink-3' : look(stage(item)).colour,
+        strong: filtering && !fits(item) ? 0 : stage(item) === 'claimed' ? 1 : stage(item) === 'open' ? 0.35 + 0.13 * (4 - (item.priority ?? 4)) : 0.55,
+      })),
+    }))
   })
   const asked = $derived([route.ask('project'), route.ask('q'), route.ask('kind'), route.ask('p')].join(' '))
   const lists = [0, 1, 2, 3].map((n) => steady(() => columns[n].all, (item) => item.id, () => asked))
@@ -100,6 +120,7 @@
       </select>
       <input class="field" placeholder="Words in the title" aria-label="Words in the title" bind:value={q} oninput={() => route.set({ q })} />
     </header>
+    {#if items.length}<Mass groups={mass} what="item" />{/if}
     {#if data.tasksAway}
       <Nothing kind="failed" says={data.tasksAway} />
     {:else if !data.has.tasks}

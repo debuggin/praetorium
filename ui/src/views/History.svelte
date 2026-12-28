@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { data, get, type Call } from '../lib/data.svelte.ts'
-  import { cooled } from '../lib/heat.ts'
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
   import { keep, route } from '../lib/route.svelte.ts'
@@ -12,6 +11,7 @@
   import CallRow from '../parts/CallRow.svelte'
   import Icon from '../parts/Icon.svelte'
   import Nothing from '../parts/Nothing.svelte'
+  import Times from '../parts/Times.svelte'
   import Side, { type Group, type Part } from '../parts/Side.svelte'
 
   type Page = {
@@ -101,37 +101,6 @@
   const by = $derived(asked.agent ? (data.names.get(asked.agent) ?? calls[0]?.by ?? asked.agent.slice(0, 8)) : '')
 
   const now = $derived((void calls, Date.now()))
-  // The times can be narrowed by drawing over them.
-  const STEPS = 121
-  let width = $state(900)
-  let drag = $state<[number, number] | null>(null)
-  const bars = $derived.by(() => {
-    if (!page?.times) return []
-    const { from, step, counts } = page.times
-    const sums = new Map<number, number>()
-    for (const [column, , n] of counts) sums.set(column, (sums.get(column) ?? 0) + n)
-    const most = Math.max(...sums.values())
-    return [...sums].map(([column, n]) => ({ column, n, h: Math.max(2, (n / most) * 42), at: from + column * step }))
-  })
-  const placeOf = (at: number) => ((at - page!.times!.from) / page!.times!.step / STEPS) * width
-  const timeAt = (x: number) => page!.times!.from + (x / width) * STEPS * page!.times!.step
-  function pull(event: PointerEvent) {
-    const strip = event.currentTarget as Element
-    const x = Math.max(0, Math.min(width, event.clientX - strip.getBoundingClientRect().left))
-    if (event.type === 'pointerdown') strip.setPointerCapture(event.pointerId), (drag = [x, x])
-    else if (drag && event.type === 'pointermove') drag = [drag[0], x]
-    else if (drag) {
-      const [a, b] = drag.toSorted((a, b) => a - b)
-      if (b - a > 3 && page?.times) route.set({ since: String(Math.floor(timeAt(a))), until: String(Math.ceil(timeAt(b))) })
-      drag = null
-    }
-  }
-  const chosen = $derived.by(() => {
-    if (drag) return { x: Math.min(...drag), w: Math.abs(drag[1] - drag[0]) }
-    if (!asked.since || !page?.times) return null
-    const x = Math.max(0, placeOf(Number(asked.since)))
-    return { x, w: Math.max(2, placeOf(Number(asked.until) || now) - x) }
-  })
 </script>
 
 <div class="view">
@@ -153,15 +122,7 @@
       {#if asked.agent}<button class="pill tight on" onclick={() => route.set({ agent: '' })}><span class="cut">by {by}</span><Icon name="close" size={12} /></button>{/if}
       <input class="field push" placeholder="Words asked or answered" aria-label="Words" bind:value={q} oninput={() => route.set({ q })} />
     </header>
-    <div class="times" bind:clientWidth={width}>
-      <svg {width} height="48" role="img" aria-label="Calls over time. Draw over a part to see only that." onpointerdown={pull} onpointermove={pull} onpointerup={pull}>
-        <path d="M0 47.500H{width}" stroke="var(--line)" />
-        {#each bars as bar (bar.column)}
-          <rect x={(bar.column / STEPS) * width} y={47 - bar.h} width={Math.max(1.5, width / STEPS - 1.5)} height={bar.h} rx="1.500" fill="var(--{cooled(now - bar.at)})"><title>{when(bar.at)}: {many(bar.n, 'call')}</title></rect>
-        {/each}
-        {#if chosen}<rect x={chosen.x} width={chosen.w} height="48" class="span" />{/if}
-      </svg>
-    </div>
+    <Times bins={page?.times ?? null} what="call" {now} since={asked.since} until={asked.until} narrow={(since, until) => route.set({ since, until })} />
     <div class="scroll rows" bind:this={list} {@attach keep('list')} {@attach rows.hold} onscroll={() => list && list.scrollHeight - list.scrollTop - list.clientHeight < 1200 && next()}>
       <Fresh n={rows.fresh} take={rows.take} />
       {#each rows.all as call (call.n)}<CallRow {call} />
@@ -193,20 +154,5 @@
   }
   .pill .cut {
     max-width: 160px;
-  }
-  .times {
-    flex: none;
-    height: 48px;
-    margin: 0 8px 8px;
-  }
-  svg {
-    display: block;
-    cursor: crosshair;
-    touch-action: none;
-  }
-  .span {
-    fill: var(--ink);
-    opacity: 0.12;
-    pointer-events: none;
   }
 </style>

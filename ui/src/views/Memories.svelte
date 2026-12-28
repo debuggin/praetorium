@@ -8,6 +8,7 @@
   import Hold from '../parts/Hold.svelte'
   import { steady } from '../lib/steady.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
+  import Mass from '../parts/Mass.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
 
@@ -32,6 +33,18 @@
   })
   // Tabula gives the global ones beside those of a project; here a place means just that place.
   const shown = $derived((found ?? data.memories).filter((memory) => !place || memory.place === place))
+  /** All memories by the place where they hold; the more items rest on one, the stronger it stands out. */
+  const mass = $derived.by(() => {
+    const hits = found && new Set(shown.map((memory) => memory.id))
+    const rests = (id: string) => data.resting.get(id)?.length ?? 0
+    return [...Map.groupBy(data.memories, (memory) => memory.place)].sort((a, b) => b[1].length - a[1].length).map(([name, all]) => ({
+      name: `${count(all.length)} ${name}`,
+      cells: all.toSorted((a, b) => rests(b.id) - rests(a.id)).map((memory) => ({
+        thing: `memory:${memory.id}`, title: `${memory.id}, ${many(rests(memory.id), 'item rests', 'items rest')} on it: ${memory.text.split('\n')[0].slice(0, 160)}`,
+        colour: hits?.has(memory.id) ? 'ember' : 'steel', strong: hits ? (hits.has(memory.id) ? 1 : 0.1) : place && place !== memory.place ? 0 : Math.min(1, 0.12 + rests(memory.id) / 24),
+      })),
+    }))
+  })
   const rows = steady(() => shown, (memory) => memory.id, () => [found, place])
   const groups = $derived.by((): Group[] => {
     const places = [...Map.groupBy(data.memories, (memory) => memory.place)].sort((a, b) => b[1].length - a[1].length)
@@ -49,6 +62,7 @@
       <Copy all={() => shown.map(write.memory)} n={shown.length} says="memories{query ? ` found for ${JSON.stringify(query)}` : ''}" />
       <input class="field push" placeholder={exact ? 'These very words' : 'What it is about'} aria-label="Search memories" bind:value={q} oninput={() => route.set({ q })} />
     </header>
+    {#if data.memories.length}<Mass groups={mass} what="memory" />{/if}
     <div class="scroll rows" {@attach keep('list')} {@attach rows.hold}>
       <Fresh n={rows.fresh} take={rows.take} />
       {#if data.memoriesAway || wrong}<Nothing kind="failed" says={data.memoriesAway ?? wrong} />

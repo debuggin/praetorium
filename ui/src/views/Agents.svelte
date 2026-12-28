@@ -4,26 +4,29 @@
   import { travel } from '../lib/move.ts'
   import { write } from '../lib/reference.ts'
   import { keep, route } from '../lib/route.svelte.ts'
-  import { app, apps, count } from '../lib/words.ts'
+  import { app, apps, count, when } from '../lib/words.ts'
   import { steady } from '../lib/steady.svelte.ts'
   import Fresh from '../parts/Fresh.svelte'
   import AgentRow from '../parts/AgentRow.svelte'
   import Copy from '../parts/Copy.svelte'
+  import Icon from '../parts/Icon.svelte'
   import Chip from '../parts/Chip.svelte'
+  import Times from '../parts/Times.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Side, { type Group, type Part } from '../parts/Side.svelte'
 
   let ended = $state.raw<Agent[]>([])
   let total = $state(0)
+  let times = $state.raw<{ from: number; step: number; counts: [number, string, number][] } | null>(null)
   /** The filter that the ended ones were asked for with. */
   let of = $state('')
   let q = $state(route.ask('q'))
-  const filter = $derived({ q: route.ask('q'), app: route.ask('app'), account: route.ask('account') })
+  const filter = $derived({ q: route.ask('q'), app: route.ask('app'), account: route.ask('account'), since: route.ask('since'), until: route.ask('until') })
   const key = $derived(JSON.stringify(filter))
   $effect(() => {
     void data.ends
     const stop = new AbortController()
-    get<{ ended: Agent[]; total: number }>('agents', JSON.parse(key), stop.signal).then((found) => travel(() => ((ended = found.ended), (total = found.total), (of = key))), () => {})
+    get<{ ended: Agent[]; total: number; times: typeof times }>('agents', JSON.parse(key), stop.signal).then((found) => travel(() => ((ended = found.ended), (total = found.total), (of = key), (times = found.times))), () => {})
     return () => stop.abort()
   })
   async function more() {
@@ -47,6 +50,8 @@
 
   const words = $derived(filter.q.toLowerCase().split(/\s+/).filter(Boolean))
   const fits = (agent: Agent) =>
+    (!filter.since || (agent.started ?? 0) >= Number(filter.since)) &&
+    (!filter.until || (agent.started ?? 0) < Number(filter.until)) &&
     (!filter.app || agent.app === filter.app) &&
     (!filter.account || agent.account === filter.account) &&
     words.every((word) => `${agent.id} ${agent.name} ${agent.role} ${agent.model} ${agent.prompt}`.toLowerCase().includes(word))
@@ -81,7 +86,7 @@
     }
     return [{ name: 'Homes', parts }]
   })
-  const filtered = $derived(!!(filter.q || filter.app))
+  const filtered = $derived(!!(filter.q || filter.app || filter.since))
 </script>
 
 <div class="view">
@@ -94,8 +99,10 @@
     <header class="bar">
       {#each ['running', 'idle', 'unknown'] as state (state)}{#if state !== 'unknown' || states[state]}<Chip {state} /><span class="n">{count(states[state] ?? 0)}</span>{/if}{/each}
       <Copy all={async () => [...tree.map(({ agent }) => agent), ...(await everyone())].map(write.agent)} n={tree.length + total} says="agents{filtered ? ' that fit the filter' : ''}" />
+      {#if filter.since}<button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>began {when(Number(filter.since))} to {when(Number(filter.until))}<Icon name="close" size={12} /></button>{/if}
       <input class="field push" placeholder="Name, prompt, model or id" aria-label="Filter agents" bind:value={q} oninput={() => route.set({ q })} />
     </header>
+    <Times bins={times} what="agent" now={clock.now} since={filter.since} until={filter.until} narrow={(since, until) => route.set({ since, until })} />
     <div class="scroll rows" {@attach keep('list')} {@attach hold}>
       <Fresh n={alive.fresh + over.fresh} take={() => (alive.take(), over.take())} />
       {#each alive.all as { agent, depth } (agent.id)}<AgentRow {agent} {depth} now={clock.now} />

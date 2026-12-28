@@ -86,6 +86,9 @@ pub struct AgentsAsked {
     pub project: String,
     pub offset: usize,
     pub limit: Option<usize>,
+    /// Those that began within a time.
+    pub since: Option<i64>,
+    pub until: Option<i64>,
     /// Only those that live: what every page keeps up to date.
     pub live: bool,
 }
@@ -129,10 +132,21 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         filter.push_str(" AND (a.id || ' ' || coalesce(a.name,'') || ' ' || coalesce(a.role,'') || ' ' || coalesce(a.model,'') || ' ' || coalesce(a.prompt,'')) LIKE ? ESCAPE '\\'");
         values.push(like(word).into());
     }
+    let (all, mut any) = (filter.clone(), values.clone());
+    for (sign, at) in [(">=", asked.since), ("<", asked.until)] {
+        if let Some(at) = at {
+            filter.push_str(&format!(" AND a.started {sign} ?"));
+            values.push(at.into());
+        }
+    }
+    let mut times = Value::Null;
     let (total, mut ended) = index.read(|c| {
         if asked.live {
             return Ok((0, Vec::new()));
         }
+        // All there are on the time they span; those that live stand among them.
+        any[0] = "[]".to_string().into();
+        times = begun(c, &all, &any)?;
         let total: i64 =
             c.query_row(&format!("SELECT count(*) FROM agent a WHERE {filter}"), params_from_iter(&values), |r| r.get(0))?;
         let sql = format!(
@@ -160,7 +174,21 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         })?
         .collect::<Result<Vec<_>>>()
     })?;
-    Ok(json!({"live": live, "ended": ended, "total": total, "homes": homes}))
+    Ok(json!({"live": live, "ended": ended, "total": total, "homes": homes, "times": times}))
+}
+
+/// How the agents that fit fall on the time in which they began, in at most 120 steps.
+fn begun(c: &rusqlite::Connection, filter: &str, values: &[Sql]) -> Result<Value> {
+    let filter = format!("FROM agent a WHERE {filter} AND a.started IS NOT NULL");
+    let span = |r: &rusqlite::Row| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<i64>>(1)?));
+    let sql = format!("SELECT min(a.started), max(a.started) {filter}");
+    let (Some(from), Some(to)) = c.query_row(&sql, params_from_iter(values), span)? else { return Ok(Value::Null) };
+    let step = ((to - from) / 120).max(60_000) + 1;
+    // The two numbers are our own, so they may stand in the question itself.
+    let mut all = c.prepare(&format!("SELECT (a.started - {from}) / {step}, a.app, count(*) {filter} GROUP BY 1, 2"))?;
+    let found = all
+        .query_map(params_from_iter(values), |r| Ok(json!([r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?])))?;
+    Ok(json!({"from": from, "step": step, "counts": found.collect::<Result<Vec<_>>>()?}))
 }
 
 /// One agent whole, with those it started and its last calls.
