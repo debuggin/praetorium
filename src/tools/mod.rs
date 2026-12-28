@@ -105,7 +105,7 @@ impl Tools {
         }
         let name = tool.name();
         let seat = self.seats.read().unwrap().get(&tool).cloned();
-        let seat = seat.ok_or_else(|| Refusal::Away(format!("No address of {name} is known.")))?;
+        let seat = seat.ok_or_else(|| Refusal::Away(format!("No address of {name} is known. The file settings.toml can name one.")))?;
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": call, "arguments": arguments}});
         let mut request = self
             .http
@@ -116,7 +116,7 @@ impl Tools {
             request = request.header("Authorization", authorization);
         }
         let away = |why: String| Refusal::Away(format!("{name} does not answer at {}: {why}", seat.url));
-        let mut answer = request.send(body.to_string()).map_err(|e| away(e.to_string()))?;
+        let mut answer = request.send(body.to_string()).map_err(|e| away(reason(&e)))?;
         let status = answer.status();
         let text = answer.body_mut().with_config().limit(1 << 28).read_to_string().map_err(|e| away(e.to_string()))?;
         if status == 401 || status == 403 {
@@ -132,6 +132,16 @@ impl Tools {
         let result = &message["result"];
         let text = crate::readers::text_of(&result["content"]);
         if result["isError"] == true { Err(Refusal::Said(text)) } else { Ok(text) }
+    }
+}
+
+/// Why nobody answered, in plain words where the usual reasons are known.
+fn reason(e: &ureq::Error) -> String {
+    use std::io::ErrorKind;
+    match e {
+        ureq::Error::Io(io) if io.kind() == ErrorKind::ConnectionRefused => "nothing listens there, so it is not running".into(),
+        ureq::Error::ConnectionFailed | ureq::Error::Timeout(_) => "it cannot be reached in time".into(),
+        e => e.to_string(),
     }
 }
 
@@ -284,7 +294,8 @@ mod tests {
     fn a_tool_that_is_away_says_so() {
         let seat = Seat { url: "http://127.0.0.1:1/mcp".into(), authorization: None };
         let tools = Tools::new([(Tool::Pensum, seat)].into());
-        assert!(matches!(tools.ask(Tool::Pensum, "read", json!({})), Err(Refusal::Away(_))));
+        let Err(Refusal::Away(why)) = tools.ask(Tool::Pensum, "read", json!({})) else { panic!("nobody is there") };
+        assert!(why.starts_with("pensum does not answer at http://127.0.0.1:1/mcp: ") && !why.contains("os error"), "{why}");
         assert!(matches!(tools.ask(Tool::Tabula, "read", json!({})), Err(Refusal::Away(_))));
     }
 }
