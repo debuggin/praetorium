@@ -270,7 +270,8 @@ function one(
   const number = (spots: Spot[]) => spots.forEach((spot, k) => (spot.place = k))
   columns.forEach(number)
   for (let sweep = 0; sweep < 10; sweep++) {
-    const down = sweep % 2 === 0
+    // In the order graph, sort from the work towards the root first. Many chains share that one neighbour.
+    const down = sweep % 2 === (rooted ? 1 : 0)
     for (const spots of down ? columns : columns.toReversed()) {
       // Neighbours are in the next column, so this column can hold its own sort keys.
       for (const spot of spots) {
