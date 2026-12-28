@@ -60,6 +60,13 @@ test('all that a report speaks of is found, and nothing else', () => {
   for (const [text, all] of reports) assert.deepEqual(names(text), all)
 })
 
+test('a path keeps its drive, spaces and letters in any script', () => {
+  const text = 'See "R:\\港 船\\航路.rs":6 and /tmp/東京/boats.rs:8 or café/行.ts.'
+  assert.deepEqual(tokens(text, known).filter((ask) => ask.what === 'file').map(keyOf), [
+    'file R:\\港 船\\航路.rs:6', 'file /tmp/東京/boats.rs:8', 'file café/行.ts',
+  ])
+})
+
 test('ordinary words are left alone', () => {
   const text = `The well-known pier, 24.387 m long, e.g. in 2026-01-31 at 13:37:14.17, was defaced and/or effaced: 1234567 times, 95.6 GB. We are x-large, up-to-date.
     A test(s), http://127.0.0.1:8790/api/x.rs and https://harbour.example/src/tickets.rs:42, a@harbour.example, 0xC000000D, v1.2.3, (3 of 4), Node.js. Run it with --no-open.`

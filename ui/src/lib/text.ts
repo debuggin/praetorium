@@ -25,7 +25,11 @@ const UUID = /(?<![\w-])[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/[\w-]+)?
 const ID = /(?<![A-Za-z0-9_])[a-z]{1,8}-[a-z0-9]{4,6}(?![a-z0-9_])/g
 const HASH = /(?<![\w/\\-]|\w\.)[0-9a-f]{7,40}(?![\w/\\-]|\.\w)/g
 /** With a folder, a drive or an ending; a line may follow as `:12`, `:12-30`, `#L12` or `, line 12`. */
-const FILE = /(?<![\w./\\~:@%+#-])(?:[A-Za-z]:[\\/]|~?[\\/]|\.[\\/])?(?:[\w@.+-]+[\\/])*[\w@.+-]*\w(?:(?::|#L)(\d+)(?:[-:]L?\d+)?)?(?!\w)(?:(?="?,? lines? (\d+))|)/g
+const beforePath = /(?<![\p{L}\p{M}\p{N}_./\\~:@%+#-])/u
+const quotedPath = /(["'`])(?<quoted>(?:[A-Za-z]:)?[\p{L}\p{M}\p{N}_@.+~ -]*[\\/][\p{L}\p{M}\p{N}_@.+\\/ -]+)\1/u
+const barePath = /(?<bare>(?:[A-Za-z]:[\\/]|~?[\\/]|\.[\\/])?(?:[\p{L}\p{M}\p{N}_@.+-]+[\\/])*[\p{L}\p{M}\p{N}_@.+-]*[\p{L}\p{M}\p{N}_])/u
+const afterPath = /(?:(?::|#L)(?<line>\d+)(?:[-:]L?\d+)?)?(?![\p{L}\p{M}\p{N}_])(?:(?="?,? lines? (?<lines>\d+))|)/u
+const FILE = new RegExp(`${beforePath.source}(?:${quotedPath.source}|${barePath.source})${afterPath.source}`, 'gu')
 const QUALIFIED = /(?<![\w.$/\\:-])[A-Za-z_]\w*(?:(?:::|\.)~?[A-Za-z_]\w*)+/g
 const CALLED = /(?<![\w.$/\\:-])[A-Za-z_]\w*(?=\((?!(?:s|es|ies|e|en|n|al|ly|d|ed|er|r)\)))/g
 /** A word with an underscore or a capital in its middle; words of capitals alone are names of other things. */
@@ -69,12 +73,12 @@ export function tokens(text: string, { projects, names }: Known): Token[] {
     if (mixed && (word.length === 8 || (word.length > 12 && word.length < 40))) add(hit.index, word.length, { what: 'agent', q: word })
   }
   for (const hit of rest.matchAll(FILE)) {
-    const path = hit[0].replace(/(?::|#L)\d+(?:[-:]L?\d+)?$/, '')
+    const { quoted, bare, line, lines } = hit.groups!
+    const path = quoted ?? bare
     const [folders, name] = [path.split(/[\\/]/).length - 1, path.split(/[\\/]/).at(-1)!]
-    const ends = /^[\w@.+-]*\w\.[A-Za-z][A-Za-z0-9]{0,8}$/.test(name) || /^\.[a-z]\w+$/.test(name)
+    const ends = /[\p{L}\p{M}\p{N}_]\.[A-Za-z][A-Za-z0-9]{0,8}$/u.test(name) || /^\.[a-z]\w+$/.test(name)
     if (!(ends && (folders || name.length > 3)) && folders < 2) continue
-    const line = hit[1] ?? hit[2]
-    add(hit.index, hit[0].length, { what: 'file', q: path, line: line ? Number(line) : null })
+    add(hit.index, hit[0].length, { what: 'file', q: path, line: line || lines ? Number(line ?? lines) : null })
   }
   for (const form of [QUALIFIED, CALLED, COMPOUND]) for (const hit of rest.matchAll(form)) add(hit.index, hit[0].length, { what: 'function', q: hit[0] })
   if (projects.length) {
