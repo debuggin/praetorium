@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The menu of a phone, where the thumb is: the first views, and behind the last button all others.
+  // The menu of a phone, where the thumb is: the first views, and behind the last button, which is always More, all
+  // others. The page itself says at its top which it is.
   import type { Snippet } from 'svelte'
   import Icon from './Icon.svelte'
   let { views, now, running, children }: { views: { key: string; name: string }[]; now: string; running: number; /** What stands below the views. */ children: Snippet } = $props()
   const FIRST = 4
   const further = $derived(views.slice(FIRST))
-  const other = $derived(further.find(({ key }) => key === now))
+  const other = $derived(further.some(({ key }) => key === now))
   let sheet = $state<HTMLDivElement>()
   let open = $state(false)
 </script>
@@ -14,7 +15,7 @@
 
 <nav class="bar" aria-label="Views">
   {#each views.slice(0, FIRST) as { key, name } (key)}<a class="to" href="#/{key}" aria-current={now === key ? 'page' : undefined}>{@render inside(key, name)}</a>{/each}
-  <button class="to" popovertarget="more" aria-current={other && 'page'} aria-expanded={open}>{@render inside(other?.key ?? 'dots', other?.name ?? 'More')}</button>
+  <button class="to" popovertarget="more" aria-current={other ? 'page' : undefined} aria-expanded={open}>{@render inside('dots', 'More')}</button>
 </nav>
 <div class="card sheet" id="more" popover bind:this={sheet} ontoggle={(event) => (open = event.newState === 'open')}>
   <nav aria-label="More views">

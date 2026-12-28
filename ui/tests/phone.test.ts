@@ -112,6 +112,28 @@ for (const size of ['phone', 'phone on its side'] as const)
       await page.locator('.memory').first().waitFor()
     }))
 
+for (const size of ['phone', 'phone on its side'] as const)
+  test(`${size}: More stays More on the pages behind it, and is marked there, as the page is in its list`, () =>
+    on(size, '#/start', async (page) => {
+      const more = page.locator('nav.bar > button')
+      const marked = () => page.locator('nav.bar > [aria-current]').allInnerTexts().then((all) => all.map((one) => one.split('\n')[0]))
+      const glyph = await more.locator('svg').innerHTML()
+      assert.deepEqual(await marked(), ['Start'])
+      await more.tap()
+      const names = await page.locator('#more a').allInnerTexts()
+      assert.equal(await page.locator('#more a[aria-current]').count(), 0)
+      assert.ok(names.length > 4)
+      for (const name of names) {
+        if (!(await page.locator('#more').isVisible())) await more.tap()
+        await page.locator('#more').getByRole('link', { name }).tap()
+        await page.getByRole('heading', { name, exact: true, level: 1 }).waitFor()
+        assert.deepEqual([await more.innerText(), await more.locator('svg').innerHTML(), await marked()], ['More', glyph, ['More']], name)
+        await more.tap()
+        assert.deepEqual(await page.locator('#more a').allInnerTexts(), names)
+        assert.deepEqual(await page.locator('#more a[aria-current]').allInnerTexts(), [name])
+      }
+    }))
+
 test('phone: a long touch shows the whole text and opens nothing, a short one opens', () =>
   on('phone', '#/tasks?as=tree', async (page) => {
     const row = page.locator('.task', { hasText: 'A refund is paid out twice' }).first()
