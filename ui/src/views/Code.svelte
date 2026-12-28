@@ -84,7 +84,7 @@
                 <Hold thing={asThing(file(path), part.name, part.from)} line={() => named(path, part.from, part.name)}><a class="row name" {...into(asThing(file(path), part.name, part.from))}><b>{part.name}</b><span class="quiet small">lines {part.from} to {part.to}</span>
                   <span class="quiet small push">{[isCut(part) && 'not all of it is shown', ...counted(part)].filter(Boolean).join(', ')}</span></a></Hold>
               {/if}
-              <div class="lines"><Lines lines={part.lines} pattern={asked.lang ? '' : asked.pattern} ignoreCase={asked.ignore_case} />{#if !part.name}{#each part.told.flatMap(({ says, sites, more }) => [says, ...sites.map((site) => `${site.path}:${site.from}-${site.to} ${site.name}`), ...more]) as line, k (k)}<p class="quiet small">{line}</p>{/each}{/if}</div>
+              <div class="source"><Lines lines={part.lines} pattern={asked.lang ? '' : asked.pattern} ignoreCase={asked.ignore_case} />{#if !part.name}{#each part.told.flatMap(({ says, sites, more }) => [says, ...sites.map((site) => `${site.path}:${site.from}-${site.to} ${site.name}`), ...more]) as line, k (k)}<p class="quiet small">{line}</p>{/each}{/if}</div>
             </div>
           {/each}
         {/each}
@@ -128,7 +128,9 @@
   b {
     font-weight: 500;
   }
-  .lines {
+  .source {
     padding: 6px 16px 12px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
 </style>

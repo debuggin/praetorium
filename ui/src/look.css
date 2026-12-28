@@ -211,6 +211,8 @@ button:not(.pill, .part, .open, .copy, .command, .loom, .menu *, .states *, .key
   -webkit-line-clamp: var(--n, 2);
   line-clamp: var(--n, 2);
   overflow: hidden;
+  /* As high as its own lines and never stretched to the row, or the first line that is cut would be seen below the last. */
+  height: fit-content;
   overflow-wrap: anywhere;
   line-height: 1.35;
 }

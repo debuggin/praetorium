@@ -235,7 +235,7 @@
   #app .key:not(#side .key) > * {
     gap: 5px;
   }
-  #app .part > .lines {
+  #app .part > .source {
     padding: 6px 10px 12px;
   }
   #app .part .name {
