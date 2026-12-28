@@ -1,11 +1,12 @@
 <script lang="ts">
   // The tokens of the last days: output, uncached input and cached input. A click on a name in the legend hides its part.
   import { clock } from '../lib/clock.svelte.ts'
+  import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
   import { tones } from '../lib/tones.ts'
   import { brief, daysOf, large, NAMES, THREE, three, total, type Named, type Three } from '../lib/usage.ts'
   import { chosen, DAYS, usage } from '../lib/usage.svelte.ts'
-  import { app, count, dayOf } from '../lib/words.ts'
+  import { count, dayOf } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
   import Days from '../parts/Days.svelte'
   import Icon from '../parts/Icon.svelte'
@@ -15,7 +16,7 @@
   const TONES = tones(THREE.length)
   const used = $derived(usage.used)
   const whole = $derived(large(used ? total(used.whole) : 0))
-  const name = (one: Named) => (one.name === '?' ? 'account unknown' : `${app(one.name.split('/')[0])}, ${one.name.split('/').slice(1).join('/')}`)
+  const name = (one: Pick<Named, 'name'>) => (one.name === '?' ? 'account unknown' : data.accountOf(one.name.split('/')[0], one.name.split('/').slice(1).join('/')))
   const days = $derived(
     (used?.days ?? []).map(({ at, of }) => {
       const sum = (part: (one: Named) => number) => of.reduce((sum, one) => sum + part(one), 0)
@@ -36,7 +37,7 @@
     if (range !== chosen.range || (entered && at >= 0)) show(range)
   }
   const show = (range: number) => route.set({ days: range === 7 ? '' : String(range), day: '' })
-  const label = { account: (value: string) => value.split('/').slice(1).join('/'), model: (value: string) => value, project: (value: string) => value }
+  const label = { account: (value: string) => name({ name: value.split('|')[0] }), model: (value: string) => value, project: (value: string) => value }
 </script>
 
 <section class="card tokens" data-move="card tokens">

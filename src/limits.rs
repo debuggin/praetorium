@@ -33,18 +33,52 @@ pub fn answers(home: &Home, user: &Path) -> bool {
     home.app != App::Antigravity || home.path == user.join(".gemini/antigravity-cli")
 }
 
+/// The homes that stand for one account. Antigravity's app and its command line have a home each and are two ways into one
+/// Google account: on a desktop they share one sign-in. Neither says as whom, so that is not checked.
+pub fn accounts(homes: &[Home]) -> Vec<Vec<&Home>> {
+    let named = |home: &Home, name: &str| home.app == App::Antigravity && home.path.file_name().is_some_and(|own| own == name);
+    let mut all: Vec<Vec<&Home>> = Vec::new();
+    for home in homes {
+        let with = all.iter_mut().find(|one| {
+            let both = |a: &Home, b: &Home| named(a, "antigravity") && named(b, "antigravity-cli");
+            one[0].path.parent() == home.path.parent() && (both(one[0], home) || both(home, one[0]))
+        });
+        match with {
+            Some(one) => one.push(home),
+            None => all.push(vec![home]),
+        }
+    }
+    all
+}
+
 /// The folder in officina's data where the apps are asked. What runs in one of this name is no agent, whichever officina asks.
 pub const FOLDER: &str = "asks-for-limits";
 
+/// What an app has told of an account: its limits, and as whom it is signed in, when it says so.
+pub struct Told {
+    pub limits: Result<Vec<Allowance>, String>,
+    pub name: Option<String>,
+}
+
 /// Asks one account. `folder` is an empty one of officina's own, so that no project has a say in it.
-pub fn ask(home: &Home, user: &Path, folder: &Path) -> Result<Vec<Allowance>, String> {
+pub fn ask(home: &Home, user: &Path, folder: &Path) -> Told {
+    let mut name = None;
+    let limits = heard(home, user, folder, &mut name);
+    let at = when::now();
+    Told { limits: limits.map(|all| all.into_iter().map(|one| Allowance { at, ..one }).collect()), name }
+}
+
+fn heard(home: &Home, user: &Path, folder: &Path, name: &mut Option<String>) -> Result<Vec<Allowance>, String> {
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let told = match home.app {
+    match home.app {
         App::Claude => {
             let none = folder.join("no-tools.json");
             std::fs::write(&none, r#"{"mcpServers":{}}"#).map_err(|e| format!("{}: {e}", none.display()))?;
             let mut claude = Program::find("claude", "Claude Code")?.of(home, user, "CLAUDE_CONFIG_DIR", ".claude");
             claude.since(folder, CLAUDE_SINCE)?;
+            // It says so on several lines, the last of which closes the whole.
+            let status = claude.lines(folder, &["auth", "status", "--json"].map(String::from), &[], |line| line == "}");
+            *name = status.ok().and_then(|lines| name_in(&serde_json::from_str(&lines.concat()).ok()?, "email"));
             let words = ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence"];
             // Without the settings of anybody no hook runs, and no tool is started.
             let alone =
@@ -59,17 +93,28 @@ pub fn ask(home: &Home, user: &Path, folder: &Path) -> Result<Vec<Allowance>, St
                 json!({"id": 1, "method": "initialize", "params": {"clientInfo": about}}),
                 json!({"method": "initialized"}),
                 json!({"id": 2, "method": "account/rateLimits/read"}),
+                json!({"id": 3, "method": "account/read", "params": {"refreshToken": false}}),
             ];
-            of_codex(&codex.run(folder, &["app-server".into()], &says, |line| line["id"] == 2)?)
+            // The two answers come in any order.
+            let both = std::cell::Cell::new(0);
+            let last = |line: &Value| {
+                both.set(both.get() + usize::from(line["id"] == 2 || line["id"] == 3));
+                both.get() == 2
+            };
+            let lines = codex.run(folder, &["app-server".into()], &says, last)?;
+            *name = lines.iter().find(|line| line["id"] == 3).and_then(|line| name_in(&line["result"]["account"], "email"));
+            of_codex(&lines)
         }
         App::Antigravity => {
             let mut agy = Program::find("agy", "Antigravity")?;
             agy.since(folder, AGY_SINCE)?;
             of_antigravity(&agy.run(folder, &["usage".into(), "--json".into()], &[], |line| !line["status"].is_null())?)
         }
-    };
-    let at = when::now();
-    told.map(|all| all.into_iter().map(|one| Allowance { at, ..one }).collect())
+    }
+}
+
+fn name_in(told: &Value, field: &str) -> Option<String> {
+    told[field].as_str().map(str::trim).filter(|name| !name.is_empty()).map(str::to_string)
 }
 
 struct Program {
@@ -387,6 +432,29 @@ mod tests {
         assert!(number("2.1.358 (Claude Code)").unwrap() >= CLAUDE_SINCE && number("1.10.0").unwrap() >= AGY_SINCE);
         assert!(number("1.5.21\n").unwrap() < AGY_SINCE);
         assert_eq!(number("unknown"), None);
+    }
+
+    #[test]
+    fn the_app_and_the_command_line_of_antigravity_are_one_account() {
+        let home = |app, path: &str| Home { app, path: path.into(), account: path.rsplit('/').next().unwrap().into() };
+        let homes = [
+            home(App::Claude, "/u/.claude"),
+            home(App::Antigravity, "/u/.gemini/antigravity"),
+            home(App::Codex, "/u/.codex"),
+            home(App::Antigravity, "/u/.gemini/antigravity-cli"),
+            home(App::Antigravity, "/other/antigravity-cli"),
+        ];
+        let all: Vec<Vec<usize>> = accounts(&homes)
+            .iter()
+            .map(|one| one.iter().map(|home| homes.iter().position(|own| own.path == home.path).unwrap()).collect())
+            .collect();
+        assert_eq!(all, [vec![0], vec![1, 3], vec![2], vec![4]]);
+    }
+
+    #[test]
+    fn nothing_but_the_name_is_taken() {
+        assert_eq!(name_in(&json!({"email": " mate@harbour.example ", "orgId": "7"}), "email").unwrap(), "mate@harbour.example");
+        assert_eq!((name_in(&json!({"loggedIn": false}), "email"), name_in(&Value::Null, "email")), (None, None));
     }
 
     /// Not a test: the program that `a_program_is_heard_until_the_wanted_line` starts.

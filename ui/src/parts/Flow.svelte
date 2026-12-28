@@ -2,7 +2,8 @@
   // Bands between columns: which app and account asked, with which model, which tool. What was asked within the last
   // hour is warm.
   import { to } from '../lib/route.svelte.ts'
-  import { account, app, count } from '../lib/words.ts'
+  import { data } from '../lib/data.svelte.ts'
+  import { app, count } from '../lib/words.ts'
   type Way = { app: string; account: string | null; model: string | null; tool: string; count: number; fresh: number }
   let { ways, since, height = 236 }: { ways: Way[]; since: number; height?: number } = $props()
 
@@ -75,7 +76,7 @@
   const label = (column: number, name: string) => {
     if (column) return name === '?' ? 'model unknown' : name
     const [key, own] = name.split('|')
-    return own === key || !own ? app(key) : own
+    return data.nameOf(key, own)
   }
   const link = (column: number, name: string) => {
     const [key, own] = name.split('|')
@@ -93,9 +94,9 @@
     {/each}
     {#each columns as { spots }, column (column)}
       {#each spots.values() as spot (spot.name)}
-        <a href={link(column, spot.name)} data-tip="{column ? label(column, spot.name) : account(spot.name.split('|')[0], spot.name.split('|')[1])}: {count(spot.n)} calls">
+        <a href={link(column, spot.name)} data-tip="{column ? label(column, spot.name) : data.accountOf(spot.name.split('|')[0], spot.name.split('|')[1])}: {count(spot.n)} calls">
           <rect x={x(column) + 0.5} y={spot.y + 0.5} width={W - 1} height={spot.h - 1} rx={Math.min(9, spot.h / 2)} />
-          <foreignObject x={x(column)} y={spot.y} width={W} height={spot.h}><div class="label"><span class="cut">{label(column, spot.name)}</span><b>{count(spot.n)}</b></div></foreignObject>
+          <foreignObject x={x(column)} y={spot.y} width={W} height={spot.h}><div class="label"><span class="names">{#if !column && spot.h >= 38}<span class="cut">{app(spot.name.split('|')[0])}</span><span class="cut small quiet">{label(column, spot.name)}</span>{:else}<span class="cut">{column ? label(column, spot.name) : data.accountOf(spot.name.split('|')[0], spot.name.split('|')[1])}</span>{/if}</span><b>{count(spot.n)}</b></div></foreignObject>
         </a>
       {/each}
     {/each}
@@ -126,6 +127,11 @@
     height: 100%;
     padding: 0 10px;
     font-size: 12.5px;
+  }
+  .names {
+    display: grid;
+    min-width: 0;
+    line-height: 1.3;
   }
   .label b {
     font-weight: 500;

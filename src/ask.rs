@@ -183,7 +183,9 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
     let homes = index.read(|c| {
         let mut all = c.prepare("SELECT app, account, count(*) FROM agent GROUP BY app, account ORDER BY app, account")?;
         all.query_map([], |r| {
-            Ok(json!({"app": r.get::<_, String>(0)?, "account": r.get::<_, String>(1)?, "agents": r.get::<_, i64>(2)?}))
+            let (app, account) = (r.get::<_, String>(0)?, r.get::<_, String>(1)?);
+            let called = crate::index::name_of(c, &app, &account)?;
+            Ok(json!({"app": app, "account": account, "called": called, "agents": r.get::<_, i64>(2)?}))
         })?
         .collect::<Result<Vec<_>>>()
     })?;

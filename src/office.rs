@@ -233,7 +233,10 @@ impl Office {
                 let office = self.clone();
                 std::thread::spawn(move || {
                     let told = limits::ask(&home, &office.user, &office.data.join(limits::FOLDER));
-                    let told = told.and_then(|all| {
+                    if let Some(name) = &told.name {
+                        let _ = office.index.write(|c| index::put_name(c, home.app, &home.account, name));
+                    }
+                    let told = told.limits.and_then(|all| {
                         let put = office.index.write(|c| index::put_allowances(c, home.app, &home.account, &all));
                         put.map_err(|e| e.to_string())
                     });

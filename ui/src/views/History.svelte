@@ -84,7 +84,7 @@
   }
 
   const pickers: [string, string, (value: string) => string][] = [
-    ['app', 'Any app', app], ['account', 'Any account', (v) => v], ['model', 'Any model', (v) => v],
+    ['app', 'Any app', app], ['account', 'Any account', (v) => data.homes.filter(({ account }) => account === v).map((home) => data.accountOf(home.app, v))[0] ?? v], ['model', 'Any model', (v) => v],
   ]
   const spans: [string, number][] = [['Last hour', 1], ['24 hours', 24], ['7 days', 168]]
   const facet = (name: string) => page?.facets[name] ?? []

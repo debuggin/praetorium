@@ -17,7 +17,7 @@ pub struct Asked {
     /// The time that the lists speak of.
     pub since: i64,
     pub until: Option<i64>,
-    /// `app/account`, and so on; `?` asks for what is not known.
+    /// `app/account`, or several of them with `|` between, for one that has several homes. `?` asks for what is not known.
     pub account: String,
     pub model: String,
     pub project: String,
@@ -97,7 +97,9 @@ pub fn used(index: &Index, asked: &Asked) -> Result<Value> {
             // What it claimed or finished within these minutes counts for all of them.
             let task = [at, at + SLOT].into_iter().find_map(|at| work.at(&agent.id, at, &parents)).unwrap_or("?");
             let parts = [agent.account.as_str(), model, &agent.project, task, &agent.id];
-            let fits = std::array::from_fn::<bool, 5, _>(|n| wanted[n].is_empty() || wanted[n] == parts[n]);
+            let fits = std::array::from_fn::<bool, 5, _>(|n| {
+                wanted[n].is_empty() || wanted[n] == parts[n] || n == 0 && wanted[n].split('|').any(|one| one == parts[n])
+            });
             let missed = fits.iter().filter(|fits| !**fits).count();
             let sum =
                 Sum { fresh: row.get(3)?, cached: row.get(4)?, written: row.get(5)?, output: row.get(6)?, answers: row.get(7)? };
@@ -225,18 +227,20 @@ pub fn allowances(index: &Index, homes: &[Home], asked: &limits::Asked, user: &P
             found.collect::<Result<Vec<_>>>()
         })
     };
-    let told = homes.iter().map(|home| {
+    let told = limits::accounts(homes).into_iter().map(|own| {
+        // Of several homes one has the program that tells.
+        let home = own.iter().find(|home| limits::answers(home, user)).unwrap_or(&own[0]);
         let known = known(home)?;
         let key = (home.app, home.account.clone());
         let why = match asked.wrong.get(&key) {
             Some(wrong) => Some(wrong.as_str()),
             None if !known.is_empty() => None,
-            None if !limits::answers(home, user) => Some("Antigravity counts them for a Google account, and only its command line tells them. Which account this app uses is not known here."),
+            None if !limits::answers(home, user) => Some("Only Antigravity's command line tells them, and it has no home folder here."),
             None if !may_ask => Some("With find = false in settings.toml officina starts none of the apps, and so asks for no limits."),
             None if asked.at.contains_key(&key) && asked.now.as_ref() != Some(&key) => Some("This account has no limits, by its app."),
             None => Some("being asked for now"),
         };
-        Ok(json!({"app": home.app, "account": home.account, "limits": known, "why": why}))
+        Ok(json!({"app": home.app, "account": own[0].account, "homes": own.iter().map(|home| &home.account).collect::<Vec<_>>(), "limits": known, "why": why}))
     });
     Ok(Value::Array(told.collect::<Result<_>>()?))
 }

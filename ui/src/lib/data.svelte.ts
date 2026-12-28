@@ -1,4 +1,5 @@
 import { toned } from './tones.ts'
+import { app, nameOf } from './words.ts'
 import { travel } from './move.ts'
 import { toldSince } from './progress.ts'
 
@@ -107,7 +108,7 @@ class Data {
   live = $state.raw<Agent[]>([])
   /** The tone of ember that each agent has. The browser remembers it, so that it is the same after a reload. */
   tones = $state.raw(new Map<string, string>(JSON.parse(localStorage.getItem('tones') ?? '[]')))
-  homes = $state.raw<{ app: string; account: string; agents: number }[]>([])
+  homes = $state.raw<{ app: string; account: string; /** As whom its app says one is signed in. */ called: string | null; agents: number }[]>([])
   marks = $state.raw<Mark[]>([])
   /** Since when the program does not answer, and since when a tool does not. What was known stays. */
   gone = $state<number | null>(null)
@@ -135,6 +136,14 @@ class Data {
   since = $derived(toldSince(this.tasks))
   memoryById = $derived(new Map(this.memories.map((memory) => [memory.id, memory])))
   claimedBy = $derived(gather(this.tasks.filter((item) => item.state === 'claimed'), (item) => holderOf(item) ?? []))
+  /** The name of an account, the same wherever it is shown. */
+  nameOf(key: string, account: string | null) {
+    return nameOf(this.homes, key, account)
+  }
+  /** The app and the account. */
+  accountOf(key: string, account: string | null) {
+    return `${app(key)}, ${this.nameOf(key, account)}`
+  }
   /** The tone of an agent; none when it has ended. */
   toneOf(id: string) {
     const state = this.liveById.get(id)?.state
@@ -198,7 +207,6 @@ class Data {
     if (all || what === 'load') this.load++
     if (what === 'load') return
     if (all || what === 'limits') this.limits++
-    if (what === 'limits') return
     if (all || what === 'network') this.network++
     if (what === 'network') return
     if (all || what === 'tasks' || what === 'calls') get<Claim[]>('claims').then((claims) => travel(() => (this.claims = claims)), quiet)
@@ -224,7 +232,7 @@ class Data {
         this.has.memories = !!memories.away || memories.all.length > 0 || this.has.memories
       }, quiet)
     }
-    if (all || what === 'agents' || what === 'calls') {
+    if (all || what === 'agents' || what === 'calls' || what === 'limits') {
       get<{ live: Agent[]; homes: Data['homes'] }>('agents', { live: true }).then((agents) => travel(() => {
         const ids = (all: Agent[]) => all.map((agent) => agent.id).sort().join()
         if (!this.has.agents || ids(agents.live) !== ids(this.live)) this.ends++

@@ -38,11 +38,18 @@ export function lasting(ms: number | null) {
   return hours < 48 ? `${hours} h ${minutes % 60} min` : `${Math.floor(hours / 24)} days`
 }
 
-export const apps: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' }
+export const apps: Record<string, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' }
 export const priorities = ['Broken or blocked now', 'Its stage needs it', 'Missed every day', 'Better with it', 'Hardly matters']
 export const app = (key: string) => apps[key] ?? key
-/** The account, unless it is the one an app has by itself. */
-export const account = (key: string, name: string | null) => (!name || name === key ? app(key) : `${app(key)}, ${name}`)
+type Home = { app: string; account: string; called: string | null }
+/** The name of an account: as whom its app says that one is signed in, or else that of its folder. When two accounts of an app
+    are called the same, the folder tells them apart. */
+export function nameOf(homes: Home[], key: string, account: string | null) {
+  if (!account || account === '?') return 'account unknown'
+  const called = homes.find((home) => home.app === key && home.account === account)?.called
+  if (!called) return account
+  return homes.some((home) => home.app === key && home.account !== account && home.called === called) ? `${called} (${account})` : called
+}
 export const model = (name: string | null) => name ?? 'model unknown'
 /** Which kind of thing an id names. */
 export const isMemory = (id: string) => /^t-[a-z0-9]{4,}$/.test(id)

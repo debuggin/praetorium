@@ -103,6 +103,12 @@ fn tokens_are_told_by_day_and_task_and_by_what_is_chosen() {
         json!([{"name": "codex/codex", "sum": {"fresh": 300, "cached": 600, "written": 0, "output": 40, "answers": 1}}])
     );
     assert_eq!(one["days"][1]["of"][0]["sum"]["answers"], 4);
+    let two = used(&index, Tokens { account: "codex/codex|claude/claude-night".into(), ..Default::default() });
+    let sum = |told: &Value| told["whole"]["output"].as_i64().unwrap();
+    assert_eq!(
+        sum(&two),
+        of(&all, "account", "codex/codex").unwrap()[3] + of(&all, "account", "claude/claude-night").unwrap()[3]
+    );
     assert_eq!(one["whole"]["answers"], 4, "the lists speak of the last day alone");
     assert!(of(&one, "account", "claude/claude").is_some(), "the other accounts are still there to be chosen");
     assert_eq!(of(&one, "model", "claude-opus-5-6"), None);
@@ -112,6 +118,7 @@ fn tokens_are_told_by_day_and_task_and_by_what_is_chosen() {
 fn limits_are_told_as_the_apps_told_them_and_nothing_is_made_up() {
     let folder = Folder::new("limits");
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    std::fs::create_dir_all(harbour.user.join(".gemini/antigravity/conversations")).unwrap();
     let (index, homes) = read(&folder, &harbour);
     let day = 86_400_000;
     let night = |name: &str, percent| Allowance {
@@ -141,6 +148,10 @@ fn limits_are_told_as_the_apps_told_them_and_nothing_is_made_up() {
     assert_eq!((limits.len(), &limits[0]["used"], &limits[0]["at"]), (1, &json!(62.0), &json!(harbour.now - day)));
     assert_eq!(night["why"], "It did not answer.");
     assert_eq!((&one("claude")["limits"], &one("claude")["why"]), (&json!([]), &json!("being asked for now")));
+    // The app and the command line of Antigravity are one account.
+    let both = one("antigravity");
+    assert_eq!(both["homes"], json!(["antigravity", "antigravity-cli"]));
+    assert!(told.as_array().unwrap().iter().all(|one| one["account"] != "antigravity-cli"));
     let quiet = used::allowances(&index, &homes, &Asked::default(), &harbour.user, false).unwrap();
     assert!(quiet[0]["why"].as_str().unwrap().contains("find = false"), "{}", quiet[0]);
 }

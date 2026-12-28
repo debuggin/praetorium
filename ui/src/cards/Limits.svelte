@@ -4,15 +4,20 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { brief, percent, span, stands, told, total, until, type Allowance, type Limit } from '../lib/usage.ts'
+  import { brief, NAMES, percent, span, stands, THREE, three, total, until, type Allowance, type Limit } from '../lib/usage.ts'
   import { usage } from '../lib/usage.svelte.ts'
   import { app, many, when } from '../lib/words.ts'
   import Mark from '../parts/Mark.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Card from './Card.svelte'
-  const accounts = $derived(usage.limits?.map((one) => ({ ...one, key: `${one.app}/${one.account}` })) ?? [])
+  const accounts = $derived(usage.limits?.map((one) => ({ ...one, key: one.homes.map((home) => `${one.app}/${home}`).join('|') })) ?? [])
   const own = $derived(route.ask('account'))
-  const used = (key: string) => usage.used?.account.all.find((one) => one.name === key)?.sum
+  const used = (home: string) => usage.used?.account.all.find((one) => one.name === home)?.sum
+  /** The tokens of all homes of an account. */
+  function spent(key: string) {
+    const sums = key.split('|').flatMap((home) => used(home) ?? [])
+    return sums.length ? { tokens: sums.reduce((all, sum) => all + total(sum), 0), answers: sums.reduce((all, sum) => all + sum.answers, 0), told: THREE.map((part) => `${NAMES[part]}: ${brief(sums.reduce((all, sum) => all + three(sum)[part], 0))}`).join('\n') } : undefined
+  }
   const pick = (key: string) => route.set({ account: own === key ? '' : key })
   /** What a limit holds for, where an account has several. */
   const holds = (limit: Limit, all: Limit[]) => (all.length < 2 ? '' : limit.name === 'All models' ? limit.name : limit.name.replace(/ models$/i, ''))
@@ -31,18 +36,24 @@
       limit.about,
     ].filter(Boolean).join('\n')
   }
-  const whose = (one: Allowance) => `${app(one.app)}${one.limits[0]?.plan ? `, plan ${one.limits[0].plan}` : ''}\nShow the tokens of this account alone`
+  const whose = (one: Allowance) =>
+    [
+      one.limits[0]?.plan && `Plan ${one.limits[0].plan}`,
+      ...(one.homes.length > 1 ? [...one.homes.map((home) => `${home}: ${brief(used(`${one.app}/${home}`) ? total(used(`${one.app}/${home}`)!) : 0)} tokens`), 'The limits are those of the account that the command line uses'] : []),
+      one.app === 'antigravity' && 'Antigravity does not tell the name of the account',
+      'Show the tokens of this account alone',
+    ].filter(Boolean).join('\n')
 </script>
 
 <Card title="How much of each account is used" whole>
   {#if accounts.length}
     <div class="accounts">
       {#each accounts as one (one.key)}
-        {const sum = $derived(used(one.key))}
+        {const sum = $derived(spent(one.key))}
         <div class="account" aria-current={own === one.key || undefined}>
-          <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span class="cut">{one.account === one.app ? app(one.app) : one.account}</span></button>
+          <button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}><Mark name={one.app} size={16} /><span>{app(one.app)}</span><span class="cut small quiet">{data.nameOf(one.app, one.account)}</span></button>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <span class="tokens" role="note" tabindex="0" data-tip={sum ? `${told(sum)}\n${many(sum.answers, 'answer')}` : 'no answer recorded'}>{sum ? brief(total(sum)) : usage.used ? '0' : ''}</span>
+          <span class="tokens" role="note" tabindex="0" data-tip={sum ? `${sum.told}\n${many(sum.answers, 'answer')}` : 'no answer recorded'}>{sum ? brief(sum.tokens) : usage.used ? '0' : ''}</span>
           {#each one.limits as limit (`${limit.name} ${limit.minutes}`)}
             {const { over, passed } = $derived(stands(limit, clock.now))}
             <button class="limit" data-tip={more(limit, one, clock.now)} onclick={() => pick(one.key)}>
@@ -60,7 +71,7 @@
       {/each}
     </div>
   {:else}
-    <Nothing kind={usage.limits ? 'empty' : 'loading'} says={usage.limits && data.state ? 'No home folder of Claude Code, Codex or Antigravity was found on this machine.' : 'Looking which accounts there are'} />
+    <Nothing kind={usage.limits ? 'empty' : 'loading'} says={usage.limits && data.state ? 'No home folder of Claude, Codex or Antigravity was found on this machine.' : 'Looking which accounts there are'} />
   {/if}
 </Card>
 
@@ -68,7 +79,7 @@
   /* One grid for all accounts, so that their columns line up. */
   .accounts {
     display: grid;
-    grid-template-columns: fit-content(180px) fit-content(150px) max-content minmax(60px, 1fr) max-content max-content max-content;
+    grid-template-columns: fit-content(170px) fit-content(150px) max-content minmax(60px, 1fr) max-content max-content max-content;
     gap: 6px 14px;
     margin: 0 -10px;
   }
@@ -88,12 +99,20 @@
     box-shadow: inset 2px 0 var(--ember);
   }
   .name {
-    display: flex;
-    grid-row: 1;
+    display: grid;
+    grid-row: 1 / span 2;
     grid-column: 1;
+    grid-template-columns: 16px minmax(0, 1fr);
     align-items: center;
-    gap: 10px;
+    align-self: start;
+    column-gap: 10px;
     min-width: 0;
+    line-height: 22px;
+    text-align: left;
+  }
+  .name .small {
+    grid-column: 2;
+    line-height: 18px;
   }
   .tokens {
     grid-row: 1;
@@ -175,6 +194,7 @@
       grid-template-columns: fit-content(150px) max-content minmax(60px, 1fr) max-content max-content;
     }
     .name {
+      grid-row: 1;
       grid-column: 1 / 5;
     }
     .tokens {
