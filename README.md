@@ -127,3 +127,10 @@ on it. The tests use the same harbour:
 cargo test
 cd ui && npm run check && npm test
 ```
+
+Selecting and copying text is tested with a real mouse in Google Chrome, which has to be installed:
+
+```sh
+cargo build --bin officina --example harbour
+cd ui && npm run test:browser
+```

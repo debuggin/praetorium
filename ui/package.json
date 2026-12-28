@@ -6,12 +6,14 @@
     "dev": "vite",
     "check": "svelte-check --fail-on-warnings",
     "test": "node --test src/lib/*.test.ts",
+    "test:browser": "node --test tests/*.test.ts",
     "build": "vite build"
   },
   "devDependencies": {
     "@fontsource-variable/hanken-grotesk": "^5.2.0",
     "@fontsource/commit-mono": "^5.2.0",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "playwright-core": "^1.66.1",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.0",
     "typescript": "^5.9.0",

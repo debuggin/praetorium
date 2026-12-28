@@ -51,7 +51,8 @@ class Tip {
   }
   over = (event: PointerEvent) => {
     const target = event.target as Element
-    if (event.pointerType === 'touch' || target.matches('canvas') || this.#on?.contains(target)) return
+    // Who drags over text wants to see it.
+    if (event.pointerType === 'touch' || event.buttons || target.matches('canvas') || this.#on?.contains(target)) return
     this.gone()
     if (!target.closest(`${CUT}, [data-tip]`)) return
     // Going on from one to the next one needs no second wait.

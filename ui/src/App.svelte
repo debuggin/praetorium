@@ -3,6 +3,7 @@
   import { follow, route, to } from './lib/route.svelte.ts'
   import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
   import { groupOf } from './lib/named.svelte.ts'
+  import { down, isSelecting, letGo, press, release } from './lib/select.ts'
   import { count, timeOf } from './lib/words.ts'
   import Copy from './parts/Copy.svelte'
   import Glyph from './parts/Glyph.svelte'
@@ -76,7 +77,7 @@
       if (typing) (event.target as HTMLElement).blur()
       else if (picks.all.length) picks.clear()
       else route.back(route.way.length - 1)
-    } else if (!typing && plain && event.key === 'c') {
+    } else if (!typing && plain && event.key === 'c' && !isSelecting()) {
       const own = heldBy(document.activeElement)?.line ?? here.line
       if (picks.all.length) copy(together(lines()))
       else if (own) copy(own())
@@ -85,7 +86,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} onclick={follow} onkeydowncapture={byKeys} onpointerdowncapture={byHand} />
+<svelte:window onkeydown={key} onclick={follow} onkeydowncapture={byKeys} onpointerdowncapture={(event) => (byHand(), press(event))} onpointerupcapture={release} onpointercancelcapture={release} onmousedowncapture={down} onclickcapture={letGo} />
 
 <div class="shell">
   <nav aria-label="Views">

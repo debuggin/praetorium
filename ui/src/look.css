@@ -130,6 +130,12 @@ button {
 a {
   color: inherit;
   text-decoration: none;
+  cursor: pointer;
+}
+/* Whatever tells something can be selected, in links by lib/select. What only switches something stays a button. */
+button.row,
+.path button {
+  user-select: text;
 }
 /* The keyboard sees where it is; what was clicked needs no box around it. */
 :focus {
