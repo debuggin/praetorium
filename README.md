@@ -65,7 +65,7 @@ that tool at the top of the page, and the call lands in the list with who asked 
 everything that waits for it lights up. One button shows the longest chain of tasks that can only be done one after another,
 which is the one worth hurrying.
 
-![One button picks the longest chain out of 756 tasks, and one goes along it step by step](docs/images/longest-chain.gif)
+![One button picks the longest chain of open tasks out of the whole graph](docs/images/longest-chain.gif)
 
 **Memories.** Look for a decision in Tabula by what it means, and read it with what it replaced, what it is linked to, and
 which tasks rest on it.

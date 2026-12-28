@@ -17,9 +17,9 @@ that read. In Pensum these are `read` and `find`, in Tabula `recall`, `read` and
 keeping the machine busy. When it can't tell who started a program, it looks at the environment variables of that program, as
 far as the system lets it. That can be any program you have running, and environment variables often hold keys, so it matters
 what happens to them: Praetorium takes the ids of the conversation from Claude Code, Codex and Antigravity,
-`CLAUDE_CONFIG_DIR` and `CODEX_HOME`, and drops everything else on the spot. If you run it in WSL or in a container, it can't
-see all that by itself, so a small script tells it, and ends again each time. [Run it with
-Docker](docker.md#how-it-sees-your-agents) says how, and what that allows.
+`CLAUDE_CONFIG_DIR` and `CODEX_HOME`, and drops everything else on the spot. In WSL, and in a container on Windows or
+a Mac, it can't see all that by itself, so a small script tells it, and ends again each time. A container on Linux looks for
+itself. [Run it with Docker](docker.md#how-it-sees-your-agents) says how that works, and what it allows.
 
 **The apps themselves.** Two things only the apps can tell, so Praetorium runs their command lines to ask. When it meets an
 account for the first time, it asks the app for its version and who is signed in, with `claude auth status --json`, `codex

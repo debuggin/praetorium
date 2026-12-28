@@ -26,6 +26,12 @@ started it, even if the two are from different apps. For one that has ended, cli
 You can narrow it down by tool, project, app, account or model. If you only care about a certain time, drag across that part
 of the chart.
 
+A red cross means that something really broke: the tool had a fault, or couldn't be reached. Everything else that didn't work
+gets a dull brown point and one of three words. **Refused** means that the tool said no, for example because the task the
+agent named doesn't exist. **Not run** means that the app never made the call or cut it off, for example because you didn't
+allow it. **Not told** means that the call came to nothing and the record doesn't say why, which is how it is with older
+calls from Claude Code.
+
 ## What holds this up?
 
 **Graph** draws the tasks from left to right, starting at the root of the project, and each task is to the right of the ones
