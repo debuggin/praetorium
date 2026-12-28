@@ -6,6 +6,9 @@ const TAKEN = [[], [3], [2, 5], [1, 3, 5], [1, 3, 4, 6], [1, 2, 3, 5, 6], [1, 2,
 /** The names of the tones of so many parts; beyond six they begin again. */
 export const tones = (n: number) => Array.from({ length: n }, (_, k) => `tone-${(TAKEN[n] ?? TAKEN[6])[k % 6]}`)
 
+/** Those of the parts of a day's tokens: output, uncached and cached input. */
+export const PARTS = ['part-1', 'part-2', 'part-3']
+
 /** The main agent has ember itself; the others these, in an order in which two that follow each other are far apart. */
 const MAIN = 'tone-3'
 const OTHERS = [1, 5, 9, 6, 7, 12, 2, 14, 8, 4, 10, 13, 11].map((n) => `tone-${n}`)

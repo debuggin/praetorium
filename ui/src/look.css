@@ -36,6 +36,12 @@
   --tone-12: #a27d68;
   --tone-13: #8f6c57;
   --tone-14: #7d5b46;
+  /* The three parts of a day's tokens, in bars of a few points: ramps of one family. The strongest colour stands in the
+     middle, and the light end turns a little to yellow, the dark one to red. lib/tones.test.ts holds how far apart they
+     are. None of them colours letters. */
+  --part-1: #fec398;
+  --part-2: #f96c09;
+  --part-3: #8d3201;
   --radius: 18px;
   --radius-in: 10px;
   --sans: 'Hanken Grotesk Variable', system-ui, sans-serif;
@@ -77,6 +83,9 @@
   --tone-12: #9a7866;
   --tone-13: #ad8978;
   --tone-14: #b49080;
+  --part-1: #641800;
+  --part-2: #c94604;
+  --part-3: #f3a677;
 }
 
 *,

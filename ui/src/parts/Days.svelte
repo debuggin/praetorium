@@ -5,14 +5,13 @@
   import { touch } from '../lib/phone.ts'
   import { route } from '../lib/route.svelte.ts'
   import { large, sums, tens, THREE, unknownDays, type Three } from '../lib/usage.ts'
-  import { tones } from '../lib/tones.ts'
+  import { PARTS } from '../lib/tones.ts'
   import { dayOf } from '../lib/words.ts'
   type Day = { at: number; of: Three; says: string }
   let { days, since, until, first, pick, height = 170 }: { days: Day[]; since: number; until: number; /** Since when records are there. */ first: number | null; pick: (at: number) => void; height?: number } = $props()
   const id = $props.id()
   let width = $state(600)
   const [B, T, L] = [22, 8, 52]
-  const TONES = tones(THREE.length)
   const hidden = $derived(route.hides())
   const shown = $derived(THREE.filter((part) => !hidden.has(part)))
   const bars = $derived(days.map((day) => ({ ...day, ends: sums(shown.map((part) => day.of[part])) })))
@@ -51,7 +50,7 @@
         {#each shown as part, k (part)}
           {const under = $derived(h(day.ends[k - 1] ?? 0))}
           {const top = $derived(h(day.ends[k]) > 0 && day.ends[k] === day.ends.at(-1) ? round : 0)}
-          <rect class="bar" x={middle - bar / 2} width={bar} y={T} height={height - B - T} fill="var(--{TONES[THREE.indexOf(part)]})" style:clip-path="inset({height - B - T - h(day.ends[k])}px 0 {under}px 0 round {top}px {top}px 0 0)" />
+          <rect class="bar" x={middle - bar / 2} width={bar} y={T} height={height - B - T} fill="var(--{PARTS[THREE.indexOf(part)]})" style:clip-path="inset({height - B - T - h(day.ends[k])}px 0 {under}px 0 round {top}px {top}px 0 0)" />
         {/each}
         {#if (days.length - 1 - n) % every === 0}<text x={today ? width : middle} y={height - 5} text-anchor={today ? 'end' : 'middle'}>{dayOf(day.at)}</text>{/if}
       </g>

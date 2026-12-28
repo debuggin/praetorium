@@ -4,7 +4,7 @@
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
   import { phone } from '../lib/phone.ts'
-  import { tones } from '../lib/tones.ts'
+  import { PARTS } from '../lib/tones.ts'
   import { brief, briefly, daysOf, large, NAMES, THREE, three, total, type Named, type Three } from '../lib/usage.ts'
   import { chosen, DAYS, usage } from '../lib/usage.svelte.ts'
   import { count, dayOf } from '../lib/words.ts'
@@ -14,7 +14,6 @@
   import Key from '../parts/Key.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
-  const TONES = tones(THREE.length)
   const used = $derived(usage.used)
   const parts = $derived(used && briefly(three(used.whole)))
   const whole = $derived(large(used ? total(used.whole) : 0))
@@ -70,7 +69,7 @@
       </div>
       <div>
         <!-- On a phone the numbers stand right above it, and without them it takes one line. -->
-        <Key of={THREE.map((part, n) => [phone.current ? NAMES[part] : `${NAMES[part]} ${parts?.[part]}`, TONES[n], 'bar', part])} />
+        <Key of={THREE.map((part, n) => [phone.current ? NAMES[part] : `${NAMES[part]} ${parts?.[part]}`, PARTS[n], 'bar', part])} />
         <Days {days} {since} until={end} first={used.first} pick={(day) => route.set({ day: chosen.day === day ? '' : String(day) })} />
       </div>
     </div>
