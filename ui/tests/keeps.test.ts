@@ -403,6 +403,25 @@ test('2. a page that is closed or loaded anew while something is moved asks as b
     assert.equal(said, 1, 'nothing is moved now')
   }))
 
+test('keys: Escape closes only what lies on top: a small panel first, and then the opened task', () =>
+  on('keys', '#/tasks?project=harbour', async ({ page, use }) => {
+    await use(page.locator('.column .task').first())
+    await page.waitForURL(/way=task/)
+    const at = page.url()
+    await use(page.locator('button[popovertarget="light"]'))
+    await page.locator('#light').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('#light').waitFor({ state: 'hidden' })
+    assert.equal(page.url(), at)
+    await page.keyboard.press('Escape')
+    await page.waitForURL((url) => !url.hash.includes('way='))
+    // With nothing left to close it does nothing.
+    const list = page.url()
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(200)
+    assert.equal(page.url(), list)
+  }))
+
 test('mouse: the button for back on the mouse closes the search as well', () =>
   on('mouse', '#/start', async ({ page, menu, search }) => {
     await menu('Tasks')

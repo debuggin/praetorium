@@ -139,6 +139,10 @@ class Route {
     if (!same) this.#turn(null, true)
     for (const name of top) if (!was.top.includes(name)) layers.get(name)!.show!()
   }
+  /** What lies on top of the page, if anything does. */
+  get top() {
+    return this.#is.top.at(-1)
+  }
   /** Tells how something that opens over the page is opened and closed. */
   lays(name: string, layer: Layer) {
     layers.set(name, layer)
@@ -271,7 +275,7 @@ class Route {
   }
   /** Out to where the way had so many steps: to the last place in this view that was so. */
   back(steps: number) {
-    if (steps >= this.way.length) return
+    if (steps < 0 || steps >= this.way.length) return
     const way = this.way.slice(0, steps)
     const { depth, came } = this.#is
     for (let at = depth - 1; at >= 0 && trail[at]; at--) {

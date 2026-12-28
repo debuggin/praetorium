@@ -90,7 +90,7 @@
   function key(event: KeyboardEvent) {
     if (document.querySelector('dialog[open]') && !searching) return
     if (boards.draft) {
-      if (event.key === 'Escape' && !document.querySelector(':popover-open') && !boards.saving) {
+      if (event.key === 'Escape' && (outlined || route.top === 'arrange') && !boards.saving) {
         // The same key would close at once what asks.
         event.preventDefault()
         if (!boards.letGo()) boards.leave()
@@ -102,7 +102,9 @@
     if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing)) {
       event.preventDefault()
       searching = true
-    } else if (event.key === 'Escape' && !searching) {
+    } else if (event.key === 'Escape') {
+      // It closes only what lies on top, and that closes by itself.
+      if (route.top) return
       if (typing) (event.target as HTMLElement).blur()
       else if (picks.all.length) picks.clear()
       else route.back(route.way.length - 1)
