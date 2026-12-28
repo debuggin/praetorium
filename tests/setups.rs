@@ -490,6 +490,27 @@ fn a_running_an_idle_and_an_ended_agent() {
 }
 
 #[test]
+fn an_existing_index_gives_up_its_starters_even_when_it_needs_no_rebuild() {
+    for version in [1, 6, 7] {
+        let folder = Folder::new();
+        let old = Index::open(&folder.0).unwrap();
+        old.write(|c| {
+            c.execute_batch(&format!(
+                "PRAGMA user_version = {version};
+                 CREATE TABLE main.started_by(child TEXT PRIMARY KEY, parent TEXT NOT NULL) WITHOUT ROWID;"
+            ))?;
+            c.execute("INSERT INTO main.started_by VALUES(?1, ?2)", [REFUNDS, NIGHT])
+        })
+        .unwrap();
+        drop(old);
+        let index = Index::open(&folder.0).unwrap();
+        let parent = index
+            .read(|c| c.query_row("SELECT parent FROM apps.started_by WHERE child = ?1", [REFUNDS], |r| r.get::<_, String>(0)));
+        assert_eq!(parent.unwrap(), NIGHT);
+    }
+}
+
+#[test]
 fn no_home_is_changed_by_reading_it() {
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
