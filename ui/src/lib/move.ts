@@ -1,6 +1,6 @@
 // All movement of the pages. A thing moves only to show where it came from, where it went or what changed; it starts
 // from where it stands at that moment, so that any movement can be cut short by the next. Durations and the one easing
-// stand in look.css. Only transform and opacity are moved.
+// stand in look.css. Only transform and opacity are moved, and the size of a board's cards.
 import { flushSync } from 'svelte'
 
 export type Box = { x: number; y: number; w: number; h: number }
@@ -91,6 +91,27 @@ export function travel(change: () => void) {
     }
   } finally {
     within = false
+  }
+}
+
+/** The cards of a board go to where a change puts them, each from where it is seen now and with the size it has there. One
+    whose place stays goes on with the way it is on. The one in the hand is moved by the hand alone. In each place that is
+    named in `data-glide` a sheet lies, and that is what moves. */
+export function glide(change: () => void, inHand?: string) {
+  const all = () => [...document.querySelectorAll<HTMLElement>('[data-glide]')]
+  const seen = new Map(all().map((place) => [place, { box: boxOf(place.firstElementChild!), area: place.style.gridArea }]))
+  const held = document.querySelector('.held')
+  flushSync(change)
+  for (const place of all()) {
+    const was = seen.get(place)
+    if (!was || (place !== held && place.dataset.glide !== inHand && was.area === place.style.gridArea)) continue
+    const sheet = place.firstElementChild!
+    running.get(sheet)?.cancel()
+    if (place.dataset.glide === inHand || !lasts('travel')) continue
+    const [from, to] = [was.box, boxOf(sheet)]
+    const size = ({ w, h }: Box) => ({ width: `${w}px`, height: `${h}px` })
+    running.set(sheet, sheet.animate(
+      [{ translate: `${from.x - to.x}px ${from.y - to.y}px`, ...size(from) }, { translate: '0px 0px', ...size(to) }], timing('travel')))
   }
 }
 

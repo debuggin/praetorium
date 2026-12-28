@@ -152,7 +152,8 @@ for (const device of ['mouse', 'touch', 'keyboard']) {
       await use('Arrange')
       const initial = (await rectangle())!
       const neighbour = (await page.locator('.tile.queue').boundingBox())!
-      await turn('Move Agents', 'ArrowRight', 212, 0)
+      // This board is full: from the middle of the next card on, the two have changed places.
+      await turn('Move Agents', 'ArrowRight', 424, 0)
       const moved = (await rectangle())!
       assert.ok(moved.x > initial.x + 180)
       assert.notDeepEqual(await page.locator('.tile.queue').boundingBox(), neighbour)

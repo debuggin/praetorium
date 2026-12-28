@@ -22,12 +22,14 @@ export function preset(size: Shape): Card[] {
 export const fits = (a: Card, others: Card[]) => others.every((b) =>
   a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)
 
+/** The least width and height of a card. */
+const least = (size: Shape) => (size === 'wide' ? [2, 4] : [size === 'narrow' ? 6 : 3, 2])
+
 /** Try the original size first, then smaller rectangles. Among equal areas, move the shortest distance. */
 function nearest(card: Card, taken: Card[], size: Shape) {
   let best: Card | null = null
   let score = Infinity
-  const minW = Math.min(card.w, size === 'wide' ? 2 : size === 'narrow' ? 6 : 3)
-  const minH = Math.min(card.h, size === 'wide' ? 4 : 2)
+  const [minW, minH] = [Math.min(card.w, least(size)[0]), Math.min(card.h, least(size)[1])]
   for (let w = card.w; w >= minW; w--) for (let h = card.h; h >= minH; h--) {
     const loss = (card.w * card.h - w * h) * 24
     if (loss >= score) continue
@@ -44,30 +46,130 @@ function nearest(card: Card, taken: Card[], size: Shape) {
   return best
 }
 
-/** Hold the chosen rectangle still. Only neighbours in its way need new places. */
-export function place(cards: Card[], chosen: Card, size: Shape): Card[] | null {
-  const others = cards.filter((c) => c.source !== chosen.source)
-  const taken = [chosen, ...others.filter((c) => fits(c, [chosen]))]
-  for (const card of others) {
-    if (taken.includes(card)) continue
-    const room = nearest(card, taken, size)
-    if (!room) return null
-    taken.push(room)
-  }
-  const order = others.length < cards.length ? cards : [...cards, chosen]
-  return order.map(({ source }) => taken.find((c) => c.source === source)!)
+// Where a card lands and how the others make room is one function of three things: how the board lay when the card was
+// taken up, how far the card has been carried, and what one points at. The way there does not count, so the same place
+// always gives the same board, and each of the others has one place for each place of the held card.
+
+/** What is held: a card, or its lower right corner. `by` is how far it was carried, in twelfths, and `at` what one points
+    at. `unit` is the size of a twelfth, since the nearest place is meant as the eye sees it. */
+export type Held = { source: string; corner: boolean; by: [number, number]; at: [number, number]; unit: [number, number] }
+
+export function land(cards: Card[], held: Held, size: Shape): Card[] {
+  const card = cards.find((c) => c.source === held.source)!
+  return (held.corner ? stretch : carry)(cards, card, held, size)
 }
 
-export function shift(card: Card, dx: number, dy: number, resize: boolean, size: Shape): Card {
-  const w = resize ? Math.min(12, Math.max(size === 'wide' ? 2 : size === 'narrow' ? 6 : 3, card.w + dx)) : card.w
-  const h = resize ? Math.min(12, Math.max(size === 'wide' ? 4 : 2, card.h + dy)) : card.h
-  const x = Math.min(12 - w, Math.max(0, card.x + (resize ? 0 : dx)))
-  const y = Math.min(12 - h, Math.max(0, card.y + (resize ? 0 : dy)))
-  return { ...card, x, y, w, h }
+const legal = (cards: Card[]) =>
+  cards.every((c, n) => c.x >= 0 && c.y >= 0 && c.x + c.w <= 12 && c.y + c.h <= 12 && fits(c, cards.slice(n + 1)))
+const holds = (c: Card, [x, y]: [number, number]) => c.x <= x && x < c.x + c.w && c.y <= y && y < c.y + c.h
+
+/** A card goes to the nearest place that has room for it: where the board is empty, or where the cards between slide over
+    into the room it left. On a card that cannot slide, the two change places. Into a gap that is too small for it, it goes
+    as large as the gap is. */
+function carry(cards: Card[], card: Card, { by, at, unit }: Held, size: Shape): Card[] {
+  const others = cards.filter((c) => c !== card)
+  const put = (now: Card, change = (c: Card) => c) => cards.map((c) => (c === card ? now : change(c)))
+  const [x, y] = [card.x + by[0], card.y + by[1]]
+  const cell = at.map((v) => Math.min(11, Math.max(0, Math.floor(v)))) as [number, number]
+  const far = (c: Card) => Math.hypot((c.x - x) * unit[0], (c.y - y) * unit[1])
+
+  const slid = slides(cards, card)
+  const on = others.find((c) => holds(c, cell))
+  if (on && !slid.some(({ past }) => past === on)) {
+    const { x, y, w, h } = card
+    return put({ ...card, x: on.x, y: on.y, w: on.w, h: on.h }, (c) => (c === on ? { ...on, x, y, w, h } : c))
+  }
+  const places = [{ place: card, cards }, ...slid]
+  for (let x = 0; x <= 12 - card.w; x++) for (let y = 0; y <= 12 - card.h; y++) {
+    const place = { ...card, x, y }
+    if (fits(place, others)) places.push({ place, cards: put(place) })
+  }
+  if (!on && !places.some(({ place }) => holds(place, cell))) {
+    const gap = largest(card, others, cell, far, size)
+    if (gap) return put(gap)
+  }
+  return places.reduce((best, one) => (far(one.place) < far(best.place) ? one : best)).cards
+}
+
+/** The card goes past another in its own row or column, to where that one ends, and what lay between moves back by the
+    room the card took. All keep their size. */
+function slides(cards: Card[], card: Card) {
+  const found: { past: Card; place: Card; cards: Card[] }[] = []
+  for (const [a, long, b, wide] of [['x', 'w', 'y', 'h'], ['y', 'h', 'x', 'w']] as const) {
+    const end = card[a] + card[long]
+    const inRow = cards.filter((c) => c !== card && c[b] < card[b] + card[wide] && c[b] + c[wide] > card[b])
+    for (const past of inRow) {
+      if (past[b] < card[b] || past[b] + past[wide] > card[b] + card[wide]) continue
+      const after = past[a] >= end
+      const until = after ? past[a] + past[long] : past[a]
+      const between = inRow.filter((c) => (after ? c[a] >= end && c[a] < until : c[a] < card[a] && c[a] + c[long] > until))
+      const place = { ...card, [a]: after ? until - card[long] : until }
+      const next = cards.map((c) => (c === card ? place : between.includes(c) ? { ...c, [a]: c[a] + (after ? -card[long] : card[long]) } : c))
+      if (legal(next)) found.push({ past, place, cards: next })
+    }
+  }
+  return found
+}
+
+function largest(card: Card, others: Card[], [cx, cy]: [number, number], far: (c: Card) => number, size: Shape) {
+  let best: Card | null = null
+  const area = (c: Card) => c.w * c.h
+  const [minW, minH] = least(size)
+  for (let w = card.w; w >= Math.min(card.w, minW); w--) for (let h = card.h; h >= Math.min(card.h, minH); h--)
+    for (let x = Math.max(0, cx - w + 1); x <= Math.min(cx, 12 - w); x++) for (let y = Math.max(0, cy - h + 1); y <= Math.min(cy, 12 - h); y++) {
+      const here = { ...card, x, y, w, h }
+      if (best && (area(here) < area(best) || (area(here) === area(best) && far(here) >= far(best)))) continue
+      if (fits(here, others)) best = here
+    }
+  return best
+}
+
+/** The corner goes to the nearest place at which everything still fits. What it meets moves on into the room behind it,
+    and gets smaller where there is none. */
+function stretch(cards: Card[], card: Card, { by, unit }: Held, size: Shape): Card[] {
+  const [minW, minH] = least(size)
+  const others = cards.filter((c) => c !== card)
+  function yielded(c: Card, now: Card): Card | null {
+    if (fits(c, [now])) return c
+    let best: Card | null = null
+    for (const [a, long, b, wide, min] of [['x', 'w', 'y', 'h', minW], ['y', 'h', 'x', 'w', minH]] as const) {
+      if (c[a] < card[a] + card[long]) continue
+      const from = now[a] + now[long]
+      const behind = others.filter((o) => o !== c && o[a] >= c[a] + c[long] && o[b] < c[b] + c[wide] && o[b] + o[wide] > c[b])
+      const room = Math.min(c[long], Math.min(12, ...behind.map((o) => o[a])) - from)
+      if (room >= Math.min(c[long], min) && (!best || room * c[wide] > best.w * best.h)) best = { ...c, [a]: from, [long]: room }
+    }
+    return best
+  }
+  let best = cards
+  let near = Math.hypot(by[0] * unit[0], by[1] * unit[1])
+  for (let w = Math.min(card.w, minW); w <= 12 - card.x; w++) for (let h = Math.min(card.h, minH); h <= 12 - card.y; h++) {
+    const off = Math.hypot((w - card.w - by[0]) * unit[0], (h - card.h - by[1]) * unit[1])
+    if (off >= near) continue
+    const now = { ...card, w, h }
+    const next = cards.map((c) => (c === card ? now : yielded(c, now)))
+    if (next.every((c) => c !== null) && legal(next)) [best, near] = [next, off]
+  }
+  return best
+}
+
+export const same = (a: Card[], b: Card[]) =>
+  a.length === b.length && a.every((c, n) => c.source === b[n].source && c.x === b[n].x && c.y === b[n].y && c.w === b[n].w && c.h === b[n].h)
+
+/** By key: carried on in one direction until it lands somewhere else, the same way back. Null when nothing more comes. */
+export function onward(cards: Card[], held: Held, [dx, dy]: [number, number], size: Shape) {
+  const now = land(cards, held, size)
+  for (let n = 1; n <= 12; n++) {
+    const next = { ...held, by: [held.by[0] + n * dx, held.by[1] + n * dy] as [number, number], at: [held.at[0] + n * dx, held.at[1] + n * dy] as [number, number] }
+    const landed = land(cards, next, size)
+    if (!same(landed, now)) return { held: next, cards: landed }
+  }
+  return null
 }
 
 export function add(cards: Card[], source: string, size: Shape): Card[] | null {
   if (cards.some((c) => c.source === source)) return cards
+  const [minW, minH] = least(size)
   const card = { source, x: 0, y: 0, w: size === 'wide' ? 3 : size === 'narrow' ? 12 : 6, h: size === 'wide' ? 6 : 3 }
   const gap = nearest(card, cards, size)
   if (gap) return [...cards, gap]
@@ -75,10 +177,8 @@ export function add(cards: Card[], source: string, size: Shape): Card[] | null {
   for (const c of cards.toSorted((a, b) => b.w * b.h - a.w * a.h)) {
     const below = Math.floor(c.h / 2)
     const beside = Math.floor(c.w / 2)
-    if (below >= (size === 'wide' ? 4 : 2))
-      return place(cards, { source, w: c.w, h: below, x: c.x, y: c.y + c.h - below }, size)
-    if (beside >= (size === 'wide' ? 2 : size === 'narrow' ? 6 : 3))
-      return place(cards, { source, w: beside, h: c.h, x: c.x + c.w - beside, y: c.y }, size)
+    if (below >= minH) return [...cards.map((o) => (o === c ? { ...c, h: c.h - below } : o)), { source, w: c.w, h: below, x: c.x, y: c.y + c.h - below }]
+    if (beside >= minW) return [...cards.map((o) => (o === c ? { ...c, w: c.w - beside } : o)), { source, w: beside, h: c.h, x: c.x + c.w - beside, y: c.y }]
   }
   return null
 }

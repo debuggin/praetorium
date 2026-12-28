@@ -1,5 +1,5 @@
-import { add, preset, shape, titles, type Shape } from './grid.ts'
-import { travel } from './move.ts'
+import { add, land, onward, preset, same, shape, titles, type Held, type Shape } from './grid.ts'
+import { glide, type Box } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
 import { route, to } from './route.svelte.ts'
 import { visits } from './store.ts'
@@ -30,6 +30,11 @@ class Boards {
   shape: Shape = $state('wide')
   draft = $state.raw<Board | null>(null)
   original: Board | null = null
+  /** What is in the hand: its place and the cards as they were when it was taken up, the cards as they would lie now, and
+      where the hand has it, counted from its place. */
+  grip = $state.raw<{ source: string; corner: boolean; from: Card; before: Card[]; now: Card[]; box: Box } | null>(null)
+  /** What the arrow keys have moved since the keyboard came to it. */
+  keyed: { before: Card[]; held: Held } | null = null
   warning = $state('')
   pin = $state('')
   pinned = $state('')
@@ -50,13 +55,14 @@ class Boards {
     if (!this.current) return
     this.original = this.current
     const draft = { ...this.current, cards: this.cards }
-    travel(() => (this.draft = draft))
+    glide(() => (this.draft = draft))
   }
 
   cancel() {
     this.warning = ''
     this.original = null
-    travel(() => (this.draft = null))
+    this.grip = this.keyed = null
+    glide(() => (this.draft = null))
   }
 
   async done() {
@@ -75,10 +81,52 @@ class Boards {
       return
     }
     this.warning = ''
+    this.grip = this.keyed = null
     const shelf = [...new Set([...this.draft.shelf, ...this.cards.map((c) => c.source)])]
       .filter((s) => !titles[s] && !cards.some((c) => c.source === s))
     const draft = { ...this.draft, cards, shelf }
-    travel(() => (this.draft = draft))
+    glide(() => (this.draft = draft))
+  }
+
+  /** Take up a card, or its corner. `box` is where it is seen at that moment, counted from its place, which it may be on its way to. */
+  take(source: string, corner: boolean, box: Box) {
+    if (!this.draft) return
+    this.keyed = null
+    const cards = this.cards
+    glide(() => (this.grip = { source, corner, from: cards.find((c) => c.source === source)!, before: cards, now: cards, box }), source)
+  }
+
+  /** It is where the hand is; the others go where they belong once it would land elsewhere. */
+  carry(box: Box, held: Omit<Held, 'source' | 'corner'>) {
+    const grip = this.grip
+    if (!grip) return
+    const now = land(grip.before, { source: grip.source, corner: grip.corner, ...held }, this.shape)
+    if (same(now, grip.now)) this.grip = { ...grip, box }
+    else glide(() => (this.grip = { ...grip, box, now }), grip.source)
+  }
+
+  drop() {
+    if (this.grip) this.change(this.grip.now)
+  }
+
+  /** One step by key. The steps of one card count from where it lay when the first was made, as those of a drag do. */
+  step(source: string, corner: boolean, by: [number, number], unit: [number, number]) {
+    const card = this.cards.find((c) => c.source === source)!
+    const from = this.keyed ?? {
+      before: this.cards,
+      held: { source, corner, by: [0, 0], at: [card.x + card.w / 2, card.y + card.h / 2], unit } satisfies Held,
+    }
+    const next = onward(from.before, from.held, by, this.shape)
+    if (!next) return
+    this.change(next.cards)
+    this.keyed = { before: from.before, held: next.held }
+  }
+
+  /** Puts back what is held, by hand or by key, and says whether there was anything. */
+  letGo() {
+    const before = this.grip?.before ?? this.keyed?.before
+    if (before) this.change(before)
+    return !!before
   }
 
   add(source: string) {
@@ -89,7 +137,7 @@ class Boards {
   saving = $state(false)
   id = $derived(route.view.startsWith('board/') ? route.view.slice(6) : '')
   current = $derived(this.all.find((b) => b.id === this.id))
-  cards = $derived(this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
+  cards = $derived(this.grip?.now ?? this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
   #read = 0
 
   async read() {

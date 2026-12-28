@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte'
   import { shape } from '../lib/grid.ts'
   import Handles from '../parts/Handles.svelte'
-  import { boards, rememberScreen } from '../lib/boards.svelte.ts'
+  import { boards, rememberScreen, type Card } from '../lib/boards.svelte.ts'
   import { followLoad } from '../lib/usage.svelte.ts'
   import Pinned from '../cards/Pinned.svelte'
   import Crew from '../cards/Crew.svelte'
@@ -16,13 +16,15 @@
   followLoad(() => needsLoad)
   let width = $state(0)
   let height = $state(0)
+  const area = (card: Card) => `${card.y + 1} / ${card.x + 1} / span ${card.h} / span ${card.w}`
+  const landing = $derived(boards.grip?.now.find((card) => card.source === boards.grip!.source))
   const fixed = $derived(!!(boards.draft ?? boards.current)?.cards)
   $effect(() => { if (width && height) boards.shape = shape(width, height) })
   $effect(() => {
     if (boards.current && !fixed && width && height) visits.setItem('board.shape.' + boards.id, shape(width, height))
   })
   onDestroy(() => {
-    boards.original = boards.draft = null
+    boards.original = boards.draft = boards.grip = boards.keyed = null
     boards.warning = ''
   })
   $effect(() => rememberScreen(boards.current?.id ?? ''))
@@ -37,16 +39,20 @@
     <div class={['cards', { fixed }]} bind:clientWidth={width} bind:clientHeight={height}>
       {#each boards.cards as card (card.source)}
         {const Kind = $derived(kinds[card.source])}
-        <div class={['tile', Kind && card.source]} data-move="place {card.source}"
-          style:grid-area={fixed ? `${card.y + 1} / ${card.x + 1} / span ${card.h} / span ${card.w}` : undefined}>
-          <div class="body" inert={!!boards.draft}>
-            {#if Kind}<Kind />{:else}<Pinned source={card.source} />{/if}
+        {const held = $derived(boards.grip?.source === card.source ? boards.grip.box : null)}
+        <div class={['tile', Kind && card.source, { held }]} data-glide={card.source}
+          style:grid-area={fixed ? area(held ? boards.grip!.from : card) : undefined}>
+          <div class="sheet" style:translate={held && `${held.x}px ${held.y}px`} style:width={held && `${held.w}px`} style:height={held && `${held.h}px`}>
+            <div class="body" inert={!!boards.draft}>
+              {#if Kind}<Kind />{:else}<Pinned source={card.source} />{/if}
+            </div>
+            {#if boards.draft}<Handles {card} {width} {height} />{/if}
           </div>
-          {#if boards.draft}<Handles {card} {width} {height} />{/if}
         </div>
       {:else}
         <p class="empty quiet">{boards.draft ? 'Add a card to get started.' : 'No cards on this board.'}</p>
       {/each}
+      {#if landing}<div class="landing" data-glide="landing" style:grid-area={area(landing)}><div class="sheet"></div></div>{/if}
     </div>
     {#if boards.warning}<p role="alert" class="card warning">{boards.warning}</p>{/if}
   {/if}
@@ -70,7 +76,20 @@
   .day { grid-area: day }
   .load { grid-area: load }
   .cards.fixed { grid-template: repeat(12, minmax(0, 1fr)) / repeat(12, minmax(0, 1fr)) }
-  .tile { position: relative }
+  /* A card in the hand may hang over the edge; the board does not grow by it. */
+  .cards:has(> .held) { overflow: clip }
+  .cards { isolation: isolate }
+  /* The board gives a tile its size, and only the sheet in it moves and grows: that is laid out within the tile alone, and
+     not the whole page with it. */
+  .tile, .landing { contain: layout size; position: relative }
+  .sheet { position: absolute; inset: 0; display: grid; border-radius: var(--radius); transition: box-shadow var(--quick) }
+  /* What was let go of stays above the others until it lies. */
+  .tile { z-index: 0; transition: z-index 0s var(--travel) }
+  .held { z-index: 3; transition: none }
+  .held .sheet { box-shadow: 0 8px 24px color-mix(in srgb, var(--shade) 60%, transparent) }
+  /* Where it will lie when it is let go. */
+  .landing { z-index: -1 }
+  .landing .sheet { border: 1px solid var(--line-strong); background: var(--well) }
   .body[inert] :global(.stand > header) { visibility: hidden }
   .body[inert] :global(.content) { opacity: 0.7 }
   .warning {
@@ -83,7 +102,7 @@
     pointer-events: none;
   }
   .empty { grid-area: 1 / 1 / -1 / -1; place-self: center }
-  .tile, .body {
+  .tile, .sheet, .body {
     display: grid;
     min-width: 0;
     min-height: 0;

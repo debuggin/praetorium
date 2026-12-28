@@ -83,7 +83,7 @@
   function key(event: KeyboardEvent) {
     if (document.querySelector('dialog[open]') && !searching) return
     if (boards.draft) {
-      if (event.key === 'Escape' && !document.querySelector(':popover-open') && !boards.saving) boards.cancel()
+      if (event.key === 'Escape' && !document.querySelector(':popover-open') && !boards.saving && !boards.letGo()) boards.cancel()
       return
     }
     const typing = event.target instanceof HTMLElement && event.target.matches('input, select, textarea')
