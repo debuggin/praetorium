@@ -42,13 +42,18 @@ fn beside(path: &Path, end: &str) -> PathBuf {
 }
 
 /// Opens a database of another program without a trace: no lock, and no file made beside it. When its log holds
-/// something, a copy of both in our own folder is read. `ask` runs again when the file changed meanwhile.
+/// something, a copy of both in our own folder is read. In Docker even a database without a log is copied first.
+/// `ask` runs again when the file changed meanwhile.
 pub fn look<T>(path: &Path, copies: &Path, ask: impl Fn(&Connection) -> Result<T>) -> std::result::Result<T, String> {
     let mut wrong = String::new();
     for _ in 0..4 {
         let before = stamp(path);
         let filled = std::fs::metadata(beside(path, "-wal")).is_ok_and(|about| about.len() > 0);
-        let answer = if filled { from_copy(path, copies, &ask) } else { in_place(path, &ask) };
+        let answer = if filled || std::env::var_os("OFFICINA_CONTAINER").is_some() {
+            from_copy(path, copies, filled, &ask)
+        } else {
+            in_place(path, &ask)
+        };
         match answer {
             Ok(answer) if stamp(path) == before => return Ok(answer),
             Ok(_) => wrong = "it changed at every try".into(),
@@ -74,14 +79,15 @@ fn in_place<T>(path: &Path, ask: impl Fn(&Connection) -> Result<T>) -> std::resu
     open.and_then(|c| ask(&c)).map_err(|e| e.to_string())
 }
 
-fn from_copy<T>(path: &Path, copies: &Path, ask: impl Fn(&Connection) -> Result<T>) -> std::result::Result<T, String> {
-    static NUMBER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let number = NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let copy = copies.join(format!("{}-{number}.db", std::process::id()));
+fn from_copy<T>(path: &Path, copies: &Path, log: bool, ask: impl Fn(&Connection) -> Result<T>) -> std::result::Result<T, String> {
+    // A container can restart with the same pid and a log left from another conversation.
+    let number = getrandom::u64().map_err(|e| e.to_string())?;
+    let copy = copies.join(format!("{number}.db"));
     let result = (|| {
         std::fs::create_dir_all(copies).map_err(|e| e.to_string())?;
-        for end in ["", "-wal"] {
-            std::fs::copy(beside(path, end), beside(&copy, end)).map_err(|e| e.to_string())?;
+        std::fs::copy(path, &copy).map_err(|e| e.to_string())?;
+        if log {
+            std::fs::copy(beside(path, "-wal"), beside(&copy, "-wal")).map_err(|e| e.to_string())?;
         }
         Connection::open(&copy).and_then(|c| ask(&c)).map_err(|e| e.to_string())
     })();
