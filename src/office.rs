@@ -89,12 +89,17 @@ impl Office {
 
     fn follow_agents(&self) {
         let since = Instant::now();
+        let mut last = None;
         let mut watch = match Watch::new() {
             Ok(watch) => watch,
             Err(e) => return self.wrong.write().unwrap().push(e),
         };
         loop {
-            self.round(&mut watch);
+            let whole = last.is_none_or(|last: Instant| last.elapsed().as_secs() >= 30);
+            if whole {
+                last = Some(Instant::now());
+            }
+            self.round(&mut watch, whole);
             if self.ready.load(Ordering::Relaxed) == 0 {
                 self.ready.store(since.elapsed().as_millis().max(1) as usize, Ordering::Relaxed);
                 self.tell("agents");
@@ -104,7 +109,7 @@ impl Office {
     }
 
     /// One look at all homes: what was added to their files, and who lives.
-    pub fn round(&self, watch: &mut Watch) {
+    pub fn round(&self, watch: &mut Watch, whole: bool) {
         watch.look();
         let mut named = homes::named_by(|name| std::env::var(name).ok());
         named.extend(watch.homes());
@@ -112,7 +117,7 @@ impl Office {
         *self.homes.write().unwrap() = homes.clone();
         // Who lives is known at once; what they said takes longer the first time.
         self.see_living(watch, &homes);
-        match scan::pass(&self.index, &homes, &self.data.join("copies"), &self.progress) {
+        match scan::pass(&self.index, &homes, &self.data.join("copies"), &self.progress, whole) {
             Ok((changed, wrong)) => {
                 *self.wrong.write().unwrap() = wrong;
                 if changed > 0 {

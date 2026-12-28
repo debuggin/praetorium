@@ -45,7 +45,7 @@ fn look(folder: &Folder, harbour: &Harbour, watch: Option<&mut Watch>) -> Seen {
     std::fs::create_dir_all(&data).unwrap();
     let index = Index::open(&data).unwrap();
     let homes = homes::find(&harbour.user, &[], &Settings::default());
-    let (_, wrong) = scan::pass(&index, &homes, &data.join("copies"), &Progress::default()).unwrap();
+    let (_, wrong) = scan::pass(&index, &homes, &data.join("copies"), &Progress::default(), true).unwrap();
     assert!(wrong.is_empty(), "{wrong:?}");
     let living = watch.map_or_else(Living::new, |watch| {
         watch.look();

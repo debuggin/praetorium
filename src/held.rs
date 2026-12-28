@@ -5,29 +5,53 @@ use std::path::PathBuf;
 /// Pairs of a file and the number of a program that has it open. This program is left out.
 #[cfg(windows)]
 pub fn holders(files: &[PathBuf]) -> Vec<(PathBuf, u32)> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::System::RestartManager::*;
-    let mut found = Vec::new();
-    for file in files {
-        let name: Vec<u16> = file.as_os_str().encode_wide().chain([0]).collect();
-        let (mut session, mut key) = (0u32, [0u16; CCH_RM_SESSION_KEY as usize + 1]);
-        // SAFETY: every pointer is to a live local of the size that is given with it, and the session is ended below.
-        unsafe {
-            if RmStartSession(&mut session, 0, key.as_mut_ptr()) != 0 {
-                continue;
-            }
-            let names = [name.as_ptr()];
-            if RmRegisterResources(session, 1, names.as_ptr(), 0, std::ptr::null(), 0, std::ptr::null()) == 0 {
-                let mut programs: [RM_PROCESS_INFO; 8] = std::mem::zeroed();
-                let (mut needed, mut count, mut reasons) = (0u32, programs.len() as u32, 0u32);
-                if RmGetList(session, &mut needed, &mut count, programs.as_mut_ptr(), &mut reasons as *mut u32 as _) == 0 {
-                    let pids = programs[..count as usize].iter().map(|p| p.Process.dwProcessId);
-                    found.extend(pids.filter(|pid| *pid != std::process::id()).map(|pid| (file.clone(), pid)));
-                }
-            }
-            RmEndSession(session);
+    // Windows says who holds any of several files, but not which one, and each question takes it long. Mostly nobody
+    // holds any, which one question tells; else the files are halved until it is known.
+    let programs = any_holder(files);
+    match files {
+        _ if programs.is_empty() => Vec::new(),
+        [file] => programs.into_iter().map(|pid| (file.clone(), pid)).collect(),
+        _ => {
+            let (one, other) = files.split_at(files.len() / 2);
+            [holders(one), holders(other)].concat()
         }
     }
+}
+
+#[cfg(windows)]
+fn any_holder(files: &[PathBuf]) -> Vec<u32> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::RestartManager::*;
+    if files.is_empty() {
+        return Vec::new();
+    }
+    let names: Vec<Vec<u16>> = files.iter().map(|file| file.as_os_str().encode_wide().chain([0]).collect()).collect();
+    let names: Vec<*const u16> = names.iter().map(|name| name.as_ptr()).collect();
+    let (mut session, mut key) = (0u32, [0u16; CCH_RM_SESSION_KEY as usize + 1]);
+    let mut found = Vec::new();
+    // SAFETY: every pointer is to a live local of the size that is given with it, and the session is ended below.
+    unsafe {
+        if RmStartSession(&mut session, 0, key.as_mut_ptr()) != 0 {
+            return found;
+        }
+        if RmRegisterResources(session, names.len() as u32, names.as_ptr(), 0, std::ptr::null(), 0, std::ptr::null()) == 0 {
+            // When there are more than were counted on, it says how many, and is asked again.
+            let (mut needed, mut reasons) = (16u32, 0u32);
+            for _ in 0..4 {
+                let mut programs: Vec<RM_PROCESS_INFO> = vec![std::mem::zeroed(); needed as usize];
+                let mut count = needed;
+                let answer = RmGetList(session, &mut needed, &mut count, programs.as_mut_ptr(), &mut reasons as *mut u32 as _);
+                if answer == 0 {
+                    found.extend(programs[..count as usize].iter().map(|p| p.Process.dwProcessId));
+                }
+                if answer != windows_sys::Win32::Foundation::ERROR_MORE_DATA {
+                    break;
+                }
+            }
+        }
+        RmEndSession(session);
+    }
+    found.retain(|pid| *pid != std::process::id());
     found
 }
 

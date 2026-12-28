@@ -24,8 +24,16 @@ struct Job<'a> {
     changed: i64,
 }
 
-/// Reads what changed since the last pass; says how many files that were, and what could not be read.
-pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress) -> Result<(usize, Vec<String>), String> {
+/// Reads what changed since the last pass; says how many files that were, and what could not be read. A pass that is not
+/// `whole` leaves out the many files that did not change for a day: whether one of them did after all, the next whole
+/// pass sees.
+pub fn pass(
+    index: &Index,
+    homes: &[Home],
+    copies: &Path,
+    progress: &Progress,
+    whole: bool,
+) -> Result<(usize, Vec<String>), String> {
     let told = |e: rusqlite::Error| format!("officina's own index: {e}");
     let (marks, waiting) = (index.marks().map_err(told)?, index.waiting().map_err(told)?);
     let projects = Projects::default();
@@ -45,13 +53,16 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress) -
             App::Antigravity => antigravity::files(&home.path),
         };
         for path in files {
+            let known = marks.get(path.to_string_lossy().as_ref());
+            if !whole && known.is_some_and(|mark| changed_at(&mark.stamp) < when::now() - 86_400_000) {
+                continue;
+            }
             let Ok(about) = std::fs::metadata(&path) else { continue };
             let time = about.modified().map_or(0, when::of);
             let stamp = match home.app {
                 App::Antigravity => antigravity::stamp(&path),
                 _ => format!("{}@{time}", about.len()),
             };
-            let known = marks.get(path.to_string_lossy().as_ref());
             if known.is_some_and(|mark| mark.stamp == stamp) {
                 continue;
             }
@@ -109,6 +120,11 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress) -
     progress.total.store(0, Ordering::Relaxed);
     failed?;
     Ok((changed + jobs.len(), wrong))
+}
+
+/// The later of the times in a stamp, that of the file and that of the log beside it.
+fn changed_at(stamp: &str) -> i64 {
+    stamp.split(' ').filter_map(|part| part.split_once('@')?.1.parse().ok()).max().unwrap_or(i64::MAX)
 }
 
 fn summaries(
