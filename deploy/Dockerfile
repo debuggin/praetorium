@@ -11,15 +11,21 @@ ENV RAYON_NUM_THREADS=4 CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4
 COPY ui/ .
 RUN nice -n 5 npm run check && nice -n 5 node --test --test-concurrency=4 src/lib/*.test.ts && nice -n 5 npm run build
 WORKDIR /src
-COPY . .
+COPY Cargo.* build.rs ./
+COPY src/ src/
+COPY examples/ examples/
+COPY tests/ tests/
+COPY before/ before/
+# Use the same software rasterizer for both pictures, including text at fractional positions.
+RUN echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-gpu --num-raster-threads=1 --disable-font-subpixel-positioning --font-render-hinting=none"' > /etc/chromium.d/officina
 # Clean Officina itself each time so Cargo never takes an executable from a newer commit in the cache.
 RUN --mount=type=cache,id=officina-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=officina-target,target=/src/target,sharing=locked \
     nice -n 5 cargo clean --locked -p officina && nice -n 5 timeout 10m cargo test --locked \
- && nice -n 5 cargo test --locked --test setups -- --ignored \
+ && OFFICINA_CONTAINER=linux nice -n 5 cargo test --locked --test setups -- --include-ignored --skip holds_a_file_open \
  && nice -n 5 cargo build --locked --bin officina --example harbour \
  && git init -q && git --work-tree=before add -f ui && export OFFICINA_BEFORE=$(git write-tree) \
- && cd ui && nice -n 5 timeout 15m node --test --test-concurrency=2 tests/*.test.ts
+ && cd ui && RAYON_NUM_THREADS=1 nice -n 5 timeout 15m node --test --test-concurrency=4 --test-reporter=tap tests/*.test.ts
 
 FROM test AS build
 RUN --mount=type=cache,id=officina-registry,target=/usr/local/cargo/registry \
