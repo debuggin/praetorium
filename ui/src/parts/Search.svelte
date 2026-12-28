@@ -15,8 +15,8 @@
   import Icon from './Icon.svelte'
 
   let { close }: { close: () => void } = $props()
-  type Row = { key: string; thing?: string; href?: string; id: string; title: string; note: string; state?: string }
-  type Part = { name: string; rows: Row[]; wrong?: string; busy: boolean }
+  type Row = { key: string; thing?: string; href?: string; id: string; title: string; project?: string | null; note?: string; state?: string }
+  type Part = { name: string; rows: Row[]; wrong?: string; asked?: string }
 
   let q = $state('')
   let at = $state(0)
@@ -26,10 +26,10 @@
 
   const line = (text: string | null) => (text ?? '').replace(/\s+/g, ' ')
   const kinds: Record<string, [string, (all: never[]) => Row[]]> = {
-    tasks: ['Tasks', (all: Item[]) => all.map((i) => ({ key: i.id, thing: `task:${i.id}`, id: i.id, title: i.title, note: i.project, state: stage(i) }))],
-    memories: ['Memories', (all: Memory[]) => all.map((m) => ({ key: m.id, thing: `memory:${m.id}`, id: m.id, title: line(m.text), note: m.place }))],
-    agents: ['Agents', (all: Agent[]) => all.map((a) => ({ key: a.id, thing: `agent:${a.id}`, id: a.id.slice(0, 8), title: line(a.name ?? a.prompt), note: app(a.app), state: a.state }))],
-    calls: ['Calls', (all: Call[]) => all.map((c) => ({ key: String(c.n), thing: `call:${c.n}`, id: `${c.tool}.${c.name}`, title: line(c.args), note: when(c.at) }))],
+    tasks: ['Tasks', (all: Item[]) => all.map((i) => ({ key: i.id, thing: `task:${i.id}`, id: i.id, title: i.title, project: i.project, state: stage(i) }))],
+    memories: ['Memories', (all: Memory[]) => all.map((m) => ({ key: m.id, thing: `memory:${m.id}`, id: m.id, title: line(m.text), ...(m.place === 'global' ? { note: m.place } : { project: m.place }) }))],
+    agents: ['Agents', (all: Agent[]) => all.map((a) => ({ key: a.id, thing: `agent:${a.id}`, id: a.id.slice(0, 8), title: line(a.name ?? a.prompt), project: a.project, note: app(a.app), state: a.state }))],
+    calls: ['Calls', (all: Call[]) => all.map((c) => ({ key: String(c.n), thing: `call:${c.n}`, id: `${c.tool}.${c.name}`, title: line(c.args), project: c.project, note: when(c.at) }))],
   }
 
   $effect(() => {
@@ -39,10 +39,10 @@
     const stop = new AbortController()
     const timer = setTimeout(() => {
       for (const [kind, [name, rows]] of Object.entries(kinds)) {
-        parts[kind] = { name, rows: parts[kind]?.rows ?? [], busy: true }
+        parts[kind] = { name, rows: parts[kind]?.rows ?? [] }
         get<never[]>(`search/${kind}`, { q: asked }, stop.signal).then(
-          (found) => (parts[kind] = { name, rows: rows(found), busy: false }),
-          (e) => stop.signal.aborted || (parts[kind] = { name, rows: [], wrong: e.message, busy: false }),
+          (found) => (parts[kind] = { name, rows: rows(found), asked }),
+          (e) => stop.signal.aborted || (parts[kind] = { name, rows: [], wrong: e.message, asked }),
         )
       }
     }, 160)
@@ -76,14 +76,14 @@
   const isLong = $derived(!!pasted && (pasted.includes('\n') || pasted.length > 200))
   let spoken = $state.raw<Spoken[]>([])
   let learned = $state.raw<Learned>({ agents: new Map(), calls: new Map(), gone: new Map() })
-  let failed = $state.raw<string[]>([])
+  let failed = $state.raw<string[] | null>([])
   /** The rows as they stood when one began to go through them: what is found later comes after those. */
   let held = $state.raw<string[]>([])
   const hold = () => held.length || (held = told.map((row) => row.key))
   $effect(() => {
     const text = pasted
     spoken = []
-    failed = []
+    failed = text ? null : []
     held = []
     if (!text || !data.has.tasks || !data.has.memories) return
     const stop = new AbortController()
@@ -95,7 +95,11 @@
     const own = { key: thing, thing, id: word, title: id, note: '' }
     if (kind === 'task' && data.byId.has(id)) return kinds.tasks[1]([data.byId.get(id)!] as never[])[0]
     const gone = kind === 'memory' && learned.gone.get(id)
-    if (gone) return { ...kinds.memories[1]([gone.memory] as never[])[0], note: gone.gone?.split(' | ')[0] ?? gone.memory.place }
+    if (gone) {
+      const row = kinds.memories[1]([gone.memory] as never[])[0]
+      if (gone.gone) row.note = gone.gone.split(' | ')[0]
+      return row
+    }
     if (kind === 'memory' && data.memoryById.has(id)) return kinds.memories[1]([data.memoryById.get(id)!] as never[])[0]
     const agent = kind === 'agent' && (data.liveById.get(id) ?? learned.agents.get(id))
     if (agent) return kinds.agents[1]([agent] as never[])[0]
@@ -118,6 +122,12 @@
     ...shown.flatMap((part) => part.rows),
     ...(q.trim().length > 1 && !isLong ? [{ key: 'code', href: to('code', { pattern: q.trim() }), id: 'code', title: `Search the code for "${q.trim()}"`, note: '' }] : []),
   ])
+  // Keep the names on the rows until both the paste and the search have answered for this text.
+  const project = $derived.by(() => {
+    if (failed === null || (!isLong && (!shown.length || shown.some((part) => part.asked !== q.trim())))) return
+    const name = rows.find((row) => row.project && row.note === undefined)?.project
+    return rows.every((row) => !row.project || row.project === name) ? name : undefined
+  })
   function open(row: Row, from: Element | null) {
     if (row.key === 'named') return void goTo(names)
     const box = from && boxOf(from)
@@ -138,13 +148,15 @@
 {#snippet found(row: Row)}
   <button class="row" role="option" aria-selected={rows[at]?.key === row.key} onclick={(event) => open(row, event.currentTarget)} tabindex="-1">
     <span class="id shrink"><Middle text={row.id} /></span><span class="lines title">{row.title}</span>
-    {#if row.state}<Chip state={row.state} />{/if}<span class="quiet small">{row.note}</span>
+    {#if row.state}<Chip state={row.state} />{/if}
+    {#if row.note !== undefined || !project}<span class="quiet small">{row.note ?? row.project}</span>{/if}
   </button>
 {/snippet}
 
 <dialog bind:this={dialog} onclose={close} onclick={(event) => event.target === dialog && close()} onpointermove={(event) => (event.target as Element).closest('.scroll') && hold()} aria-label="Search">
   <div class="card box">
     <label class="ask"><Icon name="search" /><input bind:value={q} oninput={() => (pasted = '')} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" /></label>
+    {#if project}<h2 class="small lines">{project}</h2>{/if}
     <div class="scroll" role="listbox" aria-label="Found">
       {#if pasted}{#each told as row (row.key)}{@render found(row)}{/each}{:else if names.length}{@render found(rows[0])}{/if}
       {#if missed.length}<p class="small wrong" role="alert">Not known here: {missed.join(', ')}</p>{/if}
