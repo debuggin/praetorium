@@ -102,7 +102,9 @@ impl Names {
     /// Homes may arrive, accounts may sign in, and the network key can change while the program runs.
     pub fn learn(&mut self, office: &Office, network: &Network) -> Result<(), ()> {
         if self.known.is_empty() {
-            self.machine(office).map_err(|_| ())?;
+            let mut machine = Names::default();
+            machine.machine(office).map_err(|_| ())?;
+            *self = machine;
         }
         for home in office.homes.read().unwrap().iter() {
             self.add(&home.account, "harbour");
@@ -158,7 +160,7 @@ impl Names {
             .clone()
     }
 
-    pub fn text(&mut self, text: &mut String, field: &str) {
+    fn text(&mut self, text: &mut String, field: &str) {
         if text.contains('@')
             && let Cow::Owned(changed) = MAIL.replace_all(text, |m: &Captures| self.address(&m[0]))
         {

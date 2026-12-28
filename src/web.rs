@@ -15,13 +15,13 @@ use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Extension, Json, Router};
+use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
-use tokio::sync::Notify;
+use std::sync::Arc;
+use tokio::sync::{Mutex, Notify};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 
@@ -78,6 +78,10 @@ const OWN: [&str; 3] = ["/api/stop", "/api/network", "/api/network/forget"];
 
 type Pictures = Arc<Mutex<Names>>;
 
+fn private(uri: &Uri) -> bool {
+    uri.query().is_some_and(|query| query.split('&').any(|part| part == "private=1"))
+}
+
 /// Another site that a browser shows can send requests here too, also under a name that leads to this machine. Those
 /// carry a foreign Host or Origin and are refused. Another device is let in with the key: from the link, once, and from
 /// then on by the cookie it was given for it.
@@ -95,7 +99,7 @@ async fn only_who_may(
         vec![ends.at.to_string(), format!("{name}:{port}"), format!("{name}.local:{port}")]
     };
     let path = request.uri().path();
-    let private = request.uri().query().is_some_and(|query| query.split('&').any(|part| part == "private=1"));
+    let private = private(request.uri());
     let headers = request.headers();
     let text = |name| headers.get(name).map(|value: &header::HeaderValue| value.to_str().unwrap_or("?").to_lowercase());
     let host_fits = text(header::HOST).is_some_and(|host| own.contains(&host));
@@ -144,6 +148,10 @@ async fn only_who_may(
             Wrong(StatusCode::INTERNAL_SERVER_ERROR, "Officina could not hide the names.".into()).into_response()
         })
     } else {
+        if private && matches!(path, "/" | "/index.html") {
+            // Read the machine and Git while the browser loads the pages. Each data answer checks again.
+            tokio::task::spawn_blocking(move || pictures.blocking_lock().learn(&site.office, &site.network));
+        }
         next.run(request).await
     };
     let headers = response.headers_mut();
@@ -165,21 +173,14 @@ async fn only_who_may(
 /// All answers that can contain the user's data pass here, including errors from the request extractors.
 async fn picture(site: Site, pictures: Pictures, mut request: Request, next: Next) -> Result<Response, ()> {
     let uri = request.uri();
-    let words = {
+    // Only requests with filters can carry names back. In particular the live stream keeps its query.
+    if uri.query().is_some_and(|query| query.contains('&')) {
+        let names = pictures.lock().await;
         let mut query = form_urlencoded::Serializer::new(String::new());
-        let names = pictures.lock().unwrap();
         for (key, value) in form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes()) {
-            if key != "private" {
-                query.append_pair(&key, &names.original(&value));
-            }
+            query.append_pair(&key, &names.original(&value));
         }
-        query.finish()
-    };
-    let path = uri.path();
-    let news = path == "/api/news";
-    *request.uri_mut() = format!("{path}?{words}").parse().map_err(|_| ())?;
-    if news {
-        request.extensions_mut().insert(pictures.clone());
+        *request.uri_mut() = format!("{}?{}", uri.path(), query.finish()).parse().map_err(|_| ())?;
     }
     let response = next.run(request).await;
     let (mut parts, body) = response.into_parts();
@@ -190,16 +191,20 @@ async fn picture(site: Site, pictures: Pictures, mut request: Request, next: Nex
     }
     let bytes = axum::body::to_bytes(body, usize::MAX).await.map_err(|_| ())?;
     let body = tokio::task::spawn_blocking(move || {
-        let mut names = pictures.lock().unwrap();
-        names.learn(&site.office, &site.network)?;
-        if json {
-            let mut value = serde_json::from_slice(&bytes).map_err(|_| ())?;
+        let mut value = if json {
+            serde_json::from_slice(&bytes).map_err(|_| ())?
+        } else {
+            Value::String(String::from_utf8(bytes.to_vec()).map_err(|_| ())?)
+        };
+        {
+            let mut names = pictures.blocking_lock();
+            names.learn(&site.office, &site.network)?;
             names.hide(&mut value, "");
+        }
+        if json {
             serde_json::to_vec(&value).map_err(|_| ())
         } else {
-            let mut text = String::from_utf8(bytes.to_vec()).map_err(|_| ())?;
-            names.text(&mut text, "");
-            Ok(text.into_bytes())
+            Ok(value.as_str().ok_or(())?.as_bytes().to_vec())
         }
     })
     .await
@@ -261,10 +266,7 @@ async fn forget(State(site): State<Site>) -> Answer {
 }
 
 /// Tells a page what changed, for as long as it is open.
-async fn news(
-    State(site): State<Site>,
-    private: Option<Extension<Pictures>>,
-) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+async fn news(State(site): State<Site>, uri: Uri) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     struct Watching(Arc<Office>);
     impl Drop for Watching {
         fn drop(&mut self) {
@@ -273,22 +275,15 @@ async fn news(
     }
     site.office.watchers.fetch_add(1, Ordering::Relaxed);
     let watching = Watching(site.office.clone());
+    let picture = private(&uri);
     let heard = BroadcastStream::new(site.office.news.subscribe()).map(move |what| {
         let _ = &watching;
-        // One who missed some is told to look at everything.
-        let what = what.unwrap_or("all");
-        // Events are only instructions to refresh a view. If one would say a name, refresh everything.
-        if let Some(Extension(names)) = &private {
-            let mut names = names.lock().unwrap();
-            let mut text = what.to_string();
-            if names.learn(&site.office, &site.network).is_err() {
-                return Ok(Event::default().data("all"));
-            }
-            names.text(&mut text, "");
-            if text != what {
-                return Ok(Event::default().data("all"));
-            }
-        }
+        // Only these refresh instructions go over a private stream. A missed or unknown one refreshes everything.
+        let what = match what {
+            Ok(what @ ("tasks" | "memories" | "agents" | "calls" | "code" | "limits" | "load" | "network")) => what,
+            Ok(what) if !picture => what,
+            _ => "all",
+        };
         Ok(Event::default().data(what))
     });
     Sse::new(heard).keep_alive(KeepAlive::default())
