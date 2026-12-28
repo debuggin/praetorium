@@ -8,6 +8,7 @@ use crate::index::{Agent, Answer, Batch, Call, Stand, Turn, Used};
 use crate::when;
 use rusqlite::{Connection, OpenFlags, Result, params};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// The files of a home's conversations.
@@ -163,9 +164,10 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
         }
         // Steps up to the last one that was not over are read again.
         let mut steps = c.prepare(
-            "SELECT idx, status, metadata, error_details, step_payload FROM steps WHERE idx >= ?1 AND
-             (instr(metadata, CAST('mcp' AS BLOB)) OR instr(metadata, CAST('run_command' AS BLOB))) ORDER BY idx",
+            "SELECT idx, status, metadata, error_details, step_payload, step_type FROM steps WHERE idx >= ?1 AND
+             (step_type = 23 OR instr(metadata, CAST('mcp' AS BLOB)) OR instr(metadata, CAST('run_command' AS BLOB))) ORDER BY idx",
         )?;
+        let mut extra = Vec::new();
         let mut at = from.at;
         let mut open_at = None;
         let mut rows = steps.query(params![from.at])?;
@@ -174,8 +176,20 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
             at = index + 1;
             let status: i64 = row.get(1)?;
             let metadata: Vec<u8> = row.get::<_, Option<Vec<u8>>>(2)?.unwrap_or_default();
-            let Some(step) = step(&metadata) else { continue };
             let over = matches!(status, 3 | 7 | 8);
+            // Type 23 has its own model answer, usually absent from gen_metadata. Type 15 repeats a generation.
+            if row.get::<_, i64>(5)? == 23 {
+                if !over {
+                    open_at.get_or_insert(index);
+                } else if let Some(told) = bytes(&metadata, &[9])
+                    && let Some(at) = time(&metadata, 1)
+                    && let Some(answer) = used(told, None, at)
+                {
+                    extra.push((number(told, 1), answer));
+                }
+                continue;
+            }
+            let Some(step) = step(&metadata) else { continue };
             if !over {
                 open_at.get_or_insert(index);
             }
@@ -221,14 +235,34 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<(Ba
         });
         let at = open_at.unwrap_or(at);
         // Its steps have numbers and no lines, so that place keeps how many of its requests to the model were read.
-        let line = requests(c, from.line, &mut batch)?;
+        let mut names = HashMap::new();
+        let line = requests(c, from.line, &mut batch, &mut names)?;
+        // A step can change models before the next generation. Match its number, even on a later scan.
+        if from.line > 0 && extra.iter().any(|(id, _)| !names.contains_key(id)) {
+            let mut previous =
+                c.prepare("SELECT data FROM gen_metadata WHERE idx < ?1 AND data IS NOT NULL ORDER BY idx DESC")?;
+            let mut rows = previous.query([from.line])?;
+            while let Some(row) = rows.next()? {
+                let record = row.get_ref(0)?.as_blob()?;
+                if let (Some(usage), Some(name)) = (told(record), model(record)) {
+                    names.entry(number(usage, 1)).or_insert(name);
+                }
+                if extra.iter().all(|(id, _)| names.contains_key(id)) {
+                    break;
+                }
+            }
+        }
+        for (id, mut answer) in extra {
+            answer.model = Some(names.get(&id).cloned().unwrap_or_else(|| "?".into()));
+            answer.join(&mut batch.used);
+        }
         Ok((batch, Stand { at, line, doing: now.into_iter().collect() }))
     })
 }
 
 /// The tokens of the requests to the model from the one with this number on; and the number to go on from. The last one is
 /// read again while its answer is not told.
-fn requests(c: &Connection, from: i64, batch: &mut Batch) -> Result<i64> {
+fn requests(c: &Connection, from: i64, batch: &mut Batch, names: &mut HashMap<u64, String>) -> Result<i64> {
     let mut next = from;
     let Ok(mut rows) = c.prepare("SELECT rowid, idx FROM gen_metadata WHERE idx >= ?1 AND data IS NOT NULL ORDER BY idx") else {
         return Ok(from);
@@ -241,14 +275,19 @@ fn requests(c: &Connection, from: i64, batch: &mut Batch) -> Result<i64> {
         let blob = c.blob_open(rusqlite::MAIN_DB, "gen_metadata", "data", row, true)?;
         let mut record = vec![0; blob.len().min(8192)];
         blob.read_at_exact(&mut record, 0)?;
-        if told(&record).is_none() && record.len() < blob.len() {
+        if record.len() < blob.len() && (told(&record).is_none() || model(&record).is_none()) {
             record.resize(blob.len(), 0);
             blob.read_at_exact(&mut record, 0)?;
         }
         let first = bytes(&record, &[2]).and_then(|steps| Fields(steps).number());
         let step = first.and_then(|step| time_of.query_row([step as i64], |r| r.get::<_, Option<Vec<u8>>>(0)).ok().flatten());
         at = step.and_then(|step| time(&step, 1)).or(at);
-        let used = told(&record).and_then(|told| used(told, model(&record).or_else(|| batch.agent.model.clone()), at?));
+        let Some(told) = told(&record) else { continue };
+        let name = model(&record);
+        if let Some(name) = &name {
+            names.insert(number(told, 1), name.clone());
+        }
+        let used = at.and_then(|at| used(told, name.or_else(|| batch.agent.model.clone()), at));
         if let Some(used) = used {
             used.join(&mut batch.used);
             next = index + 1;
@@ -271,16 +310,17 @@ fn told(record: &[u8]) -> Option<&[u8]> {
     }
 }
 
+fn number(told: &[u8], wanted: u64) -> u64 {
+    Fields(told)
+        .find_map(|(field, value)| if let (true, Field::Number(n)) = (field == wanted, value) { Some(n) } else { None })
+        .unwrap_or(0)
+}
+
 /// Shown on thousands of records: 2 is what was read anew, 5 what came from the cache (each request finds there all that the
 /// ones before it had), 3 the whole output, 7 the answer's own id.
 fn used(told: &[u8], model: Option<String>, at: i64) -> Option<Used> {
-    let number = |wanted| {
-        Fields(told).find_map(
-            |(field, value)| if let (true, Field::Number(n)) = (field == wanted, value) { Some(n as i64) } else { None },
-        )
-    };
     let id = bytes(told, &[7]).map(words).filter(|id| !id.is_empty())?;
-    let (fresh, cached, output) = (number(2).unwrap_or(0), number(5).unwrap_or(0), number(3).unwrap_or(0));
+    let [fresh, cached, output] = [2, 5, 3].map(|field| number(told, field) as i64);
     Some(Used { id: format!("agy_{id}"), model, at, fresh, cached, written: 0, output })
 }
 
