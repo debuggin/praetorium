@@ -78,10 +78,16 @@ export type State = {
 }
 export type Mark = [at: number, tool: string, state: number]
 
+/** The view changes after the hash. The choice before it belongs to this tab, including its live stream. */
+export function api(path: string, words = new URLSearchParams()) {
+  if (new URLSearchParams(location.search).get('private') === '1') words.set('private', '1')
+  return `/api/${path}${words.size ? `?${words}` : ''}`
+}
+
 export async function get<T>(path: string, query: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
   const given = Object.entries(query).filter(([, value]) => value !== '' && value !== null && value !== undefined)
   const words = new URLSearchParams(given.map(([name, value]) => [name, String(value)]))
-  const answer = await fetch(`/api/${path}${given.length ? `?${words}` : ''}`, { signal }).catch((e) => {
+  const answer = await fetch(api(path, words), { signal }).catch((e) => {
     if (e.name === 'AbortError') throw e
     throw new Error('Officina does not run any more. Start it again and reload this page.')
   })
@@ -180,7 +186,7 @@ class Data {
     const listen = () => {
       if (document.hidden || news) return
       this.refresh('all')
-      news = new EventSource('/api/news')
+      news = new EventSource(api('news'))
       news.onmessage = (message) => {
         due.add(message.data)
         // What comes alone is shown at once; many agents that write at the same time make one refresh in a second.

@@ -5,7 +5,7 @@
 
 <script lang="ts">
   // Who can open these pages: this machine alone, or every device in the network that has the key.
-  import { data } from '../lib/data.svelte.ts'
+  import { api, data } from '../lib/data.svelte.ts'
   import Icon from './Icon.svelte'
   type Told = { listen: 'loopback' | 'all'; wrong: string | null; links: string[]; qr: { side: number; path: string } | null }
   const ways = [
@@ -17,7 +17,7 @@
   let busy = $state(false)
   async function ask(path: string, body?: object) {
     const send = body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-    const answer = await fetch(`/api/${path}`, send || undefined).catch(() => null)
+    const answer = await fetch(api(path), send || undefined).catch(() => null)
     const said = await answer?.json().catch(() => null)
     if (answer?.ok && said) [told, failed] = [said, '']
     else failed = said?.error ?? 'Officina does not answer.'
