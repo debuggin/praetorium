@@ -13,6 +13,6 @@
   const list = steady(() => today, (item) => item.id, () => project)
 </script>
 
-<Card {list} title="Finished today" needs="tasks" all={() => today.map(write.task)} n={today.length} says="items finished today{within(project)}">
+<Card pin="list:finished" {list} title="Finished today" needs="tasks" all={() => today.map(write.task)} n={today.length} says="items finished today{within(project)}">
   {#each list.all as item (item.id)}<TaskRow {item} bare />{:else}<Nothing kind="empty" says="Nothing is finished yet today." />{/each}
 </Card>

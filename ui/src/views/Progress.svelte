@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Pin from '../parts/Pin.svelte'
+  import { to } from '../lib/route.svelte.ts'
   import { reach } from '../lib/chain.ts'
   import { projects } from '../lib/chosen.svelte.ts'
   import { data, finished } from '../lib/data.svelte.ts'
@@ -18,6 +20,7 @@
   const step = $derived(route.ask('step') === 'week' ? 'week' : 'day')
   const project = $derived(route.ask('project'))
   const epic = $derived(route.ask('epic'))
+  const chart = (name: string) => 'chart:' + to(name, { project, epic, step }).slice(2)
   const within = (id: string) => reach(id, (id) => (data.held.get(id) ?? []).map((item) => item.id))
   const scope = $derived.by(() => {
     const items = data.tasks.filter((item) => !project || item.project === project)
@@ -69,7 +72,7 @@
     {:else}
       <div class="bar wide"><Choice of={projects()} /><h2>How fast work is finished, and how much is left</h2><Again /></div>
       <section class="card">
-        <h2 class="lines">{epic ? data.byId.get(epic)?.title : project || 'All projects'}</h2>
+        <h2 class="lines">{epic ? data.byId.get(epic)?.title : project || 'All projects'}{#if epic}<Pin source={'task:' + epic} />{/if}</h2>
         <p class="number"><Num of={left} /></p>
         <p class="quiet">left; {count(work.length - left)} finished{data.since ? ` since ${dayOf(data.since)}` : ''}</p>
       </section>
@@ -85,10 +88,10 @@
         <p class="quiet">{#if !left}all is finished{:else if last.length < 3}{last.length ? `too few whole ${step}s are known to tell how long the rest takes` : unusual}{:else if pace > opened}at this pace what is left takes {many(Math.ceil(left / (pace - opened)), step)}{:else}no less comes in than is finished, so no end can be told{/if}</p>
       </section>
       <section class="card wide">
-        <h2>What is left, beside all there is</h2>
+        <h2>What is left, beside all there is <Pin source={chart('course')} /></h2>
         {#if line.length}<Course periods={line} since={data.since} />{:else}<Nothing kind="empty" says="There is no item here yet." />{/if}
       </section>
-      {#if told.length}<section class="card wide"><h2>Finished in each {step}, and opened</h2><Pace periods={told} {step} since={data.since} /></section>{/if}
+      {#if told.length}<section class="card wide"><h2>Finished in each {step}, and opened <Pin source={chart('pace')} /></h2><Pace periods={told} {step} since={data.since} /></section>{/if}
       {#if epics.length}
         <section class="card wide">
           <h2>Epics, by what is left in them</h2>
@@ -105,7 +108,7 @@
           </div>
         </section>
       {/if}
-      <section class="card wide heat"><h2>When agents ask the tools, in all projects, the last 90 days</h2><Heat marks={data.marks} /></section>
+      <section class="card wide heat"><h2>When agents ask the tools, in all projects, the last 90 days <Pin source="chart:heat" /></h2><Heat marks={data.marks} /></section>
       <p class="wide small quiet note">
         Items are counted, large and small alike, because pensum has no estimates. Epics are left out: they end by themselves.
         {#if data.since}Pensum tells what became of its items since {when(data.since)}. What was finished before that is not known: of that time it has only what was still left.{/if}

@@ -23,14 +23,14 @@
 
 {#if phone.current}
   <!-- Lines that cross could not be told apart on a phone: there each disk has its own below the other. -->
-  <Card title="Disks">
+  <Card pin="chart:disks" title="Disks">
     {#each lines as line, n (line.name)}
       <p class="disk" data-tip={says(line.name)}><b style:color={line.colour}>{called(line.name)} {busy(line.name)}</b>{#if of(line.name)}<span class="small quiet">{bytes(of(line.name)!.read)}/s read, {bytes(of(line.name)!.written)}/s written</span>{/if}</p>
       <Hour lines={[line]} now={Math.max(clock.now, load?.at ?? 0)} says={called(line.name)} height={n < lines.length - 1 ? 64 : 76} bare={n < lines.length - 1} />
     {:else}<Nothing kind={load ? 'empty' : 'loading'} says={load ? 'This is not told here.' : 'Measuring'} />{/each}
   </Card>
 {:else}
-<Card title="Disks">
+<Card pin="chart:disks" title="Disks">
   {#snippet numbers()}
     <p class={['disks', { many: lines.length > 3 }]} data-tip={lines.map(({ name }) => says(name)).join('\n')}>
       {#each lines as { name, colour } (name)}

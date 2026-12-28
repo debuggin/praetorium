@@ -3,12 +3,16 @@
   import { shape } from '../lib/grid.ts'
   import Handles from '../parts/Handles.svelte'
   import { boards, rememberScreen } from '../lib/boards.svelte.ts'
+  import { followLoad } from '../lib/usage.svelte.ts'
+  import Pinned from '../cards/Pinned.svelte'
   import Crew from '../cards/Crew.svelte'
   import Day from '../cards/Day.svelte'
   import Queue from '../cards/Queue.svelte'
   import Utilisation from '../cards/Utilisation.svelte'
   import Waiting from '../cards/Waiting.svelte'
   const kinds: Partial<Record<string, typeof Crew>> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
+  const needsLoad = $derived(boards.cards.some(({ source }) => ['load', 'list:loaded', 'chart:cpu', 'chart:memory', 'chart:gpu', 'chart:disks'].includes(source)))
+  followLoad(() => needsLoad)
   let width = $state(0)
   let height = $state(0)
   const fixed = $derived(!!(boards.draft ?? boards.current)?.cards)
@@ -35,7 +39,7 @@
         <div class={['tile', Kind && card.source]} data-move="place {card.source}"
           style:grid-area={fixed ? `${card.y + 1} / ${card.x + 1} / span ${card.h} / span ${card.w}` : undefined}>
           <div class="body" inert={!!boards.draft}>
-            {#if Kind}<Kind />{/if}
+            {#if Kind}<Kind />{:else}<Pinned source={card.source} />{/if}
           </div>
           {#if boards.draft}<Handles {card} {width} {height} />{/if}
         </div>

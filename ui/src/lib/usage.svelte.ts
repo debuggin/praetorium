@@ -56,8 +56,9 @@ export const chosen = {
 }
 
 /** The board needs only the machine. Looking at it must never start an app to ask for limits. */
-export function followLoad() {
+export function followLoad(needed: () => boolean = () => true) {
   $effect(() => {
+    if (!needed()) return
     void data.load
     const stop = new AbortController()
     get<Load>('load', {}, stop.signal).then((load) => usage.take(load), () => {})

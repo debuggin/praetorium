@@ -12,7 +12,7 @@
   let height = $state(150)
 </script>
 
-<Card title="What is left{project ? ` in ${project}` : ', in all projects'}" number={work.filter((item) => !finished(item)).length} needs="tasks">
+<Card pin="chart:left" title="What is left{project ? ` in ${project}` : ', in all projects'}" number={work.filter((item) => !finished(item)).length} needs="tasks">
   {#snippet about()}of {many(work.length, 'item')}{/snippet}
   <div class="fill" bind:clientHeight={height}>{#if periods.length > 1}<Course {periods} since={data.since} height={Math.max(90, height - 32)} room={height} />{/if}</div>
 </Card>

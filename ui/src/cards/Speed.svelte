@@ -12,7 +12,7 @@
   const usual = (n: number) => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10)
 </script>
 
-<Card title="Today beside a usual day" number={speed.done.now} needs="tasks" link={{ name: 'Progress', href: to('progress', { project }) }}>
+<Card pin="chart:speed" title="Today beside a usual day" number={speed.done.now} needs="tasks" link={{ name: 'Progress', href: to('progress', { project }) }}>
   {#snippet about()}
     {#if speed.days}finished; usual by this hour: {usual(speed.done.usual)}<br />{speed.opened.now} opened; usual: {usual(speed.opened.usual)}
     {:else}finished, {speed.opened.now} opened<br /><span data-tip="Pensum tells of finished items since {data.since ? dayOf(data.since) : 'today'}, and no whole day has gone by since">a usual day is not known yet</span>{/if}

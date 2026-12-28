@@ -32,7 +32,7 @@
   const calls = $derived(found?.ways.reduce((sum, way) => sum + way.count, 0) ?? 0)
 </script>
 
-<Card title="Who asked what, the last {hours} hours" link={{ name: many(calls, 'call'), href: to('history', { since: String(found?.since ?? '') }) }}>
+<Card pin="chart:asked" title="Who asked what, the last {hours} hours" link={{ name: many(calls, 'call'), href: to('history', { since: String(found?.since ?? '') }) }}>
   <div class={['fill', { narrow }]} bind:this={fill} bind:clientHeight={height} bind:clientWidth={width}>
     {#if found?.ways.length && narrow}<FlowNarrow ways={found.ways} since={found.since} bind:least={flow} />
     {:else if found?.ways.length}<Flow ways={found.ways} since={found.since} height={Math.max(190, height - 8)} bind:least={flow} />

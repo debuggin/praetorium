@@ -26,7 +26,7 @@
   }
 </script>
 
-<Card {list} title="Claimed, the longest untouched first" number={claims.length} needs="tasks" all={() => claims.map(({ item }) => write.task(item))} n={claims.length} says="claimed items{within(project)}, the longest untouched first">
+<Card pin="list:claimed" {list} title="Claimed, the longest untouched first" number={claims.length} needs="tasks" all={() => claims.map(({ item }) => write.task(item))} n={claims.length} says="claimed items{within(project)}, the longest untouched first">
   {#snippet about()}in work{left ? `, ${left} by agents that have ended` : ''}{/snippet}
   {#each list.all as { claim, item } (item.id)}
     <TaskRow {item} glyph={false} bare>

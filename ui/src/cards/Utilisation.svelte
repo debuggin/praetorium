@@ -4,14 +4,13 @@
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
   import { bytes, linesOf, percent } from '../lib/usage.ts'
-  import { followLoad, usage } from '../lib/usage.svelte.ts'
+  import { usage } from '../lib/usage.svelte.ts'
   import Glyph from '../parts/Glyph.svelte'
   import Hold from '../parts/Hold.svelte'
   import Hour from '../parts/Hour.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Card from './Card.svelte'
 
-  followLoad()
   const load = $derived(usage.load?.at ? usage.load : null)
   const meters = $derived.by(() => {
     if (!load) return []

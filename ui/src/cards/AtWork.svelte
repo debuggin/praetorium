@@ -13,7 +13,7 @@
   const idle = $derived(here.filter((agent) => agent.state === 'idle').length)
 </script>
 
-<Card {list} title="At work now, the longest silence first" number={running.length} all={() => running.map(write.agent)} n={running.length} says="agents at work" link={{ name: 'All agents', href: '#/agents' }}>
+<Card pin="list:work" {list} title="At work now, the longest silence first" number={running.length} all={() => running.map(write.agent)} n={running.length} says="agents at work" link={{ name: 'All agents', href: '#/agents' }}>
   {#snippet about()}{running.length === 1 ? 'agent runs' : 'agents run'}{idle ? `, ${idle} idle` : ''}{/snippet}
   {#each list.all as agent (agent.id)}<AgentRow {agent} now={clock.now} />
   {:else}

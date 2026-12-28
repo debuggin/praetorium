@@ -26,7 +26,7 @@
   let height = $state(90)
 </script>
 
-<Card title={titles[of]} number={now === null ? undefined : Math.round(now)}>
+<Card pin={'chart:' + of} title={titles[of]} number={now === null ? undefined : Math.round(now)}>
   {#snippet about()}
     {#if of === 'cpu'}% of {whole?.threads} threads<br />{percent(by ?? 0)} by agents
     {:else if of === 'memory'}% of {bytes(whole?.memory?.[1] ?? 0)}<br />{percent(by ?? 0)} by agents

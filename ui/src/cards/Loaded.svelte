@@ -28,7 +28,7 @@
   ]
 </script>
 
-<Card {list} title="Who loads this machine" all={() => known.map(write.agent)} n={known.length} says="agents that load this machine">
+<Card pin="list:loaded" {list} title="Who loads this machine" all={() => known.map(write.agent)} n={known.length} says="agents that load this machine">
   {#if load && rest}
     {#each list.all as share (share.agent)}
       {const agent = $derived(about(share))}
