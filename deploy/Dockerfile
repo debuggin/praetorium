@@ -16,11 +16,11 @@ COPY src/ src/
 COPY examples/ examples/
 COPY tests/ tests/
 COPY before/ before/
-# Use the same software rasterizer for both pictures, including text at fractional positions.
-RUN echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-gpu --num-raster-threads=1 --disable-font-subpixel-positioning --font-render-hinting=none"' > /etc/chromium.d/officina
+# Keep test databases out of the cache. A new container can reuse the same pid and hence the same test folder.
 # Clean Officina itself each time so Cargo never takes an executable from a newer commit in the cache.
 RUN --mount=type=cache,id=officina-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=officina-target,target=/src/target,sharing=locked \
+    --mount=type=tmpfs,target=/src/target/tmp \
     nice -n 5 cargo clean --locked -p officina && nice -n 5 timeout 10m cargo test --locked \
  && OFFICINA_CONTAINER=linux nice -n 5 cargo test --locked --test setups -- --include-ignored --skip holds_a_file_open \
  && nice -n 5 cargo build --locked --bin officina --example harbour \
