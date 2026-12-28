@@ -4,11 +4,12 @@ Praetorium shows you what your AI agents are doing. It is one page in your brows
 Code, Codex and Antigravity that runs on your machine, what each one is busy with and for how long it has been silent, what
 comes next and what holds it up, and how much of your subscriptions is left. If your agents use
 [Pensum](https://github.com/debuggin/pensum) for their tasks, [Tabula](https://github.com/debuggin/tabula) for their memory
-or [Forma](https://github.com/debuggin/forma) to search your code, you also see every question they ask these three and
-every answer they get.
+or [Forma](https://github.com/debuggin/forma) to search your code, you also see every question they ask these three and every
+answer they get.
 
 It reads what the apps and tools already write down and changes none of it. It runs on your own machine and sends nothing
-anywhere; only to learn how much of your limits is left does it ask the apps, and they ask their makers. If you only ever run one agent and watch it work, you don't need Praetorium, because you're already looking at it.
+anywhere; only to learn how much of your limits is left does it ask the apps, and they ask their makers. If you only ever run
+one agent and watch it work, you don't need Praetorium, because you're already looking at it.
 
 A *praetorium* was the commander's tent in a Roman camp, where the reports came in.
 
@@ -17,7 +18,8 @@ A *praetorium* was the commander's tent in a Roman camp, where the reports came 
 ## Start it
 
 You need Git, Rust 1.101 or newer, Node 22.18 or newer, and the C compiler that Rust uses on your system. On Windows that
-compiler comes with the workload *Desktop development with C++* of Visual Studio Build Tools.
+compiler comes with the workload *Desktop development with C++* of Visual Studio Build Tools. If Cargo says that `trim-paths`
+is required, your Rust is too old: `rustup update stable && rustup default stable`.
 
 ```sh
 git clone https://github.com/debuggin/praetorium.git && cd praetorium
@@ -29,16 +31,22 @@ target/release/praetorium --open
 Praetorium finds the apps and the three tools by itself, so there is usually nothing to set up. The first start reads all
 your agents' conversations once, which takes anything from seconds to a few minutes. After that it reads only what is new.
 
-It is built and tested on Windows and Linux. It should also run on macOS, but we haven't tried it there. If you'd rather
-have it in a container, see [Run it with Docker](docs/docker.md), and [Getting started](docs/getting-started.md) goes
-through all of this more slowly.
+It is built and tested on Windows and Linux. It should also run on macOS, but we haven't tried it there. If you'd rather have
+it in a container, see [Run it with Docker](docs/docker.md), and [Getting started](docs/getting-started.md) goes through all
+of this more slowly.
 
 ## What it shows
 
-**Tasks.** Pensum knows which task waits for which, and Praetorium draws it. Click a task and everything it waits for
-and everything that waits for it lights up.
+**Calls.** Every question an agent asks one of the three tools appears the moment it's asked. A point runs along the line of
+that tool at the top of the page, and the call lands in the list with who asked and what the answer was.
 
-<!-- picture: tasks -->
+<!-- moving picture: calls-live -->
+
+**Tasks.** Pensum knows which task waits for which, and Praetorium draws it. Click a task and everything it waits for and
+everything that waits for it lights up. One button shows the longest chain of tasks that can only be done one after another,
+which is the one worth hurrying.
+
+<!-- moving picture: longest-chain -->
 
 **Memories.** Look for a decision in Tabula by what it means, and read it with what it replaced, what it is linked to, and
 which tasks rest on it.
@@ -49,8 +57,8 @@ which tasks rest on it.
 
 <!-- picture: code -->
 
-You don't need all three. Without one of the tools, or without one of the apps, everything else works in full. Only its
-own view is empty, and says in one line what is missing and where to add it.
+You don't need all three. Without one of the tools, or without one of the apps, everything else works in full. Only its own
+view is empty, and says in one line what is missing and where to add it.
 
 There is more in [Using Praetorium](docs/using-it.md), such as the load of your machine and which agent causes it, the
 history of all calls, and [boards](docs/boards.md) for a second screen. It also works [on your phone](docs/other-devices.md).
@@ -58,47 +66,50 @@ history of all calls, and [boards](docs/boards.md) for a second screen. It also 
 ## Why Praetorium exists
 
 I run a lot of AI agents, and for the longest time the hard part was getting them to use anything I gave them. They forgot
-what I had decided, so we built Tabula. They lost track of their own work, so we built Pensum. They changed functions
-without asking who calls them, so we built Forma. Each of those was a fight, and each has a readme of its own with the
-casualties in it. Then, rather to my surprise, it worked. The agents looked things up, claimed their tasks and searched
-before they cut, and I sat in front of a humming machine without the faintest idea what any of them were doing.
+what I had decided, so we built Tabula. They lost track of their own work, so we built Pensum. They changed functions without
+asking who calls them, so we built Forma. Each of those was a fight, and each has a readme of its own with the casualties in
+it. Then, rather to my surprise, it worked. The agents looked things up, claimed their tasks and searched before they cut,
+and I sat in front of a humming machine without the faintest idea what any of them were doing.
 
 So I did what every manager does who can't see the work, and asked for status updates. I asked what everybody was on, and
 whether that was still the most important thing, and then I asked again, because by the time an agent had put down its work,
-looked into it and written me a tidy report, the report was about the past. I couldn't tell whether we were having a fast
-day or a slow one. Worst of all, I couldn't tell when something had got stuck, because an agent that is stuck doesn't
-complain. From where I sat, it looked exactly like one that was thinking hard.
+looked into it and written me a tidy report, the report was about the past. I couldn't tell whether we were having a fast day
+or a slow one. Worst of all, I couldn't tell when something had got stuck, because an agent that is stuck doesn't complain.
+From where I sat, it looked exactly like one that was thinking hard.
 
 What really annoyed me is that nobody had been hiding anything. Every one of these apps writes down everything its agents do,
-line by line, on my own disk. Pensum knows who has claimed what, and what waits for it. I had been interrupting my agents
-all day to ask them for things that were lying in a folder.
+line by line, on my own disk. Pensum knows who has claimed what, and what waits for it. I had been interrupting my agents all
+day to ask them for things that were lying in a folder.
 
-Fine, then somebody just had to read that folder out to me. We built a page that did, and for the first time I could see
-all of them at once. The first thing I saw was that the page couldn't add. It gave me an enormous number of tokens, with
-its parts listed neatly underneath, and the parts came to many times the whole. There was an explanation, of course. There
-always is, and this one was that the big number left out whatever had come from the cache. I didn't want an explanation, I
-wanted a sum.
+Fine, then somebody just had to read that folder out to me. We built a page that did, and for the first time I could see all
+of them at once. I could also see that the page couldn't add. It gave me an enormous number of tokens, with its parts listed
+neatly underneath, and the parts came to many times the whole. My review was "that math aint mathing". There was an
+explanation, of course, because there always is: the big number left out whatever had come from the cache. I didn't want an
+explanation, I wanted a sum.
 
-Then my agents discovered initiative. I had asked to be able to paste a piece of a chat into the search box, and what I got
-was an entire new page for pasted messages. I'd asked for a way to hide my name in screenshots, and they went on such a
-rampage of disguising things that the result was a hell of a mess. I wanted the page on the little second screen on my desk,
-and it turned out that Praetorium refused to be shown inside any other program, for my own safety, which nobody had asked
-for and which ruled out precisely that screen. One day, the home page simply looked different. I was having a window
-built so that I could see what my agents were up to, and the one thing I couldn't see was what they were up to with the
-window.
+We fixed the sum, and then my agents started to help. All I wanted was to paste something from a chat into the normal search
+box, and what I got was an entire new page for pasted messages. I asked for my name to be hidden in screenshots, and they
+went on a rampage of disguising things, as if I were going into witness protection, until the pages were a hell of a mess. I
+wanted the thing on the little second screen on my desk, and it refused to be shown inside any other program, for my own
+safety, which nobody had asked for and which ruled out precisely that screen. Then one day I opened the home page and found a
+different one, with everything I used to see at a glance now several clicks deep. I was having a window built so that I could
+see what my agents were up to, and the one thing I couldn't see was what they were up to with the window.
 
-So the page for messages went, the disguise is now a plain search and replace, and the protection is gone, because my
-little screen was never the enemy. Agents may still have ideas about Praetorium, and some of them are good, but now I hear
-about an idea before I find it on my home page.
+So we started taking things away. The page for messages went, and the search box takes a paste. The disguise became a plain
+search and replace, because it's for screenshots, dude. The protection went as well, since my little screen had never been
+the enemy. My agents may still have ideas about Praetorium, and some of them are good, but I hear about them before anything
+changes underneath me.
 
-What came out of it doesn't judge, and that's deliberate. Praetorium won't tell you that an agent is stuck, because it
-can't know that. It tells you that this one has been silent for fourteen minutes, in this command, and puts whoever has
-been silent longest at the top. Whether that's a hard problem or a hung build is for you to find out, but at least you know
-which door to knock on.
+What is left is a window, and a window doesn't have opinions. Praetorium won't tell you that an agent is stuck, because it
+can't know that. It tells you that this one has been silent for fourteen minutes, in this command, and puts whoever has been
+silent longest at the top. Whether that's a hard problem or a hung build is for you to find out, but at least you know which
+door to knock on.
 
-I'd love to finish with how much faster we've become, but we never measured it, and I'm not going to make up a number for a
-program that is meant to show you the real ones. What I can tell you is that I still catch myself asking for status
-updates, out of habit, when all I'd have to do is look.
+And then the work took off. On 27 December my agents finished 40 tasks, and on the 28th it was 87 by half past eight in the
+evening. That's two days and not a trend, and the first of them is missing its small hours, because the records only begin
+that morning. Tabula, Pensum and Forma also got better on that second day, so the window can't have all the credit. But I
+didn't have to ask anybody for those numbers. Whether we're having a fast day or a slow one is now a graph I can look at, and
+nobody has to put down their work to tell me about the past.
 
 What we took away from all this:
 
@@ -107,7 +118,7 @@ What we took away from all this:
 - A large number and the parts below it add up, or one of them goes.
 - If something isn't known, it says so. A guess that looks like a measurement is worse than a gap.
 - Watching must not disturb the work, so Praetorium only ever reads.
-- A page does what you'd expect it to do, and nothing opens, closes or moves by itself.
+- A page does what you'd expect it to do, and nothing on it moves without a reason.
 
 ## Documentation
 

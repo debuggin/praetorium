@@ -27,7 +27,8 @@ cargo build --release
 The result is `target/release/praetorium`, or `praetorium.exe` on Windows. You can put it anywhere. Two things can go
 wrong on the way:
 
-- Cargo says that the feature `trim-paths` is required. Your Rust is older than 1.101; `rustup update` helps.
+- Cargo says that the feature `trim-paths` is required. Your Rust is older than 1.101. `rustup update stable && rustup default stable`
+  gets you the newest one, also in the Docker image of Rust, which is otherwise fixed to one version.
 - `rust-lld` can't open `kernel32.lib` or `libcmt.lib`. The Windows SDK or the C++ libraries are missing from Visual Studio
   Build Tools, or your shell sets `LIB` to a place that doesn't have them.
 
