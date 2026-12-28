@@ -53,7 +53,7 @@
   }
 </script>
 
-<button class="loom" bind:clientWidth={width} onclick={open} data-tip="Calls to the three tools since {timeOf(since)}. A click opens that half hour in the history." aria-label="{many(recent.length, 'call')} in the last {HOURS} hours, open the history">
+<button class="loom" bind:clientWidth={width} onclick={open} data-tip="Tool calls since {timeOf(since)}" aria-label="{many(recent.length, 'call')} in the last {HOURS} hours, open the history">
   <svg {width} height="42" aria-hidden="true">
     <defs>
       <Fade id="{id}-heat" from={L} to={width - 6} />
