@@ -207,17 +207,20 @@ you are in. If it was refused once, Windows does not ask again, and the rule has
 
 ### Your own domain and certificate
 
-Put these three lines at the top of `settings.toml` and restart Officina. Use a PEM chain, leaf first, and its unencrypted key.
+Put these settings at the top of `settings.toml` and restart Officina. Use a PEM chain, leaf first, and its unencrypted key.
 
 ```toml
-domain = "officina.example.net"
+domain = "localhost.example.net"
+lan_domain = "officina.example.net"
 certificate = "/srv/officina-tls/fullchain.pem"
 key = "/srv/officina-tls/key.pem"
 ```
 
-If the name points only to this machine (127.0.0.1 or ::1), **All** keeps the HTTP QR code with the machine's LAN address.
-If the name also points to a LAN address, other devices use the HTTPS QR code with that name.
-On this machine HTTP at that name leads to HTTPS when the certificate works. HTTP on 127.0.0.1 and localhost stays available.
+`domain` is this machine's own name for local links and should point to loopback.
+`lan_domain` is its name on the network for the HTTPS QR code, with ordinary A or AAAA records pointing to this machine, without a proxy.
+The certificate must cover both names. If one name serves both, give it twice. Without `lan_domain`, the QR code uses the
+LAN IPv4 address over HTTP. Scan again once when changing from an address to a name.
+Local HTTP at `domain` leads to HTTPS when the certificate works. HTTP on the loopback addresses and localhost stays available.
 For Docker, edit `/data/officina/settings.toml` on the volume and
 recreate the container with `deploy/run.sh`. It mounts the files' dedicated Linux folders read-only. Renewals need no restart.
 

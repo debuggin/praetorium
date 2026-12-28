@@ -14,6 +14,7 @@ pub const PORT: u16 = 8790;
 pub struct Settings {
     pub port: Option<u16>,
     pub domain: Option<String>,
+    pub lan_domain: Option<String>,
     pub certificate: Option<PathBuf>,
     pub key: Option<PathBuf>,
     /// The pages change this one themselves.

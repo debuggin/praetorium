@@ -31,13 +31,7 @@ impl Served {
         }
         let office = Office::open(folder.into(), folder.into()).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let resolve = |name: &str| match name {
-            "localhost.example.net" => vec![HERE.into(), std::net::Ipv6Addr::LOCALHOST.into()],
-            "officina.example.net" => vec![HERE.into(), Ipv4Addr::new(192, 0, 2, 1).into()],
-            _ => vec![],
-        };
-        let (door, network) =
-            runtime.block_on(network::open_with(folder, Some(port), &office.settings, OUTSIDE, resolve)).unwrap();
+        let (door, network) = runtime.block_on(network::open(folder, Some(port), &office.settings, OUTSIDE)).unwrap();
         let stop = Arc::new(tokio::sync::Notify::new());
         let site = site(Site { office: office.clone(), network: network.clone(), secret: "known".into(), stop });
         runtime.spawn(async move { axum::serve(door, site).await });

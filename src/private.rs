@@ -51,6 +51,9 @@ impl Names {
         if let Some(domain) = &office.settings.domain {
             self.add(domain, "localhost");
         }
+        if let Some(domain) = &office.settings.lan_domain {
+            self.add(domain, "MACHINE");
+        }
         if let Some(user) = office.user.file_name() {
             self.add(&user.to_string_lossy(), "username");
         }

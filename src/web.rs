@@ -99,11 +99,12 @@ async fn only_who_may(
     let headers = request.headers();
     let text = |name| headers.get(name).map(|value: &header::HeaderValue| value.to_str().unwrap_or("?").to_lowercase());
     let host = text(header::HOST).unwrap_or_default();
-    let domain = site.network.https.as_ref().filter(|https| ends.here() && !ends.tls && https.http_host(port, &host));
+    let https = if ends.here() { &site.network.https } else { &site.network.lan_https };
+    let domain = https.as_ref().filter(|https| ends.here() && !ends.tls && https.http_host(port, &host));
     let own = if domain.is_some() {
         vec![host.clone()]
     } else if ends.tls {
-        vec![site.network.https.as_ref().unwrap().authority(port)]
+        vec![https.as_ref().unwrap().authority(port)]
     } else if ends.here() {
         vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")]
     } else {
@@ -230,7 +231,7 @@ async fn page(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>, ur
             // Names of built files change with what is in them.
             let keep = if name.starts_with("assets/") { "max-age=31536000, immutable" } else { "no-cache" };
             let headers = [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, keep.into())];
-            // The domain is the same here and on a paired device. Only the connection tells them apart.
+            // Both domains may be the same. Only the connection tells them apart.
             if name == "index.html"
                 && ends.here()
                 && let Some(https) = &site.network.https

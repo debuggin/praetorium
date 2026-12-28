@@ -95,6 +95,11 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Resu
     let stop = Arc::new(Notify::new());
     let secret = secret().map_err(|e| format!("no random number from the system: {e}"))?;
     let file = office.data.join("running.json");
+    if let Some(https) = &network.lan_https
+        && let Err(why) = https.acceptor()
+    {
+        println!("HTTPS is unavailable for lan_domain. {why}");
+    }
     let url = network.https.as_ref().and_then(|https| match https.acceptor() {
         Ok(_) => Some(format!("https://{}", https.authority(port))),
         Err(why) => {

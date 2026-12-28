@@ -37,6 +37,11 @@ impl Trial {
         }
         cert
     }
+
+    fn lan(&self, name: &str) {
+        let mut file = fs::OpenOptions::new().append(true).open(self.0.join("settings.toml")).unwrap();
+        writeln!(file, "lan_domain = '{name}'").unwrap();
+    }
 }
 impl Drop for Trial {
     fn drop(&mut self) {
@@ -49,7 +54,9 @@ fn get(server: &Served, ip: Ipv4Addr, cert: &Certificate, path: &str, headers: &
     roots.add(cert.der().clone()).unwrap();
     #[allow(deprecated)]
     let config = ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
-    let domain = server.office.settings.domain.clone().unwrap();
+    let settings = &server.office.settings;
+    let domain = if ip == HERE { &settings.domain } else { &settings.lan_domain };
+    let domain = domain.as_ref().unwrap();
     let client = ClientConnection::new(config.into(), domain.clone().try_into().unwrap()).unwrap();
     let tcp = TcpStream::connect((ip, server.port)).unwrap();
     tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -117,10 +124,10 @@ fn local_http_at_the_configured_name_follows_the_certificate() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn a_loopback_name_keeps_the_http_qr_and_key_for_other_devices() {
+fn without_a_network_name_the_phone_keeps_http_and_can_pair_again_by_name() {
     use officina::settings::Listen;
     use served::{OUTSIDE, ask_at};
-    let trial = Trial::new("phone", LOCAL);
+    let trial = Trial::new("phone", DOMAIN);
     let cert = trial.issue("*.example.net", false);
     let server = Served::new(&trial.0, 0);
     let port = server.port;
@@ -130,7 +137,7 @@ fn a_loopback_name_keeps_the_http_qr_and_key_for_other_devices() {
     assert!(!address.is_loopback() && link["qr"]["side"].is_number());
     let path = link["url"].as_str().unwrap().strip_prefix(&format!("http://{address}:{port}")).unwrap();
     assert!(path.starts_with("/?key="));
-    assert!(get(&server, HERE, &cert, "/", "").contains(&format!("https://{LOCAL}:{port}")));
+    assert!(get(&server, HERE, &cert, "/", "").contains(&format!("https://{DOMAIN}:{port}")));
     let host = format!("{OUTSIDE}:{port}");
     let phone = |request: &str, cookie: &str| ask_at(OUTSIDE, port, request, &[("Host", &host), ("Cookie", cookie)]);
     assert_eq!(phone("GET /", "").0, 403);
@@ -140,8 +147,29 @@ fn a_loopback_name_keeps_the_http_qr_and_key_for_other_devices() {
     let cookie = answer.split_once("set-cookie: ").unwrap().1.split(';').next().unwrap();
     assert_eq!(phone("GET /", cookie).0, 200);
     assert_eq!(phone("GET /api/network", cookie).0, 403);
-    server.network.forget().unwrap();
-    assert_eq!(phone("GET /", cookie).0, 403);
+    drop(server);
+    trial.lan(DOMAIN);
+    let server = Served::new(&trial.0, port);
+    let told = server.network.told();
+    assert_eq!(told["links"][0]["url"], format!("https://{DOMAIN}:{port}{path}"));
+    assert!(get(&server, OUTSIDE, &cert, "/", "").starts_with("HTTP/1.1 403"));
+    assert!(get(&server, OUTSIDE, &cert, path, "").contains("HttpOnly; SameSite=None; Secure"));
+    assert!(get(&server, HERE, &cert, "/", "").contains("data-local"));
+}
+
+#[test]
+fn the_two_names_are_checked_separately_at_each_renewal() {
+    let trial = Trial::new("coverage", LOCAL);
+    trial.lan(DOMAIN);
+    let cert = trial.issue(LOCAL, false);
+    let server = Served::new(&trial.0, 0);
+    let told = server.network.told();
+    let fault = told["wrong"].as_str().unwrap();
+    assert!(fault.contains("lan_domain") && fault.contains("does not cover"));
+    assert!(get(&server, HERE, &cert, "/", "").contains("data-local"));
+    assert_eq!(ask(server.port, "GET /", &[("Host", &format!("{DOMAIN}:{}", server.port))]).0, 403);
+    trial.issue("*.example.net", false);
+    assert!(server.network.told()["wrong"].is_null());
 }
 
 #[cfg(target_os = "linux")]
@@ -149,9 +177,14 @@ fn a_loopback_name_keeps_the_http_qr_and_key_for_other_devices() {
 fn the_domain_does_not_make_another_device_local() {
     use officina::settings::Listen;
     use served::OUTSIDE;
-    let trial = Trial::new("other", DOMAIN);
-    let cert = trial.issue(DOMAIN, false);
+    let trial = Trial::new("other", LOCAL);
+    trial.lan(DOMAIN);
+    let local = trial.issue(LOCAL, false);
     let server = Served::new(&trial.0, 0);
+    let fault = server.set(Listen::All);
+    assert!(fault["links"].as_array().unwrap().is_empty());
+    assert!(get(&server, HERE, &local, "/", "").contains(LOCAL));
+    let cert = trial.issue("*.example.net", false);
     let told = server.set(Listen::All);
     let link = &told["links"][0];
     let base = format!("https://{DOMAIN}:{}", server.port);
@@ -159,7 +192,7 @@ fn the_domain_does_not_make_another_device_local() {
     assert!(path.starts_with("/?key=") && link["qr"]["side"].is_number());
     assert_eq!(told["links"].as_array().unwrap().len(), 1);
     let private = get(&server, HERE, &cert, "/api/network?private=1", "");
-    assert!(!private.contains(DOMAIN) && private.contains("https://localhost:"));
+    assert!(!private.contains(DOMAIN) && private.contains("https://MACHINE:"));
     let phone = |path, headers| get(&server, OUTSIDE, &cert, path, headers);
     assert!(phone("/", "").starts_with("HTTP/1.1 403"));
     let paired = phone(path, "");
@@ -168,6 +201,7 @@ fn the_domain_does_not_make_another_device_local() {
     let headers = format!("Cookie: {cookie}\r\nOrigin: {base}\r\n");
     let page = phone("/", &headers);
     assert!(page.starts_with("HTTP/1.1 200") && !page.contains("data-local"));
+    assert!(phone("/", &format!("Cookie: {cookie}\r\nOrigin: https://{LOCAL}:{}\r\n", server.port)).starts_with("HTTP/1.1 403"));
     assert!(phone("/api/network", &headers).starts_with("HTTP/1.1 403"));
     server.network.forget().unwrap();
     assert!(phone("/", &headers).starts_with("HTTP/1.1 403"));

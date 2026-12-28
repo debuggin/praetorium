@@ -1,6 +1,5 @@
 //! A new connection reads the two PEM files where they are, including after renewal by rename.
 use crate::settings::Settings;
-use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use tokio_rustls::TlsAcceptor;
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -13,26 +12,17 @@ use x509_parser::prelude::{ASN1Time, parse_x509_certificate};
 
 pub(crate) struct Https {
     pub domain: String,
-    pub loopback: bool,
     certificate: PathBuf,
     key: PathBuf,
 }
 
 impl Https {
-    pub fn configured(settings: &Settings, resolve: impl FnOnce(&str) -> Vec<IpAddr>) -> Option<Self> {
-        if settings.domain.is_none() && settings.certificate.is_none() && settings.key.is_none() {
-            return None;
-        }
-        let domain = settings.domain.as_deref().unwrap_or_default().to_ascii_lowercase();
-        let addresses = DnsName::try_from(domain.as_str()).map(|_| resolve(&domain)).unwrap_or_default();
-        // A failed lookup must not turn off HTTPS on the LAN.
-        let loopback = !addresses.is_empty() && addresses.iter().all(IpAddr::is_loopback);
-        Some(Self {
-            domain,
-            loopback,
+    pub fn new(settings: &Settings, domain: &str) -> Self {
+        Self {
+            domain: domain.to_ascii_lowercase(),
             certificate: settings.certificate.clone().unwrap_or_default(),
             key: settings.key.clone().unwrap_or_default(),
-        })
+        }
     }
 
     pub fn authority(&self, port: u16) -> String {
