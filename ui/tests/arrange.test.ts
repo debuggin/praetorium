@@ -171,3 +171,75 @@ for (const device of ['mouse', 'touch', 'keyboard']) {
     }
   })
 }
+
+for (const touch of [true, false]) {
+  const device = touch ? 'touch' : 'keyboard'
+  test(`pin a filtered list by ${device}, keep it live, take it off and put it back`, async () => {
+    const page = await site.browser.newPage({ viewport: { width: 2560, height: 720 }, hasTouch: touch, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(5000)
+    const { use, press, reach } = controls(page, touch)
+    const id = touch ? 'a1' : 'a2'
+    const name = 'Boats ' + device
+    const save = await page.request.post(site.url + 'api/boards/change', { data: { board: { id, name, cards: [] } } })
+    assert.ok(save.ok())
+    try {
+      await page.addInitScript(() => {
+        window.EventSource = class extends EventSource {
+          constructor(url: string | URL) {
+            super(url)
+            window.addEventListener('change-tasks', () => this.dispatchEvent(new MessageEvent('message', { data: 'tasks' })))
+          }
+        }
+      })
+      await page.goto(site.url + '#/tasks?project=all')
+      const input = page.getByLabel('Filter tasks by title')
+      if (touch) await input.tap()
+      else await reach(input)
+      await page.keyboard.insertText('ticket')
+      await page.locator('.column .task').first().waitFor()
+      const url = page.url()
+      await use(page.locator('header.bar .pin'))
+      await press(name)
+      await page.getByRole('dialog').waitFor({ state: 'hidden' })
+      await use(page.getByRole('link', { name: 'Boards' }))
+      await press('Boards')
+      await use(page.getByRole('link', { name }))
+      await page.waitForURL(site.url + '#/board/' + id)
+      const tile = page.locator('.tile')
+      await tile.locator('.task').first().waitFor()
+      assert.match(await tile.innerText(), /Sell a ticket in one step/)
+      const before = (await tile.boundingBox())!
+      await press('Arrange')
+      for (const [action, dx] of [['resize', 212], ['move', 212]] as const) {
+        const handle = tile.locator('.' + action)
+        if (touch) await drag(page, handle, dx, 0, true)
+        else {
+          await reach(handle)
+          await page.keyboard.press('ArrowRight')
+        }
+      }
+      const after = (await tile.boundingBox())!
+      assert.ok(after.x > before.x + 180 && after.width > before.width + 180)
+      await use(tile.locator('.off'))
+      await press('Add card')
+      await use(page.locator('#tray .row').filter({ hasText: 'ticket' }))
+      await press('Done')
+      await page.getByRole('button', { name: 'Arrange' }).waitFor()
+      await page.reload()
+      await tile.locator('.task').first().waitFor()
+      await page.route('**/api/tasks', async (route) => {
+        const answer = await (await route.fetch()).json()
+        const original = answer.items.find((item: { title: string }) => item.title === 'Sell a ticket in one step')
+        answer.items = [{ ...original, title: 'A changed ticket' }, { ...original, id: 'p-boat1', title: 'A lifeboat' }]
+        await route.fulfill({ json: answer })
+      })
+      await page.evaluate(() => window.dispatchEvent(new Event('change-tasks')))
+      await tile.getByText('A changed ticket').waitFor()
+      assert.equal(await tile.locator('.task').count(), 1)
+      await use(tile.getByRole('link', { name: 'All 1' }))
+      assert.equal(page.url(), url)
+    } finally {
+      await page.close()
+    }
+  })
+}
