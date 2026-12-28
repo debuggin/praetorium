@@ -275,6 +275,15 @@ fn every_answer() {
         let key = real.split_once("?key=").unwrap().1;
         assert!(!menu.to_string().contains(key));
         assert!(menu["links"][0]["qr"].is_object() && menu["links"][0]["qr"] != told["links"][0]["qr"]);
+        // Square by square it is the code of the address that is shown beside it, in which nothing real stands.
+        let shown = menu["links"][0]["url"].as_str().unwrap();
+        let address = told["links"][0]["address"].as_str().unwrap();
+        assert!(shown.ends_with("/?key=samplelink") && !shown.contains(address));
+        let code = qrcode::QrCode::new(shown).unwrap();
+        let colours = code.to_colors();
+        let squares = colours.iter().enumerate().filter(|(_, square)| **square == qrcode::Color::Dark);
+        let path: String = squares.map(|(at, _)| format!("M{} {}h1v1h-1z", at % code.width(), at / code.width())).collect();
+        assert_eq!(menu["links"][0]["qr"], serde_json::json!({"side": code.width(), "path": path}));
         assert!(!served.network.opens(menu["links"][0]["url"].as_str().unwrap().split_once("?key=").unwrap().1));
         let host = format!("{OUTSIDE}:{}", served.port);
         let (status, answer) = ask_at(OUTSIDE, served.port, &format!("GET /?key={key}&private=1"), &[("Host", &host)]);
