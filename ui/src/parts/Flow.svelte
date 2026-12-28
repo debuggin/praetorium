@@ -11,7 +11,7 @@
   let width = $state(600)
   const keys: ((way: Way) => string)[] = [(way) => `${way.app}|${way.account ?? ''}`, (way) => way.model ?? '?', (way) => way.tool]
   // Each box is high enough for its words, however little it stands for.
-  const H = $derived(Math.max(height, ...keys.map((key) => new Set(ways.map(key)).size * (LEAST + GAP) + 40)))
+  const H = $derived(Math.max(height, ...keys.map((key) => new Set(ways.map(key)).size * (LEAST + GAP))))
   const columns = $derived.by(() => {
     return keys.map((key) => {
       const sums = new Map<string, number>()

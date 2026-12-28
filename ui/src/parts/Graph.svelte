@@ -411,8 +411,9 @@
       const own = atFrom ? fromCount : toCount
       if (own !== '') tag(own, sx + side * 7, sy, true)
       const far = atFrom ? toCount : fromCount
-      const says = alike || far === '' ? line.name! : `${line.name}, ${far}`
-      tag(says, sx + (own === '' ? 0 : side * (14 + 7 * own.length)), sy, false, side)
+      const next = sx + (own === '' ? 0 : side * (14 + 7 * own.length))
+      tag(line.name!, next, sy, false, side)
+      if (!alike && far !== '') tag(far, next + side * c.measureText(line.name!).width, sy, true, side)
     }
     c.textAlign = 'start'
     drawMap(colour)

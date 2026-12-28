@@ -2,8 +2,9 @@
   // Several things at once, as they were named together.
   import { last } from '../lib/code.ts'
   import { data, get, type Call } from '../lib/data.svelte.ts'
-  import { thingsIn } from '../lib/named.svelte.ts'
+  import { lineFor, thingsIn } from '../lib/named.svelte.ts'
   import { write } from '../lib/reference.ts'
+  import { together } from '../lib/picks.svelte.ts'
   import { into, split } from '../lib/route.svelte.ts'
   import { many } from '../lib/words.ts'
   import AgentLink from '../parts/AgentLink.svelte'
@@ -22,7 +23,7 @@
   })
 </script>
 
-<Head id="together" title={many(things.length, 'thing')} />
+<Head line={() => together(things.map((thing) => lineFor(thing, { agents: new Map(), calls: new Map(Object.entries(calls)) })))} id="together" title={many(things.length, 'thing')} />
 {#each parts as [kind, all] (kind)}
   <h2>{many(all.length, ...(names[kind] ?? [kind]))}</h2>
   <div class="rows">

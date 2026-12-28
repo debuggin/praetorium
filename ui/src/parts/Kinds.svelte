@@ -34,9 +34,9 @@
     <text x="156" y="62" text-anchor="end">holds {count(links.held)}</text>
     <text x="156" y="146" text-anchor="end">claimed by {count(links.claimed)}</text>
     <text x="8" y="142">rests on {count(links.rests)}</text>
-    <text x="8" y="80">linked {count(links.linked)}</text>
-    <text x="206" y="80" text-anchor="end">needs {count(links.needs)}</text>
-    <text x="206" y="166" text-anchor="end">started {count(counts?.started ?? 0)}</text>
+    <text x="34" y="78">linked {count(links.linked)}</text>
+    <text x="206" y="75" text-anchor="end">needs {count(links.needs)}</text>
+    <text x="206" y="159" text-anchor="end">started {count(counts?.started ?? 0)}</text>
     <text x="8" y="230">made by {count(counts?.callers ?? 0)} of the agents</text>
   </g>
 </svg>

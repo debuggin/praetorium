@@ -3,7 +3,7 @@
   // its neighbours beside it.
   import { data, stage, titleOf } from '../lib/data.svelte.ts'
   import { linksOf, type Known, type Link } from '../lib/objects.ts'
-  import { write } from '../lib/reference.ts'
+  import { lineFor } from '../lib/named.svelte.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
   import { line, many } from '../lib/words.ts'
   import Copy from '../parts/Copy.svelte'
@@ -76,16 +76,7 @@
     if (kind === 'code') return { title: id.split('#')[1].split(':')[0], sub: `code  ${id.split('#')[0].split('/').at(-1)}`, state: 'thing' }
     return { title: id, sub: 'project', state: 'thing' }
   }
-  function lineOf(thing: string) {
-    const [kind, id] = split(thing)
-    const agent = data.liveById.get(id) ?? known.agents.get(id)
-    if (kind === 'task' && data.byId.has(id)) return write.task(data.byId.get(id)!)
-    if (kind === 'memory' && data.memoryById.has(id)) return write.memory(data.memoryById.get(id)!)
-    if (kind === 'agent' && agent) return write.agent(agent)
-    if (kind === 'call' && known.calls.has(id)) return write.call(known.calls.get(id)!)
-    if (kind === 'project') return write.project(id)
-    return id
-  }
+  const lineOf = (thing: string) => lineFor(thing, known)
   const nodes = $derived.by((): Dot[] => {
     void links
     const things = shown.things.map((thing) => ({ id: thing, w: 220, h: 46, ...about(thing), weight: thing === from ? 9 : 1 }))

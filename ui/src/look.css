@@ -255,6 +255,7 @@ select.field option {
 }
 @media (any-pointer: coarse) {
   .copy {
+    display: inline-flex !important;
     opacity: 1 !important;
   }
 }

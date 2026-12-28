@@ -163,6 +163,10 @@
     font-size: 24px;
     white-space: nowrap;
   }
+  /* In a narrow column the name needs the room until one looks there. */
+  .column:not(:hover, :focus-within) h2 > :global(.copy) {
+    display: none;
+  }
   .nil {
     padding: 4px 12px;
   }

@@ -27,7 +27,7 @@ export const write = {
   agent: (agent: { id: string; app: string; project: string | null; name: string | null; prompt?: string | null; started: number | null; file?: string | null }) =>
     `${agent.app}:${agent.project ?? 'unknown'}/${agent.id} ${quoted(agent.name ?? agent.prompt)}, agent, began ${time(agent.started)}${agent.file ? `, written in ${agent.file}` : ''}`,
   call: (call: { agent: string; app: string; project: string | null; tool: string; name: string; at: number; line: number | null; file?: string | null }) =>
-    `${call.app}:${call.project ?? 'unknown'}/${call.agent}${call.line === null ? '' : `:${call.line}`} ${quoted(`${call.tool} ${call.name}`)}, call of ${time(call.at, true)}${call.file ? `, written in ${call.file}${call.line === null ? '' : `:${call.line}`}` : ''}`,
+    `${call.app}:${call.project ?? 'unknown'}/${call.agent}${call.line === null ? '' : `:${call.line}`} ${quoted(`${call.tool} ${call.name}`)}, call of ${time(call.at, true)}${call.file ? `, written in ${call.file}${call.line === null ? '' : call.file.endsWith('.db') ? `, step ${call.line}` : `:${call.line}`}` : ''}`,
 }
 
 /** A group: a line that says what it is and how many, then a line for each. `says` goes on after the number. */
