@@ -3,6 +3,7 @@
   import { data } from '../lib/data.svelte.ts'
   import { route, to } from '../lib/route.svelte.ts'
   import { many, timeOf } from '../lib/words.ts'
+  import Fade from './Fade.svelte'
 
   const HOURS = 12
   const tools = ['pensum', 'tabula', 'forma']
@@ -47,9 +48,7 @@
 <button class="loom" bind:clientWidth={width} onclick={open} data-tip="Calls to the three tools since {timeOf(since)}. A click opens that half hour in the history." aria-label="{many(recent.length, 'call')} in the last {HOURS} hours, open the history">
   <svg {width} height="42" aria-hidden="true">
     <defs>
-      <linearGradient id="{id}-heat" gradientUnits="userSpaceOnUse" x1={L} x2={width - 6} y1="0" y2="0">
-        <stop offset="0" stop-color="var(--ash)" /><stop offset=".7" stop-color="var(--warm)" /><stop offset="1" stop-color="var(--ember)" />
-      </linearGradient>
+      <Fade id="{id}-heat" from={L} to={width - 6} />
     </defs>
     {#each tools as tool, lane (tool)}
       <g transform="translate(0 {7 + lane * 14})">

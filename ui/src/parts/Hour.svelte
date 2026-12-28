@@ -1,9 +1,10 @@
 <script lang="ts">
   // Measures of the machine over the last hour, in percent of all it has. A line cools towards the past and glows where it
   // is now; where nothing was told it has a gap. Of one line alone the part that agents have can stand filled below it.
-  // Before the first measure it is hatched. Of several lines each keeps its own colour.
+  // Before the first measure it is hatched. Of several lines each glows in its own colour.
   import { parts, percent } from '../lib/usage.ts'
   import { timeOf } from '../lib/words.ts'
+  import Fade from './Fade.svelte'
   type Point = { at: number; value: number | null; part?: number }
   let { lines, now, says, part, height = 90 }: { lines: { name: string; points: Point[]; colour?: string }[]; now: number; /** What is measured. */ says: string; /** What the filled part is. */ part?: string; height?: number } = $props()
   const id = $props.id()
@@ -52,9 +53,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <svg {width} {height} role="img" tabindex="0" aria-label="{says} over the last hour. {told}" onpointermove={move} onpointerleave={() => (over = -1)} onkeydown={key} onblur={() => (over = -1)}>
     <defs>
-      <linearGradient id="{id}-heat" gradientUnits="userSpaceOnUse" x1="0" x2={width - R} y1="0" y2="0">
-        <stop offset="0" stop-color="var(--ash)" /><stop offset=".7" stop-color="var(--warm)" /><stop offset="1" stop-color="var(--ember)" />
-      </linearGradient>
+      {#each within as { name, colour }, n (name)}<Fade id="{id}-heat{n}" from={0} to={width - R} {colour} />{/each}
       <pattern id="{id}-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="var(--line)" /></pattern>
     </defs>
     {#each [0, 50, 100] as tick (tick)}<path d="M0 {y(tick)}H{width - R + 9}" stroke="var(--line)" />{/each}
@@ -62,7 +61,7 @@
       {#if x(times[0]) > 12}<rect y={T} width={x(times[0])} height={height - B - T} fill="url(#{id}-hatch)"><title>Not measured</title></rect>{/if}
       {#each gaps as { from, until } (from)}<rect x={x(from)} y={T} width={x(until) - x(from)} height={height - B - T} fill="url(#{id}-hatch)"><title>Not measured</title></rect>{/each}
       {#if area}<path d={area} fill="var(--ash)" opacity=".34" />{/if}
-      {#each within as line (line.name)}<path d={parts(line.points).map((all) => path(all, (point) => point.value ?? 0)).join('')} fill="none" stroke={several && line.colour ? line.colour : `url(#${id}-heat)`} stroke-width={several ? 1.5 : 2} stroke-linejoin="round" />{/each}
+      {#each within as line, n (line.name)}<path d={parts(line.points).map((all) => path(all, (point) => point.value ?? 0)).join('')} fill="none" stroke="url(#{id}-heat{n})" stroke-width={several ? 1.5 : 2} stroke-linejoin="round" />{/each}
       {#if over >= 0}<path d="M{x(at)} {T}V{height - B}" stroke="var(--line-strong)" />{/if}
       {#each ends as { name, value, colour } (name)}
         <circle cx={x(at)} cy={y(value)} r="8" fill={colour} opacity=".24" /><circle cx={x(at)} cy={y(value)} r={several ? 3 : 4} fill={colour} />

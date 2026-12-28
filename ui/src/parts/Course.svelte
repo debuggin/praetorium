@@ -4,6 +4,7 @@
   import type { Period } from '../lib/progress.ts'
   import { route } from '../lib/route.svelte.ts'
   import { count, dayOf } from '../lib/words.ts'
+  import Fade from './Fade.svelte'
   import Key from './Key.svelte'
   let { periods, since, height = 230 }: { periods: Period[]; /** Since when it is known. */ since: number | null; height?: number } = $props()
   const id = $props.id()
@@ -50,9 +51,7 @@
   <svg {width} {height} role="img" tabindex="0" aria-label="What is left, beside all there is{periods.length ? `: ${count(periods[at].left)} of ${count(periods[at].all)}, ${says(periods[at].at)}` : ''}"
     onpointermove={move} onpointerleave={() => (over = -1)} onkeydown={key} onblur={() => (over = -1)}>
     <defs>
-      <linearGradient id="{id}-heat" gradientUnits="userSpaceOnUse" x1={start} x2={width - R} y1="0" y2="0">
-        <stop offset="0" stop-color="var(--ash)" /><stop offset=".7" stop-color="var(--warm)" /><stop offset="1" stop-color="var(--ember)" />
-      </linearGradient>
+      <Fade id="{id}-heat" from={start} to={width - R} />
       <pattern id="{id}-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="var(--line-strong)" /></pattern>
     </defs>
     {#each ticks as tick (tick)}
