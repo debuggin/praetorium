@@ -22,7 +22,7 @@ before(async () => {
     const { searchParams: size } = new URL(asked.url!, 'http://localhost')
     answer.setHeader('content-type', 'text/html')
     answer.end(widget(`${site.url}#/board/${size.get('board')}`, Number(size.get('w')), Number(size.get('h'))))
-  }).listen(0)
+  }).listen(0, '127.0.0.1')
   await new Promise((done) => around.once('listening', done))
   other = `http://localhost:${(around.address() as AddressInfo).port}/`
 })

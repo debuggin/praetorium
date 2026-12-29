@@ -19,7 +19,7 @@ before(async () => {
     const to = new URL(asked.url!, 'http://localhost').searchParams
     answer.setHeader('content-type', 'text/html')
     answer.end(`<!doctype html><body style="margin:0"><iframe allow="clipboard-write" src="${site.url}${to.get('to')}" style="display:block;border:0;width:100vw;height:100vh"></iframe>`)
-  }).listen(0)
+  }).listen(0, '127.0.0.1')
   await new Promise((done) => around.once('listening', done))
   other = `http://localhost:${(around.address() as AddressInfo).port}/?to=`
 })
