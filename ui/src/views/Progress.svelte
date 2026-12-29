@@ -7,7 +7,7 @@
   import { data } from '../lib/data.svelte.ts'
   import { AT_ONCE, burnDown, course, parted } from '../lib/progress.ts'
   import { keep, route } from '../lib/route.svelte.ts'
-  import { count, dayOf, many, when } from '../lib/words.ts'
+  import { capital, count, dayOf, many, when } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
   import Choice from '../parts/Choice.svelte'
   import Course from '../parts/Course.svelte'
@@ -94,12 +94,12 @@
         {const until = $derived(present?.done ?? 0)}
         <h2>Finished {last.length ? `in a ${step}` : now}</h2>
         <p class="number"><Num of={last.length ? pace : until} digits={last.length ? digits(pace) : 0} /></p>
-        <p class="quiet">{last.length ? `mean of the last ${many(last.length, `whole ${step}`)}; ${now} ${count(until)} until now` : unusual}</p>
+        <p class="quiet">{last.length ? `Mean of the last ${many(last.length, `whole ${step}`)}; ${now} ${count(until)} until now` : capital(unusual)}</p>
       </section>
       <section class="card">
         <h2>Opened {last.length ? `in a ${step}` : now}</h2>
         <p class="number"><Num of={last.length ? opened : (present?.opened ?? 0)} digits={last.length ? digits(opened) : 0} /></p>
-        <p class="quiet">{outlook}</p>
+        <p class="quiet">{capital(outlook)}</p>
       </section>
       <section class="card wide">
         <h2>What is left, beside all there is <Pin source={chart('course')} /></h2>
@@ -108,7 +108,7 @@
       {#if told.length}<section class="card wide"><h2>Finished in each {step}, and opened <Pin source={chart('pace')} /></h2><Pace periods={told} {step} since={data.since} /></section>{/if}
       {#if epics.length}
         <section class="card wide">
-          <h2>Epics, by what is left in them</h2>
+          <h2>Epics, and what is left in them</h2>
           <Key of={[['left', 'ink-3', 'bar'], [data.since ? `finished since ${dayOf(data.since)}` : 'finished', 'line-strong', 'bar']]} />
           <div>
             {#each epics as one (one.id)}

@@ -8,7 +8,7 @@
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
-  import { many } from '../lib/words.ts'
+  import { capital, many } from '../lib/words.ts'
   import { visits } from '../lib/store.ts'
   import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
@@ -74,13 +74,13 @@
     h: 62,
     title: item.title,
     // On a phone the kind of it stands in the sheet.
-    sub: `${item.id}${phone.current ? '' : `  ${item.kind}`}${item.priority === null ? '' : `  P${item.priority}`}`,
+    sub: `${item.id}${phone.current ? '' : `  ${capital(item.kind)}`}${item.priority === null ? '' : `  P${item.priority}`}`,
     state: stage(item),
     weight: (item.kind === 'epic' ? 100 : 0) + (data.after.get(item.id)?.length ?? 0) * 10 + (5 - (item.priority ?? 5)),
     group: item.place ?? '',
     step: onChain && chain.includes(item.id) ? chain.indexOf(item.id) + 1 : undefined,
   })
-  /** Where a phone begins: at what is in work and holds up the most, or at the epic that it stands in. */
+  /** Where a phone begins: at what is assigned and blocks the most, or at the epic that it stands in. */
   const start = $derived.by(() => {
     if (!phone.current) return null
     if (kind === 'memory') return nodes.toSorted((a, b) => (b.weight ?? 0) - (a.weight ?? 0))[0]?.id ?? ''
@@ -96,10 +96,10 @@
     if (kind === 'memory') return [{ name: 'Linked to', all: linked(picked).map(row) }]
     const order = (ids: string[]) => ids.map(row).sort((a, b) => Number(['completed', 'closed', 'fresh'].includes(a.state)) - Number(['completed', 'closed', 'fresh'].includes(b.state)))
     const place = { name: 'Stands in', all: order(above(picked)) }
-    return by === 'place' ? [place, { name: 'Holds', all: order(below(picked)) }] : [place, { name: 'Waits for', all: order(needs(picked)) }, { name: 'Makes possible', all: order(after(picked)) }]
+    return by === 'place' ? [place, { name: 'Holds', all: order(below(picked)) }] : [place, { name: 'Blocked by', all: order(needs(picked)) }, { name: 'Blocks', all: order(after(picked)) }]
   })
   const shown = $derived.by(() => {
-    // Items of other projects that this one waits for are shown too, or the link would lead nowhere.
+    // Items of other projects that block one of these are shown too, or the link would lead nowhere.
     const ids = new Set(items.map((item) => item.id))
     const others = by === 'order' ? items.flatMap((item) => item.needs).filter((id) => !ids.has(id)).map((id) => data.byId.get(id)) : []
     const all = [...items, ...new Set(others.filter((item): item is Item => !!item && shows(item)))]
@@ -172,8 +172,8 @@
   type Drawn = [says: string, colour: string, shape: 'line' | 'dashed' | 'dotted' | 'dot']
   const graphs: Record<string, { name: string; asks: string; key: Drawn[] }> = $derived({
     order: {
-      name: 'What waits for what', asks: 'What has to be finished before what',
-      key: [[phone.current ? 'from above, what comes first, to what waits for it' : 'from the left, what comes first, to what waits for it', 'ink-3', 'line'], ['still to be waited for', 'ink-3', 'dashed'], [rootLast ? 'leads to its epic' : 'from its epic', 'steel', 'dotted'], ['hangs on the chosen one', 'ember', 'line']],
+      name: 'What blocks what', asks: 'What has to be finished before what',
+      key: [[phone.current ? 'from above, what comes first, to what depends on it' : 'from the left, what comes first, to what depends on it', 'ink-3', 'line'], ['still blocks it', 'ink-3', 'dashed'], [rootLast ? 'leads to its epic' : 'from its epic', 'steel', 'dotted'], ['hangs on the chosen one', 'ember', 'line']],
     },
     place: {
       name: 'What belongs to what', asks: 'Which epic holds which work',
@@ -208,10 +208,10 @@
             <button class="pill tight" aria-pressed={!rootLast} onclick={() => placeRoot(false)}><span aria-hidden="true">{phone.current ? '↑' : '←'}</span>{phone.current ? 'Root at top' : 'Root on left'}</button>
             <button class="pill tight" aria-pressed={rootLast} onclick={() => placeRoot(true)}>{phone.current ? 'Root at bottom' : 'Root on right'}<span aria-hidden="true">{phone.current ? '↓' : '→'}</span></button>
           </div>
-          {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest open chain, {chain.length} steps</button>{/if}
+          {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest chain left, {chain.length} steps</button>{/if}
           {#if onChain}
             <button class="pill tight" disabled={step < 2} onclick={() => walk(-1)}>Step before</button>
-            <span class="small steps">{step ? `step ${step} of ${chain.length}` : 'step by step'}</span>
+            <span class="small steps">{step ? `Step ${step} of ${chain.length}` : 'Step by step'}</span>
             <button class="pill tight" disabled={step === chain.length} onclick={() => walk(1)}>{step ? 'Next step' : 'First step'}</button>
           {/if}
           {#if picked}<button class="pill tight" aria-pressed={only} onclick={() => route.set({ only: only ? '' : 'yes' })}>Only what hangs on the chosen one</button>{/if}
@@ -235,7 +235,7 @@
           rootLast={by === 'order' && rootLast} near={start} under={picked && phone.current ? covered : 0}
           onpick={(id) => (id ? route.open(`${kind}:${id}`, false) : route.back(0))} />
       {/key}
-      {#if phone.current && picked}<Near id={picked} title={row(picked).name} state={row(picked).state} go={(thing) => route.open(thing, false)} groups={joined} empty={by === 'order' ? 'It waits for nothing and nothing waits for it.' : undefined} bind:height={covered} />{/if}
+      {#if phone.current && picked}<Near id={picked} title={row(picked).name} state={row(picked).state} go={(thing) => route.open(thing, false)} groups={joined} empty={by === 'order' ? 'Nothing blocks it, and it blocks nothing.' : undefined} bind:height={covered} />{/if}
     {:else}
       <Nothing kind={away ? 'failed' : has ? 'empty' : 'loading'} says={away ?? (has ? (every.length ? 'All that is here is hidden. A click on a state above shows it.' : 'There is nothing to draw here yet.') : `Asking ${kind === 'memory' ? 'tabula' : 'pensum'}`)} />
     {/if}

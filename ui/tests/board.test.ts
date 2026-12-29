@@ -150,8 +150,8 @@ test('a large queue gives the urgent few and opens the rest in Tasks', async () 
     assert.equal(await page.locator('.queue .number').first().innerText(), '1104')
     assert.ok(await page.locator('.queue .hold').count() < 12)
     assert.equal(await page.locator('.queue .task').first().getAttribute('data-in'), 'task:p-b0ard')
-    await page.getByRole('link', { name: 'All 1104 Ready to start in Tasks' }).tap()
-    await page.waitForURL(/#\/tasks\?project=all&hide=claimed,waiting,completed/)
+    await page.getByRole('link', { name: 'All 1104 Ready in Tasks' }).tap()
+    await page.waitForURL(/#\/tasks\?project=all&hide=claimed,waiting,finished,closed/)
     await page.locator('.column .task').last().waitFor()
     assert.equal(await page.locator('.column .task').count(), 1104)
   } finally {
@@ -207,9 +207,9 @@ test('Start says why it is not known who works, and counts nobody', async () => 
       await route.fulfill({ json: { ...answer, live: answer.live.map((one: object) => ({ ...one, state: 'unknown', why: unseen, doing: [] })) } })
     })
     await page.goto(site.url + '#/start')
-    const work = page.locator('.card', { hasText: 'At work now' })
+    const work = page.locator('.card', { hasText: 'Active now' })
     await work.getByText(unseen).waitFor()
-    assert.doesNotMatch(await work.innerText(), /agents? runs?|No agent/)
+    assert.doesNotMatch(await work.innerText(), /\d\s*active|No agent/)
   } finally {
     await page.close()
   }

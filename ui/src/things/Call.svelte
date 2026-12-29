@@ -36,7 +36,7 @@
 {#if whole.wrong}
   <Nothing kind="failed" says={whole.wrong} />
 {:else if call}
-  <Head line={() => write.call(call)} state={call.outcome} id="call {id}" title="{call.tool} {call.name}" ways={[{ name: 'Its objects', href: to('objects', { from: `call:${id}` }) }]}>
+  <Head line={() => write.call(call)} state={call.outcome} id="Call {id}" title="{call.tool} {call.name}" ways={[{ name: 'Its objects', href: to('objects', { from: `call:${id}` }) }]}>
     {#snippet facts()}{time(call.at)}{call.took !== null ? `, answered after ${lasting(call.took)}` : ''}{/snippet}
   </Head>
   <h2>Asked by</h2>

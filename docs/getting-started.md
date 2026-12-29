@@ -77,8 +77,8 @@ We build, install and test it on Windows and Linux. We haven't tried any of it o
 
 ## What you should see
 
-The start page lists the agents that are working, with the command each of them is running and how long it has been quiet. If
-one of your agents is running but isn't on the list, its app probably keeps its files in an unusual place, and you can [tell
+The start page lists the active agents, with the command each of them is running and how long it has been idle. If one of
+your agents is running but isn't on the list, its app probably keeps its files in an unusual place, and you can [tell
 Praetorium where](settings.md#where-the-apps-and-tools-are).
 
 You don't have to tell Praetorium about the three tools either. It looks in the settings of your apps for the address and the

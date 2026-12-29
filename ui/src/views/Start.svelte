@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The page that answers without a question: who works at what and how long in silence, whether today is fast or slow,
-  // what comes next and what it waits for, and which claimed work nobody has touched.
+  // The page that answers without a question: who is active, at what and how long idle, whether today is fast or slow,
+  // what starts next and what blocks it, and which assigned work nobody has touched.
   import { keep } from '../lib/route.svelte.ts'
   import Asked from '../cards/Asked.svelte'
   import AtWork from '../cards/AtWork.svelte'

@@ -4,7 +4,7 @@
   import { data, get, turns } from '../lib/data.svelte.ts'
   import { lists, type Kind, type Way } from '../lib/begin.ts'
   import { touch } from '../lib/phone.ts'
-  import { count } from '../lib/words.ts'
+  import { capital, count } from '../lib/words.ts'
   let { on, pick, light }: { /** The list that is shown. */ on: string; pick: (list: string) => void; /** Told the kind that is pointed at. */ light: (kind: string) => void } = $props()
   type Counts = { agents: number; calls: number; callers: number; started: number; starters: number }
   let counts = $state.raw<Counts | null>(null)
@@ -19,11 +19,11 @@
   type Link = { way: Way; says: string }
   /** Each kind with its links to others of its own kind, and the link that leads to the kind below it. */
   const rows = $derived<{ name: Kind; n: number; own?: Link; next?: Link }[]>([
-    { name: 'project', n: data.projects.length, next: { way: 'holds', says: 'holds epics' } },
-    { name: 'epic', n: epics, next: { way: 'contains', says: `holds ${count(data.tasks.filter((item) => item.place && item.kind !== 'epic').length)}` } },
-    { name: 'item', n: data.tasks.length - epics, own: { way: 'depends', says: `depends on ${count(sum(data.tasks.map((item) => item.needs)))}` }, next: { way: 'rests', says: `rests on ${count(sum(data.tasks.map((item) => item.memories)))}` } },
-    { name: 'memory', n: data.memories.length, own: { way: 'linked', says: `linked ${count(sum(Object.values(data.links)))}` }, next: { way: 'claimed', says: `claimed by ${count(data.tasks.filter((item) => item.state === 'claimed').length)}` } },
-    { name: 'agent', n: counts?.agents ?? 0, own: { way: 'started', says: `started ${count(counts?.started ?? 0)}` }, next: { way: 'made', says: `made ${count(counts?.calls ?? 0)}` } },
+    { name: 'project', n: data.projects.length, next: { way: 'holds', says: 'Holds epics' } },
+    { name: 'epic', n: epics, next: { way: 'contains', says: `Holds ${count(data.tasks.filter((item) => item.place && item.kind !== 'epic').length)}` } },
+    { name: 'item', n: data.tasks.length - epics, own: { way: 'depends', says: `Depends on ${count(sum(data.tasks.map((item) => item.needs)))}` }, next: { way: 'rests', says: `Rests on ${count(sum(data.tasks.map((item) => item.memories)))}` } },
+    { name: 'memory', n: data.memories.length, own: { way: 'linked', says: `Linked ${count(sum(Object.values(data.links)))}` }, next: { way: 'claimed', says: `Assigned ${count(data.tasks.filter((item) => item.state === 'claimed').length)}` } },
+    { name: 'agent', n: counts?.agents ?? 0, own: { way: 'started', says: `Started ${count(counts?.started ?? 0)}` }, next: { way: 'made', says: `Made ${count(counts?.calls ?? 0)}` } },
     { name: 'call', n: counts?.calls ?? 0 },
   ])
   const [L, W] = [14, 104]
@@ -47,7 +47,7 @@
   </svg>
   {#each rows as { name, n, own, next }, k (name)}
     <button class="kind" aria-pressed={on === name} style:left="{L}px" style:top="{k * STEP + 1}px" style:width="{W}px" style:height="{H}px" onclick={() => pick(name)} data-tip={tip(name)}
-      onpointerenter={() => light(name)} onpointerleave={() => light('')} onfocus={() => light(name)} onblur={() => light('')}>{name}<b>{count(n)}</b></button>
+      onpointerenter={() => light(name)} onpointerleave={() => light('')} onfocus={() => light(name)} onblur={() => light('')}>{capital(name)}<b>{count(n)}</b></button>
     {#if own}{@render link(own, L + W + 12, k * STEP + (H - LINK) / 2 + 1)}{/if}
     {#if next}{@render link(next, next.way === 'claimed' ? L - 6 : L + 21, k * STEP + H + (STEP - H - LINK) / 2 + 1)}{/if}
   {/each}

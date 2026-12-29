@@ -2,6 +2,7 @@
   import { replies, waiting } from '../lib/board.ts'
   import { clock } from '../lib/clock.svelte.ts'
   import { data, titleOf } from '../lib/data.svelte.ts'
+  import { word } from '../lib/heat.ts'
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
   import { steady } from '../lib/steady.svelte.ts'
@@ -29,7 +30,7 @@
       </Hold>
       {#each blocked as item (item.id)}
         <Hold thing="task:{item.id}" line={() => write.task(item)}>
-          <a class="row blocked" {...into(`task:${item.id}`)}><Glyph state="waiting" size={16} /><span>On hold · {item.title}</span></a>
+          <a class="row blocked" {...into(`task:${item.id}`)}><Glyph state="waiting" size={16} /><span>{word('waiting')} · {item.title}</span></a>
         </Hold>
       {/each}
     {:else}

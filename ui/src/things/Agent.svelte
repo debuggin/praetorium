@@ -43,7 +43,7 @@
     {:else}<p>{agent.state === 'running' ? 'It is between two steps: the model is thinking, or it waits for a message.' : agent.why}</p>{/each}
     <p class="small quiet sign">Its last sign was {agent.updated ? `${lasting(now - agent.updated)} ago` : 'never seen'}{agent.started ? `, it began ${lasting(now - agent.started)} ago` : ''}.</p>
   {/if}
-  {#if has.length}<h2>Has claimed</h2><div class="rows">{#each has as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
+  {#if has.length}<h2>Assigned to it</h2><div class="rows">{#each has as item (item.id)}<TaskRow {item} />{/each}</div>{/if}
   {#if agent.latest && agent.latest !== agent.prompt}<h2>Asked last</h2><p class="said"><Rich text={agent.latest} /></p>{/if}
   <h2>{!agent.latest || agent.latest === agent.prompt ? 'Its prompt' : 'Asked first'}</h2>
   <p class="said"><Rich text={agent.prompt ?? 'No prompt was recorded.'} /></p>
@@ -56,9 +56,9 @@
   {#if whole.is?.children.length}<h2 class="copies">Started {many(whole.is.children.length, 'agent')}<Copy all={() => whole.is!.children.map(write.agent)} n={whole.is.children.length} says="agents started by {id}" /></h2><div class="rows">{#each whole.is.children as child (child.id)}<AgentLink id={child.id} agent={child} />{/each}</div>{/if}
   <h2>Where and when</h2>
   <dl>
-    <dt>Folder</dt><dd class="code">{agent.cwd ?? 'unknown'}</dd>
-    <dt>Began</dt><dd>{agent.started ? time(agent.started) : 'unknown'}</dd>
-    <dt>Last wrote</dt><dd>{agent.updated ? time(agent.updated) : 'unknown'}{agent.started && agent.updated ? `, ${lasting(agent.updated - agent.started)} after it began` : ''}</dd>
+    <dt>Folder</dt><dd class="code">{agent.cwd ?? 'Unknown'}</dd>
+    <dt>Began</dt><dd>{agent.started ? time(agent.started) : 'Unknown'}</dd>
+    <dt>Last wrote</dt><dd>{agent.updated ? time(agent.updated) : 'Unknown'}{agent.started && agent.updated ? `, ${lasting(agent.updated - agent.started)} after it began` : ''}</dd>
     {#if agent.role}<dt>Kind</dt><dd>{agent.role}</dd>{/if}
     <dt>Id</dt><dd class="code">{id}</dd>
     {#if agent.file}<dt>Written in</dt><dd class="code">{agent.file}</dd>{/if}

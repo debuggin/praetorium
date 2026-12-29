@@ -1,6 +1,7 @@
 <script lang="ts">
   // Says which line, bar or dot of a chart is what. With a name of its own a part is a switch: a click hides it.
   import { route } from '../lib/route.svelte.ts'
+  import { capital } from '../lib/words.ts'
   let { of }: { of: [says: string, colour: string, shape: 'line' | 'dashed' | 'dotted' | 'dot' | 'bar' | 'hollow' | 'hatch', name?: string][] } = $props()
 </script>
 
@@ -12,7 +13,7 @@
     {:else if shape === 'dot'}<circle cx="4" cy="6" r="2" fill="var(--{colour})" /><circle cx="12" cy="6" r="4" fill="var(--{colour})" />
     {:else if shape === 'hatch'}<path d="M1 10l4-8M6 10l4-8M11 10l4-8" stroke="var(--{colour})" />
     {:else}<rect x="3.500" y="1.500" width="9" height="9" rx="2.500" stroke="var(--{colour})" fill={shape === 'bar' ? `var(--${colour})` : 'none'} />{/if}
-  </svg>{says}
+  </svg>{capital(says)}
 {/snippet}
 
 <div class="key small">

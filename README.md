@@ -1,8 +1,8 @@
 # Praetorium
 
 Praetorium shows you what your AI agents are doing. It is one page in your browser on which you see every agent of Claude
-Code, Codex and Antigravity that runs on your machine, what each one is busy with and for how long it has been silent, what
-comes next and what holds it up, and how much of your subscriptions is left. If your agents use
+Code, Codex and Antigravity that runs on your machine, what each one is busy with and for how long it has been idle, what
+starts next and what blocks it, and how much of your subscriptions is left. If your agents use
 [Pensum](https://github.com/debuggin/pensum) for their tasks, [Tabula](https://github.com/debuggin/tabula) for their memory
 or [Forma](https://github.com/debuggin/forma) to search your code, you also see every question they ask these three and every
 answer they get.
@@ -15,7 +15,7 @@ A *praetorium* was the commander's tent in a Roman camp, where the reports came 
 
 <a href="docs/images/start-dark.webp"><picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/start-light.webp">
-  <img src="docs/images/start-dark.webp" alt="The start page: who is at work and for how long each has been silent, today beside a usual day, and what comes next">
+  <img src="docs/images/start-dark.webp" alt="The start page: the active agents and for how long each has been idle, today beside a usual day, and what starts next">
 </picture></a>
 
 ## Start it
@@ -44,12 +44,12 @@ of this more slowly.
 
 ## What it shows
 
-**Agents.** You see who is at work, in which command, and how long each has been silent, with the longest silence at the top.
+**Agents.** You see which agents are active, in which command, and how long each has been idle, with the longest at the top.
 Click an agent and you see its prompt and what it is doing right now. None of this needs the three tools.
 
 <a href="docs/images/agents-dark.webp"><picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/agents-light.webp">
-  <img src="docs/images/agents-dark.webp" alt="All agents with the command each is running, its model and account, and how long it has been silent">
+  <img src="docs/images/agents-dark.webp" alt="All agents with the command each is running, its model and account, and how long it has been idle">
 </picture></a>
 
 **Usage.** You see how busy your machine is and which agents keep it busy, how much of each subscription is used, and where
@@ -65,11 +65,11 @@ that tool at the top of the page, and the call lands in the list with who asked 
 
 ![Calls come in: a point runs along the line of the tool, and a new row slides into the list](docs/images/calls-live.gif)
 
-**Tasks.** Pensum knows which task waits for which, and Praetorium draws it. Click a task and everything it waits for and
-everything that waits for it lights up. One button shows the longest chain of tasks that can only be done one after another,
+**Tasks.** Pensum knows which task blocks which, and Praetorium draws it. Click a task and everything that blocks it and
+everything it blocks lights up. One button shows the longest chain of tasks that can only be done one after another,
 which is the one worth hurrying.
 
-![One button picks the longest chain of open tasks out of the whole graph](docs/images/longest-chain.gif)
+![One button picks the longest chain of tasks left out of the whole graph](docs/images/longest-chain.gif)
 
 **Memories.** Look for a decision in Tabula by what it means, and read it with what it replaced, what it is linked to, and
 which tasks rest on it.

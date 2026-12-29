@@ -7,7 +7,7 @@
   import { PARTS } from '../lib/tones.ts'
   import { brief, briefly, daysOf, keyOf, large, NAMES, THREE, three, total, type Named, type Three } from '../lib/usage.ts'
   import { chosen, DAYS, usage } from '../lib/usage.svelte.ts'
-  import { count, dayOf } from '../lib/words.ts'
+  import { capital, count, dayOf } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
   import Days from '../parts/Days.svelte'
   import Icon from '../parts/Icon.svelte'
@@ -17,7 +17,7 @@
   const used = $derived(usage.used)
   const parts = $derived(used && briefly(three(used.whole)))
   const whole = $derived(large(used ? total(used.whole) : 0))
-  const name = (one: Pick<Named, 'name'>) => (one.name === '?' ? 'account unknown' : data.accountOf(one.name.split('/')[0], one.name.split('/').slice(1).join('/')))
+  const name = (one: Pick<Named, 'name'>) => (one.name === '?' ? 'Account unknown' : data.accountOf(one.name.split('/')[0], one.name.split('/').slice(1).join('/')))
   const days = $derived(
     (used?.days ?? []).map(({ at, of }) => {
       const sum = (part: (one: Named) => number) => of.reduce((sum, one) => sum + part(one), 0)
@@ -59,7 +59,7 @@
         {#each accounts as { key, name }, n (n)}<option value={key}>{name}</option>{/each}
       </select>
     {/if}
-    {#each chosen.filters.filter(({ name, value }) => !touch || name !== 'account' || accounts.length < 2 || !accounts.some(({ key }) => key === value)) as { name, value } (name)}<button class="pill tight on" aria-label="Show all again, not {value} alone" onclick={() => route.set({ [name]: '' })}><span class="cut">{value === '?' ? `${name} unknown` : label[name](value)}</span><Icon name="close" size={12} /></button>{/each}
+    {#each chosen.filters.filter(({ name, value }) => !touch || name !== 'account' || accounts.length < 2 || !accounts.some(({ key }) => key === value)) as { name, value } (name)}<button class="pill tight on" aria-label="Show all again, not {value} alone" onclick={() => route.set({ [name]: '' })}><span class="cut">{value === '?' ? `${capital(name)} unknown` : label[name](value)}</span><Icon name="close" size={12} /></button>{/each}
     <span class="push"></span>
     <Again />
   </header>

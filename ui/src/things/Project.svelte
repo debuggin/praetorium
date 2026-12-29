@@ -19,7 +19,7 @@
   ])
 </script>
 
-<Head line={() => write.project(id)} id="project" title={id} {ways}>
+<Head line={() => write.project(id)} id="Project" title={id} {ways}>
   {#snippet facts()}{count(is.left)} left{data.since ? `, ${count(is.done)} finished since ${dayOf(data.since)}` : ''}{/snippet}
 </Head>
 <h2>Its epics</h2>

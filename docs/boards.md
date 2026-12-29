@@ -6,7 +6,7 @@ on. Your phone or tablet can show them, but not change them.
 
 ## Make a board
 
-Open **Boards** in the menu. There's one already, with six cards: what's waiting for you, the agents, what comes next,
+Open **Boards** in the menu. There's one already, with six cards: what's waiting for you, the agents, what's next,
 today, how busy the machine is, and which agents keep it busy. To make your own, click **Boards** at the top
 right and then **New board**.
 
@@ -88,7 +88,7 @@ addresses**, and copy the address of the board that's open, or of one of the six
 | `#/widget/…` | the board, without the bar above it |
 | `#/card/waiting` | what's waiting for you |
 | `#/card/agents` | the agents |
-| `#/card/next` | what comes next |
+| `#/card/next` | what's next: the tasks that are ready, and those that are assigned |
 | `#/card/today` | today |
 | `#/card/utilisation` | how busy the machine is |
 | `#/card/agent-utilisation` | which agents use the most of it |

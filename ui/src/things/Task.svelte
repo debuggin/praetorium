@@ -1,8 +1,9 @@
 <script lang="ts">
   import { data, holderOf, inherited, stage, type Claim, type Item } from '../lib/data.svelte.ts'
+  import { inWords } from '../lib/heat.ts'
   import { into, to } from '../lib/route.svelte.ts'
   import { thing } from '../lib/things.svelte.ts'
-  import { many, priorities, when } from '../lib/words.ts'
+  import { capital, many, priorities, when } from '../lib/words.ts'
   import AgentLink from '../parts/AgentLink.svelte'
   import { write } from '../lib/reference.ts'
   import { lasting } from '../lib/words.ts'
@@ -36,7 +37,7 @@
   const nice = (name: string) => names[name] ?? name[0].toUpperCase() + name.slice(1).replaceAll('_', ' ')
   const project = $derived(known?.project ?? task?.places.at(-1)?.id ?? '')
   const row = (item: Item) => data.byId.get(item.id) ?? { ...item, project, place: null, needs: [], memories: [], created: null, states: [] }
-  const says = (title: string, n: number) => `${n === 1 ? 'item' : 'items'}: ${title === 'Waits for' ? `what ${id} waits for` : title === 'Makes possible' ? `what waits for ${id}` : `what ${id} holds`}`
+  const says = (title: string, n: number) => `${n === 1 ? 'item' : 'items'}: ${title === 'Blocked by' ? `what blocks ${id}` : title === 'Blocks' ? `what ${id} blocks` : `what ${id} holds`}`
   /** What holds for it through its epics and its project, by where it comes from. */
   const above = $derived(known ? [...Map.groupBy(inherited(known), ({ via }) => via)] : [])
   const claim = $derived(data.claims.find((claim: Claim) => claim.id === id))
@@ -59,16 +60,16 @@
 {:else}
   <!-- The list knows the title already, so that much stands at once. -->
   <Head line={() => write.task({ id, project, title: known?.title ?? task?.item.title ?? '' })} {id} state={known ? stage(known) : task?.item.state} title={known?.title ?? task?.item.title ?? ''} {ways}>
-    {#snippet facts()}{#if known}{known.kind}{#if known.priority !== null}, priority {known.priority}: {priorities[known.priority]?.toLowerCase()}{/if}{/if}{/snippet}
+    {#snippet facts()}{#if known}{capital(known.kind)}{#if known.priority !== null}, priority {known.priority}: {priorities[known.priority]?.toLowerCase()}{/if}{/if}{/snippet}
   </Head>
   {#if holder}
-    <h2>Has it now</h2>
-    <div class="rows"><AgentLink id={holder} note="since {when(Date.parse(known!.holder!.split(' since ')[1]?.replace(' ', 'T')))}" /></div>
+    <h2>Assigned to</h2>
+    <div class="rows"><AgentLink id={holder} note="Since {when(Date.parse(known!.holder!.split(' since ')[1]?.replace(' ', 'T')))}" /></div>
     {#if claim}<p class="small quiet">{claim.seen ? `That agent gave its last sign ${lasting(Date.now() - claim.seen)} ago. ` : ''}{claim.named ? `A call named this item ${lasting(Date.now() - claim.named)} ago.` : 'No call has named it.'}</p>{/if}
   {/if}
   {#if task}
-    {@render items('Waits for', task.needs)}
-    {@render items('Makes possible', task.makes_possible)}
+    {@render items('Blocked by', task.needs)}
+    {@render items('Blocks', task.makes_possible)}
     {#each task.texts as text (text.name)}<h2>{nice(text.name)}</h2><p class="text"><Rich text={text.text} /></p>{/each}
     {#if task.memories.length}
       <h2>Rests on</h2>
@@ -92,7 +93,7 @@
     </div>
     <Entries title="Comments" all={task.comments} open />
     {#if task.notes.length}<h2>Notes</h2>{#each task.notes as note (note)}<p class="text small quiet"><Rich text={note} /></p>{/each}{/if}
-    <Entries title="History" all={task.history} />
+    <Entries title="History" all={task.history.map((entry) => ({ ...entry, text: inWords(entry.text) }))} />
   {:else}
     <Nothing kind={whole.wrong ? 'failed' : 'loading'} says={whole.wrong || 'Asking pensum'} />
   {/if}

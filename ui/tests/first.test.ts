@@ -130,7 +130,7 @@ test('a page that is hidden before its stream is open gets its answers all the s
 test('the objects are not drawn before the tasks and memories are there that they hang on', async () => {
   const { page } = await opened('#/objects?from=task:p-5tb8e', (page) => page.route('**/api/tasks', () => {}))
   try {
-    await page.locator('.kinds').getByText(/^made [1-9]/).waitFor()
+    await page.locator('.kinds').getByText(/^Made [1-9]/).waitFor()
     assert.match(await page.locator('.picture').innerText(), /^Gathering its links/)
   } finally {
     await page.close()

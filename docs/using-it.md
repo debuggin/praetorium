@@ -6,14 +6,14 @@ last part covers what works the same everywhere.
 
 ## What is everybody doing, and is anything stuck?
 
-**Start** is the page for this. At the top is everyone who's working, with the command they're running and how long it has
-been running, and whoever has been quiet the longest comes first. Praetorium never says that an agent is stuck, because it
-can't know that. What it does know is one click away: what the agent is doing right now, what it was asked, which tasks it
-has claimed and what it last asked the three tools. At the very bottom is the path of the file with the whole conversation,
-in case you want to read all of it.
+**Start** is the page for this. At the top are the active agents, ordered by time idle, with the command each of them is
+running and how long it has been running. Praetorium never says that an agent is stuck, because it can't know that. What it
+does know is one click away: what the agent is doing right now, what it was asked, which tasks are assigned to it and what it
+last asked the three tools. At the very bottom is the path of the file with the whole conversation, in case you want to read
+all of it.
 
-Below that you see whether today is faster or slower than usual, what comes next and what it's waiting for, what was
-finished, and which tasks somebody claimed and then left lying.
+Below that you see whether today is faster or slower than usual, what starts next and what blocks it, what was finished, and
+which assigned tasks nobody has touched for a while.
 
 **Agents** lists all of them, including the ones that have ended. While an agent is alive, you'll find it below the one that
 started it, even if the two are from different apps. For one that has ended, click it to see who started it.
@@ -35,17 +35,19 @@ calls from Claude Code.
 ## What holds this up?
 
 **Graph** draws the tasks from left to right, starting at the root of the project, and each task is to the right of the ones
-it's waiting for. Click one, and everything it waits for and everything that waits for it lights up. Finished tasks are
-hidden at first. The buttons above the picture bring them back, one for what was done today, one for what was done before
-that, and one for what was closed without being done. **Longest open chain** picks out the longest line of tasks that can
-only be done one after another. If you're in a hurry, those are the ones to hurry with.
+that block it. Click one, and everything that blocks it and everything it blocks lights up. What is finished or closed is
+hidden at first. Three of the buttons above the picture bring it back: **Finished today**, **Finished** for what was finished
+before that, and **Closed**. **Longest chain left** picks out the longest line of tasks that can only be done one after
+another. If you're in a hurry, those are the ones to hurry with.
 
 ![Finding what holds a task up](images/what-holds-it-up.gif)
 
 If you'd rather have the root on the right, there's a switch for that above the picture. The same view also has two more
 graphs, one of what belongs to what and one of how the memories are linked.
 
-**Tasks** shows the same tasks in columns, from the ones being worked on to the finished ones, or as a tree of epics.
+**Tasks** shows the same tasks in five columns, or as a tree of epics. An **Assigned** task has an agent. A **Ready** one can
+be started now, and a **Blocked** one can't, because another task has to be finished first. **Finished** ones are done, and
+**Closed** ones turned out not to be needed.
 **Today** at the side narrows them to what was finished or opened today, and a tap on one of the two numbers in a board's
 Today card takes you to the same list.
 
@@ -101,7 +103,7 @@ pensum:harbour/p-5tb8e "Sell a ticket in one step"
 Paste the line into the search and you'll find the thing again. To copy several at once, hold `Ctrl` or `Shift` while you
 click them.
 
-**Hiding what you don't need.** Most numbers with a label are also switches. Click "running 5" and the running agents
+**Hiding what you don't need.** Most numbers with a label are also switches. Click "Active 5" and the active agents
 disappear; click it again and they're back. The states above a board or graph work the same way, and so does the legend of
 the tokens.
 

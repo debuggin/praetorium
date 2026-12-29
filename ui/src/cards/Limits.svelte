@@ -25,7 +25,7 @@
   const holds = (limit: Limit, all: Limit[]) => (all.length < 2 ? '' : limit.name === 'All models' ? limit.name : limit.name.replace(/ models$/i, ''))
   const resets = (limit: Limit, now: number) => {
     if (limit.until === null) return ''
-    return limit.until <= now ? 'has reset' : `resets in ${until(limit.until - now).replace(/ days?/, ' d')}`
+    return limit.until <= now ? 'Has reset' : `Resets in ${until(limit.until - now).replace(/ days?/, ' d')}`
   }
   const more = (limit: Limit, one: Allowance, now: number) => {
     const { passed } = stands(limit, now)
@@ -59,7 +59,7 @@
           {#if touch}<span class="name" role="note" tabindex="0" data-tip={whose(one)}>{@render name()}</span>
           {:else}<button class="name" aria-pressed={own === one.key} data-tip={whose(one)} onclick={() => pick(one.key)}>{@render name()}</button>{/if}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <span class="tokens" role="note" tabindex="0" data-tip={sum ? `${sum.told}\n${many(sum.answers, 'answer')}` : 'no answer recorded'}>{sum ? brief(sum.tokens) : usage.used ? '0' : ''}</span>
+          <span class="tokens" role="note" tabindex="0" data-tip={sum ? `${sum.told}\n${many(sum.answers, 'answer')}` : 'No answer recorded'}>{sum ? brief(sum.tokens) : usage.used ? '0' : ''}</span>
           {#each one.limits as limit (`${limit.name} ${limit.minutes}`)}
             {const { over, passed } = $derived(stands(limit, clock.now))}
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -75,7 +75,7 @@
             </div>
           {:else}
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-            <div class="limit" role="note" tabindex="0" data-tip={one.why}><span class="none quiet">not known</span></div>
+            <div class="limit" role="note" tabindex="0" data-tip={one.why}><span class="none quiet">Not known</span></div>
           {/each}
         </div>
       {/each}

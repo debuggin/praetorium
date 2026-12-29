@@ -97,7 +97,7 @@ const cases: Case[] = [
   {
     name: 'the numbers of the objects', address: '#/objects', question: /^\/api\/counts$/, opening: 2, news: 'agents',
     answer: (old, real) => ({ ...real, calls: old ? 71 : 72 }),
-    shows: which('.kinds :text-is("made 71")', '.kinds :text-is("made 72")'),
+    shows: which('.kinds :text-is("Made 71")', '.kinds :text-is("Made 72")'),
   },
   {
     name: 'who can open the pages', address: '#/start', question: /^\/api\/network$/, news: 'network',

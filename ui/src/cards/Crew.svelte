@@ -40,10 +40,10 @@
           {:else if agent.turn === 'done'}Ended its turn{agent.last_line ? ` · ${agent.last_line}` : ''}
           {:else if agent.state === 'running'}{agent.latest ?? agent.prompt ?? agent.why}
           {:else}{agent.why}{/if}
-          {#if !gone && waits.length}<br />Waits for {waits.map((id) => data.byId.get(id)?.title ?? id).join(', ')}{/if}
+          {#if !gone && waits.length}<br />Blocked by {waits.map((id) => data.byId.get(id)?.title ?? id).join(', ')}{/if}
         </span>
         <span class="source"><Mark name={agent.app} size={16} />{app(agent.app)}{agent.project ? ` · ${agent.project}` : ''}
-          {#if !gone && !ask && agent.state === 'running'} · {doing?.note ?? doing?.tool ?? 'silent'}{/if}
+          {#if !gone && !ask && agent.state === 'running'} · {doing?.note ?? doing?.tool ?? 'between steps'}{/if}
         </span>
       </a>
     </Hold>

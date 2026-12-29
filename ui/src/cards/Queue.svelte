@@ -1,6 +1,7 @@
 <script lang="ts">
   import { question, urgent } from '../lib/board.ts'
   import { data, holderOf, titleOf, type Item } from '../lib/data.svelte.ts'
+  import { word } from '../lib/heat.ts'
   import { write } from '../lib/reference.ts'
   import { into, route, to } from '../lib/route.svelte.ts'
   import { steady } from '../lib/steady.svelte.ts'
@@ -31,9 +32,9 @@
   })
   const working = $derived(!held ? 0 : fits ? claimed.length : Math.max(1, Math.floor((space - first * line) / why)))
   const list = steady(() => [...ready.slice(0, first), ...claimed.slice(0, working)], (one) => one.id, () => [first, working])
-  const tasks = (state: string) => to('tasks', { project: 'all', hide: (state === 'open' ? 'claimed' : 'open') + ',waiting,completed' })
+  const tasks = (state: string) => to('tasks', { project: 'all', hide: (state === 'open' ? 'claimed' : 'open') + ',waiting,finished,closed' })
   function reason(item: Item) {
-    if (item.waits.length) return 'Waits for ' + item.waits.map((id) => data.byId.get(id)?.title ?? id).join(', ')
+    if (item.waits.length) return 'Blocked by ' + item.waits.map((id) => data.byId.get(id)?.title ?? id).join(', ')
     const agent = data.liveById.get(holderOf(item) ?? '')
     if (agent) return titleOf(agent) + (question(agent) ? ' · waits for you' : agent.turn === 'done' ? ' · ended its turn' : '')
     return data.claims.find((claim) => claim.id === item.id)?.state === 'ended' ? 'Agent ended' : item.project
@@ -42,14 +43,14 @@
 
 <Card title="Next" needs="tasks" {list}>
   <div class={['portion', { compact }]} bind:clientHeight={room}>
-  {#each [['open', 'Ready to start', ready], ['claimed', 'Claimed', claimed]] as const as [state, title, items] (state)}
+  {#each [['open', ready], ['claimed', claimed]] as const as [state, items] (state)}
     <div class="group">
     <button class="switch" aria-expanded={!route.hides().has(state)} onclick={() => route.flip(state)}>
-      <span class="number">{items.length}</span>{title}
+      <span class="number">{items.length}</span>{word(state)}
       <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d={route.hides().has(state) ? 'M1.500 1.500 6 6l4.500-4.500' : 'M1.500 6 6 1.500 10.500 6'} /></svg>
     </button>
     {#if items.length > (state === 'open' ? first : working)}
-      <a class="pill push" href={tasks(state)} aria-label="All {items.length} {title} in Tasks">Tasks</a>
+      <a class="pill push" href={tasks(state)} aria-label="All {items.length} {word(state)} in Tasks">Tasks</a>
     {/if}
     </div>
     {#if !route.hides().has(state)}

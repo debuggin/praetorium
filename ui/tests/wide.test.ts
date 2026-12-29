@@ -27,8 +27,37 @@ const points = (page: Page, was: Buffer, is: Buffer) =>
   }, [was.toString('base64'), is.toString('base64')])
 
 // Older pages counted a task that was closed as not needed among the finished ones. With none closed both count the same.
-if (!git('show', `${commit}:./src/lib/progress.ts`).toString().includes('function parted'))
+const has = (file: string, text: string) => git('show', `${commit}:./src/lib/${file}`).toString().includes(text)
+/** Older pages had other words for the states of tasks and agents, and the closed tasks in the column of the finished ones. */
+const reworded = !has('heat.ts', "word: 'Assigned'")
+if (reworded || !has('progress.ts', 'function parted'))
   for (const item of items) Object.assign(item, JSON.parse(JSON.stringify(item).replaceAll('"closed"', '"completed"')))
+
+/** The words of a page, element by element in the order in which they stand. */
+type Said = { tag: string; own: string[] }[]
+const worded = (page: Page) => page.evaluate(() => [...document.body.querySelectorAll('*')].flatMap((one) => {
+  const own = [...one.childNodes].flatMap((node) => (node.nodeType === Node.TEXT_NODE && node.textContent!.trim() ? [node.textContent!] : []))
+  return own.length && !one.closest('script, style') ? [{ tag: one.tagName, own }] : []
+}))
+/** Puts the words of now into the page of then, so that all but the words is compared. Where a number is another one, or an
+    element, nothing is put, and the pictures differ. */
+const reword = (page: Page, said: Said) => page.evaluate((said) => {
+  const all = [...document.body.querySelectorAll('*')].flatMap((one) => {
+    const own = [...one.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim())
+    return own.length && !one.closest('script, style') ? [{ one, own }] : []
+  })
+  if (all.length !== said.length || all.some(({ one }, n) => one.tagName !== said[n].tag)) return
+  const numbers = (text: string) => text.replace(/\D+/g, ' ').trim()
+  all.forEach(({ own }, n) => {
+    const words = said[n].own
+    if (numbers(own.map((node) => node.textContent).join(' ')) !== numbers(words.join(' '))) return
+    own.forEach((node, k) => {
+      const now = own.length === words.length ? words[k] : k ? '' : words.join('')
+      // To write the same again would have the whole page laid out anew.
+      if (node.textContent !== now) node.textContent = now
+    })
+  })
+}, said)
 
 let browser: Browser
 let dists: string[]
@@ -43,6 +72,12 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
   for (const theme of ['dark', 'light'] as const)
     test(`${width} by ${height}, ${theme}: as before`, async () => {
       const both = await Promise.all(dists.map((dist) => still(browser, dist, { viewport: { width, height } }, theme)))
+      // What is written in a drawing cannot be put right afterwards.
+      if (reworded) for (const { page } of both) await page.addInitScript(() => {
+        const drawing = CanvasRenderingContext2D.prototype
+        drawing.fillText = () => {}
+        drawing.measureText = (text: string) => ({ width: 6 * text.replace('claimed by', 'Assigned to').length }) as TextMetrics
+      })
       const differ: string[] = []
       try {
         for (const [name, address] of Object.entries(STILL)) {
@@ -63,6 +98,25 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
           if (!(await all[0].count())) await all[1].evaluateAll((entries) => entries.forEach((one) => ((one as HTMLElement).style.display = 'none')))
           // The card of the agents that load the machine had another name.
           await both[0].page.locator('h2').evaluateAll((all) => { for (const one of all) if (one.textContent === 'Who loads this machine') one.textContent = 'Agent utilisation' })
+          if (reworded) {
+            // None is closed here, so the state that is new is empty.
+            await both[1].page.evaluate(() => {
+              // What was put out of sight above is not among the words of then.
+              document.querySelectorAll('aside [style*="display: none"]').forEach((one) => one.remove())
+              const board = document.querySelector<HTMLElement>('.board:has(> .column:nth-child(5))')
+              if (location.hash.startsWith('#/tasks')) document.querySelector('.states button:nth-child(5)')?.remove()
+              board?.lastElementChild!.remove()
+              board?.style.setProperty('--columns', '4')
+            })
+            await reword(both[0].page, await worded(both[1].page))
+            // A graph was fitted into the room that the words of then had left.
+            await Promise.all(both.map(async ({ page }) => {
+              const all = page.getByRole('button', { name: 'Show all', exact: true })
+              if (!(await all.count())) return
+              await all.click()
+              await page.waitForTimeout(300)
+            }))
+          }
           const [was, is] = await Promise.all(both.map(({ page }) => page.screenshot()))
           const count = was.equals(is) ? 0 : await points(both[0].page, was, is)
           if (!count) continue

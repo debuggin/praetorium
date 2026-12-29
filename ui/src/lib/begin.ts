@@ -6,20 +6,20 @@ export type Kind = 'project' | 'epic' | 'item' | 'memory' | 'agent' | 'call'
 export type Way = 'holds' | 'contains' | 'depends' | 'rests' | 'linked' | 'started' | 'made' | 'claimed'
 type List = { says: string; filter: string; /** The links that are opened out at the start, as the objects view names them. */ open: string[] }
 export const lists: Record<Kind | Way, List> = {
-  project: { says: 'Projects, most items first', filter: 'Filter projects by name', open: [] },
-  epic: { says: 'Epics, most links first', filter: 'Filter epics by title or id', open: [] },
-  item: { says: 'Items, most links first', filter: 'Filter items by title or id', open: [] },
-  memory: { says: 'Memories, most links first', filter: 'Filter memories by text or id', open: [] },
-  agent: { says: 'Agents, most links first', filter: 'Filter agents by name, prompt or id', open: [] },
-  call: { says: 'Calls, newest first', filter: 'Filter calls by text', open: [] },
-  holds: { says: 'Projects by their epics', filter: 'Filter projects by name', open: ['belongs to false'] },
-  contains: { says: 'Epics by their items', filter: 'Filter epics by title or id', open: ['belongs to false'] },
-  depends: { says: 'Items by their dependencies', filter: 'Filter items by title or id', open: ['depends on true', 'depends on false'] },
-  rests: { says: 'Items by their memories', filter: 'Filter items by title or id', open: ['rests on true'] },
-  linked: { says: 'Memories by links to others', filter: 'Filter memories by text or id', open: ['linked to true', 'linked to false'] },
-  started: { says: 'Agents by agents started', filter: 'Filter agents by name, prompt or id', open: ['started by false'] },
-  made: { says: 'Agents by calls made', filter: 'Filter agents by name, prompt or id', open: ['made by false'] },
-  claimed: { says: 'Agents by claimed items', filter: 'Filter agents by name, prompt or id', open: ['claimed by false'] },
+  project: { says: 'Projects, ordered by items', filter: 'Filter projects by name', open: [] },
+  epic: { says: 'Epics, ordered by links', filter: 'Filter epics by title or id', open: [] },
+  item: { says: 'Items, ordered by links', filter: 'Filter items by title or id', open: [] },
+  memory: { says: 'Memories, ordered by links', filter: 'Filter memories by text or id', open: [] },
+  agent: { says: 'Agents, ordered by links', filter: 'Filter agents by name, prompt or id', open: [] },
+  call: { says: 'Calls, ordered by time', filter: 'Filter calls by text', open: [] },
+  holds: { says: 'Projects, ordered by epics', filter: 'Filter projects by name', open: ['belongs to false'] },
+  contains: { says: 'Epics, ordered by items', filter: 'Filter epics by title or id', open: ['belongs to false'] },
+  depends: { says: 'Items, ordered by dependencies', filter: 'Filter items by title or id', open: ['depends on true', 'depends on false'] },
+  rests: { says: 'Items, ordered by memories', filter: 'Filter items by title or id', open: ['rests on true'] },
+  linked: { says: 'Memories, ordered by links to others', filter: 'Filter memories by text or id', open: ['linked to true', 'linked to false'] },
+  started: { says: 'Agents, ordered by agents started', filter: 'Filter agents by name, prompt or id', open: ['started by false'] },
+  made: { says: 'Agents, ordered by calls made', filter: 'Filter agents by name, prompt or id', open: ['made by false'] },
+  claimed: { says: 'Agents, ordered by assigned items', filter: 'Filter agents by name, prompt or id', open: ['claimed by false'] },
 }
 export const isList = (name: string): name is Kind | Way => name in lists
 

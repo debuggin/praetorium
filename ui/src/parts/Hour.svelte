@@ -72,7 +72,7 @@
         {/each}
       {/if}
       {#if over >= 0 && !low}<text x="0" y={height - 4}>{told}</text>
-      {:else if !bare && !low}<text x="0" y={height - 4}>an hour ago</text><text x={width - R} y={height - 4} text-anchor="end">now</text>{/if}
+      {:else if !bare && !low}<text x="0" y={height - 4}>An hour ago</text><text x={width - R} y={height - 4} text-anchor="end">Now</text>{/if}
     </svg>
   {/if}
 </div>

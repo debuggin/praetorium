@@ -10,7 +10,7 @@
   import { linksOf, type Known, type Link } from '../lib/objects.ts'
   import { lineFor } from '../lib/named.svelte.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
-  import { count, line, many } from '../lib/words.ts'
+  import { capital, count, line, many } from '../lib/words.ts'
   import Copy from '../parts/Copy.svelte'
   import Graph, { type Dot, type Line } from '../parts/Graph.svelte'
   import Kinds from '../parts/Kinds.svelte'
@@ -27,7 +27,7 @@
     const busy = data.live.find((agent) => agent.state === 'running' && data.claimedBy.has(agent.id)) ?? data.live[0]
     return busy ? `agent:${busy.id}` : data.projects.length ? `project:${data.projects[0]}` : ''
   })
-  // What it begins with stands in the address, or it would be another when another agent is at work.
+  // What it begins with stands in the address, or it would be another when another agent is active.
   $effect(() => {
     if (!pinned && !ask('from') && first) route.settle({ from: first })
   })
@@ -85,19 +85,19 @@
     const [kind, id] = split(thing)
     if (kind === 'task') {
       const item = data.byId.get(id)
-      return { title: item?.title ?? id, sub: `${id}  ${item?.kind ?? 'item'}`, state: item ? stage(item) : 'unknown' }
+      return { title: item?.title ?? id, sub: `${id}  ${capital(item?.kind ?? 'item')}`, state: item ? stage(item) : 'unknown' }
     }
-    if (kind === 'memory') return { title: line(data.memoryById.get(id)?.text).slice(0, 120) || id, sub: `${id}  memory`, state: 'thing' }
+    if (kind === 'memory') return { title: line(data.memoryById.get(id)?.text).slice(0, 120) || id, sub: `${id}  Memory`, state: 'thing' }
     if (kind === 'agent') {
       const agent = data.liveById.get(id) ?? known.agents.get(id)
-      return { title: agent ? titleOf(agent) : id, sub: `${id.split('/').at(-1)!.slice(0, 8)}  agent`, state: agent?.state ?? 'unknown' }
+      return { title: agent ? titleOf(agent) : id, sub: `${id.split('/').at(-1)!.slice(0, 8)}  Agent`, state: agent?.state ?? 'unknown' }
     }
     if (kind === 'call') {
       const call = known.calls.get(id)
-      return { title: call ? `${call.tool} ${call.name}` : `call ${id}`, sub: `${id}  call`, state: call?.outcome ?? 'unknown' }
+      return { title: call ? `${call.tool} ${call.name}` : `Call ${id}`, sub: `${id}  Call`, state: call?.outcome ?? 'unknown' }
     }
-    if (kind === 'code') return { title: id.split('#')[1].split(':')[0], sub: `code  ${id.split('#')[0].split('/').at(-1)}`, state: 'thing' }
-    return { title: id, sub: 'project', state: 'thing' }
+    if (kind === 'code') return { title: id.split('#')[1].split(':')[0], sub: `Code  ${id.split('#')[0].split('/').at(-1)}`, state: 'thing' }
+    return { title: id, sub: 'Project', state: 'thing' }
   }
   /** On a phone what is chosen stands in the sheet from below, with all it is joined to by the names of the links. */
   const sheet = $derived(!pinned && phone.current && route.way.length && shown.things.includes(route.last) ? route.last : '')
@@ -107,7 +107,9 @@
     const all = Map.groupBy(links.get(sheet) ?? [], (link) => (link.from === sheet ? `It ${says[link.name] ?? link.name}` : `What ${says[link.name] ?? link.name} it`))
     return [...all].map(([name, all]) => ({ name, all: [...new Set(all.map((link) => other(link, sheet)))].map((thing) => ({ thing, name: about(thing).title, state: about(thing).state })) }))
   })
-  const says: Record<string, string> = { 'claimed by': 'is claimed by', 'made by': 'was made by', 'started by': 'was started by', 'linked to': 'is linked to' }
+  const says: Record<string, string> = { 'claimed by': 'is assigned to', 'made by': 'was made by', 'started by': 'was started by', 'linked to': 'is linked to' }
+  /** What a link is called in the picture; its name is a key in addresses. */
+  const called = (name: string) => (name === 'claimed by' ? 'Assigned to' : capital(name))
   const lineOf = (thing: string) => lineFor(thing, known)
   const nodes = $derived.by((): Dot[] => {
     void links
@@ -116,12 +118,12 @@
       // On a phone its id stands in the sheet.
       return card({ id: thing, w: 280, h: 62, ...own, sub: phone.current ? own.sub.split('  ').at(-1) : own.sub, weight: thing === drawn.opened[0] ? 9 : 1 })
     })
-    return [...things, ...shown.rest.map(({ id, left }) => ({ id: `more ${id}`, w: 280, h: 30, title: `${left} more`, state: 'waiting' })).map((dot) => (phone.current ? { ...card(dot), sub: 'not shown yet' } : dot))]
+    return [...things, ...shown.rest.map(({ id, left }) => ({ id: `more ${id}`, w: 280, h: 30, title: `${left} more`, state: 'waiting' })).map((dot) => (phone.current ? { ...card(dot), sub: 'Not shown yet' } : dot))]
   })
   // What holds, comes before or is rested on stands left of what hangs on it.
   const lines = $derived.by((): Line[] => [
-    ...shown.lines.map(({ name, from, to, ends, via }) => ({ from: to, to: from, back: true, name: via ? `${name}, from ${via}` : name, dashed: !!via, ends: ends.toReversed().map((n) => (n ? String(n) : '?')) as [string, string] })),
-    ...shown.rest.map(({ id, thing, name, out }) => (out ? { from: `more ${id}`, to: thing, name, back: true, dashed: true } : { from: thing, to: `more ${id}`, name, back: true, dashed: true })),
+    ...shown.lines.map(({ name, from, to, ends, via }) => ({ from: to, to: from, back: true, name: via ? `${called(name)}, from ${via}` : called(name), dashed: !!via, ends: ends.toReversed().map((n) => (n ? String(n) : '?')) as [string, string] })),
+    ...shown.rest.map(({ id, thing, name, out }) => (out ? { from: `more ${id}`, to: thing, name: called(name), back: true, dashed: true } : { from: thing, to: `more ${id}`, name: called(name), back: true, dashed: true })),
   ])
   const spell = (things: string[]) => things.map(encodeURIComponent).join('~')
   /** What stays opened without one: all that still hangs on the beginning. */
@@ -193,7 +195,7 @@
     }
     const start = (thing: string) => () => route.go(to('objects', { from: thing }))
     const agents = data.live.filter((agent) => agent.state === 'running').slice(0, 6).map((agent) => ({ key: agent.id, name: titleOf(agent), state: agent.state, on: from === `agent:${agent.id}`, pick: start(`agent:${agent.id}`) }))
-    return [{ name: 'Start from a project', parts: data.projects.map((name) => ({ key: name, name, on: from === `project:${name}`, pick: start(`project:${name}`) })) }, { name: 'Or from an agent at work', parts: agents }]
+    return [{ name: 'Start from a project', parts: data.projects.map((name) => ({ key: name, name, on: from === `project:${name}`, pick: start(`project:${name}`) })) }, { name: 'Or from an active agent', parts: agents }]
   })
 </script>
 

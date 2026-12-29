@@ -13,12 +13,12 @@ export const whole = (at: number) => full.format(at)
 
 /** Today by the clock, before that by the day. */
 export function when(at: number | null, now = Date.now()) {
-  if (!at) return 'time unknown'
+  if (!at) return 'Time unknown'
   return new Date(at).toDateString() === new Date(now).toDateString() ? timeOf(at) : `${dayOf(at)}, ${timeOf(at)}`
 }
 
-/** A word as it begins an entry of a list. */
-export const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
+/** Words as they begin a label. */
+export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
 /** A text on one line. */
 export const line = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
@@ -42,20 +42,20 @@ export function lasting(ms: number | null) {
 }
 
 export const apps: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' }
-export const priorities = ['Broken or blocked now', 'Its stage needs it', 'Missed every day', 'Better with it', 'Hardly matters']
+export const priorities = ['Broken, or stops somebody', 'Its stage needs it', 'Missed every day', 'Better with it', 'Hardly matters']
 export const app = (key: string) => apps[key] ?? key
 type Home = { app: string; account: string; homes: string[]; called: string | null }
 /** The name of an account: as whom its app says that one is signed in, or else that of its folder. When two accounts of an app
     are called the same, the folder tells them apart. */
 export function nameOf(homes: Home[], key: string, account: string | null) {
-  if (!account || account === '?') return 'account unknown'
+  if (!account || account === '?') return 'Account unknown'
   const own = homes.find((home) => home.app === key && home.homes.includes(account))
   if (!own?.called) return own?.account ?? account
   return homes.some((home) => home.account !== own.account && home.app === key && home.called === own.called) ? `${own.called}, ${own.account}` : own.called
 }
-export const model = (name: string | null) => name ?? 'model unknown'
+export const model = (name: string | null) => name ?? 'Model unknown'
 /** The model of an agent. One that has none and made no call has had no answer from any model, which is nothing unknown. */
 export const modelOf = (agent: { model: string | null; calls: number; state: string }) =>
-  agent.model || agent.calls ? model(agent.model) : agent.state === 'ended' ? 'no answer' : 'no answer yet'
+  agent.model || agent.calls ? model(agent.model) : agent.state === 'ended' ? 'No answer' : 'No answer yet'
 /** Which kind of thing an id names. */
 export const isMemory = (id: string) => /^t-[a-z0-9]{4,}$/.test(id)

@@ -24,7 +24,7 @@
   <Nothing kind="failed" says={whole.wrong} />
 {:else}
   <Head line={() => write.code(root.split('/').at(-1)!, plain(file).slice(root.length + 1), part?.from ?? (Number(line) || null), part?.name ?? name)} id={plain(file).slice(root.length + 1) || file} title={part?.name ?? name} {ways}>
-    {#snippet facts()}{#if part}{[`lines ${part.from} to ${part.to}`, ...counted(part)].join(', ')}{/if}{/snippet}
+    {#snippet facts()}{#if part}{[`Lines ${part.from} to ${part.to}`, ...counted(part)].join(', ')}{/if}{/snippet}
   </Head>
   {#if part}
     {#each part.told as told, n (n)}<Sites {told} {root} file={plain(file)} />{/each}

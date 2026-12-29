@@ -14,7 +14,7 @@
   import Card from './Card.svelte'
   let { by }: { by: 'model' | 'project' | 'task' | 'agent' } = $props()
   const titles = { model: 'By model', project: 'By project', task: 'By task', agent: 'By agent' }
-  const unknown = { model: 'Model unknown', project: 'Project unknown', task: 'No task claimed', agent: 'Agent unknown' }
+  const unknown = { model: 'Model unknown', project: 'Project unknown', task: 'No task assigned', agent: 'Agent unknown' }
   const used = $derived(usage.used?.[by])
   // What is not known stands last and beside the scale, or it would make all the others small.
   const found = $derived(used && { ...used, all: [...used.all.filter((one) => one.name !== '?'), ...used.all.filter((one) => one.name === '?')] })
@@ -52,13 +52,13 @@
   }
   const pick = (one: Named) => (by === 'model' || by === 'project' ? () => route.set({ [by]: own === one.name ? '' : one.name }) : undefined)
   const note = (one: Named) => {
-    if (by === 'agent' && one.about) return `${one.about.model ?? 'model unknown'}${one.about.project ? `, ${one.about.project}` : ''}`
+    if (by === 'agent' && one.about) return `${one.about.model ?? 'Model unknown'}${one.about.project ? `, ${one.about.project}` : ''}`
     return `${by === 'task' && one.name !== '?' ? `${one.name}, ` : ''}${many(one.sum.answers, 'answer')}`
   }
   const lines = $derived((found?.all ?? []).filter((one) => thing(one)))
 </script>
 
-<Card {list} {link} title={titles[by]} all={by === 'task' || by === 'agent' ? () => lines.map(line) : undefined} n={lines.length} says="{by}s by the tokens they used, the most first">
+<Card {list} {link} title={titles[by]} all={by === 'task' || by === 'agent' ? () => lines.map(line) : undefined} n={lines.length} says="{by}s, ordered by tokens used">
   {#each list.all as one (one.key)}
     <ShareRow thing={thing(one)} line={() => line(one)} pick={pick(one)} on={own === one.name} part={one.name === '?' ? null : of(one) / most} hot={by === 'agent' && data.liveById.get(one.name)?.state === 'running'} name={title(one)} note={note(one)}
       columns={columns(one, one.name)}>

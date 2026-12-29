@@ -24,7 +24,7 @@
   })
 </script>
 
-<Head line={() => together(things.map((thing) => lineFor(thing, { agents: new Map(), calls: new Map(Object.entries(calls)) })))} id="together" title={many(things.length, 'thing')} />
+<Head line={() => together(things.map((thing) => lineFor(thing, { agents: new Map(), calls: new Map(Object.entries(calls)) })))} id="Together" title={many(things.length, 'thing')} />
 {#each parts as [kind, all] (kind)}
   <h2>{many(all.length, ...(names[kind] ?? [kind]))}</h2>
   <div class="rows">
@@ -35,7 +35,7 @@
       {:else if kind === 'call' && calls[id]}<CallRow call={calls[id]} />
       {:else if kind === 'code'}<a class="row who" {...into(`code:${id}`)}><span class="code cut">{last(id.split('#')[1] ?? id)}</span><span class="small quiet push shrink"><Middle text={id.split('#')[0]} /></span></a>
       {:else if kind === 'project'}<Hold thing="project:{id}" line={() => write.project(id)}><a class="row who" {...into(`project:${id}`)}>{id}</a></Hold>
-      {:else}<p class="row who"><span class="code cut">{id}</span><span class="small quiet push">not known here</span></p>{/if}
+      {:else}<p class="row who"><span class="code cut">{id}</span><span class="small quiet push">Not known here</span></p>{/if}
     {/each}
   </div>
 {/each}

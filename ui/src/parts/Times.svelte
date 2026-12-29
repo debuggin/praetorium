@@ -3,7 +3,7 @@
   import { boxOf } from '../lib/move.ts'
   import { tip } from '../lib/tip.svelte.ts'
   import { cooled } from '../lib/heat.ts'
-  import { dayOf, lasting, many, timeOf, when } from '../lib/words.ts'
+  import { capital, dayOf, lasting, many, timeOf, when } from '../lib/words.ts'
   type Bins = { from: number; step: number; counts: [column: number, kind: string, n: number][] }
   let { bins, what, now, since, until, narrow }: { bins: Bins | null; what: string; now: number; since: string; until: string; narrow: (since: string, until: string) => void } = $props()
   const STEPS = 121
@@ -58,13 +58,13 @@
 
 <div class="times" bind:clientWidth={width}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <svg {width} height="66" role="img" tabindex="0" aria-label="{what}s over time. Draw over a part to see only that; the arrow keys go through the bars, Enter chooses one." onkeydown={key} onblur={() => ((on = -1), tip.gone())} onpointerdown={pull} onpointermove={pull} onpointerup={pull}>
+  <svg {width} height="66" role="img" tabindex="0" aria-label="{capital(what)}s over time. Draw over a part to see only that; the arrow keys go through the bars, Enter chooses one." onkeydown={key} onblur={() => ((on = -1), tip.gone())} onpointerdown={pull} onpointermove={pull} onpointerup={pull}>
     <path d="M0 47.500H{width}" stroke="var(--line)" />
     {#each bars as bar (bar.column)}
       <rect x={(bar.column / STEPS) * width} y={47 - bar.h} width={Math.max(1.5, width / STEPS - 1.5)} height={bar.h} rx="1.500" fill="var(--{cooled(now - bar.at - (bins?.step ?? 0))})" data-tip="{when(bar.at)}: {many(bar.n, what)}" />
     {/each}
     {#each marks as { x, says } (x)}<text {x} y="62">{says}</text>{/each}
-    {#if bins}<text x={width} y="62" text-anchor="end">{what}s, a bar is {lasting(bins.step)}</text>{/if}
+    {#if bins}<text x={width} y="62" text-anchor="end">{capital(what)}s, a bar is {lasting(bins.step)}</text>{/if}
     {#if bars[on]}<rect x={(bars[on].column / STEPS) * width - 1.5} width={width / STEPS + 1.5} height="48" class="span" />{/if}
     {#if chosen}<rect x={chosen.x} width={chosen.w} height="48" class="span" />{/if}
   </svg>

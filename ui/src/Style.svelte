@@ -43,7 +43,7 @@
     ['codex', 'codex', 'other model', 'forma', 70, 0], ['codex', 'codex', 'other model', 'pensum', 34, 0], ['antigravity', 'antigravity', 'third model', 'tabula', 52, 0],
   ].map(([app, account, model, tool, count, fresh]) => ({ app, account, model, tool, count, fresh })) as { app: string; account: string; model: string; tool: string; count: number; fresh: number }[]
   const colours: [string, string][] = [
-    ['ember', 'live now, or needs you'], ['warm', 'cooling: today'], ['ash', 'cold: finished'], ['steel', 'waits, or is linked'], ['red', 'failed'], ['dull', 'refused, or not run'],
+    ['ember', 'live now, or needs you'], ['warm', 'cooling: today'], ['ash', 'cold: finished'], ['steel', 'blocked, or linked'], ['red', 'failed'], ['dull', 'refused, or not run'],
   ]
   const greys = ['ground', 'well', 'card', 'raised', 'line', 'line-strong', 'ink-3', 'ink-2', 'ink']
 </script>

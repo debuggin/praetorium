@@ -1,6 +1,6 @@
 <script lang="ts">
-  // An agent on one row: who it is and what it has claimed, the step it is in and since when, and how long it is silent.
-  // These are facts with their times: whether a silence is long, one sees by the step.
+  // An agent on one row: who it is and what is assigned to it, the step it is in and since when, and how long it is idle.
+  // These are facts with their times: whether that is long, one sees by the step.
   import { data, titleOf, type Agent } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
@@ -23,12 +23,12 @@
       <span class="lines name">{titleOf(agent)}</span>
       {#if has.length}
         <span class="lines small" data-tip={has.map((item) => `${item.id} ${item.title}`).join('\n')}><span class="id">{has[0].id}</span> {has[0].title}{has.length > 1 ? `, and ${has.length - 1} more` : ''}</span>
-      {:else}<span class="lines small quiet">{agent.state === 'running' && data.has.tasks && !data.tasksAway ? 'Nothing claimed. ' : ''}{about}</span>{/if}
+      {:else}<span class="lines small quiet">{agent.state === 'running' && data.has.tasks && !data.tasksAway ? 'Nothing assigned. ' : ''}{about}</span>{/if}
     </span>
     <span class="two doing">
       {#if doing}
         <span class="lines" data-tip={doing.text}><b>{doing.tool}</b> <span class="code">{step(doing)}</span></span>
-        <span class="lines small quiet">for {lasting(now - doing.at)}{agent.doing.length > 1 ? `, with ${agent.doing.length - 1} more at once` : ''}{doing.note ? `: ${doing.note}` : ''}</span>
+        <span class="lines small quiet">For {lasting(now - doing.at)}{agent.doing.length > 1 ? `, with ${agent.doing.length - 1} more at once` : ''}{doing.note ? `: ${doing.note}` : ''}</span>
       {:else}
         <span class="lines small quiet">{agent.state === 'running' ? 'Between two steps: the model is thinking, or it waits for a message' : agent.why}</span>
       {/if}
@@ -38,8 +38,8 @@
       <span class="small app"><Mark name={agent.app} size={13} /><Account of={agent.app} account={agent.account} /></span>
     </span>
     <span class="two last">
-      <span class="cut" data-tip="Its last sign: {when(agent.updated, now)}">{!live ? when(agent.updated, now) : agent.updated ? `${agent.state === 'idle' ? 'idle' : 'silent'} ${lasting(now - agent.updated)}` : 'no sign yet'}</span>
-      <span class="cut small quiet">{live && agent.started ? `began ${lasting(now - agent.started)} ago` : `${many(agent.calls, 'call')}${agent.children ? `, started ${agent.children}` : ''}`}</span>
+      <span class="cut" data-tip="Its last sign: {when(agent.updated, now)}">{!live ? when(agent.updated, now) : agent.updated ? `Idle ${lasting(now - agent.updated)}` : 'No sign yet'}</span>
+      <span class="cut small quiet">{live && agent.started ? `Began ${lasting(now - agent.started)} ago` : `${many(agent.calls, 'call')}${agent.children ? `, started ${agent.children}` : ''}`}</span>
     </span>
   </a>
 </Hold>

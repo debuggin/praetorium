@@ -1,9 +1,9 @@
 <script lang="ts">
   // The states that a view shows: each with its shape, its name and how many there are. It is the legend and the filter
   // in one: a click hides that set, a second one brings it back.
-  import { look } from '../lib/heat.ts'
+  import { word } from '../lib/heat.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { count } from '../lib/words.ts'
+  import { capital, count } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
   let { of, usual = '' }: { of: { state: string; n: number; name?: string }[]; /** What is hidden when nothing was chosen. */ usual?: string } = $props()
   const hidden = $derived(route.hides(usual))
@@ -13,7 +13,7 @@
   {#each of as { state, n, name } (state)}
     {const off = $derived(hidden.has(state))}
     <button class={{ off }} aria-pressed={!off} onclick={() => route.flip(state, usual)} data-tip={off ? 'Hidden. A click shows them again' : 'A click hides them'}>
-      <Glyph {state} /><span class="name">{name ?? look(state).word}</span><b>{count(n)}</b>
+      <Glyph {state} /><span class="name">{name ? capital(name) : word(state)}</span><b>{count(n)}</b>
     </button>
   {/each}
 </div>

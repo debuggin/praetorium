@@ -1,6 +1,7 @@
 <script lang="ts">
   import { reach } from '../lib/chain.ts'
-  import { data } from '../lib/data.svelte.ts'
+  import { data, stage } from '../lib/data.svelte.ts'
+  import { word } from '../lib/heat.ts'
   import { pinOf } from '../lib/pins.ts'
   import { burnDown, course, parted } from '../lib/progress.ts'
   import { to } from '../lib/route.svelte.ts'
@@ -45,7 +46,7 @@
         <p>{done} of {all} finished</p>
         {#if work.length}<Course periods={burnDown(scope, 'day', data.since)} since={data.since} />{/if}
       {:else}
-        <p class="quiet">{item.project} &middot; {item.state}</p>
+        <p class="quiet">{item.project} &middot; {word(stage(item))}</p>
         {#each item.waits as id (id)}
           {const other = $derived(data.byId.get(id))}
           {#if other}<TaskRow item={other} bare />{/if}

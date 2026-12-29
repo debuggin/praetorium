@@ -223,7 +223,7 @@
           onclick={(event) => again && (event.preventDefault(), bar && turn())}>
           {#if now.key === key}<i data-move="view"></i>{/if}
           <Icon name={key} size={20} />
-          {#if key === 'agents' && running}<b data-tip="{running} running">{running}</b>{/if}
+          {#if key === 'agents' && running}<b data-tip="{running} active">{running}</b>{/if}
           {#if bar}<svg class="arrow" width="5" height="8" viewBox="0 0 5 8" aria-hidden="true"><path d={side.open ? 'M4.200 .8 1 4l3.200 3.200' : 'M.8 .8 4 4 .8 7.200'} /></svg>{/if}
         </a>
       {/each}

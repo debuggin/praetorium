@@ -3,7 +3,7 @@
   import { data, stage, type Item } from '../lib/data.svelte.ts'
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
-  import { priorities } from '../lib/words.ts'
+  import { capital, priorities } from '../lib/words.ts'
   import Glyph from './Glyph.svelte'
   import Hold from './Hold.svelte'
   /** `bare` leaves out what the place already says: the state in a column, the id in a narrow list. */
@@ -17,10 +17,10 @@
     <i class={{ hot: item.priority !== null && item.priority < 2 }} data-tip={item.priority === null ? undefined : `Priority ${item.priority}: ${priorities[item.priority]}`}>{item.priority ?? ''}</i>
     <span class="lines title">{item.title}</span>
     {#if !bare}
-      {#if item.kind !== 'task'}<span class="small quiet">{item.kind}</span>{/if}
-      {#if data.held.get(item.id)}<span class="small quiet">holds {data.held.get(item.id)!.length}</span>{/if}
+      {#if item.kind !== 'task'}<span class="small quiet">{capital(item.kind)}</span>{/if}
+      {#if data.held.get(item.id)}<span class="small quiet">Holds {data.held.get(item.id)!.length}</span>{/if}
     {/if}
-    {#if waits}<span class="small quiet" data-tip={item.waits.map((id) => `Waits for ${id} ${data.byId.get(id)?.title ?? ''}`).join('\n')}>waits for {waits === 1 ? item.waits[0] : waits}</span>{/if}
+    {#if waits}<span class="small quiet" data-tip={item.waits.map((id) => `Blocked by ${id} ${data.byId.get(id)?.title ?? ''}`).join('\n')}>Blocked by {waits === 1 ? item.waits[0] : waits}</span>{/if}
     {@render more?.()}
     {#if !bare}<span class="id">{item.id}</span>{/if}
   </a>

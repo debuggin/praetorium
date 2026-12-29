@@ -95,7 +95,7 @@
     <header class="bar">
       <Choice of={projects} />
       <States of={[...['running', 'idle', 'unknown'].filter((state) => state !== 'unknown' || states[state]).map((state) => ({ state, n: states[state] ?? 0 })), { state: 'ended', n: total }]} />
-      {#if filter.since}<button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>began {when(Number(filter.since))} to {when(Number(filter.until))}<Icon name="close" size={12} /></button>{/if}
+      {#if filter.since}<button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>Began {when(Number(filter.since))} to {when(Number(filter.until))}<Icon name="close" size={12} /></button>{/if}
       <Again />
       <Copy pin={pinList('agents')} all={async () => [...tree.map(({ agent }) => agent), ...(hidden.has('ended') ? [] : await everyone())].map(write.agent)} n={tree.length + (hidden.has('ended') ? 0 : total)} says="agents{filtered ? ' that fit the filter' : ''}" />
       <input class="field push" placeholder="Filter agents by name, prompt, model or id" aria-label="Filter agents by name, prompt, model or id" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
@@ -104,7 +104,7 @@
     <div class="scroll rows" {@attach keep('list')} {@attach hold}>
       <Fresh n={alive.fresh + over.fresh} take={() => (alive.take(), over.take())} />
       {#each alive.all as { agent, depth } (agent.id)}<AgentRow {agent} {depth} now={clock.now} />
-      {:else}<div class="none"><Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? (hidden.has('running') ? 'Those that run are hidden.' : `No agent runs now${filtered ? ' that fits the filter' : ''}.`) : 'Looking who is at work'} /></div>{/each}
+      {:else}<div class="none"><Nothing kind={data.has.agents ? 'empty' : 'loading'} says={data.has.agents ? (hidden.has('running') ? 'Active agents are hidden.' : `No agent is active now${filtered ? ' that fits the filter' : ''}.`) : 'Looking who is active'} /></div>{/each}
       {#if data.has.agents && !hidden.has('ended')}
         <h2 class="ended" data-move="ended">Ended</h2>
         {#each over.all as agent (agent.id)}<AgentRow {agent} now={clock.now} />{/each}

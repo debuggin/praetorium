@@ -54,7 +54,7 @@ function note() {
 }
 
 for (const [name, address, phone] of [
-  ['what waits for what', STILL.graph],
+  ['what blocks what', STILL.graph],
   ['what belongs to what', STILL['graph of epics']],
   ['objects', STILL.objects],
   ['on a phone', STILL.graph, true],

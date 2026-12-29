@@ -137,13 +137,13 @@
         <select class={['field small', { set: asked[name] }]} aria-label={any} value={asked[name]} onchange={(event) => route.set({ [name]: event.currentTarget.value })}>
           <option value="">{any}</option>
           {#if asked[name] && !choices(name).some(([value]) => (value ?? '?') === asked[name])}<option value={asked[name]}>{say(asked[name])}</option>{/if}
-          {#each choices(name) as [value, n] (value)}<option value={value ?? '?'}>{value === null ? 'unknown' : say(value)} ({count(n)})</option>{/each}
+          {#each choices(name) as [value, n] (value)}<option value={value ?? '?'}>{value === null ? 'Unknown' : say(value)} ({count(n)})</option>{/each}
         </select>
       {/each}
       {#if at.since || at.until}
-        <button class="pill tight on" onclick={() => route.set({ last: '', since: '', until: '' })}>{at.since ? when(Number(at.since)) : 'start'} to {at.until ? when(Number(at.until)) : 'now'}<Icon name="close" size={12} /></button>
+        <button class="pill tight on" onclick={() => route.set({ last: '', since: '', until: '' })}>{at.since ? when(Number(at.since)) : 'Start'} to {at.until ? when(Number(at.until)) : 'now'}<Icon name="close" size={12} /></button>
       {/if}
-      {#if asked.agent}<button class="pill tight on" onclick={() => route.set({ agent: '' })}><span class="cut">by {by}</span><Icon name="close" size={12} /></button>{/if}
+      {#if asked.agent}<button class="pill tight on" onclick={() => route.set({ agent: '' })}><span class="cut">By {by}</span><Icon name="close" size={12} /></button>{/if}
       <Again />
       <Copy pin={pinList('history')} all={async () => (await everyCall()).map(write.call)} n={page?.total ?? 0} says="calls{Object.values(asked).some(Boolean) ? ' that fit the filter' : ''}" />
       <input class="field push" placeholder="Filter calls by text" aria-label="Filter calls by text" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />

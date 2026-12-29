@@ -56,7 +56,7 @@ for (const [name, phone] of [['wide', false], ['phone', true]] as const)
       }
       await press(phone ? 'Root at bottom' : 'Root on right')
       await press(phone ? 'Root at top' : 'Root on left')
-      for (const graph of ['What belongs to what', 'Linked memories', 'What waits for what']) await press(graph)
+      for (const graph of ['What belongs to what', 'Linked memories', 'What blocks what']) await press(graph)
       assert.deepEqual(wrong, [])
     } finally {
       await close()

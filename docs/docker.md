@@ -42,7 +42,7 @@ sh deploy/run.sh remove
 
 ## How it sees your agents
 
-A container normally can't see what runs outside of it, but who's at work is the first thing you want to know. How
+A container normally can't see what runs outside of it, but which agents are active is the first thing you want to know. How
 Praetorium finds out from in there depends on your system:
 
 - **On Linux**, the container is allowed to see the programs of the machine, and looks for itself.
@@ -63,7 +63,7 @@ the environment variables of your programs for the three in which Claude Code, C
 and takes nothing else from them. If you don't want a container to have that connection, run Praetorium [without
 Docker](getting-started.md).
 
-When Praetorium can't find out who's at work, it says so and tells you why.
+When Praetorium can't find out which agents are active, it says so and tells you why.
 
 ## What's different
 
@@ -74,7 +74,7 @@ When Praetorium can't find out who's at work, it says so and tells you why.
 - **How busy the machine was.** On Windows, the graph of the last hour has a gap wherever nobody had a page open. On a Mac,
   you see which agent keeps the machine busy, but not how busy the whole machine is.
 - **Docker Desktop on Linux.** It runs containers in a machine of its own, so Praetorium can't see your programs and says
-  that it doesn't know who's at work. We have that from Docker's documentation and haven't tried it.
+  that it doesn't know which agents are active. We have that from Docker's documentation and haven't tried it.
 - **An old Codex on Linux.** If your system uses AppArmor, as Ubuntu does, Praetorium can't tell whether a Codex from before
   the summer of 2026 is running, and shows it as not known.
 

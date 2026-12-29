@@ -7,8 +7,8 @@
     const [kind, id] = split(thing)
     if (kind === 'task') return data.byId.get(id)?.title ?? id
     if (kind === 'memory') return data.memoryById.get(id)?.text.split(/[.:\n]/)[0] ?? id
-    if (kind === 'agent') return data.names.get(id) ?? `agent ${id.slice(0, 8)}`
-    if (kind === 'call') return data.names.get(`call ${id}`) ?? `call ${id}`
+    if (kind === 'agent') return data.names.get(id) ?? `Agent ${id.slice(0, 8)}`
+    if (kind === 'call') return data.names.get(`call ${id}`) ?? `Call ${id}`
     if (kind === 'group') return `${id.split(',').length} things together`
     return kind === 'code' ? (id.split('#')[1]?.split(':')[0] ?? id) : id
   }

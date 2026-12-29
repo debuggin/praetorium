@@ -32,7 +32,7 @@ for (const [name, width] of [['wide', 1500], ['a phone', 390]] as const)
 
         const chips = page.locator('.states button')
         const told = async () => Object.fromEntries((await chips.allTextContents()).map((text) => text.trim().match(/^(.*?)\s*(\d+)$/)!.slice(1)))
-        const { refused: no, 'not run': not, failed, 'not told': untold } = await told()
+        const { Refused: no, 'Not run': not, Failed: failed, 'Not told': untold } = await told()
         assert.deepEqual([no, not, failed, untold], ['1', '1', '2', undefined])
 
         if (width > 500) {

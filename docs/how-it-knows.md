@@ -13,7 +13,7 @@ and the tokens that go with them. It uses a token to ask the tool it belongs to 
 **The three tools.** It asks Pensum, Tabula and Forma through the same interface your agents use, but only ever sends calls
 that read. In Pensum these are `read` and `find`, in Tabula `recall`, `read` and `list`, and in Forma `grep` and `searches`.
 
-**The system.** Which programs are running, and who started them, tells Praetorium which agent is at work and which one is
+**The system.** Which programs are running, and who started them, tells Praetorium which agent is active and which one is
 keeping the machine busy. When it can't tell who started a program, it looks at the environment variables of that program, as
 far as the system lets it. That can be any program you have running, and environment variables often hold keys, so it matters
 what happens to them: Praetorium takes the ids of the conversation from Claude Code, Codex and Antigravity,

@@ -83,7 +83,7 @@ for (const width of [390, 360])
         })
         const apps = ways.map((way) => `${way.app}|${way.account}`)
         assert.equal(found.said.length, new Set(apps).size + new Set(ways.map((way) => way.model)).size + new Set(ways.map((way) => way.tool)).size)
-        for (const { account, model, tool } of ways) for (const name of [account!, model ?? 'model unknown', tool]) assert.ok(found.said.some((said) => said.includes(name)), name)
+        for (const { account, model, tool } of ways) for (const name of [account!, model ?? 'Model unknown', tool]) assert.ok(found.said.some((said) => said.includes(name)), name)
         assert.deepEqual([found.small, found.outside, found.over, found.hidden], [0, [], [], [0, 0]])
       }))
 
@@ -99,7 +99,7 @@ test('a tap lights the way of a name, the second one opens its calls, and back l
 
     // Another name takes the light; a tap beside all of them puts it out.
     await names(page).filter({ hasText: 'pensum' }).locator('text').tap()
-    assert.match(await says(page), /^pensum: 1,940 calls, 60 in the last hour\. opus 1,900, model unknown 40\./)
+    assert.match(await says(page), /^pensum: 1,940 calls, 60 in the last hour\. opus 1,900, Model unknown 40\./)
     await page.locator('.asked h2').tap()
     assert.equal(await lit(page), 2, 'outside of the picture nothing changes')
     const beside = await page.locator('.asked svg:has(.name)').evaluate((svg) => {

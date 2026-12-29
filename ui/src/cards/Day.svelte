@@ -3,20 +3,21 @@
   import { data } from '../lib/data.svelte.ts'
   import { pace } from '../lib/progress.ts'
   import { to } from '../lib/route.svelte.ts'
+  import { capital } from '../lib/words.ts'
   import { workOf } from '../lib/work.ts'
   import Today from '../parts/Today.svelte'
   import Card from './Card.svelte'
 
   const work = $derived(workOf(''))
   const speed = $derived(pace(work, data.since, clock.now))
-  const usual = (mean: number) => speed.days ? `usual by now ${Math.round(mean * 10) / 10}` : 'no full day yet'
+  const usual = (mean: number) => speed.days ? `Usual by now ${Math.round(mean * 10) / 10}` : 'No full day yet'
 </script>
 
 <Card title="Today" needs="tasks">
   <div class="day">
     <div class="totals">
       {#each [['finished', speed.done], ['opened', speed.opened]] as const as [label, hours] (label)}
-        <a href={to('tasks', { project: 'all', today: label })} aria-label="{hours.now} {label} today, in Tasks"><span class="number">{hours.now}</span><span>{label}<svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.500 1.500 6 6l-4.500 4.500" /></svg><span class="quiet">{usual(hours.usual)}</span></span></a>
+        <a href={to('tasks', { project: 'all', today: label })} aria-label="{hours.now} {label} today, in Tasks"><span class="number">{hours.now}</span><span>{capital(label)}<svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.500 1.500 6 6l-4.500 4.500" /></svg><span class="quiet">{usual(hours.usual)}</span></span></a>
       {/each}
     </div>
     <div class="chart"><Today hours={speed.done} days={speed.days} now={clock.now} least={48} /></div>

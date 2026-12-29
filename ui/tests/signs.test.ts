@@ -35,8 +35,10 @@ const look = (page: Page) => page.evaluate(() => {
       if (!/auto|scroll|hidden|clip/.test(getComputedStyle(above).overflowY)) continue
       const box = above.getBoundingClientRect()
       ;[top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)]
+      // A column that runs on beside the others is cut off where its board ends.
+      ;[left, right] = [Math.max(left, box.left), Math.min(right, box.right)]
     }
-    return bottom - top > 1 && top < innerHeight && right > left ? { left, right, top, bottom } : null
+    return bottom - top > 1 && top < innerHeight && right - left > 1 ? { left, right, top, bottom } : null
   }
   /** The part that has a colour. */
   const drawn = (one: Element, box: Box): Box => {
