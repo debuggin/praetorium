@@ -333,12 +333,16 @@ colours by their names, and light and dark work by themselves:
 |---|---|
 | `--ember` | what is live, or needs somebody |
 | `--warm`, `--ash` | what is cooling down, and what is over |
-| `--steel` | what waits |
+| `--steel` | what is blocked |
 | `--red` | what failed, and nothing else |
 | `--ink`, `--ink-2`, `--ink-3` | text, from strong to quiet |
 | `--card`, `--raised` | the ground of a card, and something raised on it |
 | `--line`, `--line-strong` | a line, and one that has to be seen on something raised or under the pointer |
 | `--tone-1` to `--tone-6` | the parts of one chart |
+
+If you show states, call them what Praetorium calls them, so that people meet one word for one thing. A task is **Ready**,
+**Assigned**, **Blocked**, **Finished** or **Closed**, and an agent is **Active**, **Idle** or **Ended**. Assigned and Active
+have the ember, Blocked has the steel, and what is finished, closed or ended has the ash.
 
 In a style you write `color: var(--ink-2)`. A canvas needs the value itself, which
 `getComputedStyle(element).getPropertyValue('--ember')` gives you. Read it again in `change`.
