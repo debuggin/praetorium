@@ -273,7 +273,7 @@ async fn hello(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>) -
     if ends.here() {
         told["container"] = std::env::var_os("PRAETORIUM_CONTAINER").is_some().into();
         let network = site.network.clone();
-        told["url"] = aside(site, move |_| Ok(network.address().into())).await?.0;
+        told["url"] = aside(site, move |_| Ok(network.address().0.into())).await?.0;
     }
     Ok(Json(told))
 }

@@ -196,11 +196,13 @@ impl Network {
         }
     }
 
-    /// The address for this machine itself.
-    pub fn address(&self) -> String {
-        match &self.https {
-            Some(https) if https.acceptor().is_ok() => format!("https://{}", https.authority(self.port)),
-            _ => format!("http://{}", SocketAddr::new(self.local, self.port)),
+    /// The address for this machine itself, and why it isn't the domain that is set.
+    pub fn address(&self) -> (String, Option<String>) {
+        let plain = || format!("http://{}", SocketAddr::new(self.local, self.port));
+        match self.https.as_ref().map(|https| (https.acceptor(), https)) {
+            Some((Ok(_), https)) => (format!("https://{}", https.authority(self.port)), None),
+            Some((Err(why), _)) => (plain(), Some(why)),
+            None => (plain(), None),
         }
     }
 

@@ -253,12 +253,10 @@ async fn listen(
     {
         println!("HTTPS is unavailable for lan_domain. {why}");
     }
-    if let Some(https) = &network.https
-        && let Err(why) = https.acceptor()
-    {
+    let (url, why) = network.address();
+    if let Some(why) = why {
         println!("HTTPS is unavailable. {why}");
     }
-    let url = network.address();
     let running = Running {
         port,
         ipv6: network.local.is_ipv6(),
