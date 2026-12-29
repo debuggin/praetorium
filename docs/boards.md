@@ -35,7 +35,7 @@ window, only larger or smaller, whatever the browser's zoom is. If you've set on
 ## Give it a window of its own
 
 Click **Boards** at the top right, then **Copy command** beside a board. What you copy opens that board in a window of its
-own, using Chrome, Edge or Chromium, and puts it where you last had that window. Paste it into a terminal, the Run box of
+own and puts it where you last had that window. Paste it into a terminal, the Run box of
 Windows, a shortcut, or a program that can start a command, such as iCUE. It goes to the Praetorium you copied it from,
 whatever its port and data folder, and it still works after you rename the board. The button is only there on the machine
 Praetorium runs on.
@@ -50,6 +50,17 @@ Widgets do the same.
 
 You can also type `praetorium board NAME` yourself. If your Praetorium has its data [somewhere else than
 usual](settings.md), say where: `praetorium --data FOLDER board NAME`.
+
+On Windows it's a window of Praetorium's own, made for a touch screen beside the one you work at. When you touch it, the
+mouse pointer stays where it is and the program you're working in stays in front. Only when you tap a field to type in does
+the window take the keyboard, and it gives it back when you're done. It has no frame, and it isn't in the taskbar or in
+Alt+Tab. To move it to another screen, click in it with the mouse and press Win+Shift+Left or Right. Win+Up makes it fill the
+screen, dragging an edge changes its size, and Alt+F4 closes it. Opening the board a second time brings back the window you
+already have. This uses WebView2, which is part of Windows 11. If your Windows 10 doesn't have it, the board opens in a
+browser and Praetorium says so.
+
+On Linux and macOS, and on a Windows without WebView2, the window is one of Chrome, Edge or Chromium without the browser's
+bars.
 
 If Praetorium runs [with Docker](docker.md), what you copy starts the browser itself, because the program isn't on your
 machine. On Windows that's always Edge, and the window doesn't return to its last place by itself.

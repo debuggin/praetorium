@@ -60,6 +60,11 @@ fn browsers() -> Vec<PathBuf> {
 }
 
 pub fn open(data: &Path, base: &str, id: &str) {
+    #[cfg(windows)]
+    match crate::webview::start(data, base, id) {
+        Ok(()) => return,
+        Err(why) => println!("The board opens in a browser instead of a window of its own: {why}."),
+    }
     let screen = std::fs::read(file(data, id)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
     let args = arguments(&format!("{base}/?app=1#/board/{id}"), screen);
     for browser in browsers() {

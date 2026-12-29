@@ -8,6 +8,8 @@ Built into the program
   also serves at /licences.txt
 - The runtime of Svelte, under the MIT licence (https://svelte.dev)
 - SQLite, in the public domain (https://sqlite.org)
+- On Windows the loader of WebView2, Copyright Microsoft Corporation, under a
+  BSD licence (https://www.nuget.org/packages/Microsoft.Web.WebView2)
 - The Rust libraries that Cargo.lock names, each under its own licence
 
 Added by deploy/Dockerfile to the image

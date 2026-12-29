@@ -25,5 +25,7 @@ pub mod spoken;
 pub mod tools;
 pub mod used;
 pub mod web;
+#[cfg(windows)]
+pub mod webview;
 pub mod when;
 mod window;

@@ -16,6 +16,8 @@ fn main() -> std::process::ExitCode {
         ["--open"] => run::start(run::Open::Browser, None),
         ["board", name] => run::start(run::Open::Board(name.into()), None),
         ["--data", folder, "board", name] => run::start(run::Open::Board(name.into()), Some(folder.into())),
+        #[cfg(windows)]
+        ["--data", folder, praetorium::webview::WORD, base, id] => praetorium::webview::run(folder.as_ref(), base, id),
         ["stop"] => run::stop(),
         ["install"] => praetorium::install::install(),
         ["uninstall"] => praetorium::install::uninstall(),

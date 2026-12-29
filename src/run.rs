@@ -246,7 +246,9 @@ async fn listen(
         println!("{wrong}");
     }
     office.start(only);
-    open.show(&office.data, &url);
+    // It waits for the board's window, and that for the page that is served below.
+    let (data, shown) = (office.data.clone(), url.clone());
+    tokio::task::spawn_blocking(move || open.show(&data, &shown));
     let command = crate::window::command(&office.data, &url);
     let site = web::site(Site { office, network, command, secret: secret.into(), stop: stop.clone() });
     let served = tokio::select! {

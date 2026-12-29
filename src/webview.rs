@@ -1,0 +1,1089 @@
+//! A board in a window of our own on Windows, with the page in the WebView2 that comes with it.
+//!
+//! In a browser's window a touch takes the pointer to the finger and brings the window to the front, and nothing outside the
+//! browser can prevent it. This window takes the touches itself and hands them to the page. Windows never sees them again, so
+//! the pointer stays where the mouse left it, and the program one works in stays in front.
+use serde::{Deserialize, Serialize};
+use std::cell::{Cell, OnceCell};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use webview2_com::Microsoft::Web::WebView2::Win32::*;
+use webview2_com::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::DirectComposition::*;
+use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::HiDpi::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Input::Pointer::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{Error, HSTRING, Interface, PCWSTR, PWSTR, Result, w};
+
+/// The word by which the program is told to be a board's window. It is not for typing.
+pub const WORD: &str = "board-window";
+/// How near to its edge the mouse changes the window's size, at 100%.
+const EDGE: i32 = 5;
+/// The same board was opened again.
+const AGAIN: u32 = WM_APP;
+
+/// What the page finds in this window. `praetoriumClose` is there in no other, and closes it.
+///
+/// The rest says when a field for text is tapped, and when nobody types any more. It also keeps a finger from starting a drag
+/// that belongs to Windows, which would hold the window up: such a drag waits for a button of the mouse to come up.
+const PAGE: &str = r#"(() => {
+  const say = (word) => chrome.webview.postMessage(word)
+  window.praetoriumClose = () => say('close')
+  let finger = false, typing = false
+  const field = (e) => e instanceof HTMLTextAreaElement || e?.isContentEditable
+    || (e instanceof HTMLInputElement && !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/.test(e.type))
+  const look = () => setTimeout(() => typing && !field(document.activeElement) && say((typing = false, 'typed')))
+  addEventListener('pointerdown', (event) => (finger = event.pointerType === 'touch'), true)
+  addEventListener('dragstart', (event) => finger && event.preventDefault(), true)
+  addEventListener('click', (event) => {
+    if (finger && field(event.target.closest?.('input, textarea, [contenteditable]'))) say((typing = true, 'type'))
+    look()
+  }, true)
+  addEventListener('keyup', look, true)
+  addEventListener('focusout', look, true)
+})()"#;
+
+/// Where the window stood, in pixels. A browser's window has a file of its own, since a browser counts in other units.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+struct Place {
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+    #[serde(default)]
+    maximised: bool,
+}
+
+impl Place {
+    /// The last one of this window, or that of the browser's window it follows.
+    fn read(data: &Path, id: &str) -> Option<Self> {
+        ["window", "screen"].iter().find_map(|kind| {
+            let place: Self = serde_json::from_slice(&std::fs::read(data.join(format!("{kind}-{id}.json"))).ok()?).ok()?;
+            (place.width > 0 && place.height > 0).then_some(place)
+        })
+    }
+}
+
+/// The class is the board's own, so that a second start finds the first one's window.
+fn class(id: &str) -> HSTRING {
+    format!("Praetorium.Board.{id}").into()
+}
+
+/// Every Windows 11 has the runtime, and most of Windows 10.
+fn there() -> bool {
+    let mut version = PWSTR::null();
+    let found = unsafe { GetAvailableCoreWebView2BrowserVersionString(None, &mut version) };
+    !take_pwstr(version).is_empty() && found.is_ok()
+}
+
+/// Starts the program anew for the window, without a console, and waits until it is there or says what is wrong.
+pub fn start(data: &Path, base: &str, id: &str) -> std::result::Result<(), String> {
+    if let Ok(window) = unsafe { FindWindowW(&class(id), None) } {
+        return unsafe { PostMessageW(Some(window), AGAIN, WPARAM(0), LPARAM(0)) }.map_err(|e| e.message());
+    }
+    if !there() {
+        return Err("Microsoft's WebView2 Runtime isn't on this Windows".into());
+    }
+    let data = std::path::absolute(data).map_err(|e| e.to_string())?;
+    let mut window = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
+    window.args(["--data".as_ref(), data.as_os_str(), WORD.as_ref(), base.as_ref(), id.as_ref()]);
+    let alone = windows_sys::Win32::System::Threading::DETACHED_PROCESS;
+    std::os::windows::process::CommandExt::creation_flags(&mut window, alone);
+    let window = window.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let mut said = String::new();
+    let _ = std::io::Read::read_to_string(&mut window.stdout.unwrap(), &mut said);
+    match said.trim() {
+        "ready" => Ok(()),
+        "" => Err("the board's window ended before it was there".into()),
+        why => Err(why.to_owned()),
+    }
+}
+
+/// The program as a board's window, until it is closed.
+pub fn run(data: &Path, base: &str, id: &str) -> std::result::Result<(), String> {
+    let board = show(data, base, id).map_err(|e| e.message());
+    // Whoever started this waits for one word, and for the end of what is said.
+    println!("{}", board.as_ref().map_or_else(String::clone, |_| "ready".into()));
+    unsafe {
+        use windows_sys::Win32::System::Console::{GetStdHandle, STD_OUTPUT_HANDLE, SetStdHandle};
+        let out = GetStdHandle(STD_OUTPUT_HANDLE);
+        SetStdHandle(STD_OUTPUT_HANDLE, std::ptr::null_mut());
+        windows_sys::Win32::Foundation::CloseHandle(out);
+    }
+    let _board = board?;
+    while next()? {}
+    Ok(())
+}
+
+/// Waits for a message and handles it. False when the window is gone.
+fn next() -> std::result::Result<bool, String> {
+    let mut message = MSG::default();
+    unsafe {
+        match GetMessageW(&mut message, None, 0, 0).0 {
+            0 => return Ok(false),
+            -1 => return Err(Error::from_thread().message()),
+            _ => {
+                let _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Waits for an answer of WebView2, which comes with the messages.
+fn answer<T>(answer: &mpsc::Receiver<Result<T>>) -> Result<T> {
+    loop {
+        if let Ok(answer) = answer.try_recv() {
+            return answer;
+        }
+        if !next().unwrap_or(false) {
+            return Err(E_ABORT.into());
+        }
+    }
+}
+
+struct Board {
+    window: HWND,
+    file: PathBuf,
+    /// The page and what draws it. The window is there first.
+    view: OnceCell<View>,
+    /// Whether the window may come to the front and have the keyboard.
+    may: Cell<bool>,
+    /// What was in front before one typed here.
+    before: Cell<HWND>,
+    /// The mouse is over the window.
+    inside: Cell<bool>,
+    moving: Cell<bool>,
+    place: Cell<Option<Place>>,
+}
+
+struct View {
+    environment: ICoreWebView2Environment3,
+    controller: ICoreWebView2Controller,
+    composition: ICoreWebView2CompositionController,
+    _page: ICoreWebView2,
+    _drawn: (IDCompositionDesktopDevice, IDCompositionTarget, IDCompositionVisual2),
+}
+
+fn show(data: &Path, base: &str, id: &str) -> Result<Box<Board>> {
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    let board = Board::window(data, id)?;
+    board.view(&data.join("webview"), &format!("{base}/?app=1#/board/{id}"))?;
+    unsafe {
+        if let Some(Place { left, top, width, height, maximised }) = Place::read(data, id) {
+            let show = if maximised { SW_SHOWMAXIMIZED } else { SW_SHOWNOACTIVATE };
+            let placement = WINDOWPLACEMENT {
+                length: size_of::<WINDOWPLACEMENT>() as u32,
+                showCmd: show.0 as u32,
+                rcNormalPosition: RECT { left, top, right: left + width, bottom: top + height },
+                ..Default::default()
+            };
+            SetWindowPlacement(board.window, &placement)?;
+            board.come_back()?;
+        } else {
+            let _ = ShowWindow(board.window, SW_SHOWNOACTIVATE);
+        }
+    }
+    board.fit()?;
+    Ok(board)
+}
+
+impl Board {
+    fn window(data: &Path, id: &str) -> Result<Box<Self>> {
+        unsafe {
+            let module: HINSTANCE = GetModuleHandleW(None)?.into();
+            let class = class(id);
+            let kind = WNDCLASSW {
+                style: CS_DBLCLKS,
+                lpfnWndProc: Some(told),
+                hInstance: module,
+                lpszClassName: PCWSTR(class.as_ptr()),
+                ..Default::default()
+            };
+            if RegisterClassW(&kind) == 0 {
+                return Err(Error::from_thread());
+            }
+            // A tool window is in neither the task bar nor Alt+Tab. Without the box to minimise it nothing makes it vanish.
+            let window = CreateWindowExW(
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP,
+                &class,
+                w!("Praetorium"),
+                WS_OVERLAPPEDWINDOW & !WS_MINIMIZEBOX,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                None,
+                None,
+                Some(module),
+                None,
+            )?;
+            let board = Box::new(Self {
+                window,
+                file: data.join(format!("window-{id}.json")),
+                view: OnceCell::new(),
+                may: Cell::new(false),
+                before: Cell::default(),
+                inside: Cell::new(false),
+                moving: Cell::new(false),
+                place: Cell::new(None),
+            });
+            SetWindowLongPtrW(window, GWLP_USERDATA, &raw const *board as isize);
+            SetWindowsHookExW(WH_CBT, Some(may_front), None, GetCurrentThreadId())?;
+            for (what, value) in
+                [(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND.0 as u32), (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE)]
+            {
+                // Windows 10 knows neither, and has neither.
+                let _ = DwmSetWindowAttribute(window, what, (&raw const value).cast(), 4);
+            }
+            // The frame was measured before there was somebody to say that there is none.
+            SetWindowPos(window, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
+            Ok(board)
+        }
+    }
+
+    fn view(&self, folder: &Path, url: &str) -> Result<()> {
+        unsafe {
+            let (told, environment) = mpsc::channel();
+            CreateCoreWebView2EnvironmentWithOptions(
+                None,
+                &HSTRING::from(folder),
+                None,
+                &CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |done, made| {
+                    let _ = told.send(done.and_then(|()| made.ok_or_else(|| E_POINTER.into())));
+                    Ok(())
+                })),
+            )?;
+            let environment: ICoreWebView2Environment3 = answer(&environment)?.cast()?;
+            let (told, composition) = mpsc::channel();
+            environment.CreateCoreWebView2CompositionController(
+                self.window,
+                &CreateCoreWebView2CompositionControllerCompletedHandler::create(Box::new(move |done, made| {
+                    let _ = told.send(done.and_then(|()| made.ok_or_else(|| E_POINTER.into())));
+                    Ok(())
+                })),
+            )?;
+            let composition = answer(&composition)?;
+            let controller: ICoreWebView2Controller = composition.cast()?;
+            let device: IDCompositionDesktopDevice = DCompositionCreateDevice2(None)?;
+            let target = device.CreateTargetForHwnd(self.window, true)?;
+            let visual = device.CreateVisual()?;
+            target.SetRoot(&visual)?;
+            composition.SetRootVisualTarget(&visual)?;
+            device.Commit()?;
+            // The page's own ground, so that it doesn't begin with a white flash.
+            let ground = COREWEBVIEW2_COLOR { A: 255, R: 0x0b, G: 0x0b, B: 0x0c };
+            controller.cast::<ICoreWebView2Controller2>()?.SetDefaultBackgroundColor(ground)?;
+            let page = controller.CoreWebView2()?;
+            // A board is swiped, and going back by it would lead away from it.
+            page.Settings()?.cast::<ICoreWebView2Settings6>()?.SetIsSwipeNavigationEnabled(false)?;
+            self.listen(&page, &controller, &composition, url)?;
+            let (told, added) = mpsc::channel();
+            page.AddScriptToExecuteOnDocumentCreated(
+                &HSTRING::from(PAGE),
+                &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |done, _| {
+                    let _ = told.send(done);
+                    Ok(())
+                })),
+            )?;
+            answer(&added)?;
+            page.Navigate(&HSTRING::from(url))?;
+            let _ = self.view.set(View { environment, controller, composition, _page: page, _drawn: (device, target, visual) });
+        }
+        Ok(())
+    }
+
+    /// All of these are called on the window's own thread, and only while the window is there.
+    fn listen(
+        &self,
+        page: &ICoreWebView2,
+        controller: &ICoreWebView2Controller,
+        composition: &ICoreWebView2CompositionController,
+        url: &str,
+    ) -> Result<()> {
+        let window = self.window;
+        let board = move || unsafe { &*(GetWindowLongPtrW(window, GWLP_USERDATA) as *const Board) };
+        let home = origin(url).to_owned();
+        let mut token = 0;
+        unsafe {
+            page.add_NavigationStarting(
+                &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                    let args = args.ok_or(E_POINTER)?;
+                    let mut to = PWSTR::null();
+                    args.Uri(&mut to)?;
+                    let to = take_pwstr(to);
+                    if origin(&to) != home {
+                        args.SetCancel(true)?;
+                        outside(&to);
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+            page.add_NewWindowRequested(
+                &NewWindowRequestedEventHandler::create(Box::new(|_, args| {
+                    let args = args.ok_or(E_POINTER)?;
+                    let mut to = PWSTR::null();
+                    args.Uri(&mut to)?;
+                    args.SetHandled(true)?;
+                    outside(&take_pwstr(to));
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+            page.add_WebMessageReceived(
+                &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+                    let mut said = PWSTR::null();
+                    args.ok_or(E_POINTER)?.TryGetWebMessageAsString(&mut said)?;
+                    match take_pwstr(said).as_str() {
+                        "type" => board().type_here(),
+                        "typed" => board().typed(),
+                        "close" => PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))?,
+                        _ => {}
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+            // The browser's menu is a window of the browser, where a finger would take the pointer along again.
+            page.cast::<ICoreWebView2_11>()?.add_ContextMenuRequested(
+                &ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+                    args.ok_or(E_POINTER)?.SetHandled(!board().inside.get())
+                })),
+                &mut token,
+            )?;
+            page.add_ProcessFailed(
+                &ProcessFailedEventHandler::create(Box::new(move |page, args| {
+                    let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                    args.ok_or(E_POINTER)?.ProcessFailedKind(&mut kind)?;
+                    match kind {
+                        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
+                            PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))
+                        }
+                        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => page.ok_or(E_POINTER)?.Reload(),
+                        _ => Ok(()),
+                    }
+                })),
+                &mut token,
+            )?;
+            // The keys of the window itself, which the page would keep.
+            controller.add_AcceleratorKeyPressed(
+                &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                    let args = args.ok_or(E_POINTER)?;
+                    let (mut kind, mut key) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0);
+                    args.KeyEventKind(&mut kind)?;
+                    args.VirtualKey(&mut key)?;
+                    if kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
+                        let (what, more) = match VIRTUAL_KEY(key as u16) {
+                            VK_F4 => (SC_CLOSE, 0),
+                            VK_SPACE => (SC_KEYMENU, ' ' as isize),
+                            _ => return Ok(()),
+                        };
+                        args.SetHandled(true)?;
+                        PostMessageW(Some(window), WM_SYSCOMMAND, WPARAM(what as usize), LPARAM(more))?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+            composition.add_CursorChanged(
+                &CursorChangedEventHandler::create(Box::new(move |_, _| {
+                    if board().inside.get() {
+                        SendMessageW(window, WM_SETCURSOR, Some(WPARAM(window.0 as usize)), Some(LPARAM(HTCLIENT as isize)));
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )
+        }
+    }
+
+    /// A field was tapped: the keyboard comes here for as long as one types.
+    fn type_here(&self) {
+        unsafe {
+            let front = GetForegroundWindow();
+            if front != self.window {
+                self.before.set(front);
+                self.may.set(true);
+                let _ = SetForegroundWindow(self.window);
+            }
+        }
+    }
+
+    fn typed(&self) {
+        let before = self.before.take();
+        unsafe {
+            if !before.is_invalid() && GetForegroundWindow() == self.window && IsWindow(Some(before)).as_bool() {
+                let _ = SetForegroundWindow(before);
+            }
+        }
+    }
+
+    fn fit(&self) -> Result<()> {
+        let Some(view) = self.view.get() else { return Ok(()) };
+        let mut area = RECT::default();
+        unsafe {
+            GetClientRect(self.window, &mut area)?;
+            view.controller.SetIsVisible(IsWindowVisible(self.window).as_bool() && !IsIconic(self.window).as_bool())?;
+            view.controller.SetBounds(area)
+        }
+    }
+
+    fn placement(&self) -> Result<WINDOWPLACEMENT> {
+        let mut at = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        unsafe { GetWindowPlacement(self.window, &mut at) }.map(|()| at)
+    }
+
+    /// When the screen it stood on is gone, it goes to the corner of the nearest one, no larger than that.
+    fn come_back(&self) -> Result<()> {
+        unsafe {
+            if !MonitorFromWindow(self.window, MONITOR_DEFAULTTONULL).is_invalid() {
+                return Ok(());
+            }
+            let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            GetMonitorInfoW(MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST), &mut screen).ok()?;
+            let (mut now, there) = (RECT::default(), screen.rcWork);
+            GetWindowRect(self.window, &mut now)?;
+            let width = (now.right - now.left).min(there.right - there.left);
+            let height = (now.bottom - now.top).min(there.bottom - there.top);
+            SetWindowPos(self.window, None, there.left, there.top, width, height, SWP_NOZORDER | SWP_NOACTIVATE)
+        }
+    }
+
+    fn remember(&self) {
+        let shown = self.view.get().is_some() && unsafe { IsWindowVisible(self.window) }.as_bool();
+        let Some(at) = shown.then(|| self.placement().ok()).flatten() else { return };
+        let RECT { left, top, right, bottom } = at.rcNormalPosition;
+        let maximised = at.showCmd == SW_SHOWMAXIMIZED.0 as u32;
+        let place = Place { left, top, width: right - left, height: bottom - top, maximised };
+        if self.place.replace(Some(place)) != Some(place) {
+            let _ = std::fs::write(&self.file, serde_json::to_vec(&place).unwrap());
+        }
+    }
+
+    /// Hands a touch on to the page. Windows' own treatment, which is not asked, would move the pointer.
+    fn finger(&self, message: u32, touch: &POINTER_TOUCH_INFO, device: RECT, display: RECT) -> Result<()> {
+        let Some(view) = self.view.get() else { return Ok(()) };
+        let it = &touch.pointerInfo;
+        let mut corner = POINT::default();
+        unsafe {
+            let _ = ClientToScreen(self.window, &mut corner);
+            let info = view.environment.CreateCoreWebView2PointerInfo()?;
+            info.SetPointerKind(it.pointerType.0 as u32)?;
+            info.SetPointerId(it.pointerId)?;
+            info.SetFrameId(it.frameId)?;
+            info.SetPointerFlags(it.pointerFlags.0)?;
+            info.SetPointerDeviceRect(device)?;
+            info.SetDisplayRect(display)?;
+            info.SetPixelLocation(from(it.ptPixelLocation, corner))?;
+            info.SetPixelLocationRaw(from(it.ptPixelLocationRaw, corner))?;
+            let exact = exactly(corner, device, display);
+            info.SetHimetricLocation(from(it.ptHimetricLocation, exact))?;
+            info.SetHimetricLocationRaw(from(it.ptHimetricLocationRaw, exact))?;
+            info.SetTime(it.dwTime)?;
+            info.SetHistoryCount(it.historyCount)?;
+            info.SetInputData(it.InputData)?;
+            info.SetKeyStates(it.dwKeyStates)?;
+            info.SetPerformanceCount(it.PerformanceCount)?;
+            info.SetButtonChangeKind(it.ButtonChangeType.0)?;
+            info.SetTouchFlags(touch.touchFlags)?;
+            info.SetTouchMask(touch.touchMask)?;
+            info.SetTouchContact(area_from(touch.rcContact, corner))?;
+            info.SetTouchContactRaw(area_from(touch.rcContactRaw, corner))?;
+            info.SetTouchOrientation(touch.orientation)?;
+            info.SetTouchPressure(touch.pressure)?;
+            // The kinds have the numbers of the window's messages.
+            view.composition.SendPointerInput(COREWEBVIEW2_POINTER_EVENT_KIND(message as i32), &info)
+        }
+    }
+
+    fn mouse(&self, message: u32, w: WPARAM, l: LPARAM) -> Result<()> {
+        let Some(view) = self.view.get() else { return Ok(()) };
+        let mut at = point(l);
+        // The upper half says which button, or how far the wheel went.
+        let more = match message {
+            WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
+                let _ = unsafe { ScreenToClient(self.window, &mut at) };
+                (w.0 >> 16) as i16 as i32 as u32
+            }
+            WM_XBUTTONDOWN | WM_XBUTTONUP | WM_XBUTTONDBLCLK => (w.0 >> 16) as u16 as u32,
+            _ => 0,
+        };
+        let keys = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS(w.0 as u16 as i32);
+        unsafe { view.composition.SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND(message as i32), keys, more, at) }
+    }
+
+    fn edge(&self, at: POINT) -> Option<(u32, PCWSTR)> {
+        let mut area = RECT::default();
+        unsafe {
+            if IsZoomed(self.window).as_bool() || GetClientRect(self.window, &mut area).is_err() {
+                return None;
+            }
+            edge(at, area, EDGE * GetDpiForWindow(self.window) as i32 / 96)
+        }
+    }
+
+    /// None leaves the message to Windows.
+    fn told(&self, message: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
+        const DONE: Option<LRESULT> = Some(LRESULT(0));
+        unsafe {
+            match message {
+                WM_POINTERENTER | WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERLEAVE => {
+                    let id = w.0 as u16 as u32;
+                    let mut kind = POINTER_INPUT_TYPE::default();
+                    if GetPointerType(id, &mut kind).is_err() || kind != PT_TOUCH {
+                        return None;
+                    }
+                    let mut touch = POINTER_TOUCH_INFO::default();
+                    let (mut device, mut display) = Default::default();
+                    if GetPointerTouchInfo(id, &mut touch).is_ok() {
+                        let _ = GetPointerDeviceRects(touch.pointerInfo.sourceDevice, &mut device, &mut display);
+                        let _ = self.finger(message, &touch, device, display);
+                    }
+                    DONE
+                }
+                WM_POINTERCAPTURECHANGED => DONE,
+                WM_POINTERACTIVATE => Some(LRESULT(PA_NOACTIVATE as isize)),
+                WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
+                WM_MOUSEMOVE => {
+                    if !self.inside.replace(true) {
+                        let size = size_of::<TRACKMOUSEEVENT>() as u32;
+                        let mut leave =
+                            TRACKMOUSEEVENT { cbSize: size, dwFlags: TME_LEAVE, hwndTrack: self.window, dwHoverTime: 0 };
+                        let _ = TrackMouseEvent(&mut leave);
+                    }
+                    let _ = self.mouse(message, w, l);
+                    DONE
+                }
+                WM_MOUSELEAVE => {
+                    self.inside.set(false);
+                    let _ = self.mouse(message, WPARAM(0), LPARAM(0));
+                    DONE
+                }
+                WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN => {
+                    // As with any window, a click of the mouse brings it to the front.
+                    self.before.take();
+                    self.may.set(true);
+                    let _ = SetForegroundWindow(self.window);
+                    if message == WM_LBUTTONDOWN
+                        && let Some((edge, _)) = self.edge(point(l))
+                    {
+                        SendMessageW(self.window, WM_SYSCOMMAND, Some(WPARAM((SC_SIZE | edge) as usize)), Some(l));
+                        return DONE;
+                    }
+                    SetCapture(self.window);
+                    let _ = self.mouse(message, w, l);
+                    DONE
+                }
+                WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP => {
+                    // MK_LBUTTON to MK_XBUTTON2: no button is down any more.
+                    if w.0 & 0x73 == 0 {
+                        let _ = ReleaseCapture();
+                    }
+                    let _ = self.mouse(message, w, l);
+                    DONE
+                }
+                WM_LBUTTONDBLCLK | WM_RBUTTONDBLCLK | WM_MBUTTONDBLCLK | WM_XBUTTONDBLCLK | WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
+                    let _ = self.mouse(message, w, l);
+                    DONE
+                }
+                WM_SETCURSOR if l.0 as u16 as u32 == HTCLIENT => {
+                    let mut at = POINT::default();
+                    let _ = GetCursorPos(&mut at);
+                    let _ = ScreenToClient(self.window, &mut at);
+                    let mut cursor = HCURSOR::default();
+                    match (self.edge(at), self.view.get()) {
+                        (Some((_, shape)), _) => cursor = LoadCursorW(None, shape).ok()?,
+                        (None, Some(view)) => view.composition.Cursor(&mut cursor).ok()?,
+                        _ => return None,
+                    }
+                    SetCursor(Some(cursor));
+                    Some(LRESULT(1))
+                }
+                WM_SETFOCUS => {
+                    if let Some(view) = self.view.get() {
+                        let _ = view.controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                    }
+                    DONE
+                }
+                WM_ACTIVATE => {
+                    self.may.set(w.0 as u16 != 0);
+                    if w.0 as u16 == 0 {
+                        self.before.take();
+                    }
+                    None
+                }
+                // No frame. A maximised window is larger than its screen by the frame that it doesn't have here.
+                WM_NCCALCSIZE if w.0 != 0 => {
+                    if IsZoomed(self.window).as_bool() {
+                        let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                        if GetMonitorInfoW(MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST), &mut screen).as_bool() {
+                            (*(l.0 as *mut NCCALCSIZE_PARAMS)).rgrc[0] = screen.rcWork;
+                        }
+                    }
+                    DONE
+                }
+                WM_NCACTIVATE => Some(DefWindowProcW(self.window, message, w, LPARAM(-1))),
+                WM_SIZE | WM_SHOWWINDOW => {
+                    let _ = self.fit();
+                    None
+                }
+                WM_DPICHANGED => {
+                    let RECT { left, top, right, bottom } = *(l.0 as *const RECT);
+                    let _ = SetWindowPos(self.window, None, left, top, right - left, bottom - top, SWP_NOZORDER | SWP_NOACTIVATE);
+                    DONE
+                }
+                WM_ENTERSIZEMOVE => {
+                    self.moving.set(true);
+                    None
+                }
+                WM_EXITSIZEMOVE => {
+                    self.moving.set(false);
+                    self.remember();
+                    None
+                }
+                WM_WINDOWPOSCHANGED => {
+                    if let Some(view) = self.view.get() {
+                        let _ = view.controller.NotifyParentWindowPositionChanged();
+                    }
+                    if !self.moving.get() {
+                        self.remember();
+                    }
+                    None
+                }
+                AGAIN => {
+                    let _ = self.come_back();
+                    let _ = SetWindowPos(self.window, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                    DONE
+                }
+                WM_DESTROY => {
+                    if let Some(view) = self.view.get() {
+                        let _ = view.controller.Close();
+                    }
+                    PostQuitMessage(0);
+                    DONE
+                }
+                _ => None,
+            }
+        }
+    }
+}
+
+unsafe extern "system" fn told(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    // The board is let go only after the last message.
+    let board = unsafe { (GetWindowLongPtrW(window, GWLP_USERDATA) as *const Board).as_ref() };
+    board.and_then(|board| board.told(message, w, l)).unwrap_or_else(|| unsafe { DefWindowProcW(window, message, w, l) })
+}
+
+/// The window comes to the front only when the mouse is used in it or a tapped field asks for the keyboard. Neither opening it
+/// does that nor a touch, after which the browser gives the keyboard to a window of its own inside ours.
+unsafe extern "system" fn may_front(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if code == HCBT_SETFOCUS as i32 || code == HCBT_ACTIVATE as i32 {
+        unsafe {
+            let root = GetAncestor(HWND(w.0 as *mut _), GA_ROOT);
+            let ours = GetWindowLongPtrW(root, GWLP_WNDPROC) == told as *const () as isize;
+            if ours
+                && let Some(board) = (GetWindowLongPtrW(root, GWLP_USERDATA) as *const Board).as_ref()
+                && !board.may.get()
+                && GetForegroundWindow() != root
+            {
+                return LRESULT(1);
+            }
+        }
+    }
+    unsafe { CallNextHookEx(None, code, w, l) }
+}
+
+fn point(l: LPARAM) -> POINT {
+    POINT { x: l.0 as i16 as i32, y: (l.0 >> 16) as i16 as i32 }
+}
+
+fn from(at: POINT, corner: POINT) -> POINT {
+    POINT { x: at.x - corner.x, y: at.y - corner.y }
+}
+
+fn area_from(area: RECT, corner: POINT) -> RECT {
+    RECT { left: area.left - corner.x, top: area.top - corner.y, right: area.right - corner.x, bottom: area.bottom - corner.y }
+}
+
+/// The window's corner as the touch screen measures, in hundredths of a millimetre.
+fn exactly(corner: POINT, device: RECT, display: RECT) -> POINT {
+    let part = |at: i32, (start, end): (i32, i32), whole: i32| {
+        if end == start { 0 } else { ((at - start) as i64 * whole as i64 / (end - start) as i64) as i32 }
+    };
+    POINT {
+        x: part(corner.x, (display.left, display.right), device.right - device.left),
+        y: part(corner.y, (display.top, display.bottom), device.bottom - device.top),
+    }
+}
+
+/// Which edge a place is at, as Windows counts them when it changes a window's size, and the pointer for it.
+fn edge(at: POINT, area: RECT, near: i32) -> Option<(u32, PCWSTR)> {
+    let side = |at: i32, end: i32| if at < near { 1 } else { 2 * (at >= end - near) as u32 };
+    let edge = side(at.x, area.right) + 3 * side(at.y, area.bottom);
+    let shape = match edge {
+        0 => return None,
+        1 | 2 => IDC_SIZEWE,
+        3 | 6 => IDC_SIZENS,
+        4 | 8 => IDC_SIZENWSE,
+        _ => IDC_SIZENESW,
+    };
+    Some((edge, shape))
+}
+
+/// Scheme, name and port of an address.
+fn origin(url: &str) -> &str {
+    let start = url.find("://").map_or(0, |at| at + 3);
+    &url[..url[start..].find(['/', '?', '#']).map_or(url.len(), |at| start + at)]
+}
+
+/// In the browser one uses. An agent may have written any address, and for some Windows would start a program.
+fn outside(url: &str) {
+    if ["http://", "https://", "mailto:"].iter().any(|kind| url.starts_with(kind)) {
+        crate::run::browse(url);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+    use windows::Win32::System::StationsAndDesktops::{CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS};
+    use windows::Win32::System::Threading::*;
+
+    #[test]
+    fn an_edge_is_near_the_end_and_a_corner_is_two() {
+        let area = RECT { left: 0, top: 0, right: 100, bottom: 50 };
+        let at = |x, y| edge(POINT { x, y }, area, 5).map(|(edge, _)| edge);
+        assert_eq!([at(50, 25), at(5, 5), at(94, 44)], [None; 3]);
+        assert_eq!([at(4, 25), at(95, 25), at(50, 4), at(50, 45)], [1, 2, 3, 6].map(Some));
+        assert_eq!([at(0, 0), at(99, 0), at(0, 49), at(99, 49)], [4, 5, 7, 8].map(Some));
+    }
+
+    #[test]
+    fn a_place_on_the_touch_screen_is_measured_from_the_window() {
+        let device = RECT { left: 0, top: 0, right: 34000, bottom: 9600 };
+        let display = RECT { left: -2560, top: 0, right: 0, bottom: 720 };
+        assert_eq!(exactly(POINT { x: -1280, y: 360 }, device, display), POINT { x: 17000, y: 4800 });
+        assert_eq!(exactly(POINT { x: 5, y: 5 }, RECT::default(), RECT::default()), POINT::default());
+    }
+
+    #[test]
+    fn an_origin_ends_before_the_path() {
+        assert_eq!(origin("http://127.0.0.1:8790/?app=1#/board/ab"), "http://127.0.0.1:8790");
+        assert_eq!(origin("https://a.example?x=http://b"), "https://a.example");
+        assert_ne!(origin("http://127.0.0.1:87901/"), origin("http://127.0.0.1:8790/"));
+        assert_eq!(origin("about:blank"), "about:blank");
+    }
+
+    /// A desktop of its own, which nobody sees. What runs there takes neither the user's pointer nor their keyboard.
+    #[test]
+    fn a_finger_and_the_mouse_reach_the_page() {
+        let name = HSTRING::from(format!("praetorium-test-{}", std::process::id()));
+        let program = std::env::current_exe().unwrap();
+        let mut line: Vec<u16> = HSTRING::from(format!(
+            "\"{}\" --exact webview::tests::on_the_other_desktop --ignored --nocapture",
+            program.display()
+        ))
+        .to_vec();
+        line.push(0);
+        let mut code = 1;
+        unsafe {
+            let desktop = CreateDesktopW(&name, None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
+            let start = STARTUPINFOW {
+                cb: size_of::<STARTUPINFOW>() as u32,
+                lpDesktop: PWSTR(name.as_ptr().cast_mut()),
+                ..Default::default()
+            };
+            let mut child = PROCESS_INFORMATION::default();
+            let line = Some(PWSTR(line.as_mut_ptr()));
+            CreateProcessW(None, line, None, None, true, PROCESS_CREATION_FLAGS(0), None, None, &start, &mut child).unwrap();
+            assert_eq!(WaitForSingleObject(child.hProcess, 60_000), WAIT_OBJECT_0, "it doesn't end");
+            GetExitCodeProcess(child.hProcess, &mut code).unwrap();
+            CloseHandle(child.hThread).unwrap();
+            CloseHandle(child.hProcess).unwrap();
+            CloseDesktop(desktop).unwrap();
+        }
+        assert_eq!(code, 0, "see above");
+    }
+
+    const TOLD: &str = r#"<!doctype html><title>x</title><style>body{margin:0;height:5000px}#f{position:fixed;left:300px;top:0;width:100px}
+        #a{position:fixed;left:300px;top:100px;width:100px;height:40px;background:red}</style><input id=f><a id=a href="/x">drag me</a>
+        <button style="position:fixed;left:300px;top:150px;width:100px;height:40px" onclick="praetoriumClose()">Close</button>
+        <script>
+        const say = (...words) => fetch('/', { method: 'POST', body: words.join(' ') })
+        for (const kind of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'contextmenu'])
+          addEventListener(kind, (e) => { say(kind, e.pointerType, Math.round(e.clientX), Math.round(e.clientY)); e.target === a && e.preventDefault() })
+        addEventListener('wheel', (e) => say('wheel', e.deltaY))
+        addEventListener('scroll', () => say('scroll', scrollY > 50 ? 'far' : 'near'))
+        addEventListener('focusin', () => say('focus'))
+        requestAnimationFrame(() => requestAnimationFrame(() => say('here', typeof praetoriumClose)))
+        </script>"#;
+
+    /// Serves the page above, and hands on what it tells.
+    fn page() -> (u16, mpsc::Receiver<String>) {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = door.local_addr().unwrap().port();
+        let (tell, told) = mpsc::channel();
+        std::thread::spawn(move || {
+            for mut guest in door.incoming().flatten() {
+                let tell = tell.clone();
+                std::thread::spawn(move || {
+                    let mut asked = vec![];
+                    let mut part = [0; 4096];
+                    while let Ok(n) = guest.read(&mut part) {
+                        asked.extend(&part[..n]);
+                        let text = String::from_utf8_lossy(&asked);
+                        let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                            if n == 0 {
+                                return;
+                            }
+                            continue;
+                        };
+                        let length = head.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length: ")?.parse().ok());
+                        if n > 0 && body.len() < length.unwrap_or(0) {
+                            continue;
+                        }
+                        let post = head.starts_with("POST");
+                        if post {
+                            let _ = tell.send(body.to_owned());
+                        }
+                        let page = if post { "" } else { TOLD };
+                        let answer = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\nContent-Length: ";
+                        let _ = write!(guest, "{answer}{}\r\n\r\n{page}", page.len());
+                        return;
+                    }
+                });
+            }
+        });
+        (port, told)
+    }
+
+    struct Hand {
+        board: Box<Board>,
+        told: mpsc::Receiver<String>,
+        heard: RefCell<Vec<String>>,
+        frame: Cell<u32>,
+    }
+
+    impl Hand {
+        fn pump(&self) {
+            let mut message = MSG::default();
+            unsafe {
+                while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    let _ = TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        fn hears(&self, what: &str) {
+            let since = Instant::now();
+            // What the page tells may come in another order.
+            let mut heard = self.heard.borrow_mut();
+            loop {
+                heard.extend(self.told.try_iter());
+                if let Some(at) = heard.iter().position(|told| told == what) {
+                    heard.remove(at);
+                    return;
+                }
+                assert!(since.elapsed() < Duration::from_secs(10), "not {what}, but {heard:?}");
+                self.pump();
+            }
+        }
+
+        fn touch(&self, message: u32, finger: u32, x: i32, y: i32) {
+            let mut corner = POINT::default();
+            unsafe {
+                let _ = ClientToScreen(self.board.window, &mut corner);
+            }
+            let at = POINT { x: x + corner.x, y: y + corner.y };
+            self.frame.update(|n| n + 1);
+            let on = POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT | POINTER_FLAG_CONFIDENCE;
+            let flags = match message {
+                WM_POINTERDOWN => on | POINTER_FLAG_DOWN | POINTER_FLAG_NEW,
+                WM_POINTERUP => POINTER_FLAG_UP | POINTER_FLAG_CONFIDENCE,
+                _ => on | POINTER_FLAG_UPDATE,
+            };
+            let flags = if finger == 1 { flags | POINTER_FLAG_PRIMARY } else { flags };
+            let area = RECT { left: at.x - 5, top: at.y - 5, right: at.x + 5, bottom: at.y + 5 };
+            let touch = POINTER_TOUCH_INFO {
+                pointerInfo: POINTER_INFO {
+                    pointerType: PT_TOUCH,
+                    pointerId: finger,
+                    frameId: self.frame.get(),
+                    pointerFlags: flags,
+                    ptPixelLocation: at,
+                    ptPixelLocationRaw: at,
+                    ptHimetricLocation: at,
+                    ptHimetricLocationRaw: at,
+                    dwTime: unsafe { windows::Win32::System::SystemInformation::GetTickCount() },
+                    historyCount: 1,
+                    ..Default::default()
+                },
+                touchMask: 7,
+                rcContact: area,
+                rcContactRaw: area,
+                orientation: 90,
+                pressure: 512,
+                ..Default::default()
+            };
+            let screen = RECT { left: 0, top: 0, right: 10000, bottom: 10000 };
+            self.board.finger(message, &touch, screen, screen).unwrap();
+        }
+
+        fn wait(&self, time: u64) {
+            let since = Instant::now();
+            while since.elapsed() < Duration::from_millis(time) {
+                self.pump();
+            }
+        }
+
+        fn tell(&self, message: u32, w: usize, x: i32, y: i32) {
+            let l = LPARAM(((y as isize) << 16) | (x as isize & 0xFFFF));
+            unsafe { SendMessageW(self.board.window, message, Some(WPARAM(w)), Some(l)) };
+        }
+    }
+
+    #[test]
+    #[ignore = "it runs on a desktop of its own, by the test above"]
+    fn on_the_other_desktop() {
+        let data = std::env::temp_dir().join(format!("praetorium-window-{}", std::process::id()));
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("screen-ab.json"), r#"{"id":"ab","left":40,"top":30,"width":800,"height":600}"#).unwrap();
+        let (port, told) = page();
+        let base = format!("http://127.0.0.1:{port}");
+        let inside = |window| {
+            let mut area = RECT::default();
+            unsafe { GetClientRect(window, &mut area).unwrap() };
+            (area.right, area.bottom)
+        };
+        let hand = Hand { board: show(&data, &base, "ab").unwrap(), told, heard: RefCell::default(), frame: Cell::new(0) };
+        let window = hand.board.window;
+        hand.hears("here function");
+        assert_eq!(inside(window), (800, 600), "the page fills the window, without a frame");
+
+        let quiet = |what: &str| unsafe {
+            assert!(GetFocus().is_invalid() && GetActiveWindow() != window, "{what} took the keyboard");
+        };
+        let slide = |finger, from: (i32, i32), to: (i32, i32)| {
+            hand.touch(WM_POINTERDOWN, finger, from.0, from.1);
+            for n in 1..=10 {
+                hand.touch(WM_POINTERUPDATE, finger, from.0 + (to.0 - from.0) * n / 10, from.1 + (to.1 - from.1) * n / 10);
+                hand.wait(10);
+            }
+            hand.touch(WM_POINTERUP, finger, to.0, to.1);
+        };
+
+        hand.touch(WM_POINTERDOWN, 1, 60, 70);
+        hand.touch(WM_POINTERUP, 1, 60, 70);
+        hand.hears("pointerdown touch 60 70");
+        hand.hears("click touch 60 70");
+        quiet("a tap");
+        slide(1, (60, 500), (60, 200));
+        hand.hears("scroll far");
+        quiet("scrolling");
+        // From the very edge, where a mouse would change the window's size.
+        slide(1, (200, 0), (200, 150));
+        hand.hears("pointerdown touch 200 0");
+        hand.touch(WM_POINTERDOWN, 1, 60, 70);
+        hand.touch(WM_POINTERDOWN, 2, 160, 70);
+        hand.hears("pointerdown touch 60 70");
+        hand.hears("pointerdown touch 160 70");
+        hand.touch(WM_POINTERUP, 1, 60, 70);
+        hand.touch(WM_POINTERUP, 2, 160, 70);
+        hand.touch(WM_POINTERDOWN, 1, 70, 80);
+        hand.wait(1000);
+        // On Windows a long press counts when the finger goes up.
+        hand.touch(WM_POINTERUP, 1, 70, 80);
+        hand.hears("contextmenu touch 70 80");
+        // A long press on a link and a drag would hold everything up if they became one of Windows' own drags.
+        hand.touch(WM_POINTERDOWN, 1, 320, 120);
+        hand.wait(1000);
+        for n in 0..20 {
+            hand.touch(WM_POINTERUPDATE, 1, 320, 120 + 5 * n);
+            hand.wait(10);
+        }
+        hand.touch(WM_POINTERUP, 1, 320, 220);
+        hand.hears("pointerdown touch 320 120");
+        // A tap while the page still runs on from the swipe only stops it.
+        hand.wait(2000);
+        hand.touch(WM_POINTERDOWN, 1, 61, 71);
+        hand.touch(WM_POINTERUP, 1, 61, 71);
+        hand.hears("click touch 61 71");
+        quiet("a long press");
+
+        assert!(!hand.board.may.get());
+        hand.touch(WM_POINTERDOWN, 1, 320, 10);
+        hand.touch(WM_POINTERUP, 1, 320, 10);
+        hand.hears("focus");
+        hand.hears("click touch 320 10");
+        hand.wait(500);
+        // Nothing is in front on this desktop, so whether Windows then gives the keyboard is seen on the user's only.
+        assert!(hand.board.may.get(), "a tapped field asks for no keyboard");
+
+        hand.tell(WM_MOUSEMOVE, 0, 100, 120);
+        hand.tell(WM_LBUTTONDOWN, 1, 100, 120);
+        hand.tell(WM_LBUTTONUP, 0, 100, 120);
+        hand.hears("click mouse 100 120");
+        hand.tell(WM_MOUSEWHEEL, (-120i32 as u32 as usize) << 16, 140, 150);
+        hand.hears("wheel 100");
+
+        // The same board once more, while its window stands outside all screens.
+        unsafe { MoveWindow(window, -30000, 80, 700, 500, true).unwrap() };
+        start(&data, &base, "ab").unwrap();
+        hand.wait(200);
+        assert!(!unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) }.is_invalid(), "it stays outside");
+
+        unsafe { MoveWindow(window, 90, 80, 700, 500, true).unwrap() };
+        let place = Place { left: 90, top: 80, width: 700, height: 500, maximised: false };
+        assert_eq!(Place::read(&data, "ab"), Some(place));
+        let mut whole = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        unsafe {
+            let _ = ShowWindow(window, SW_MAXIMIZE);
+            GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONULL), &mut whole).ok().unwrap();
+        }
+        let whole = (whole.rcWork.right - whole.rcWork.left, whole.rcWork.bottom - whole.rcWork.top);
+        assert_eq!(inside(window), whole);
+        assert_eq!(Place::read(&data, "ab"), Some(Place { maximised: true, ..place }));
+        hand.touch(WM_POINTERDOWN, 1, 320, 165);
+        hand.touch(WM_POINTERUP, 1, 320, 165);
+        let since = Instant::now();
+        while unsafe { IsWindow(Some(window)) }.as_bool() {
+            hand.pump();
+            assert!(since.elapsed() < Duration::from_secs(10), "the page cannot close its window");
+        }
+        assert!(unsafe { FindWindowW(&class("ab"), None) }.is_err());
+        hand.pump();
+        unsafe { UnregisterClassW(&class("ab"), None).unwrap() };
+        let again = show(&data, &base, "ab").unwrap();
+        assert_eq!(inside(again.window), whole, "it isn't as it was left");
+        unsafe {
+            assert!(GetActiveWindow() != again.window, "opening it took the keyboard");
+            DestroyWindow(again.window).unwrap();
+        }
+        drop(again);
+        drop(hand);
+        // The browser lets go of its files a little later.
+        while std::fs::remove_dir_all(&data).is_err() {
+            assert!(since.elapsed() < Duration::from_secs(30), "{} stays", data.display());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}

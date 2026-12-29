@@ -51,6 +51,8 @@ fn program(name: impl AsRef<std::ffi::OsStr>, folder: &Path) -> Command {
     for name in ["HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_DATA_HOME"].into_iter().chain(places) {
         program.env(name, folder);
     }
+    // Where Windows has no WebView2 the board opens in the browser, and nothing shows on the screen of whoever tests.
+    program.env("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", folder.join("none"));
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut program, windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
     program
@@ -147,6 +149,8 @@ fn opens(text: &str, folder: &Path, port: u16) {
         run.args(["-c", text]).env("PATH", format!("{}:/usr/bin:/bin", folder.join("bin").display()));
         let done = run.stdin(Stdio::null()).output().unwrap();
         assert!(done.status.success(), "{shell}: {text}\n{done:?}");
+        let said = String::from_utf8_lossy(&done.stdout);
+        assert_eq!(said.contains("WebView2 Runtime isn't on this Windows"), cfg!(windows), "{said}");
         let opened = wait("the board opens", || std::fs::read_to_string(&file).ok());
         std::fs::remove_file(&file).unwrap();
         assert_eq!(opened, format!("--app=http://{HERE}:{port}/?app=1#/board/{ID}"), "{shell}: {text}");
