@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::SystemTime;
 use tokio::sync::Mutex;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
@@ -352,7 +353,9 @@ async fn news(State(site): State<Site>, uri: Uri) -> Sse<impl Stream<Item = Resu
         let _ = &watching;
         // Only these refresh instructions go over a private stream. A missed or unknown one refreshes everything.
         let what = match what {
-            Ok(what @ ("tasks" | "memories" | "agents" | "calls" | "code" | "limits" | "load" | "network" | "boards")) => what,
+            Ok(
+                what @ ("tasks" | "memories" | "agents" | "calls" | "code" | "limits" | "load" | "network" | "boards" | "roots"),
+            ) => what,
             Ok(what) if !picture => what,
             _ => "all",
         };
@@ -476,6 +479,7 @@ struct FindCode {
 
 async fn code(State(site): State<Site>, Query(asked): Query<FindCode>) -> Answer {
     aside(site, move |office| {
+        let asked_at = SystemTime::now();
         let globs: Vec<&str> = asked.glob.split_whitespace().collect();
         let found = if asked.lang.is_empty() {
             let mut arguments = json!({"pattern": asked.pattern, "path": [asked.path], "head_limit": 400});
@@ -492,7 +496,7 @@ async fn code(State(site): State<Site>, Query(asked): Query<FindCode>) -> Answer
         // When one file alone was searched, what is told as the folder is the file itself.
         let base = std::path::Path::new(&found.base);
         let whole = |path: &String| if base.is_file() { base.to_path_buf() } else { base.join(path) };
-        office.show_code(found.files.iter().map(|file| whole(&file.path)).collect());
+        office.show_code(found.files.iter().map(|file| whole(&file.path)).collect(), asked_at);
         Ok(json!(found))
     })
     .await

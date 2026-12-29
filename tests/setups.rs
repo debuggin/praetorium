@@ -419,14 +419,14 @@ fn only_a_new_or_rebuilt_index_announces_the_first_reading() {
 }
 
 #[test]
-fn a_watched_share_announces_a_new_conversation_then_a_call() {
+fn a_watched_share_announces_a_new_conversation_its_folder_a_call_and_changed_code() {
     use std::io::Write;
     use std::time::{Duration, Instant};
     // The child has its own environment and takes the background threads with it when it exits.
     let Some(root) = std::env::var_os("PRAETORIUM_TEST_SHARE") else {
         let folder = Folder::new();
         let status = child(&std::env::current_exe().unwrap())
-            .args(["--exact", "a_watched_share_announces_a_new_conversation_then_a_call", "--nocapture"])
+            .args(["--exact", "a_watched_share_announces_a_new_conversation_its_folder_a_call_and_changed_code", "--nocapture"])
             .env("PRAETORIUM_TEST_SHARE", folder.0.as_os_str())
             .env("PRAETORIUM_CONTAINER", "windows")
             .status()
@@ -457,14 +457,21 @@ fn a_watched_share_announces_a_new_conversation_then_a_call() {
     wait("ready", 10, &mut || office.ready.load(Ordering::Relaxed) != 0);
     let mut news = office.news.subscribe();
     let mut file = std::fs::File::create(folder.join(format!("{MAIN}.jsonl"))).unwrap();
-    let first = json!({"type":"user","timestamp":iso(when::now()),"message":{"role":"user","content":"When is the ferry?"}});
+    let first =
+        json!({"type":"user","cwd":root,"timestamp":iso(when::now()),"message":{"role":"user","content":"When is the ferry?"}});
     writeln!(file, "{first}").unwrap();
     wait("new conversation", 11, &mut || {
         office.index.read(|c| c.query_row("SELECT count(*) FROM agent", [], |r| r.get::<_, i64>(0))).unwrap() == 1
     });
+    wait("its folder", 11, &mut || news.try_recv().ok() == Some("roots"));
     let call = json!({"type":"assistant","timestamp":iso(when::now()),"message":{"role":"assistant","content":[{"type":"tool_use","id":"ferry","name":"mcp__pensum__read","input":{}}]}});
     writeln!(file, "{call}").unwrap();
     wait("call", 5, &mut || news.try_recv().ok() == Some("calls"));
+    // A page that shows code was answered with the file as it was a moment before.
+    let (asked, code) = (std::time::SystemTime::now(), root.join("pier.rs"));
+    std::fs::File::create(&code).unwrap().set_modified(asked).unwrap();
+    office.show_code(vec![code], asked);
+    wait("code that changed while it was searched", 5, &mut || news.try_recv().ok() == Some("code"));
 }
 
 #[test]

@@ -45,6 +45,8 @@
   $effect(() => {
     void data.agents
     void data.calls
+    // Without these what one begins from would stand there alone, and the picture would be drawn for it.
+    if (!data.has.tasks || !data.has.memories) return
     const wanted = opened.filter(Boolean)
     let stale = false
     Promise.all(wanted.map(async (thing) => [thing, await linksOf(thing, known)] as const)).then(

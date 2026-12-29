@@ -33,7 +33,7 @@ pub struct Office {
     pub progress: Progress,
     /// What could not be read or found, for people.
     pub wrong: RwLock<Vec<String>>,
-    /// What changed: "agents", "calls", "tasks", "memories", "code", "load" or "limits".
+    /// What changed: "agents", "calls", "tasks", "memories", "code", "roots", "load", "limits", "boards" or "network".
     pub news: broadcast::Sender<&'static str>,
     /// How many pages are open. Without one there is little to do.
     pub watchers: AtomicUsize,
@@ -264,9 +264,12 @@ impl Office {
     }
 
     /// Notes the files of code that a page shows; when one of them changes, the page is told.
-    pub fn show_code(&self, files: Vec<PathBuf>) {
+    /// One that changed after `asked`, while the answer was looked for, may be in it as it was before, and is told as well.
+    pub fn show_code(&self, files: Vec<PathBuf>, asked: SystemTime) {
         let mut shown = self.shown.lock().unwrap();
-        let times = files.into_iter().map(|file| (changed(&file), file)).map(|(at, file)| (file, at));
+        let now = SystemTime::now();
+        let known = |file: &PathBuf| changed(file).filter(|at| !(asked..=now).contains(at));
+        let times = files.into_iter().map(|file| (known(&file), file)).map(|(at, file)| (file, at));
         shown.push_back(times.collect());
         if shown.len() > 8 {
             shown.pop_front();
@@ -408,10 +411,19 @@ impl Office {
     fn follow_tools(&self) {
         let mut last_epics = Instant::now();
         let mut rung: Vec<&'static str> = Vec::new();
+        let mut known = Vec::new();
         loop {
             // An agent's settings may have changed, or a home may be new.
             let homes = self.homes.read().unwrap().clone();
-            if let Ok(seats) = tools::locate(&self.user, &homes, &self.roots(), &self.settings) {
+            let mut roots = self.roots();
+            let seats = tools::locate(&self.user, &homes, &roots, &self.settings);
+            // Which was used last changes all the time; a page is told when there is another one.
+            roots.sort();
+            if roots != known {
+                known = roots;
+                self.tell("roots");
+            }
+            if let Ok(seats) = seats {
                 self.tools.seat(seats);
             }
             let asked = |tool: &str| rung.is_empty() || rung.contains(&tool);

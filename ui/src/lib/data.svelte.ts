@@ -91,9 +91,15 @@ export function api(path: string, words = new URLSearchParams()) {
   return `/api/${path}${words.size ? `?${words}` : ''}`
 }
 
+/** What a page asks for waits until its stream of news is open, or cannot be opened: what is told before that never reaches
+    the page, so an answer from before could stay as it is. */
+let listening: Promise<unknown> = Promise.resolve()
+export const heard = () => listening
+
 export async function get<T>(path: string, query: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
   const given = Object.entries(query).filter(([, value]) => value !== '' && value !== null && value !== undefined)
   const words = new URLSearchParams(given.map(([name, value]) => [name, String(value)]))
+  await heard()
   const answer = await fetch(api(path, words), { signal }).catch((e) => {
     if (e.name === 'AbortError') throw e
     throw new Error('Praetorium does not run any more. Start it again and reload this page.')
@@ -188,11 +194,14 @@ class Data {
       looks at gives its own back, and catches up when it is seen again. */
   follow() {
     let news: EventSource | null = null
+    /** Lets go what waits for the stream. */
+    let go: (() => void) | null = null
     const due = new Set<string>()
     let timer = 0
     let last = 0
     const listen = () => {
       if (document.hidden || news) return
+      listening = new Promise<void>((done) => (go = done))
       this.refresh('all')
       news = new EventSource(api('news'))
       news.onmessage = (message) => {
@@ -206,14 +215,21 @@ class Data {
         }, Math.max(30, 1000 - (performance.now() - last)))
       }
       news.onopen = () => {
-        if (this.gone) this.refresh('all')
-        this.gone = null
+        // The first time all is asked for already and only waits; after a lost connection it is asked for again.
+        if (go) go()
+        else this.refresh('all')
+        go = this.gone = null
       }
-      news.onerror = () => (this.gone ??= Date.now())
+      news.onerror = () => {
+        this.gone ??= Date.now()
+        go?.()
+        go = null
+      }
     }
     const rest = () => {
       news?.close()
-      news = null
+      go?.()
+      news = go = null
     }
     listen()
     document.addEventListener('visibilitychange', () => (document.hidden ? rest() : listen()))
@@ -228,7 +244,8 @@ class Data {
   async refresh(what: string) {
     const all = what === 'all'
     const quiet = (e: unknown) => console.warn(e)
-    if (what === 'code') return void this.code++
+    if (all || what === 'code') this.code++
+    if (what === 'code') return
     if (all || what === 'load') this.load++
     if (what === 'load') return
     if (all || what === 'limits') this.limits++
@@ -236,8 +253,9 @@ class Data {
     if (what === 'network') return
     if (all || what === 'boards') this.boards++
     if (what === 'boards') return
+    if (all || what === 'roots') get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
+    if (what === 'roots') return
     if (all || what === 'tasks' || what === 'calls') get<Claim[]>('claims').then((claims) => travel(() => (this.claims = claims)), quiet)
-    if (all) get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
     get<State>('state').then((state) => (this.state = state), quiet)
     if (all || what === 'tasks') {
       get<{ ready: boolean; away: string | null; since: number | null; projects: string[]; held_by_all: Record<string, string[]>; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
@@ -263,7 +281,7 @@ class Data {
     if (all || what === 'agents' || what === 'calls' || what === 'limits') {
       get<{ live: Agent[]; homes: Data['homes'] }>('agents', { live: true }).then((agents) => travel(() => {
         const ids = (all: Agent[]) => all.map((agent) => agent.id).sort().join()
-        if (!this.has.agents || ids(agents.live) !== ids(this.live)) this.ends++
+        if (all || ids(agents.live) !== ids(this.live)) this.ends++
         this.live = agents.live
         const living = agents.live.filter(({ state }) => state !== 'ended')
         const tones = toned(this.tones, living)
