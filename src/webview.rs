@@ -430,9 +430,8 @@ impl Board {
             target.SetRoot(&visual)?;
             composition.SetRootVisualTarget(&visual)?;
             device.Commit()?;
-            // The page's own ground, so that it doesn't begin with a white flash.
-            let ground = COREWEBVIEW2_COLOR { A: 255, R: 0x0b, G: 0x0b, B: 0x0c };
-            controller.cast::<ICoreWebView2Controller2>()?.SetDefaultBackgroundColor(ground)?;
+            // Nothing is there before the page has drawn: only the page knows whether it is light or dark.
+            controller.cast::<ICoreWebView2Controller2>()?.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR::default())?;
             let page = controller.CoreWebView2()?;
             only_the_page(&page.Settings()?.cast()?)?;
             self.listen(&page, &controller, &composition, url)?;
@@ -1192,8 +1191,9 @@ fn only_the_page(settings: &ICoreWebView2Settings6) -> Result<()> {
 fn waits(url: &str) -> String {
     let url = serde_json::to_string(url).unwrap().replace('<', "\\u003c");
     format!(
-        "<!doctype html><title>Praetorium</title><style>body{{margin:0;height:100vh;display:grid;place-items:center;\
-         background:#0b0b0c;color:#a5a29c;font:20px system-ui}}</style><p>Waiting for Praetorium</p>\
+        "<!doctype html><title>Praetorium</title><style>:root{{color-scheme:light dark}}\
+         body{{margin:0;height:100vh;display:grid;place-items:center;\
+         background:light-dark(#efece5,#0b0b0c);color:light-dark(#55514a,#a5a29c);font:20px system-ui}}</style><p>Waiting for Praetorium</p>\
          <script>setTimeout(() => location.replace({url}), 3000)</script>"
     )
 }

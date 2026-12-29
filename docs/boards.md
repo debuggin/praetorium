@@ -44,6 +44,9 @@ In that window you see the cards and nothing else. The bar with **Arrange** and 
 swipe down from the upper edge, or drag down from there with the mouse, and it slides in over the cards. Swipe up or tap
 beside it and it's gone again. It also goes by itself when you haven't used it for ten seconds.
 
+The button after **Boards** sets **System**, **Light** or **Dark** for your boards and whatever you open from them. The other
+pages have a setting of their own, so your boards can be dark while the rest is light.
+
 Everything you tap opens in the same window. A task or an agent slides in over the cards. Tap it again on its card, or tap
 the cross, and it slides out. A button such as **Tasks** on a card turns the whole board into your tasks, and **Go back** at
 the bottom left takes you back to the board. Widgets do the same.

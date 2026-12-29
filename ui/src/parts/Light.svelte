@@ -1,43 +1,22 @@
 <script lang="ts">
-  // Light or dark: as the system has it, unless one of the two is chosen. The button shows what is set and opens the
-  // three that there are.
+  // Light or dark, of the pages or of the boards, wherever one is. The button shows what is set and opens the three that
+  // there are.
   import Icon from './Icon.svelte'
   import { popover } from '../lib/layers.svelte.ts'
-  import { visits } from '../lib/store.ts'
-  const ways = [
-    { key: 'system', name: 'System' },
-    { key: 'light', name: 'Light' },
-    { key: 'dark', name: 'Dark' },
-  ]
-  // What was chosen is remembered under this name. Under `theme` the first version wrote light or dark by itself, which nobody
-  // had chosen.
-  const KEPT = 'light-or-dark'
-  visits.removeItem('theme')
-  const kept = visits.getItem(KEPT)
-  let set = $state(ways.some(({ key }) => key === kept) ? kept! : 'system')
-  const machine = matchMedia('(prefers-color-scheme: light)')
-  let light = $state(machine.matches)
-  $effect(() => {
-    const turn = () => (light = machine.matches)
-    machine.addEventListener('change', turn)
-    return () => machine.removeEventListener('change', turn)
-  })
-  $effect(() => {
-    document.documentElement.dataset.theme = set === 'system' ? (light ? 'light' : 'dark') : set
-  })
+  import { light, ways } from '../lib/light.svelte.ts'
+  let { named = false }: { /** With its name beside the sign, as the other buttons in the bar of a board. */ named?: boolean } = $props()
   let menu: HTMLDivElement
   function choose(key: string) {
-    set = key
-    visits.setItem(KEPT, key)
+    light.choose(key)
     menu.hidePopover()
   }
-  const name = $derived(ways.find(({ key }) => key === set)!.name)
+  const name = $derived(ways.find(({ key }) => key === light.set)!.name)
 </script>
 
-<button class="open" popovertarget="light" data-tip="Light or dark: {name}" aria-label="Light or dark: {name}"><Icon name={set} size={20} /></button>
+<button class={named ? 'pill' : 'open'} popovertarget="light" data-tip="Light or dark: {name}" aria-label="Light or dark: {name}"><Icon name={light.set} size={named ? 16 : 20} />{#if named}{name}{/if}</button>
 <div class="card menu" id="light" popover bind:this={menu} {@attach popover('light')} role="group" aria-label="Light or dark">
   {#each ways as { key, name } (key)}
-    <button class="row" aria-pressed={set === key} aria-current={set === key || undefined} onclick={() => choose(key)}><Icon name={key} size={16} />{name}</button>
+    <button class="row" aria-pressed={light.set === key} aria-current={light.set === key || undefined} onclick={() => choose(key)}><Icon name={key} size={16} />{name}</button>
   {/each}
 </div>
 
@@ -52,6 +31,9 @@
   }
   .open:hover {
     color: var(--ink);
+  }
+  .pill {
+    height: 44px;
   }
   .menu {
     width: 176px;

@@ -7,6 +7,7 @@
   import { titles } from './lib/grid.ts'
   import { data } from './lib/data.svelte.ts'
   import { onTop } from './lib/layers.svelte.ts'
+  import { shine } from './lib/light.svelte.ts'
   import { boxOf, comes } from './lib/move.ts'
   import { SPACE } from './lib/screens.ts'
   import { follow, intoView, ownWindow, route, to } from './lib/route.svelte.ts'
@@ -67,6 +68,7 @@
   let searching = $state(false)
   onTop('search', () => searching, { show: () => (searching = true), hide: () => (searching = false) })
   onTop('pin', () => !!boards.pin, { hide: () => (boards.pin = '') })
+  $effect(shine)
   data.follow()
   followBoards()
 
@@ -171,7 +173,7 @@
     {#if !phone.current && !alone}{@render note()}{/if}
     <span class="push"></span>
     {#if boards.current}<Arrange />{/if}
-    {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light />{/if}{/if}
+    {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light named />{/if}{/if}
     {#if alone}<Screens />{/if}
     {#if alone && close}<button class="pill" onclick={() => close()}>Close</button>{/if}
   </div>
@@ -442,6 +444,8 @@
   .screen :global(.path h1), .screen :global(.path button) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .screen:not(.phone) :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
   .screen .line { flex: none }
+  /* A board is used by finger, whatever else the machine has. */
+  .screen :global(#light .row) { height: 44px }
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
   .screen .line > .pill { flex: none; height: 44px }
   /* A board has the space round its cards itself, the same on all sides. */

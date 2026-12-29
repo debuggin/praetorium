@@ -237,6 +237,14 @@ class Route {
     if (!isBoard(this.view)) return this.ask('board')
     return ownWindow || isBare(this.view) ? this.view : ''
   }
+  /** Whether one sees a board, or what was opened from one. */
+  get onBoard() {
+    return isBoard(this.view) || !!this.board
+  }
+  /** Whether that board is a widget, which another program frames. */
+  get bare() {
+    return isBare(this.board)
+  }
   /** Back to that board, as it was left. */
   toBoard() {
     const { board } = this
