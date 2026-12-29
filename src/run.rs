@@ -5,7 +5,8 @@ use crate::office::Office;
 use crate::settings;
 use crate::web::{self, Site};
 use serde::{Deserialize, Serialize};
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::fs::{File, TryLockError};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,11 +44,50 @@ fn http() -> ureq::Agent {
     config.build().into()
 }
 
+fn told(data: &Path) -> Option<Running> {
+    serde_json::from_slice(&std::fs::read(data.join("running.json")).ok()?).ok()
+}
+
 /// The one that runs, if one does. What a crashed one left behind answers to nobody.
 fn running(data: &Path) -> Option<Running> {
-    let running: Running = serde_json::from_slice(&std::fs::read(data.join("running.json")).ok()?).ok()?;
+    let running = told(data)?;
     let mut answer = http().get(format!("http://{}/api/hello", running.local())).call().ok()?;
     answer.body_mut().read_to_string().ok()?.contains("\"praetorium\"").then_some(running)
+}
+
+/// The locks on a data folder that let one server run on it. The system holds them for a program and lets them go when it
+/// ends, however it ends, so nothing is left behind that would have to be told from a server that lives.
+struct Place {
+    /// Held by who looks for a server, and by a server until it has told where it is. So nobody looks in between.
+    looking: File,
+    /// Held by the server for as long as it lives.
+    server: File,
+}
+
+impl Place {
+    /// Waits for one that is just starting. Then it is known whether there is a server, and which; if there is none, the
+    /// place is ours.
+    fn enter(data: &Path) -> Result<(Self, Option<Running>), String> {
+        let failed = |e: std::io::Error| format!("The data folder {} cannot be locked. {e}", data.display());
+        let open = |name| File::options().create(true).truncate(false).write(true).open(data.join(name)).map_err(failed);
+        let place = Self { looking: open("looking.lock")?, server: open("server.lock")? };
+        place.looking.lock().map_err(failed)?;
+        let there = match place.server.try_lock() {
+            // One from before there were locks.
+            Ok(()) => running(data),
+            Err(TryLockError::WouldBlock) => {
+                // While it lives its port takes connections, however busy it is. Else it is just ending.
+                let there = told(data).filter(|one| TcpStream::connect(one.local()).is_ok());
+                if there.is_none() {
+                    println!("Praetorium is just ending. This goes on when it has.");
+                    place.server.lock().map_err(failed)?;
+                }
+                there
+            }
+            Err(TryLockError::Error(e)) => return Err(failed(e)),
+        };
+        Ok((place, there))
+    }
 }
 
 pub enum Open {
@@ -80,26 +120,34 @@ pub fn start(mut open: Open, folder: Option<PathBuf>) -> Result<(), String> {
             .ok_or_else(|| format!("No board named {name} in {}. Open Boards to make one.", data.display()))?;
         open = Open::Board(board.id.clone());
     }
-    if let Some(running) = running(&data) {
+    std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
+    let (place, there) = Place::enter(&data)?;
+    if let Some(running) = there {
+        drop(place);
         let url = running.address();
         println!("Praetorium runs already at {url}");
         open.show(&data, &url);
         return Ok(());
     }
-    serve(Office::open(user, data)?, open, None)
+    run(Office::open(user, data)?, open, None, Some(place))
 }
 
 /// Run the server with all programs in view, or just those of an invented setup.
 pub fn serve(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Result<(), String> {
+    run(office, open, only, None)
+}
+
+fn run(office: Arc<Office>, open: Open, only: Option<Vec<u32>>, place: Option<Place>) -> Result<(), String> {
     let runtime =
         tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
-    runtime.block_on(listen(office, open, only))?;
+    let (looking, _server) = place.map(|place| (place.looking, place.server)).unzip();
+    runtime.block_on(listen(office, open, only, looking))?;
     // The threads that read files have nothing to finish: what they had not kept is read again.
     runtime.shutdown_background();
     Ok(())
 }
 
-async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Result<(), String> {
+async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>, looking: Option<File>) -> Result<(), String> {
     let port = std::env::var("PRAETORIUM_PORT")
         .ok()
         .map(|p| p.parse::<u16>())
@@ -125,6 +173,8 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Resu
     });
     let running = Running { port, ipv6: network.local.is_ipv6(), url, secret: secret.clone() };
     keep(&file, &serde_json::to_vec(&running).unwrap_or_default()).map_err(|e| format!("{}: {e}", file.display()))?;
+    // Who waited finds this one now.
+    drop(looking);
     let url = running.address();
     println!("Praetorium is at {url}\nCtrl+C or `praetorium stop` ends it.");
     if let Some(wrong) = network.wrong() {
@@ -146,14 +196,15 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Resu
 
 pub fn stop() -> Result<(), String> {
     let (_, data) = places()?;
-    let Some(running) = running(&data) else {
+    let there = if data.is_dir() { Place::enter(&data)?.1 } else { None };
+    let Some(running) = there else {
         println!("Praetorium does not run.");
         return Ok(());
     };
     let url = format!("http://{}/api/stop", running.local());
     http().post(url).header("praetorium-secret", &running.secret).send_empty().map_err(|e| format!("it does not stop: {e}"))?;
     for _ in 0..50 {
-        if std::net::TcpStream::connect(running.local()).is_err() {
+        if TcpStream::connect(running.local()).is_err() {
             println!("Praetorium has ended.");
             return Ok(());
         }

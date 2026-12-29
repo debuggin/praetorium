@@ -20,6 +20,8 @@ If you'd rather have it somewhere else, set the variable `PRAETORIUM_DATA` to th
 your boards in `boards.toml`, the key for other devices, how busy the machine was in the last hour, and an index of what your
 agents did.
 
+Only one Praetorium runs on such a folder. If you start another one, it tells you where the first one is and ends.
+
 You can throw the index away, and Praetorium will read everything again that the apps still have. Stop Praetorium first, then
 delete `index.db`, and `index.db-wal` and `index.db-shm` if they're there. Keep `accounts.db`, though. It remembers things
 that aren't written down anywhere else, such as which agent started which.
