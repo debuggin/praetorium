@@ -93,6 +93,8 @@ view is empty, and says in one line what is missing and where to add it.
 Windows a board has a window of its own for a touch screen, and when you touch it, your mouse pointer stays where it is. Swipe
 sideways, and you get from the cards to whole pages that your plugins bring.
 
+![A finger draws the bar down over a board, and pushes it up again](docs/images/bar-by-finger.gif)
+
 **Whatever else you need.** A [plugin](docs/plugins.md) adds pages and cards that Praetorium doesn't have.
 [Telemetry](https://github.com/debuggin/praetorium-telemetry) is one of them: it shows the metrics, traces and logs that your
 programs send to a GreptimeDB. You can also [write your own](docs/writing-plugins.md), which takes two files and no build.
@@ -179,8 +181,9 @@ cargo build --bin praetorium --example harbour
 cd ui && npm run test:browser
 ```
 
-All tests run on an invented harbour that sells ferry tickets. You can walk around in it too, without any agents or tools of
-your own: `cargo run --example harbour -- demo` builds it in the folder `demo` and tells you how to start Praetorium on it.
+All tests run on an invented harbour that sells ferry tickets. The pictures on these pages show it too, with some more tasks
+and agents. You can walk around in it yourself, without any agents or tools of your own: `cargo run --example harbour -- demo`
+builds it in the folder `demo` and tells you how to start Praetorium on it.
 
 ## Origin and licence
 

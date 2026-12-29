@@ -35,6 +35,8 @@ Swipe sideways anywhere on the board, and the next page comes along with your fi
 the other way to get back to the cards. The dots at the lower edge show where you are, and you can tap or click them too. A
 list or a chart that scrolls sideways keeps your finger for itself, and while you arrange a board, no page turns.
 
+![A finger swipes from the cards to a plugin's page, taps in it, and swipes back](images/swipe-to-a-page.gif)
+
 Start the swipe a little away from the edge of the screen. The outermost edge belongs to the system: on Windows, a swipe from the
 right edge opens the notifications, and on phones, one from the side often goes back. Praetorium can't change that.
 
@@ -57,12 +59,16 @@ In that window you see the cards and nothing else. The bar with **Arrange** and 
 swipe down from the upper edge, or drag down from there with the mouse, and it slides in over the cards. Swipe up or tap
 beside it and it's gone again. It also goes by itself when you haven't used it for ten seconds.
 
+![A finger draws the bar down over a board, and pushes it up again](images/bar-by-finger.gif)
+
 The button after **Boards** sets **System**, **Light** or **Dark** for your boards and whatever you open from them. The other
 pages have a setting of their own, so your boards can be dark while the rest is light.
 
 Everything you tap opens in the same window. A task or an agent slides in over the cards. Tap it again on its card, or tap
 the cross, and it slides out. A button such as **Tasks** on a card turns the whole board into your tasks, and **Go back** at
 the bottom left takes you back to the board. Widgets do the same.
+
+![A tap on an agent opens it over the board, and a second tap closes it](images/details-on-a-board.gif)
 
 You can also type `praetorium board NAME` yourself. If your Praetorium has its data [somewhere else than
 usual](settings.md), say where: `praetorium --data FOLDER board NAME`.
@@ -77,6 +83,8 @@ window then follows your finger until you let go. To change its size, hold a fin
 corner while the bar is down. That edge lights up and follows. If your computer has several screens, tap **Screens** in the
 bar and choose one: the window goes there and fills it. With the mouse you drag the bar by an empty place, and the window's
 edges as those of any other window.
+
+![A board goes to another screen with two taps, fills it, and comes back](images/another-screen.gif)
 
 For the keys, click in the window with the mouse first, since a touch leaves the keyboard with the program you're working
 in. Win+Shift+Left or Right then moves it to another screen, Win+Up makes it fill the screen, Alt+Space and then M lets you

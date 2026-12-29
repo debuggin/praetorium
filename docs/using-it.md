@@ -51,6 +51,11 @@ be started now, and a **Blocked** one can't, because another task has to be fini
 **Closed** ones turned out not to be needed. **Today** at the side narrows them to what was finished or opened today, and a
 tap on one of the two numbers in a board's Today card takes you to the same list.
 
+<a href="images/tasks-dark.webp"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="images/tasks-light.webp">
+  <img src="images/tasks-dark.webp" alt="All tasks of a project in five columns: Assigned, Ready, Blocked, Finished and Closed">
+</picture></a>
+
 ## Are we getting anywhere?
 
 **Progress** shows what was finished and what was opened each day, how much is left, and how long that will take at the
@@ -122,7 +127,7 @@ to the next, `+` and `-` zoom, and `0` shows the whole graph.
 
 Put `?private=1` before the `#` in the address, as in `http://127.0.0.1:8790/?private=1#/usage`, and Praetorium replaces your
 name, your accounts, your mail addresses, the name of your machine and the addresses of your network before anything reaches
-the page. It stays that way in that tab until you close it. That's how we made the pictures on these pages.
+the page. It stays that way in that tab until you close it.
 
 It's a plain search and replace for screenshots, so look at a picture before you send it to anyone. The names of your
 projects are still in it, and so is whatever your agents wrote about. You can [add words of your
