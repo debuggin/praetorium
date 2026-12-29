@@ -81,7 +81,7 @@ with the image you started and without the names of files you don't have:
 ```sh
 docker stop praetorium
 tar -c boards.toml settings.toml plugins network-key accounts.db* |
-  docker run --rm -i --volumes-from praetorium --entrypoint sh praetorium:TAG -c 'tar -x -C /data/praetorium'
+  docker run --rm -i --volumes-from praetorium --entrypoint sh praetorium:TAG -c 'cd /data/praetorium && rm -f accounts.db* && tar -x'
 docker start praetorium
 ```
 
