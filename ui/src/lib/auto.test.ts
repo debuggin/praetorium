@@ -108,7 +108,7 @@ test('two cards are halves on the Xeneon Edge and the ZenScreen, beside each oth
   }
 })
 
-test('the five cards come out as on the two boards that were found good', () => {
+test('the ready cards come out as on the two boards that were found good', () => {
   const edge = unitOf(...roomOn(choose(known[0])))
   assert.deepEqual(places(auto(preset('across'), edge)!), { ...places(preset('wide')) })
   const zen = known.find(({ name }) => name.startsWith('ASUS'))!
@@ -117,15 +117,22 @@ test('the five cards come out as on the two boards that were found good', () => 
 
 test('the order in which one reads them stays', () => {
   const wide = preset('wide')
-  assert.deepEqual(read(wide, true).map(({ source }) => source), ['waiting', 'day', 'crew', 'queue', 'load'])
+  assert.deepEqual(read(wide, true).map(({ source }) => source), ['waiting', 'day', 'crew', 'queue', 'load', 'list:loaded'])
   const unit = unitOf(...roomOn(choose(known[0])))
   assert.deepEqual(read(auto(board(9), unit)!, true).map(({ source }) => source), [...read(board(9), true)].map(({ source }) => source))
 })
 
 test('a card more on a full board is let in where all can still be read, and else refused', () => {
   const phone = unitOf(...roomOn(choose(known.at(-1)!)))
-  const six = added(preset('narrow'), 'chart:cpu', 'narrow', phone)!
+  const six = added(preset('narrow').slice(0, 5), 'chart:cpu', 'narrow', phone)!
   assert.equal(six.length, 6)
   assert.equal(six.reduce((all, { w, h }) => all + w * h, 0), 144)
   assert.equal(added(six, 'chart:gpu', shape(374, 1250), phone), null)
+  // All the ready ones make the board longer, and there is room for more.
+  let more = preset('narrow')
+  for (let n = 7; n <= 12; n++) {
+    more = added(more, 'chart:pace?project=' + n, 'narrow', unitOf(...roomOn(choose(known.at(-1)!), more.length)))!
+    assert.equal(more.length, n)
+    assert.ok(more.every((card) => fits(card, more.filter((other) => other !== card))))
+  }
 })

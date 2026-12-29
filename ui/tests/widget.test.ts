@@ -35,6 +35,7 @@ const cards = {
   next: { title: 'Next', has: '.task' },
   today: { title: 'Today', has: '.chart svg' },
   utilisation: { title: 'Utilisation', has: '.reading svg' },
+  'agent-utilisation': { title: 'Agent utilisation', has: '.share' },
 }
 /** Where it is noon now: what the harbour finished two hours ago is then of today, also when the tests run just after midnight. */
 const ahead = 12 - new Date().getUTCHours()
@@ -77,6 +78,8 @@ for (const [name, { title, has }] of Object.entries(cards))
           return own.top >= room.top - 1 && own.top < room.bottom - 20
         })
         assert.ok(seen, `${size.join(' by ')}: ${has} is seen`)
+        // The machine alone has nothing in it that opens.
+        if (name === 'utilisation') continue
         const row = frame.locator('.tile .hold a.row').first()
         await row.tap()
         await frame.locator('.panel .inner').waitFor()

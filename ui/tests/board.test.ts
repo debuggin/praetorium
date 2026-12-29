@@ -10,7 +10,7 @@ after(() => site?.stop())
 async function shown(page: Page) {
   await page.goto(site.url + '#/board')
   await page.locator('.waiting .blocked').waitFor()
-  await page.locator('.load .top').waitFor()
+  await page.locator('.loaded .share').first().waitFor()
   await page.evaluate(() => document.fonts.ready)
 }
 
@@ -52,11 +52,11 @@ test('the board answers from the harbour records, including the difference betwe
     const load = await page.evaluate(async () => (await fetch('/api/load')).json())
     const { cpu, memory, disks, gpu } = load.whole
     const percent = (n: number) => Math.round(n) + '%'
-    assert.deepEqual(await page.locator('.reading span').allTextContents(),
+    assert.deepEqual(await page.locator('.reading p > span:not(.widest)').allTextContents(),
       [percent(cpu), percent(100 * memory[0] / memory[1]), 'Pier ' + percent(disks[0].busy), percent(gpu.busy)])
     assert.equal(await page.locator('.hour svg[role=img] circle:not([opacity])').count(), 4)
-    assert.equal(await page.locator('.load .top').getAttribute('data-in'), 'agent:' + load.agents[0].agent)
-    assert.match(await page.locator('.load .top').innerText(), /32% · rustc/)
+    assert.equal(await page.locator('.loaded .share').first().getAttribute('data-in'), 'agent:' + load.agents[0].agent)
+    assert.match(await page.locator('.loaded .share').first().innerText(), /most by rustc \(4\)\s+32%/)
     assert.ok(!asked.includes('/api/allowances') && !asked.includes('/api/used'))
     await page.locator('.waiting .question').focus()
     await page.keyboard.press('Enter')
@@ -109,8 +109,8 @@ test('an agent leaving while the pointer holds its row clears the question, and 
     } }))
     await page.reload()
     await page.locator('.reading').first().waitFor()
-    assert.deepEqual(await page.locator('.reading span').allTextContents(), Array(4).fill('Unknown'))
-    assert.equal(await page.locator('.load .top, .hour').count(), 0)
+    assert.deepEqual(await page.locator('.reading p > span:not(.widest)').allTextContents(), Array(4).fill('Unknown'))
+    assert.equal(await page.locator('.loaded .hold, .hour').count(), 0)
   } finally {
     await page.close()
   }
@@ -155,7 +155,7 @@ for (const theme of ['dark', 'light'] as const)
             const content = card.querySelector('.content')!
             const box = card.getBoundingClientRect()
             return box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight ||
-              content.scrollWidth > content.clientWidth || (content.scrollHeight > content.clientHeight && !content.querySelector('.reply'))
+              content.scrollWidth > content.clientWidth || (content.scrollHeight > content.clientHeight && !content.querySelector('.reply, .share'))
           }).map((card) => card.querySelector('h2')?.textContent)
           const misses = [...document.querySelectorAll('.cards .hold')].filter((hold) =>
             ['a.row', '.copy'].some((selector) => {
@@ -164,7 +164,7 @@ for (const theme of ['dark', 'light'] as const)
             })).length
           return { width: root.scrollWidth, height: root.scrollHeight, theme: root.dataset.theme, cards: cards.length, overflow, misses }
         })
-        assert.deepEqual(result, { width, height, theme, cards: 5, overflow: [], misses: 0 })
+        assert.deepEqual(result, { width, height, theme, cards: 6, overflow: [], misses: 0 })
       }
       await page.locator('.waiting .blocked').tap()
       await page.waitForURL(/way=task:p-5tb8e/)

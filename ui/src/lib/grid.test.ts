@@ -50,10 +50,10 @@ for (const [w, h] of [[2560, 720], [1080, 1920], [1366, 768], [390, 844]])
 test('in its own row or column a card goes past the others, which move back by its room and keep their size', () => {
   const tall = preset('tall')
   const below = by(tall, 'waiting', [0, 4.5], 'tall')
-  assert.deepEqual(['crew', 'queue', 'waiting', 'day', 'load'].map((s) => at(below, s)), [[0, 0, 6, 5], [6, 0, 6, 5], [0, 5, 12, 2], [0, 7, 12, 2], [0, 9, 12, 3]])
+  assert.deepEqual(['crew', 'queue', 'waiting', 'day', 'load'].map((s) => at(below, s)), [[0, 0, 6, 5], [6, 0, 6, 5], [0, 5, 12, 2], [0, 7, 12, 2], [0, 9, 6, 3]])
   assert.deepEqual(by(below, 'waiting', [0, -4.5], 'tall'), tall, 'and the same way back')
-  const first = by(preset('wide'), 'load', [-9, 0], 'wide')
-  assert.deepEqual(['load', 'waiting', 'day', 'crew', 'queue'].map((s) => at(first, s)), [[0, 0, 3, 12], [3, 0, 3, 5], [3, 5, 3, 7], [6, 0, 3, 12], [9, 0, 3, 12]])
+  const first = by(preset('wide'), 'queue', [-6, 0], 'wide')
+  assert.deepEqual(['queue', 'waiting', 'day', 'crew', 'load'].map((s) => at(first, s)), [[0, 0, 3, 12], [3, 0, 3, 5], [3, 5, 3, 7], [6, 0, 3, 12], [9, 0, 3, 7]])
 })
 
 test('on a card it cannot go past, the two change places and nothing else moves', () => {

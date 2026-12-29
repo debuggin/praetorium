@@ -9,7 +9,7 @@
   let hint = $state(hints.content)
   const look = () => (hint = hints[boards.nextAuto || 'content'])
   let tray = $state<HTMLDivElement>()
-  const available = $derived([...Object.keys(titles), ...(boards.draft?.shelf ?? [])]
+  const available = $derived([...new Set([...Object.keys(titles), ...(boards.draft?.shelf ?? [])])]
     .filter((source) => !boards.cards.some((card) => card.source === source)))
 </script>
 

@@ -57,7 +57,7 @@ for (const touch of [true, false]) {
       assert.equal(page.url(), url)
       await page.reload()
       await page.getByRole('heading', { name: 'Pier', exact: true }).waitFor()
-      assert.equal(await page.locator('.room .stand').count(), 5)
+      assert.equal(await page.locator('.room .stand').count(), 6)
       await use(page.locator('.waiting .blocked'))
       await page.waitForURL(/way=task:p-5tb8e/, { timeout: 5000 })
       await press('One step out')
@@ -314,7 +314,7 @@ test('a board catches up after a broken stream and after the screen wakes withou
     await change(changed, board)
     await hidden(false)
     await page.getByRole('heading', { name: board.name, exact: true }).waitFor()
-    assert.equal(await page.locator('.tile').count(), 5)
+    assert.equal(await page.locator('.tile').count(), 6)
     assert.equal(documents, 1)
   } finally {
     await page.close()

@@ -3,6 +3,7 @@
 //   Xeneon Edge, 2560 by 720: https://www.corsair.com/us/en/p/monitors/cc-9011306-ww/xeneon-edge-14-5-lcd-touchscreen-cc-9011306-ww
 //   its widgets in iCUE: https://www.corsair.com/us/en/explorer/gamer/monitors/how-to-use-xeneon-edge-as-a-dashboard-for-sim-racing/
 //   ZenScreen MB169CKZ, 1920 by 1080: https://www.asus.com/us/displays-desktops/monitors/zenscreen/asus-zenscreen-mb169ckz/techspec/
+import { LEAST } from './grid.ts'
 export type Screen = { name: string; width: number; height: number }
 type Size = [width: number, height: number]
 type Known = { name: string; short?: string; across: Size; upright: Size; monitor?: true; stands?: true }
@@ -39,10 +40,13 @@ function told({ name, width, height }: Screen) {
 export const upright = (screen: Screen) => told(screen)?.stands ?? screen.height > screen.width
 /** Null where the scale changes nothing. */
 export const scaleOf = (screen: Screen) => { const is = told(screen); return is?.one.monitor ? is.scale : null }
+/** On a screen as narrow as a phone the cards stand one below the other and the board scrolls. With more than five of them
+    each twelfth of its height is enough for a card, so that there is room for further ones. */
+export const narrowHeight = (cards: number) => (cards > 5 ? 12 * (LEAST[1] + 12) - 12 : 1250)
 /** A widget is filled by the board alone. On a whole screen praetorium's bar stands over it, and there is a
-    margin; on one as narrow as a phone it is as high as five cards need, and scrolls. */
+    margin; on one as narrow as a phone it is as high as its cards need, and scrolls. */
 export const isWidget = (screen: Screen) => known.some(({ name, short }) => short && name === screen.name)
-export const roomOn = (screen: Screen): Size => { const [width, height] = seenOn(screen); return [width, !isWidget(screen) && screen.width <= 680 ? 1250 : height] }
+export const roomOn = (screen: Screen, cards = 5): Size => { const [width, height] = seenOn(screen); return [width, !isWidget(screen) && screen.width <= 680 ? narrowHeight(cards) : height] }
 /** What is seen of a board there at once. On a phone, as lib/phone.ts tells it, praetorium's menu stands below the board or
     beside it. */
 export function seenOn(screen: Screen, touch = false): Size {

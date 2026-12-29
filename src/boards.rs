@@ -1,4 +1,4 @@
-//! A board stores places and references. The five cards without fixed places take the shape of the window.
+//! A board stores places and references. The six cards without fixed places take the shape of the window.
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;

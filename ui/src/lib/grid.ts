@@ -2,9 +2,10 @@ import type { Card } from './boards.svelte.ts'
 
 export const titles: Record<string, string> = {
   waiting: 'Waiting for you', crew: 'Agents', queue: 'Next', day: 'Today', load: 'Utilisation',
+  'list:loaded': 'Agent utilisation',
 }
 /** The cards by the names they have in an address of their own, as in `#/card/agents`. These never change. */
-export const alone: Record<string, string> = { waiting: 'waiting', agents: 'crew', next: 'queue', today: 'day', utilisation: 'load' }
+export const alone: Record<string, string> = { waiting: 'waiting', agents: 'crew', next: 'queue', today: 'day', utilisation: 'load', 'agent-utilisation': 'list:loaded' }
 
 export function shape(width: number, height: number) {
   return width <= 680 ? 'narrow' : width >= 2 * height ? 'wide' : width >= height ? 'across' : 'tall'
@@ -14,10 +15,10 @@ export type Shape = ReturnType<typeof shape>
 /** Twelfths in each direction. A board with no fixed places follows the shape of its window. */
 export function preset(size: Shape): Card[] {
   const places = {
-    wide: [[0,0,3,5], [3,0,3,12], [6,0,3,12], [0,5,3,7], [9,0,3,12]],
-    across: [[0,0,4,4], [4,0,4,8], [8,0,4,8], [0,4,4,4], [0,8,12,4]],
-    tall: [[0,0,12,2], [0,2,6,5], [6,2,6,5], [0,7,12,2], [0,9,12,3]],
-    narrow: [[0,0,12,2], [0,2,12,3], [0,5,12,2], [0,7,12,2], [0,9,12,3]],
+    wide: [[0,0,3,5], [3,0,3,12], [6,0,3,12], [0,5,3,7], [9,0,3,7], [9,7,3,5]],
+    across: [[0,0,4,4], [4,0,4,8], [8,0,4,8], [0,4,4,4], [0,8,7,4], [7,8,5,4]],
+    tall: [[0,0,12,2], [0,2,6,5], [6,2,6,5], [0,7,12,2], [0,9,6,3], [6,9,6,3]],
+    narrow: [[0,0,12,2], [0,2,12,2], [0,4,12,2], [0,6,12,2], [0,8,12,2], [0,10,12,2]],
   }
   return places[size].map(([x,y,w,h], n) => ({ source: Object.keys(titles)[n], x, y, w, h }))
 }

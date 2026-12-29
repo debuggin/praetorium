@@ -29,7 +29,7 @@ function shapeFor({ id, screen }: Board): Shape {
 }
 
 /** The room a board has on its screen, or in this window. */
-const unitFor = ({ screen }: Board) => unitOf(...roomOn(screen ?? { name: '', width: innerWidth, height: innerHeight }))
+const unitFor = ({ screen, cards }: Pick<Board, 'screen' | 'cards'>) => unitOf(...roomOn(screen ?? { name: '', width: innerWidth, height: innerHeight }, cards?.length))
 
 export function filtered(view: string, extra: Record<string, string> = {}) {
   const { way, whole, board, ...filter } = Object.fromEntries(route.now.words)
@@ -54,7 +54,8 @@ class Boards {
 
   async put(board: Board, make = false) {
     const size = shapeFor(board)
-    const cards = added(board.cards ?? preset(size), this.pin, size, unitFor(board))
+    const now = board.cards ?? preset(size)
+    const cards = added(now, this.pin, size, unitFor({ ...board, cards: now }))
     if (!cards) throw new Error('No room on this board. Make a card smaller or take one off.')
     await this.save(make ? null : board, { ...board, cards, shelf: board.shelf.filter((s) => s !== this.pin) })
     this.pin = ''

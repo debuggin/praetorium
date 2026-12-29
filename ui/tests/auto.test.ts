@@ -150,14 +150,14 @@ test('where so many cannot be read it is said and nothing moves, until a larger 
   }
 })
 
-test('on a phone a sixth card is let in, and a card on a board is as high as the board has it', async () => {
+test('on a phone a card more than the ready ones is let in, and a card on a board is as high as the board has it', async () => {
   const { page, context } = await arranging({ shelf: ['chart:cpu'], screen: { name: 'Phone', width: 390, height: 844 } }, undefined, { reducedMotion: 'reduce' })
   try {
     const frame = await inside(page)
-    await frame.locator('.tile').nth(4).waitFor()
+    await frame.locator('.tile').nth(5).waitFor()
     await page.getByRole('button', { name: 'Add card', exact: true }).click()
     await page.locator('#tray .row').filter({ hasText: 'CPU' }).click()
-    await frame.locator('.tile').nth(5).waitFor()
+    await frame.locator('.tile').nth(6).waitFor()
     await full(frame)
     assert.equal(await page.getByRole('alert').count(), 0)
     for (const [card, tile] of await frame.evaluate(() => [...document.querySelectorAll('.tile')].map((one) => [one.querySelector('.stand')!.getBoundingClientRect().height, one.getBoundingClientRect().height])))

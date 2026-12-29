@@ -6,11 +6,11 @@ import type { Card } from './boards.svelte.ts'
 import { add, least, same, type Shape, type Unit } from './grid.ts'
 
 type Size = [width: number, height: number]
-// In points. Those of the five cards are the ones they have on the two boards that were found good, one wide and one tall.
+// In points. Those of the ready cards are the ones they have on the two boards that were found good, one wide and one tall.
 const list: Size[] = [[570, 700]]
 const chart: Size[] = [[620, 370], [1050, 300]]
 const good: Record<string, Size[]> = {
-  waiting: [[620, 270], [1050, 300]], crew: list, queue: list, day: chart, load: [[620, 650], [1050, 450]],
+  waiting: [[620, 270], [1050, 300]], crew: list, queue: list, day: chart, load: [[620, 380], [1050, 300]], 'list:loaded': [[620, 270], [520, 440]],
   task: [[520, 300]], agent: [[520, 300]], memory: [[520, 300]], search: list, list, chart, graph: [[900, 650]],
   'chart:cpu': [[420, 260]], 'chart:memory': [[420, 260]], 'chart:gpu': [[420, 260]], 'list:code': [[900, 650]],
 }

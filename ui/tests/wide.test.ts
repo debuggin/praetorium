@@ -47,6 +47,8 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
           const link = 'nav a.way[href="#/board"]'
           if (!(await both[0].page.locator(link).count()) && await both[1].page.locator(link).count())
             await both[1].page.addStyleTag({ content: link + ' { display: none }' })
+          // The card of the agents that load the machine had another name.
+          await both[0].page.locator('h2').evaluateAll((all) => { for (const one of all) if (one.textContent === 'Who loads this machine') one.textContent = 'Agent utilisation' })
           const [was, is] = await Promise.all(both.map(({ page }) => page.screenshot()))
           const count = was.equals(is) ? 0 : await points(both[0].page, was, is)
           if (!count) continue

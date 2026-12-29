@@ -18,7 +18,7 @@
   let error = $state('')
   /** The board that is open, and each card by itself. */
   const widgets = $derived([
-    { name: boards.current?.name ?? 'The five cards', hash: boards.current ? '#/widget/' + boards.id : '#/widget' },
+    { name: boards.current?.name ?? 'The six cards', hash: boards.current ? '#/widget/' + boards.id : '#/widget' },
     ...Object.entries(alone).map(([name, source]) => ({ name: titles[source], hash: '#/card/' + name })),
   ].map(({ name, hash }) => ({ name, href: `${widgetOrigin}/${hash}` })))
   async function show(next: typeof mode) {

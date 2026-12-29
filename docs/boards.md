@@ -6,8 +6,9 @@ on. Your phone or tablet can show them, but not change them.
 
 ## Make a board
 
-Open **Boards** in the menu. There's one already, with five cards: what's waiting for you, the agents, what comes next,
-today, and how busy the machine is. To make your own, click **Boards** at the top right and then **New board**.
+Open **Boards** in the menu. There's one already, with six cards: what's waiting for you, the agents, what comes next,
+today, how busy the machine is, and which agents keep it busy. To make your own, click **Boards** at the top
+right and then **New board**.
 
 Click **Arrange** to change it. Drag a card by its handle to move it and by its corner to resize it, or use the arrow keys
 for both. The other cards make room. **Add card** has the cards that aren't on the board yet, and **Done** saves it. If
@@ -56,7 +57,7 @@ machine. On Windows that's always Edge, and the window doesn't return to its las
 ## Put it into another program
 
 Some programs can show a web page as a widget, iCUE on Corsair's Xeneon Edge for example. Go to **Boards**, then **Widget
-addresses**, and copy the address of the board that's open, or of one of the five cards by itself:
+addresses**, and copy the address of the board that's open, or of one of the six cards by itself:
 
 | Address | What it shows |
 |---|---|
@@ -66,5 +67,6 @@ addresses**, and copy the address of the board that's open, or of one of the fiv
 | `#/card/next` | what comes next |
 | `#/card/today` | today |
 | `#/card/utilisation` | how busy the machine is |
+| `#/card/agent-utilisation` | which agents use the most of it |
 
 These addresses stay the same even if you rename the board. A card always fills its widget, whatever the size.

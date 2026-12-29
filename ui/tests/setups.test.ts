@@ -44,7 +44,7 @@ test('a program can name an agent whose records are absent', async (t) => {
   const share = { agent: 'fedcba98-0000-4000-8000-000000000001', about: null, cpu: 1, memory: 1024, gpu: 0, programs: 1, most: null }
   await page.route('**/api/load', (route) => route.fulfill({ json: { ...load, at: Date.now(), agents: [share] } }))
   await page.goto(site.url + '#/usage')
-  const card = page.locator('section.card').filter({ hasText: 'Who loads this machine' })
+  const card = page.locator('section.card').filter({ hasText: 'Agent utilisation' })
   await card.getByText('1 program', { exact: true }).waitFor()
   assert.equal(await card.locator('a.share, button.copy').count(), 0)
   assert.match(await card.innerText(), /No record for agent fedcba98/)

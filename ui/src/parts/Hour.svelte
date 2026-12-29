@@ -11,7 +11,9 @@
   let width = $state(300)
   let over = $state(-1)
   const HOUR = 3_600_000
-  const [B, T] = $derived([bare && over < 0 ? 8 : 20, 8])
+  /** So low that the words below it would leave no room for the line. */
+  const low = $derived(height < 56)
+  const [B, T] = $derived([low || (bare && over < 0) ? 8 : 20, 8])
   const R = 9
   const several = $derived(lines.length > 1)
   const within = $derived(lines.map((line) => ({ ...line, points: line.points.filter((point) => point.at >= now - HOUR) })))
@@ -67,8 +69,8 @@
         <circle cx={x(at)} cy={y(value)} r="8" fill={colour} opacity=".24" /><circle cx={x(at)} cy={y(value)} r={several ? 3 : 4} fill={colour} />
       {/each}
     {/if}
-    {#if over >= 0}<text x="0" y={height - 4}>{told}</text>
-    {:else if !bare}<text x="0" y={height - 4}>an hour ago</text><text x={width - R} y={height - 4} text-anchor="end">now</text>{/if}
+    {#if over >= 0 && !low}<text x="0" y={height - 4}>{told}</text>
+    {:else if !bare && !low}<text x="0" y={height - 4}>an hour ago</text><text x={width - R} y={height - 4} text-anchor="end">now</text>{/if}
   </svg>
 </div>
 

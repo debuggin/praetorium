@@ -3,7 +3,7 @@ import { titles } from './grid.ts'
 const names: Record<string, string> = {
   work: 'At work now', claimed: 'Claimed', next: 'What comes next', finished: 'Finished today',
   left: 'What is left', speed: 'Today beside a usual day', asked: 'Who asked what',
-  cpu: 'CPU', gpu: 'GPU', memory: 'Memory', disks: 'Disks', loaded: 'Who loads this machine',
+  cpu: 'CPU', gpu: 'GPU', memory: 'Memory', disks: 'Disks', loaded: 'Agent utilisation',
   tasks: 'Tasks', agents: 'Agents', history: 'History', memories: 'Memories', objects: 'Objects',
   pace: 'Finished and opened', course: 'What is left', heat: 'When agents ask the tools', code: 'Code',
 }

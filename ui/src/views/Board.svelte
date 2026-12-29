@@ -13,7 +13,7 @@
   import Outline from '../parts/Outline.svelte'
   import { visits } from '../lib/store.ts'
   import { isPhone, touch } from '../lib/phone.ts'
-  import { drawnAt, seenOn } from '../lib/screens.ts'
+  import { drawnAt, narrowHeight, seenOn } from '../lib/screens.ts'
   const kinds: Partial<Record<string, typeof Crew>> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
   const needsLoad = $derived(boards.cards.some(({ source }) => ['load', 'list:loaded', 'chart:cpu', 'chart:memory', 'chart:gpu', 'chart:disks'].includes(source)))
   followLoad(() => needsLoad)
@@ -58,11 +58,11 @@
   {:else if screen}
     <Outline {screen} />
   {:else}
-    <div class={['cards', { fixed, alone: boards.alone }]} style:--grow={boards.grow} bind:clientWidth={width} bind:clientHeight={height}>
+    <div class={['cards', { fixed, alone: boards.alone }]} style:--grow={boards.grow} style:--narrow="{narrowHeight(boards.cards.length)}px" bind:clientWidth={width} bind:clientHeight={height}>
       {#each boards.cards as card (card.source)}
         {const Kind = $derived(kinds[card.source])}
         {const held = $derived(boards.grip?.source === card.source ? boards.grip.box : null)}
-        <div class={['tile', Kind && card.source, { held }]} data-glide={card.source}
+        <div class={['tile', card.source === 'list:loaded' ? 'loaded' : Kind && card.source, { held }]} data-glide={card.source}
           style:grid-area={fixed ? area(held ? boards.grip!.from : card) : undefined}>
           <div class="sheet" style:translate={held && `${held.x}px ${held.y}px`} style:width={held && `${held.w}px`} style:height={held && `${held.h}px`}>
             <div class="body" inert={!!boards.draft}>
@@ -92,7 +92,7 @@
       "waiting waiting" 1.1fr
       "crew    queue"   2.55fr
       "day     day"     1.2fr
-      "load    load"    1.65fr / 1fr 1fr;
+      "load    loaded"  1.65fr / 1fr 1fr;
     gap: 12px;
   }
   .waiting { grid-area: waiting }
@@ -100,6 +100,7 @@
   .queue { grid-area: queue }
   .day { grid-area: day }
   .load { grid-area: load }
+  .loaded { grid-area: loaded }
   .cards.fixed { grid-template: repeat(12, minmax(0, 1fr)) / repeat(12, minmax(0, 1fr)) }
   /* A card in the hand may hang over the edge; the board does not grow by it. */
   .cards:has(> .held) { overflow: clip }
@@ -166,27 +167,29 @@
   @container room (min-aspect-ratio: 2 / 1) {
     .cards {
       grid-template:
-        "waiting crew queue load" 0.9fr
-        "day     crew queue load" 1.1fr / 1.08fr 1fr 1fr 1.04fr;
+        "waiting crew queue load"   0.9fr
+        "day     crew queue load"   0.25fr
+        "day     crew queue loaded" 0.85fr / 1.08fr 1fr 1fr 1.04fr;
     }
   }
   @container room (min-aspect-ratio: 1 / 1) and (aspect-ratio < 2 / 1) {
     .cards {
       grid-template:
-        "waiting crew queue" 1fr
-        "day     crew queue" 1fr
-        "load    load load" 1.1fr / 1fr 1fr 1fr;
+        "waiting crew crew   queue"  1fr
+        "day     crew crew   queue"  1fr
+        "load    load loaded loaded" 1.1fr / 4fr 3fr 1fr 4fr;
     }
   }
   @container room (max-width: 680px) {
-    .cards:not(.alone) { min-height: 1250px }
+    .cards:not(.alone) { min-height: var(--narrow) }
     .cards {
       grid-template:
         "waiting" 1fr
         "crew"    1.5fr
         "queue"   1.5fr
         "day"     1fr
-        "load"    1.6fr / 1fr;
+        "load"    1.6fr
+        "loaded"  1.2fr / 1fr;
     }
   }
 </style>
