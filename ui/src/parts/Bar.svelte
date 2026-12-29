@@ -2,6 +2,7 @@
   // The menu of a phone, where the thumb is: the first views, and behind the last button, which is always More, all
   // others. The page itself says at its top which it is.
   import type { Snippet } from 'svelte'
+  import { outlined } from '../lib/boards.svelte.ts'
   import { popover } from '../lib/layers.svelte.ts'
   import { intoView } from '../lib/route.svelte.ts'
   import Icon from './Icon.svelte'
@@ -15,7 +16,7 @@
 
 {#snippet inside(key: string, name: string)}<Icon name={key} size={22} /><span>{name}</span>{#if key === 'agents' && running}<b>{running}</b>{/if}{/snippet}
 
-<nav class="bar" aria-label="Views">
+<nav class="bar" aria-label="Views" inert={outlined}>
   {#each views.slice(0, FIRST) as { key, name } (key)}<a class="to" {...intoView(key)} aria-current={now === key ? 'page' : undefined}>{@render inside(key, name)}</a>{/each}
   <button class="to" popovertarget="more" aria-current={other ? 'page' : undefined} aria-expanded={open}>{@render inside('dots', 'More')}</button>
 </nav>

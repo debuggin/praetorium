@@ -68,6 +68,7 @@ for (const one of known)
         if (screen.width !== choose(one).width) await page.locator('.ways [aria-pressed=false]').click()
         const frame = await inside(page)
         await frame.waitForFunction((width) => innerWidth === width, screen.width)
+        assert.equal(await frame.getByRole('navigation', { name: 'Views' }).count(), 0, 'only the outer menu can take you away')
         const outline = await picture(frame)
         const box = (await page.locator('iframe').boundingBox())!
         assert.ok(box.width <= 1600 && box.height <= 900 && Math.abs(box.width / box.height - screen.width / screen.height) < 0.02)

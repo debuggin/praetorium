@@ -223,7 +223,7 @@
 
 <div class={['shell', { table: board && !alone, phone: phone.current && !alone && !over, screen: board || over, alone, bare: boards.bare, over }]} style:--menu-width="{MENU}px">
   {#if !phone.current && !route.board}
-    <nav aria-label="Views">
+    <nav aria-label="Views" inert={outlined}>
       <a class="way brand" {...intoView('start')} data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
       {#each views as { key, name, icon }, n (key)}
         <!-- Another click on the view that is open shows or hides its side bar, and the arrow says so. -->
