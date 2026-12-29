@@ -78,7 +78,7 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
         await page.locator('#size .row', { hasText: 'Full HD' }).click()
         await check(page.locator('[aria-label="How it stands"] button'))
         // A plugin can have several groups. They share the widest label even across a line break.
-        await page.evaluate(async () => {
+        await page.evaluate(() => {
           const line = document.createElement('praetorium-filters')
           for (const words of [['15 min', '1 hour', '6 hours', '24 hours', '7 days'], ['All', 'Warnings', 'Errors'], ['Service', 'Stream']]) {
             const group = line.appendChild(document.createElement('div'))
@@ -92,9 +92,11 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
             }
           }
           document.querySelector('#app')!.replaceChildren(line)
-          // Visibility precedes the first ResizeObserver delivery. Measure after that paint.
-          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
         })
+        // The fixture's clock controls animation frames, but the browser delivers ResizeObserver.
+        const laidOut = (previous = '') => page.waitForFunction((old) =>
+          document.querySelector<HTMLElement>('praetorium-filters')!.style.getPropertyValue('--widest') !== old, previous)
+        await laidOut()
         const groups = page.locator('praetorium-filters .choices')
         assert.equal(await groups.count(), 3)
         for (const group of await groups.all()) await check(group.locator('button'))
@@ -112,11 +114,12 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
           }
         }
         // A changed label and a scaled board still use the full width of the widest word.
-        await page.locator('praetorium-filters').evaluate(async (line) => {
+        const previous = await page.locator('praetorium-filters').evaluate((line) => {
           line.style.transform = 'scale(0.75)'
           line.querySelector('span')!.textContent = 'Last fifteen minutes'
-          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+          return line.style.getPropertyValue('--widest')
         })
+        await laidOut(previous)
         const changed = await measure(buttons)
         assert.ok(changed[0].width > a.width)
         for (const one of changed) assert.equal(one.width, changed[0].width)
