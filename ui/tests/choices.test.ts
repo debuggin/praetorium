@@ -103,7 +103,11 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
         for (const i of [5, 8]) {
           const previous = all[i - 1], next = all[i]
           if (phone) assert.ok(next.y >= previous.y + previous.height)
-          else assert.ok(next.y === previous.y && next.x - previous.x > b.x - a.x)
+          else {
+            assert.equal(next.y, previous.y)
+            assert.equal(next.x - previous.x - previous.width, 40)
+            assert.ok(next.x - previous.x > b.x - a.x)
+          }
         }
         // A changed label and a scaled board still use the full width of the widest word.
         await page.locator('praetorium-filters').evaluate(async (line) => {

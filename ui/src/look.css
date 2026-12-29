@@ -298,7 +298,7 @@ button:not(.pill, .part, .open, .copy, .command, .loom, .menu *, .states *, .key
 praetorium-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 8px 40px;
   max-width: 100%;
 }
 praetorium-filters > .choices {
