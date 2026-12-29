@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { data, get } from '../lib/data.svelte.ts'
+  import { data, get, turns } from '../lib/data.svelte.ts'
   import { to } from '../lib/route.svelte.ts'
   import type { Way } from '../lib/ways.ts'
   import { many } from '../lib/words.ts'
@@ -24,10 +24,12 @@
     const [card, content] = [fill?.closest('section'), fill?.parentElement]
     if (flow && card && content) least = (narrow ? flow : Math.min(MOST, flow)) + 8 + card.offsetHeight - content.clientHeight
   })
+  const turn = turns()
   $effect(() => {
     void data.calls
+    const counts = turn()
     const since = Date.now() - hours * 3_600_000
-    get<Way[]>('flow', { since }).then((ways) => (found = { since, ways }), console.warn)
+    get<Way[]>('flow', { since }).then((ways) => counts() && (found = { since, ways }), console.warn)
   })
   const calls = $derived(found?.ways.reduce((sum, way) => sum + way.count, 0) ?? 0)
 </script>

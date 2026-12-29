@@ -112,6 +112,16 @@ export async function get<T>(path: string, query: Record<string, unknown> = {}, 
   return body
 }
 
+/** Counts how often one question is asked. Each time it gives what says, once the answer is there, whether it counts: no
+    newer one was taken. So the page never goes back, and an answer is shown also when it was asked again already. */
+export function turns() {
+  let [asked, taken] = [0, 0]
+  return () => {
+    const n = ++asked
+    return () => n > taken && !!(taken = n)
+  }
+}
+
 class Data {
   state = $state.raw<State | null>(null)
   tasks = $state.raw<Item[]>([])
@@ -241,11 +251,18 @@ class Data {
     }, 1000)
   }
 
-  async refresh(what: string) {
+  #turns = new Map<string, ReturnType<typeof turns>>()
+  #ask<T>(path: string, take: (is: T) => void, query = {}) {
+    if (!this.#turns.has(path)) this.#turns.set(path, turns())
+    const counts = this.#turns.get(path)!()
+    get<T>(path, query).then((is) => counts() && take(is), console.warn)
+  }
+
+  refresh(what: string) {
     const all = what === 'all'
-    const quiet = (e: unknown) => console.warn(e)
     if (all || what === 'code') this.code++
     if (what === 'code') return
+    if (all) this.ends++
     if (all || what === 'load') this.load++
     if (what === 'load') return
     if (all || what === 'limits') this.limits++
@@ -253,12 +270,12 @@ class Data {
     if (what === 'network') return
     if (all || what === 'boards') this.boards++
     if (what === 'boards') return
-    if (all || what === 'roots') get<string[]>('roots').then((roots) => (this.roots = roots), quiet)
+    if (all || what === 'roots') this.#ask<string[]>('roots', (roots) => (this.roots = roots))
     if (what === 'roots') return
-    if (all || what === 'tasks' || what === 'calls') get<Claim[]>('claims').then((claims) => travel(() => (this.claims = claims)), quiet)
-    get<State>('state').then((state) => (this.state = state), quiet)
+    if (all || what === 'tasks' || what === 'calls') this.#ask<Claim[]>('claims', (claims) => travel(() => (this.claims = claims)))
+    this.#ask<State>('state', (state) => (this.state = state))
     if (all || what === 'tasks') {
-      get<{ ready: boolean; away: string | null; since: number | null; projects: string[]; held_by_all: Record<string, string[]>; items: Item[]; unread: number }>('tasks').then((tasks) => travel(() => {
+      this.#ask<{ ready: boolean; away: string | null; since: number | null; projects: string[]; held_by_all: Record<string, string[]>; items: Item[]; unread: number }>('tasks', (tasks) => travel(() => {
         this.tasksAway = tasks.items.length ? null : tasks.away
         this.#away('pensum', tasks)
         // On private pages two may have the same name, and all that is told of them stands under it.
@@ -267,21 +284,21 @@ class Data {
         this.tasks = tasks.items
         this.unread = tasks.unread
         this.has.tasks = tasks.ready
-      }), quiet)
+      }))
     }
     if (all || what === 'memories') {
-      get<{ ready: boolean; away: string | null; since: number | null; all: Memory[]; links: Record<string, string[]> }>('memories').then((memories) => {
+      this.#ask<{ ready: boolean; away: string | null; since: number | null; all: Memory[]; links: Record<string, string[]> }>('memories', (memories) => {
         this.memoriesAway = memories.all.length ? null : memories.away
         this.#away('tabula', memories)
         this.memories = memories.all
         this.links = memories.links
         this.has.memories = memories.ready
-      }, quiet)
+      })
     }
     if (all || what === 'agents' || what === 'calls' || what === 'limits') {
-      get<{ live: Agent[]; homes: Data['homes'] }>('agents', { live: true }).then((agents) => travel(() => {
+      this.#ask<{ live: Agent[]; homes: Data['homes'] }>('agents', (agents) => travel(() => {
         const ids = (all: Agent[]) => all.map((agent) => agent.id).sort().join()
-        if (all || ids(agents.live) !== ids(this.live)) this.ends++
+        if (ids(agents.live) !== ids(this.live)) this.ends++
         this.live = agents.live
         const living = agents.live.filter(({ state }) => state !== 'ended')
         const tones = toned(this.tones, living)
@@ -290,14 +307,14 @@ class Data {
         this.homes = agents.homes
         this.has.agents = true
         this.agents++
-      }), quiet)
+      }), { live: true })
     }
     if (all || what === 'calls') {
-      get<Mark[]>('strip', { hours: 24 * 90 }).then((marks) => {
+      this.#ask<Mark[]>('strip', (marks) => {
         this.marks = marks
         this.has.marks = true
         this.calls++
-      }, quiet)
+      }, { hours: 24 * 90 })
     }
   }
 }

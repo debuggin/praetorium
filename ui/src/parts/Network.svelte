@@ -1,7 +1,7 @@
 <script lang="ts">
   // Who can open these pages: this machine alone, or every device in the network that has the key.
   import { local as here } from '../lib/boards.svelte.ts'
-  import { api, data, heard } from '../lib/data.svelte.ts'
+  import { api, data, heard, turns } from '../lib/data.svelte.ts'
   import { popover } from '../lib/layers.svelte.ts'
   import { phone } from '../lib/phone.ts'
   import Icon from './Icon.svelte'
@@ -16,11 +16,14 @@
   /** The address that is shown, where the machine has several; else the first, which is most likely right. */
   let chosen = $state('')
   const link = $derived(told?.links.find(({ address }) => address === chosen) ?? told?.links[0])
+  const turn = turns()
   async function ask(path: string, body?: object) {
     const send = body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+    const counts = turn()
     if (!send) await heard()
     const answer = await fetch(api(path), send || undefined).catch(() => null)
     const said = await answer?.json().catch(() => null)
+    if (!counts()) return
     if (answer?.ok && said) [told, failed] = [said, '']
     else failed = said?.error ?? 'Praetorium does not answer.'
   }

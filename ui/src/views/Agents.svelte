@@ -38,7 +38,9 @@
   })
   $effect(() => keeps('loaded', { save: () => ended.length, load: () => {} }))
   async function more() {
+    const own = key
     const found = await get<{ ended: Agent[] }>('agents', { ...filter, offset: ended.length })
+    if (own !== key) return
     const known = new Set(ended.map((agent) => agent.id))
     const more_ = found.ended.filter((agent) => !known.has(agent.id))
     ended = [...ended, ...more_]

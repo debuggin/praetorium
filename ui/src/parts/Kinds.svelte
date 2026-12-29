@@ -1,16 +1,18 @@
 <script lang="ts">
   // The kinds of things alone, and how many links there are between them: one below the other on the one line, with every
   // word in free room to its right. Each kind and each link is a button that lists what one can begin from.
-  import { data, get } from '../lib/data.svelte.ts'
+  import { data, get, turns } from '../lib/data.svelte.ts'
   import { lists, type Kind, type Way } from '../lib/begin.ts'
   import { touch } from '../lib/phone.ts'
   import { count } from '../lib/words.ts'
   let { on, pick, light }: { /** The list that is shown. */ on: string; pick: (list: string) => void; /** Told the kind that is pointed at. */ light: (kind: string) => void } = $props()
   type Counts = { agents: number; calls: number; callers: number; started: number; starters: number }
   let counts = $state.raw<Counts | null>(null)
+  const turn = turns()
   $effect(() => {
     void data.agents
-    get<Counts>('counts').then((all) => (counts = all), console.warn)
+    const isNewer = turn()
+    get<Counts>('counts').then((all) => isNewer() && (counts = all), console.warn)
   })
   const sum = (all: Iterable<{ length: number }>) => [...all].reduce((sum, one) => sum + one.length, 0)
   const epics = $derived(data.tasks.filter((item) => item.kind === 'epic').length)

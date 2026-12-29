@@ -1,7 +1,7 @@
 import { added, pressed } from './auto.ts'
 import { alone, land, onward, preset, same, shape, titles, unitOf, type Held, type Shape, type Unit } from './grid.ts'
 import { glide, type Box } from './move.ts'
-import { api, data, get } from './data.svelte.ts'
+import { api, data, get, turns } from './data.svelte.ts'
 import { roomOn, type Screen } from './screens.ts'
 import { ownWindow, route, to } from './route.svelte.ts'
 import { visits } from './store.ts'
@@ -253,31 +253,32 @@ class Boards {
   /** Whether nothing of praetorium stands around the board, or the card: so it fills a widget. */
   bare = $derived(this.alone !== null || route.view === 'widget' || route.view.startsWith('widget/'))
   cards = $derived(this.alone !== null ? (this.alone ? [{ source: this.alone, x: 0, y: 0, w: 12, h: 12 }] : []) : this.grip?.now ?? this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
-  #read = 0
+  #turn = turns()
 
   async read() {
-    const n = ++this.#read
+    const counts = this.#turn()
     try {
       const file = await get<File>('boards')
-      if (n !== this.#read) return
+      if (!counts()) return
       this.all = file.boards
       this.command = file.command ?? ''
       this.ready = true
       this.error = ''
     } catch (error) {
-      if (n === this.#read) this.error = (error as Error).message
+      if (counts()) this.error = (error as Error).message
     }
   }
 
   async save(was: Board | null, board: Board | null) {
     this.saving = true
+    const counts = this.#turn()
     try {
       const result = await fetch(api('boards/change'), {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ was, board }),
       })
       const file = await result.json()
       if (!result.ok) throw new Error(file.error || 'Cannot save boards.toml.')
-      this.#read++
+      if (!counts()) return
       this.all = file.boards
       this.error = ''
       this.ready = true
