@@ -1,8 +1,8 @@
 <script lang="ts">
   import { reach } from '../lib/chain.ts'
-  import { data, finished } from '../lib/data.svelte.ts'
+  import { data } from '../lib/data.svelte.ts'
   import { pinOf } from '../lib/pins.ts'
-  import { burnDown, course } from '../lib/progress.ts'
+  import { burnDown, course, parted } from '../lib/progress.ts'
   import { to } from '../lib/route.svelte.ts'
   import Course from '../parts/Course.svelte'
   import Heat from '../parts/Heat.svelte'
@@ -41,7 +41,8 @@
     {#if item}
       <TaskRow {item} />
       {#if epic}
-        <p>{work.filter(finished).length} of {work.length} finished</p>
+        {const { done, all } = $derived(parted(work))}
+        <p>{done} of {all} finished</p>
         {#if work.length}<Course periods={burnDown(scope, 'day', data.since)} since={data.since} />{/if}
       {:else}
         <p class="quiet">{item.project} &middot; {item.state}</p>

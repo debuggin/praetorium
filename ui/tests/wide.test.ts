@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { chromium, type Browser, type Page } from 'playwright-core'
 import { git, kept, pagesNow, pagesOf } from './pages.ts'
-import { still, STILL } from './still.ts'
+import { items, still, STILL } from './still.ts'
 
 const commit = git('rev-parse', process.env.PRAETORIUM_BEFORE ?? git('merge-base', 'HEAD', 'main').toString().trim()).toString().trim()
 
@@ -25,6 +25,10 @@ const points = (page: Page, was: Buffer, is: Buffer) =>
     for (let n = 0; n < a.length; n += 4) if ([0, 1, 2].some((k) => Math.abs(a[n + k] - b[n + k]) > 24)) count++
     return count
   }, [was.toString('base64'), is.toString('base64')])
+
+// Older pages counted a task that was closed as not needed among the finished ones. With none closed both count the same.
+if (!git('show', `${commit}:./src/lib/progress.ts`).toString().includes('function parted'))
+  for (const item of items) Object.assign(item, JSON.parse(JSON.stringify(item).replaceAll('"closed"', '"completed"')))
 
 let browser: Browser
 let dists: string[]

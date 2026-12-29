@@ -17,6 +17,12 @@ export type Period = {
 /** So many items made in one minute were not written one by one: a store was filled from another one. */
 export const AT_ONCE = 30
 const over = (state: string) => state === 'completed' || state === 'closed'
+/** How much of the work is finished and how much is left. What was closed as not needed is neither. */
+export function parted(work: { state: string }[]) {
+  const done = work.filter(({ state }) => state === 'completed').length
+  const left = work.filter(({ state }) => !over(state)).length
+  return { done, left, all: done + left }
+}
 
 /** Since when the store tells what became of its items: before the first change of a state it only has what was still
     left then, and what was finished until that time is not known. */
@@ -54,9 +60,9 @@ const openings = <T extends Counted>(work: T[]) => believed(work.flatMap((item) 
 const turns = ({ states }: Counted) => states.filter(([, state], n) => over(state) !== over(states[n - 1]?.[1] ?? ''))
 
 /** When each task was finished: once, at the last time, and only while it still is. What was closed as not needed was not. */
-const endings = <T extends Counted>(work: T[]) =>
+const endings = <T extends Counted>(work: T[], as = 'completed') =>
   believed(work.flatMap((item) => {
-    const last = item.state === 'completed' && item.states.findLast(([, state]) => state === 'completed')
+    const last = item.state === as && item.states.findLast(([, state]) => state === as)
     return last ? { item, at: last[0] } : []
   }))
 const inDay = (now: number) => {
@@ -128,10 +134,10 @@ export function course(items: Counted[], step: Step, since: number | null, now =
     if (over(item.state) !== over(all.at(-1)?.[1] ?? '')) count(made, 'left', -1)
     for (const [at, state] of all) {
       count(at, 'left', over(state) ? -1 : 1)
-      const period = of(at)
-      if (period && over(state)) state === 'completed' ? period.done++ : period.dropped++
     }
   }
+  for (const { at } of endings(work)) if (at >= start) of(at)!.done++
+  for (const { at } of endings(work, 'closed')) if (at >= start) of(at)!.dropped++
   for (const { at } of openings(work)) if (at >= start) of(at)!.opened++
   let [left, all] = [0, 0]
   for (const period of periods) (period.left = left += period.left), (period.all = all += period.all)

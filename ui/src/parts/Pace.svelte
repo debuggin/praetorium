@@ -42,7 +42,7 @@
         <rect x={n * step} width={step} y="0" {height} fill="transparent" />
         <rect x={middle(n) - bar / 2} y={base - h(done)} width={bar} height={h(done)} rx={Math.min(4, bar / 2)} fill="var(--{now ? 'ember' : 'ash'})" />
         {#if dropped}<rect x={middle(n) - bar / 2 + 0.5} y={base - Math.max(h(all), h(done) + 4) + 0.5} width={bar - 1} height={Math.max(3, h(dropped) - 2)} rx={Math.min(4, bar / 2)} fill="none" stroke="var(--{now ? 'ember' : 'ash'})" />{/if}
-        {#if step > 30 && all}<text x={middle(n)} y={base - h(all) - 6} text-anchor="middle" class={{ now }}>{count(all)}</text>{/if}
+        {#if step > 30 && done}<text x={middle(n)} y={base - h(all) - 6} text-anchor="middle" class={{ now }}>{count(done)}</text>{/if}
         {#if (periods.length - 1 - n) % every === 0}<text x={now ? width : middle(n)} y={height - 5} text-anchor={now ? 'end' : touch && middle(n) < 28 ? 'start' : 'middle'} class={{ now }}>{dayOf(period.at)}</text>{/if}
       </g>
     {/each}

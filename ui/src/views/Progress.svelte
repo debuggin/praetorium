@@ -4,8 +4,8 @@
   import { to } from '../lib/route.svelte.ts'
   import { reach } from '../lib/chain.ts'
   import { projects } from '../lib/chosen.svelte.ts'
-  import { data, finished } from '../lib/data.svelte.ts'
-  import { AT_ONCE, burnDown, course } from '../lib/progress.ts'
+  import { data } from '../lib/data.svelte.ts'
+  import { AT_ONCE, burnDown, course, parted } from '../lib/progress.ts'
   import { keep, route } from '../lib/route.svelte.ts'
   import { count, dayOf, many, when } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
@@ -32,11 +32,13 @@
   const line = $derived(burnDown(scope, step, data.since))
   const present = $derived(told.at(-1))
   const work = $derived(scope.filter((item) => item.kind !== 'epic'))
-  const left = $derived(work.filter((item) => !finished(item)).length)
+  const { done, left } = $derived(parted(work))
   /** Only whole periods of which all is known make a mean. */
   const last = $derived(told.filter((period) => period.whole).slice(step === 'day' ? -7 : -4))
   const mean = (key: (period: (typeof last)[number]) => number) => (last.length ? last.reduce((sum, period) => sum + key(period), 0) / last.length : 0)
-  const pace = $derived(mean((period) => period.done + period.dropped))
+  const pace = $derived(mean((period) => period.done))
+  /** What was closed as not needed is no longer left either. */
+  const gone = $derived(mean((period) => period.done + period.dropped))
   const opened = $derived(mean((period) => period.opened))
   const now = $derived(step === 'day' ? 'today' : 'this week')
   const unusual = $derived(`${now} until now; no whole ${step} is known yet, so there is no mean`)
@@ -44,18 +46,18 @@
   const outlook = $derived.by(() => {
     if (!left) return 'all is finished'
     if (last.length < 3) return last.length ? `too few whole ${step}s are known to tell how long the rest takes` : unusual
-    return pace > opened ? `at this pace what is left takes ${many(Math.ceil(left / (pace - opened)), step)}` : 'no less comes in than is finished, so no end can be told'
+    return gone > opened ? `at this pace what is left takes ${many(Math.ceil(left / (gone - opened)), step)}` : 'no less comes in than is finished, so no end can be told'
   })
   const rate = (n: number) => n.toLocaleString('en', { maximumFractionDigits: digits(n) })
   /** The numbers of the chosen epic, said where it was chosen: its cards may be far above. */
-  const brief = $derived(last.length ? `${rate(pace)} finished and ${rate(opened)} opened in a ${step}; ${outlook}` : `${count(present ? present.done + present.dropped : 0)} finished and ${count(present?.opened ?? 0)} opened ${now}; ${outlook}`)
+  const brief = $derived(last.length ? `${rate(pace)} finished and ${rate(opened)} opened in a ${step}; ${outlook}` : `${count(present?.done ?? 0)} finished and ${count(present?.opened ?? 0)} opened ${now}; ${outlook}`)
 
   // The epics as they stand in each other. One that is chosen is told by the cards above the list.
   const epics = $derived.by(() => {
-    const found: { id: string; title: string; depth: number; done: number; all: number }[] = []
+    const found: { id: string; title: string; depth: number; done: number; left: number; all: number }[] = []
     const add = (id: string, title: string, depth: number) => {
       const work = [...within(id)].map((id) => data.byId.get(id)!).filter((item) => item.kind !== 'epic')
-      if (work.length) found.push({ id, title, depth, done: work.filter(finished).length, all: work.length })
+      if (work.length) found.push({ id, title, depth, ...parted(work) })
       for (const item of data.held.get(id) ?? []) if (item.kind === 'epic') add(item.id, item.title, depth + 1)
     }
     if (project) for (const item of data.tasks) if (item.kind === 'epic' && item.project === project && !item.place) add(item.id, item.title, 0)
@@ -86,13 +88,13 @@
       <section class="card">
         <h2 class="lines">{epic ? data.byId.get(epic)?.title : project || 'All projects'}{#if epic}<Pin source={'task:' + epic} />{/if}</h2>
         <p class="number"><Num of={left} /></p>
-        <p class="quiet">left; {count(work.length - left)} finished{data.since ? ` since ${dayOf(data.since)}` : ''}</p>
+        <p class="quiet">left; {count(done)} finished{data.since ? ` since ${dayOf(data.since)}` : ''}</p>
       </section>
       <section class="card">
-        {const done = $derived(present ? present.done + present.dropped : 0)}
+        {const until = $derived(present?.done ?? 0)}
         <h2>Finished {last.length ? `in a ${step}` : now}</h2>
-        <p class="number"><Num of={last.length ? pace : done} digits={last.length ? digits(pace) : 0} /></p>
-        <p class="quiet">{last.length ? `mean of the last ${many(last.length, `whole ${step}`)}; ${now} ${count(done)} until now` : unusual}</p>
+        <p class="number"><Num of={last.length ? pace : until} digits={last.length ? digits(pace) : 0} /></p>
+        <p class="quiet">{last.length ? `mean of the last ${many(last.length, `whole ${step}`)}; ${now} ${count(until)} until now` : unusual}</p>
       </section>
       <section class="card">
         <h2>Opened {last.length ? `in a ${step}` : now}</h2>
@@ -113,8 +115,8 @@
               <button class="row epic" aria-current={one.id === epic || undefined} data-move="epic {one.id}" onclick={(event) => pick(one.id, event.currentTarget)}>
                 <span class="lines" style:margin-left="{one.depth * 18}px">{one.title}</span>
                 <span class="small quiet">{count(one.done)} finished</span>
-                <span class="small left">{count(one.all - one.done)} left</span>
-                <span class="share"><i style:transform="scaleX({one.all / largest})"></i><b style:transform="scaleX({(one.all - one.done) / largest})"></b></span>
+                <span class="small left">{count(one.left)} left</span>
+                <span class="share"><i style:transform="scaleX({one.all / largest})"></i><b style:transform="scaleX({one.left / largest})"></b></span>
               </button>
               {#if one.id === epic}<p class="small quiet brief" style:margin-left="{one.depth * 18}px">{brief}</p>{/if}
             {/each}

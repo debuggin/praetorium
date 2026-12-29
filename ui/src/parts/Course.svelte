@@ -79,7 +79,7 @@
   {#if over >= 0 && periods.length}
     {const period = $derived(periods[at])}
     <div class="tip card small" style:left="{x(at) + 200 > width ? x(at) - 190 : x(at) + 14}px">
-      {says(period.at)}<br /><span class="quiet">{count(period.left)} left of {count(period.all)}<br />{count(period.opened)} opened, {count(period.done + period.dropped)} finished</span>
+      {says(period.at)}<br /><span class="quiet">{count(period.left)} left of {count(period.all)}<br />{count(period.opened)} opened, {count(period.done)} finished</span>
     </div>
   {/if}
 </div>

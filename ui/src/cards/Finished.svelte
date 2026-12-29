@@ -1,15 +1,14 @@
 <script lang="ts">
   import { clock } from '../lib/clock.svelte.ts'
-  import { finished } from '../lib/data.svelte.ts'
+  import { todays } from '../lib/progress.ts'
   import { write } from '../lib/reference.ts'
   import { steady } from '../lib/steady.svelte.ts'
-  import { endOf, within, workOf } from '../lib/work.ts'
+  import { within, workOf } from '../lib/work.ts'
   import Nothing from '../parts/Nothing.svelte'
   import TaskRow from '../parts/TaskRow.svelte'
   import Card from './Card.svelte'
   let { project = '' }: { project?: string } = $props()
-  const midnight = $derived(new Date(clock.now).setHours(0, 0, 0, 0))
-  const today = $derived(workOf(project).filter((item) => finished(item) && endOf(item) >= midnight).sort((a, b) => endOf(b) - endOf(a)))
+  const today = $derived(todays(workOf(project), 'finished', clock.now))
   const list = steady(() => today, (item) => item.id, () => project)
 </script>
 
