@@ -61,7 +61,14 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
           }
           const keys = page.locator('.key:has(button)')
           assert.equal(await keys.count(), name === 'usage' ? 1 : 2)
-          for (const key of await keys.all()) await check(key.locator('button'))
+          for (const key of await keys.all()) {
+            const fits = await key.evaluate(el => [el, ...el.querySelectorAll('*')].every(part => part.scrollWidth <= part.clientWidth))
+            assert.ok(fits, await key.innerText())
+            const label = key.locator('button').last()
+            const was = await label.getAttribute('aria-pressed')
+            await label.click()
+            assert.notEqual(await label.getAttribute('aria-pressed'), was)
+          }
         }
         const links = ['192.0.2.1', '198.51.100.100'].map((address) => ({ address, url: 'http://' + address, qr: { side: 33, path: 'M0 0h7v7h-7z' } }))
         await page.route('**/api/network', (route) => route.fulfill({ json: { listen: 'all', links } }))
