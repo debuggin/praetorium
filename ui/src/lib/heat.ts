@@ -3,20 +3,21 @@
 import { capital } from './words.ts'
 
 export type Shape = 'live' | 'ring' | 'dashed' | 'half' | 'dot' | 'bar' | 'cross'
-type Look = { shape: Shape; colour: string; word: string }
+// Task icons replace the mark wherever there is room. The small-scale graph still uses the shape for shading.
+type Look = { shape: Shape; colour: string; word: string; icon?: string }
 
-const finished: Look = { shape: 'dot', colour: 'ash', word: 'Finished' }
+const finished: Look = { shape: 'dot', colour: 'ash', word: 'Finished', icon: 'done' }
 
 /** The one place where a state has its word; the keys are those of the tools and of the addresses. */
 const looks: Record<string, Look> = {
   // tasks
-  claimed: { shape: 'live', colour: 'ember', word: 'Assigned' },
-  open: { shape: 'ring', colour: 'ink-2', word: 'Ready' },
-  waiting: { shape: 'dashed', colour: 'steel', word: 'Blocked' },
-  fresh: { shape: 'dot', colour: 'warm', word: 'Finished today' },
+  claimed: { shape: 'live', colour: 'ember', word: 'Assigned', icon: 'agents' },
+  open: { shape: 'ring', colour: 'ink-2', word: 'Ready', icon: 'play' },
+  waiting: { shape: 'dashed', colour: 'steel', word: 'Blocked', icon: 'hourglass' },
+  fresh: { ...finished, colour: 'warm', word: 'Finished today' },
   completed: finished,
   finished,
-  closed: { shape: 'bar', colour: 'ash', word: 'Closed' },
+  closed: { shape: 'bar', colour: 'ash', word: 'Closed', icon: 'closed' },
   /** Nothing waits for it and it waits for nothing. */
   alone: { shape: 'ring', colour: 'ash', word: 'Not linked' },
   // agents

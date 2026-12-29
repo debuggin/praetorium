@@ -26,6 +26,7 @@
   import { onMount, untrack } from 'svelte'
   import { around, frame, free, hasMap, sees } from '../lib/frame.ts'
   import { look } from '../lib/heat.ts'
+  import { paths } from './Icon.svelte'
   import { across, LETTERS } from '../lib/cards.ts'
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
@@ -611,7 +612,7 @@
       const faint = lit && !lit.has(node.id)
       const own = node.id === picked
       const chosen = picks.has.has(thingOf(node.id))
-      const { shape, colour: name } = look(own && round ? 'chosen' : node.state)
+      const { shape, colour: name, icon } = look(own && round ? 'chosen' : node.state)
       const tint = colour(name)
       c.globalAlpha = (faint ? 0.22 : 1) * (spots?.[n].k ?? 1)
       const all = c.globalAlpha
@@ -642,7 +643,7 @@
       c.strokeStyle = marked || shape === 'live' ? colour('ember') : colour('line-strong')
       c.stroke()
       c.globalAlpha = all * near
-      glyph(c, shape, tint, nx + 15, ny + (node.sub === undefined ? node.h / 2 : 15))
+      if (near) glyph(c, shape, tint, nx + 15, ny + (node.sub === undefined ? node.h / 2 : 15), icon)
       const said = { n, node, x: nx, y: ny, strong: all * near, ink: shape === 'dot' || shape === 'bar' ? 'ink-2' : 'ink' }
       // Boxes that travel pass over each other, and each covers the words of the one below.
       if (spots) say(c, colour, [said], k * dense)
@@ -741,8 +742,20 @@
     performance.measure('graph', { start: began })
   }
 
-  function glyph(c: CanvasRenderingContext2D, shape: string, tint: string, gx: number, gy: number) {
+  const icons = new Map<string, Path2D>()
+  function glyph(c: CanvasRenderingContext2D, shape: string, tint: string, gx: number, gy: number, icon?: string) {
     c.strokeStyle = c.fillStyle = tint
+    if (icon) {
+      if (!icons.has(icon)) icons.set(icon, new Path2D(paths[icon]))
+      c.save()
+      c.translate(gx - 8, gy - 8)
+      c.scale(16 / 20, 16 / 20)
+      c.lineWidth = 1.5
+      c.lineCap = c.lineJoin = 'round'
+      c.stroke(icons.get(icon)!)
+      c.restore()
+      return
+    }
     c.lineWidth = 1.6
     c.beginPath()
     if (shape === 'bar') c.moveTo(gx - 3.5, gy), c.lineTo(gx + 3.5, gy)

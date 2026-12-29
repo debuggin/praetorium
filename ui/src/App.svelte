@@ -208,7 +208,7 @@
   {#if boards.pinned}
     <p class="note" role="status"><Icon name="pin" /><span class="cut">Pinned to {boards.pinned}</span></p>
   {:else if copied.text || copied.wrong}
-    <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'claimed'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
+    <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'chosen'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
   {:else if picks.all.length}
     <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} chosen />
       <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), false), picks.clear())}>Open together</button>

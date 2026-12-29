@@ -377,7 +377,7 @@
   }
   #app .start .task .title {
     --n: 4;
-    flex: 1 0 calc(100% - 44px);
+    flex: 1 0 calc(100% - 48px);
   }
   #app .start .task .title ~ * {
     flex: none;
@@ -385,7 +385,7 @@
     padding: 0;
   }
   #app .start .task > svg ~ .title ~ * {
-    margin-left: 41px;
+    margin-left: 45px;
   }
   #app .start .task > :is(i, svg) {
     align-self: flex-start;
@@ -472,10 +472,10 @@
     margin-left: 19px;
   }
   #app .task > svg ~ .title {
-    flex-basis: calc(100% - 44px);
+    flex-basis: calc(100% - 48px);
   }
   #app .task > svg ~ .title + * {
-    margin-left: 41px;
+    margin-left: 45px;
   }
   #app .agent {
     grid-template-columns: 12px minmax(0, 1fr);

@@ -90,7 +90,7 @@
   .number { font-size: clamp(32px, 8cqh, 54px); color: var(--ink) }
   .claimed {
     display: grid;
-    grid-template-columns: 12px 9px minmax(0, 1fr);
+    grid-template-columns: auto 9px minmax(0, 1fr);
     gap: 9px;
     padding: 10px;
     border-radius: var(--radius-in);

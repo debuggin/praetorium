@@ -1,4 +1,4 @@
-// Measure the words themselves. A centred row of a glyph, a name and a count can still leave the name off centre.
+// A state centres its icon, word and count together. Other groups centre the word.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { chromium, type Browser, type Locator } from 'playwright-core'
@@ -20,7 +20,10 @@ const measure = (buttons: Locator) => buttons.evaluateAll((all) => all.map((butt
   const range = document.createRange()
   range.selectNodeContents(word)
   const label = range.getBoundingClientRect()
-  return { x, y, width, height, text: word.textContent, offset: label.x + label.width / 2 - x - width / 2 }
+  const icon = button.querySelector('svg')?.getBoundingClientRect()
+  const count = button.querySelector('b')?.getBoundingClientRect()
+  const middle = icon && count ? (icon.left + count.right) / 2 : label.x + label.width / 2
+  return { x, y, width, height, text: word.textContent, offset: middle - x - width / 2, gap: icon && count ? label.left - icon.right : 0 }
 }))
 
 async function check(buttons: Locator, next = buttons.last()) {
@@ -30,6 +33,7 @@ async function check(buttons: Locator, next = buttons.last()) {
   for (const one of before) {
     assert.deepEqual([one.width, one.height, one.y], [width, height, y], one.text!)
     assert.ok(Math.abs(one.offset) <= 1, JSON.stringify(one))
+    assert.ok(one.gap >= 0 && one.gap <= 7, JSON.stringify(one))
   }
   const was = await next.getAttribute('aria-pressed')
   await next.click()
@@ -48,6 +52,15 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
           if (phone && (name === 'graph' || name === 'objects')) await page.locator('[popovertarget=side]').click()
           if (name === 'graph') await check(page.locator('[aria-label="Root epic"] button'))
           const states = page.locator('.states button')
+          if (name === 'tasks, board') {
+            const paths = await states.locator('svg').evaluateAll(all => all.map(svg => {
+              if (svg.clientWidth < 14 || svg.getAttribute('viewBox') !== '0 0 20 20') return null
+              return svg.querySelector('path')?.getAttribute('d')
+            }))
+            assert.ok(paths.every(Boolean))
+            assert.equal(new Set(paths).size, 5)
+            assert.deepEqual(await page.locator('.column h2 > svg path').evaluateAll(all => all.map(p => p.getAttribute('d'))), paths)
+          }
           await check(states)
           const before = await measure(states)
           await states.locator('b').evaluateAll((all) => all.forEach((b) => b.textContent = '12,345'))

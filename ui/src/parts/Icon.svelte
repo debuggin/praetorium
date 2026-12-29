@@ -1,6 +1,9 @@
 <script lang="ts" module>
   // Drawn for praetorium, on a grid of 20.
-  const paths: Record<string, string> = {
+  export const paths: Record<string, string> = {
+    play: 'M5 3.5 16.5 10 5 16.5Z',
+    hourglass: 'M3 4h14M3 16h14M5 4c0 4 3 4.5 5 6-2 1.5-5 2-5 6M15 4c0 4-3 4.5-5 6 2 1.5 5 2 5 6',
+    closed: 'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M5 15 15 5',
     plugin: 'M7 3v4M13 3v4M4.500 7h11v3a5.500 5.500 0 0 1-11 0zM10 15.500V18',
     pin: 'M9 3l8 8M10 4 6 9l-3 1 7 7 1-3 5-4M6.5 13.5 2 18',
     move: 'M10 2v16M2 10h16M7 5l3-3 3 3M7 15l3 3 3-3M5 7l-3 3 3 3M15 7l3 3-3 3',
