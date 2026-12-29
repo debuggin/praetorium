@@ -12,14 +12,15 @@
 
 <div class="states choice-strip" role="group" aria-label="What is shown">
   <div class="choices">
-  {#each of as { state, n, name } (state)}
-    {const off = $derived(hidden.has(state))}
-    {const full = $derived(count(n))}
-    {const number = $derived(full.length <= 6 ? full : brief(n))}
-    <button class={['marked', { off }]} aria-pressed={!off} onclick={() => route.flip(state, usual)} data-tip={`${number === full ? '' : full + '\n'}${off ? 'Hidden. A click shows them again' : 'A click hides them'}`}>
-      <Glyph {state} /><span class="name">{name ? capital(name) : word(state)}</span><b>{number}</b>
-    </button>
-  {/each}
+    {#each of as { state, n, name } (state)}
+      {const off = $derived(hidden.has(state))}
+      {const full = $derived(count(n))}
+      {const short = $derived(brief(n))}
+      {const hint = $derived(off ? 'Hidden. A click shows them again' : 'A click hides them')}
+      <button class={['marked', { off }]} aria-pressed={!off} onclick={() => route.flip(state, usual)} data-tip={full.length > short.length ? `${full}\n${hint}` : hint}>
+        <Glyph {state} /><span class="name">{name ? capital(name) : word(state)}</span><b>{full.length > short.length ? short : full}</b>
+      </button>
+    {/each}
   </div>
 </div>
 
