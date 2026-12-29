@@ -28,6 +28,8 @@ pub struct Panels {
     stroke: Cell<Stroke>,
     /// The window got the touch that is going on.
     given: Cell<bool>,
+    /// The only finger on this window: its screen, and where it is.
+    finger: Cell<Option<(RECT, POINT)>>,
 }
 
 struct Panel {
@@ -62,6 +64,12 @@ impl Panels {
         self.given.set(true);
     }
 
+    /// Where the only finger is that Windows keeps from the window. One that is held still near the edge of the screen it keeps
+    /// until it is lifted, and one that moves there for good.
+    pub fn kept(&self) -> Option<POINT> {
+        self.finger.get().filter(|_| !self.given.get()).map(|(_, at)| at)
+    }
+
     /// Whether this report makes a stroke down from the upper edge that Windows kept from the window.
     pub fn drawn(&self, window: HWND, report: LPARAM) -> bool {
         let Some((device, fingers)) = self.read(report) else { return false };
@@ -82,6 +90,11 @@ impl Panels {
             }
             _ => (Stroke::Over, false),
         };
+        self.finger.set(match (before, stroke, &fingers[..]) {
+            (Stroke::None, Stroke::One { screen, start }, _) => Some((screen, start)),
+            (_, _, &[at]) => self.finger.get().map(|(screen, _)| (screen, place(screen, at))),
+            _ => None,
+        });
         self.stroke.set(stroke);
         drawn
     }

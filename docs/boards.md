@@ -42,7 +42,7 @@ Praetorium runs on.
 
 In that window you see the cards and nothing else. The bar with **Arrange** and **Boards** is still there when you need it:
 swipe down from the upper edge, or drag down from there with the mouse, and it slides in over the cards. Swipe up or tap
-beside it and it's gone again.
+beside it and it's gone again. It also goes by itself when you haven't used it for ten seconds.
 
 Everything you tap opens in the same window. A task or an agent slides in over the cards. Tap it again on its card, or tap
 the cross, and it slides out. A button such as **Tasks** on a card turns the whole board into your tasks, and **Go back** at
@@ -56,13 +56,17 @@ mouse pointer stays where it is and the program you're working in stays in front
 the window take the keyboard, and it gives it back when you're done. It has no frame, and it isn't in the taskbar or in
 Alt+Tab.
 
-To move that window, bring the bar down, hold an empty place of it with the mouse and drag, also to another screen. Dragging an
-edge changes its size. For the keys, click in the window with the mouse first, since a touch leaves the keyboard with the
-program you're working in. Win+Shift+Left or Right then moves it to another screen, Win+Up makes it fill the screen, Alt+Space
-and then M lets you move it with the arrow keys, and Alt+F4 closes it. If you move, turn or resize its screen in Windows'
-settings, the window goes along and covers as much of it as before. If you unplug that screen, the window comes back to it when
-you plug it in again. Opening the board a second time brings back the window you already have. This uses WebView2, which is part of Windows 11. If your Windows 10 doesn't have it, the board opens in a
-browser and Praetorium says so.
+To move that window with a finger, bring the bar down and hold an empty place of it until the window's edges light up. The
+window then follows your finger until you let go. To change its size, hold a finger still on the board near an edge or a corner
+while the bar is down. That edge lights up and follows. With the mouse you drag the bar by an empty place, and the window's
+edges as those of any other window.
+
+For the keys, click in the window with the mouse first, since a touch leaves the keyboard with the program you're working
+in. Win+Shift+Left or Right then moves it to another screen, Win+Up makes it fill the screen, Alt+Space and then M lets you
+move it with the arrow keys, and Alt+F4 closes it. If you move, turn or resize its screen in Windows' settings, the window
+goes along and covers as much of it as before. If you unplug that screen, the window comes back to it when you plug it in
+again. Opening the board a second time brings back the window you already have. This uses WebView2, which is part of Windows
+11. If your Windows 10 doesn't have it, the board opens in a browser and Praetorium says so.
 
 On Linux and macOS, and on a Windows without WebView2, the window is one of Chrome, Edge or Chromium without the browser's
 bars.

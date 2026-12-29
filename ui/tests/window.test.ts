@@ -209,6 +209,61 @@ test('the mouse takes the window along by an empty place of the bar, and a finge
   assert.equal(await bar(page), 0, 'a finger puts it away')
 }))
 
+test('a finger held still takes the window by the bar and its edges beside it, and nothing else does', () => open(own, async (page) => {
+  type Told = Window & { held: string[] }
+  await page.addInitScript(() => Object.assign(window, { held: [], praetoriumHold: (edges: string) => (window as unknown as Told).held.push(edges) }))
+  await page.reload()
+  await page.locator('.queue .row').first().waitFor()
+  const session = await page.context().newCDPSession(page)
+  const touch = (type: string, x = 0, y = 0) => session.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  const held = () => page.evaluate(() => (window as unknown as Told).held.splice(0))
+  const over = () => page.evaluate(() => dispatchEvent(new CustomEvent('praetoriumlet', { detail: [] })))
+  const hold = async (x: number, y: number) => {
+    await touch('touchStart', x, y)
+    await page.waitForTimeout(700)
+    const [told, shows] = [await held(), await page.locator('.frame').count()]
+    await touch('touchEnd')
+    await over()
+    assert.equal(shows, told.length, 'it shows what is held')
+    assert.equal(await page.locator('.frame').count(), 0)
+    return told
+  }
+  // Without the bar a held finger is one of the page.
+  assert.deepEqual(await hold(1280, 600), [])
+  await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+  await page.waitForTimeout(200)
+  assert.deepEqual(await hold(1280, 26), [''])
+  for (const [x, y, edges] of [[60, 360, 'left'], [2500, 360, 'right'], [1280, 700, 'bottom'], [1280, 120, 'top'], [2500, 700, 'right bottom'], [60, 120, 'left top']] as const)
+    assert.deepEqual(await hold(x, y), [edges])
+  assert.ok((await bar(page)) > 0, 'the bar stays')
+  const arrange = (await page.getByRole('button', { name: 'Arrange', exact: true }).boundingBox())!
+  assert.deepEqual(await hold(arrange.x + 10, arrange.y + 10), [], 'a button is no empty place')
+  // The held button may have been pressed; from here on anew.
+  await page.reload()
+  await page.locator('.queue .row').first().waitFor()
+  await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+  await page.waitForTimeout(200)
+  assert.deepEqual(await hold(1280, 360), [], 'the middle has no edge')
+  await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+  await page.waitForTimeout(200)
+  // Windows keeps a finger near the edge of the screen. The window tells of it, and it holds and swipes as well.
+  const kept = (kind: string, x: number, y: number) => page.evaluate((detail) => dispatchEvent(new CustomEvent('praetoriumkept', { detail })), [kind, x, y])
+  await kept('down', 1280, 20)
+  await page.waitForTimeout(700)
+  assert.deepEqual(await held(), [''])
+  await over()
+  await kept('down', 1280, 300)
+  await page.waitForTimeout(700)
+  assert.deepEqual(await held(), [], 'only on the bar')
+  await kept('down', 1280, 30)
+  for (const y of [22, 14, 4]) await kept('move', 1280, y)
+  await kept('up', 1280, 4)
+  await page.waitForTimeout(200)
+  assert.equal(await bar(page), 0, 'a swipe up puts it away')
+  await page.waitForTimeout(500)
+  assert.deepEqual(await held(), [], 'a swipe holds nothing')
+}))
+
 test('in an ordinary window the bar is there, and a pill leads to the page with the menu', () => open('#/board/d3', async (page) => {
   assert.equal(await page.locator('.drawer').count(), 0)
   for (const name of ['Arrange', 'Boards']) assert.ok(await page.getByRole('button', { name, exact: true }).isVisible())

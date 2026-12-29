@@ -36,8 +36,12 @@ const AGAIN: u32 = WM_APP;
 /// drag to another program (DesktopWindowTreeHostWin::HandleTouchEvent). It is a feature that can be switched off.
 const BROWSER: &str = "--disable-features=EnableTouchDragCursorSync";
 
-/// What the page finds in this window and in no other: `praetoriumClose` closes it, and `praetoriumMove` lets the mouse, whose
-/// button is down, take it along.
+/// How small a finger makes the window at most, at 100%: its bar and its edges can still be held.
+const LEAST: (i32, i32) = (320, 160);
+
+/// What the page finds in this window and in no other. `praetoriumClose` closes it. `praetoriumMove` lets the mouse, whose
+/// button is down, take it along. `praetoriumHold` lets the finger that is down do so, or only the edges that are named. The
+/// event `praetoriumlet` says that this is over.
 ///
 /// The rest says when a field for text is tapped, and when nobody types any more. It also keeps a finger from starting a drag
 /// that belongs to Windows, which would hold the window up: such a drag waits for a button of the mouse to come up.
@@ -45,6 +49,7 @@ const PAGE: &str = r#"(() => {
   const say = (word) => chrome.webview.postMessage(word)
   window.praetoriumClose = () => say('close')
   window.praetoriumMove = () => say('move')
+  window.praetoriumHold = (edges = '') => say('hold ' + edges)
   let finger = false, typing = false
   const field = (e) => e instanceof HTMLTextAreaElement || e?.isContentEditable
     || (e instanceof HTMLInputElement && !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/.test(e.type))
@@ -238,6 +243,23 @@ struct Board {
     /// The screens for which it stands where it stands.
     screens: RefCell<Vec<Screen>>,
     panels: Panels,
+    /// The fingers of which the window hears, and where on the screen they are.
+    fingers: RefCell<Vec<(u32, POINT)>>,
+    /// The finger that Windows keeps from the window.
+    kept: Cell<Option<POINT>>,
+    held: Cell<Option<Held>>,
+}
+
+/// A finger has hold of the window.
+#[derive(Clone, Copy)]
+struct Held {
+    /// Its number. None is the one that Windows keeps.
+    by: Option<u32>,
+    at: POINT,
+    /// Where the window stood then.
+    from: RECT,
+    /// Whether it goes along at the left, the top, the right and the bottom.
+    edges: [bool; 4],
 }
 
 struct View {
@@ -320,6 +342,9 @@ impl Board {
                 place: RefCell::default(),
                 screens: RefCell::new(screens()),
                 panels: Panels::default(),
+                fingers: RefCell::default(),
+                kept: Cell::new(None),
+                held: Cell::new(None),
             });
             SetWindowLongPtrW(window, GWLP_USERDATA, &raw const *board as isize);
             SetWindowsHookExW(WH_CBT, Some(may_front), None, GetCurrentThreadId())?;
@@ -431,7 +456,11 @@ impl Board {
                 &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
                     let mut said = PWSTR::null();
                     args.ok_or(E_POINTER)?.TryGetWebMessageAsString(&mut said)?;
-                    match take_pwstr(said).as_str() {
+                    let said = take_pwstr(said);
+                    if let Some(edges) = said.strip_prefix("hold ") {
+                        return board().hold(edges);
+                    }
+                    match said.as_str() {
                         "type" => board().type_here(),
                         "typed" => board().typed(),
                         "move" => board().take_along(),
@@ -534,7 +563,7 @@ impl Board {
         unsafe {
             // Let go before the page's word came here.
             if GetKeyState(VK_LBUTTON.0 as i32) >= 0 {
-                return;
+                return self.tell("praetoriumlet", "");
             }
             let mut at = POINT::default();
             let _ = GetCursorPos(&mut at);
@@ -544,6 +573,76 @@ impl Board {
             let _ = self.mouse(WM_LBUTTONUP, WPARAM(0), LPARAM((at.y as isize) << 16 | (at.x as isize & 0xFFFF)));
             let _ = ReleaseCapture();
             let _ = PostMessageW(Some(self.window), WM_SYSCOMMAND, WPARAM((SC_MOVE | HTCAPTION) as usize), screen);
+        }
+    }
+
+    /// An event for the page.
+    fn tell(&self, name: &str, detail: &str) {
+        if let Some(view) = self.view.get() {
+            let script = format!("dispatchEvent(new CustomEvent('{name}', {{ detail: [{detail}] }}))");
+            let _ = unsafe { view.page.ExecuteScript(&HSTRING::from(script), None) };
+        }
+    }
+
+    /// The page says that the finger was held still. From here on the page doesn't hear how it moves, since the window moves
+    /// under it: only its place on the screen counts.
+    fn hold(&self, edges: &str) -> Result<()> {
+        let only = match self.fingers.borrow()[..] {
+            [(id, at)] => Some((Some(id), at)),
+            [] => self.kept.get().map(|at| (None, at)),
+            _ => None,
+        };
+        // Lifted before the page's word came here.
+        let (Some((by, at)), None) = (only, self.held.get()) else {
+            self.tell("praetoriumlet", "");
+            return Ok(());
+        };
+        let edges = ["left", "top", "right", "bottom"].map(|edge| edges.is_empty() || edges.contains(edge));
+        let mut from = RECT::default();
+        unsafe { GetWindowRect(self.window, &mut from)? };
+        self.moving.set(true);
+        if unsafe { IsZoomed(self.window) }.as_bool() {
+            // It stays under the finger as it is, and is an ordinary window from here on.
+            from = self.info().rcWork;
+            let _ = unsafe { ShowWindow(self.window, SW_SHOWNOACTIVATE) };
+        }
+        self.held.set(Some(Held { by, at, from, edges }));
+        self.follow(at)
+    }
+
+    fn follow(&self, now: POINT) -> Result<()> {
+        let Some(Held { at, from, edges, .. }) = self.held.get() else { return Ok(()) };
+        let scale = unsafe { GetDpiForWindow(self.window) } as i32;
+        let to = carried(from, edges, (now.x - at.x, now.y - at.y), (LEAST.0 * scale / 96, LEAST.1 * scale / 96));
+        let (width, height) = (to.right - to.left, to.bottom - to.top);
+        unsafe { SetWindowPos(self.window, None, to.left, to.top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) }
+    }
+
+    fn let_go(&self) {
+        if self.held.take().is_some() {
+            self.moving.set(false);
+            self.remember();
+            self.tell("praetoriumlet", "");
+        }
+    }
+
+    /// Of a finger that the window doesn't hear of the page is told, since its bar lies where Windows keeps them.
+    fn keep(&self, now: Option<POINT>) {
+        let before = self.kept.replace(now);
+        if self.held.get().is_some_and(|held| held.by.is_none()) {
+            match now {
+                Some(now) => drop(self.follow(now)),
+                None => self.let_go(),
+            }
+        } else if before != now {
+            let mut at = now.or(before).unwrap_or_default();
+            let _ = unsafe { ScreenToClient(self.window, &mut at) };
+            let kind = match (before, now) {
+                (None, _) => "down",
+                (_, None) => "up",
+                _ => "move",
+            };
+            self.tell("praetoriumkept", &format!("'{kind}', {}, {}", at.x, at.y));
         }
     }
 
@@ -645,6 +744,29 @@ impl Board {
         }
     }
 
+    /// The window hears of a finger. When that one has hold of the window, the page hears only that it is lifted.
+    fn touched(&self, message: u32, touch: &POINTER_TOUCH_INFO, device: RECT, display: RECT) -> Result<()> {
+        let (id, at) = (touch.pointerInfo.pointerId, touch.pointerInfo.ptPixelLocation);
+        let gone = message == WM_POINTERUP || message == WM_POINTERLEAVE;
+        {
+            let mut fingers = self.fingers.borrow_mut();
+            fingers.retain(|finger| finger.0 != id || !gone && message != WM_POINTERDOWN);
+            if message == WM_POINTERDOWN {
+                fingers.push((id, at));
+            } else if let Some(finger) = fingers.iter_mut().find(|finger| finger.0 == id) {
+                finger.1 = at;
+            }
+        }
+        if self.held.get().is_some_and(|held| held.by == Some(id)) {
+            let _ = self.follow(at);
+            if !gone {
+                return Ok(());
+            }
+            self.let_go();
+        }
+        self.finger(message, touch, device, display)
+    }
+
     /// Hands a touch on to the page. Windows' own treatment, which is not asked, would move the pointer.
     fn finger(&self, message: u32, touch: &POINTER_TOUCH_INFO, device: RECT, display: RECT) -> Result<()> {
         let Some(view) = self.view.get() else { return Ok(()) };
@@ -723,17 +845,24 @@ impl Board {
                     let (mut device, mut display) = Default::default();
                     if GetPointerTouchInfo(id, &mut touch).is_ok() {
                         let _ = GetPointerDeviceRects(touch.pointerInfo.sourceDevice, &mut device, &mut display);
-                        let _ = self.finger(message, &touch, device, display);
+                        let _ = self.touched(message, &touch, device, display);
                     }
                     DONE
                 }
-                WM_POINTERCAPTURECHANGED => DONE,
-                WM_INPUT => {
-                    if self.panels.drawn(self.window, l)
-                        && let Some(view) = self.view.get()
-                    {
-                        let _ = view.page.ExecuteScript(w!("dispatchEvent(new Event('praetoriumbar'))"), None);
+                WM_POINTERCAPTURECHANGED => {
+                    // Windows took this finger away, and nothing more is heard of it.
+                    let id = w.0 as u16 as u32;
+                    self.fingers.borrow_mut().retain(|finger| finger.0 != id);
+                    if self.held.get().is_some_and(|held| held.by == Some(id)) {
+                        self.let_go();
                     }
+                    DONE
+                }
+                WM_INPUT => {
+                    if self.panels.drawn(self.window, l) {
+                        self.tell("praetoriumbar", "");
+                    }
+                    self.keep(self.panels.kept());
                     // Windows takes the report back.
                     None
                 }
@@ -819,6 +948,8 @@ impl Board {
                     let _ = self.fit();
                     None
                 }
+                // A finger decides its size itself.
+                WM_DPICHANGED if self.held.get().is_some() => DONE,
                 // Its screen has another scale now, and it covers as much of that as before.
                 WM_DPICHANGED
                     if !self.moving.get()
@@ -840,6 +971,7 @@ impl Board {
                 WM_EXITSIZEMOVE => {
                     self.moving.set(false);
                     self.remember();
+                    self.tell("praetoriumlet", "");
                     None
                 }
                 WM_WINDOWPOSCHANGED => {
@@ -854,6 +986,7 @@ impl Board {
                     None
                 }
                 WM_DISPLAYCHANGE => {
+                    self.let_go();
                     let _ = self.stand();
                     DONE
                 }
@@ -924,6 +1057,20 @@ fn exactly(corner: POINT, device: RECT, display: RECT) -> POINT {
         x: part(corner.x, (display.left, display.right), device.right - device.left),
         y: part(corner.y, (display.top, display.bottom), device.bottom - device.top),
     }
+}
+
+/// The window after a finger went so far, with the edges that go along. It gets no smaller than the least.
+fn carried(from: RECT, edges: [bool; 4], (dx, dy): (i32, i32), least: (i32, i32)) -> RECT {
+    let along = |(start, end): (i32, i32), (first, last): (bool, bool), by: i32, least: i32| match (first, last) {
+        (true, true) => (start + by, end + by),
+        (true, false) => ((start + by).min(end - least), end),
+        (false, true) => (start, (end + by).max(start + least)),
+        _ => (start, end),
+    };
+    let [left, top, right, bottom] = edges;
+    let (x, y) =
+        (along((from.left, from.right), (left, right), dx, least.0), along((from.top, from.bottom), (top, bottom), dy, least.1));
+    RECT { left: x.0, top: y.0, right: x.1, bottom: y.1 }
 }
 
 /// Which edge a place is at, as Windows counts them when it changes a window's size, and the pointer for it.
@@ -1028,6 +1175,20 @@ mod tests {
         // A file from before says no screen.
         let older = place(1, 2, 3, 4, None);
         assert_eq!(older.on(&[main]).as_ref(), Some(&older));
+    }
+
+    #[test]
+    fn a_finger_carries_the_window_or_its_edges() {
+        let from = RECT { left: -2560, top: 0, right: 0, bottom: 720 };
+        let to = |edges: [u8; 4], by| {
+            let RECT { left, top, right, bottom } = carried(from, edges.map(|edge| edge == 1), by, (320, 160));
+            [left, top, right, bottom]
+        };
+        assert_eq!(to([1, 1, 1, 1], (30, -7)), [-2530, -7, 30, 713]);
+        assert_eq!(to([1, 0, 0, 0], (30, -7)), [-2530, 0, 0, 720]);
+        assert_eq!(to([0, 0, 1, 1], (-30, -7)), [-2560, 0, -30, 713]);
+        assert_eq!(to([1, 1, 0, 0], (5000, 5000)), [-320, 560, 0, 720], "the other edges stay");
+        assert_eq!(to([0, 0, 1, 1], (-5000, -5000)), [-2560, 0, -2240, 160]);
     }
 
     #[test]
@@ -1156,11 +1317,15 @@ mod tests {
         }
 
         fn touch(&self, message: u32, finger: u32, x: i32, y: i32) {
-            let mut corner = POINT::default();
+            let mut corner = POINT { x, y };
             unsafe {
                 let _ = ClientToScreen(self.board.window, &mut corner);
             }
-            let at = POINT { x: x + corner.x, y: y + corner.y };
+            self.touch_glass(message, finger, corner);
+        }
+
+        /// A finger at a place on the screen, wherever the window is by then.
+        fn touch_glass(&self, message: u32, finger: u32, at: POINT) {
             self.frame.update(|n| n + 1);
             let on = POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT | POINTER_FLAG_CONFIDENCE;
             let flags = match message {
@@ -1192,7 +1357,7 @@ mod tests {
                 ..Default::default()
             };
             let screen = RECT { left: 0, top: 0, right: 10000, bottom: 10000 };
-            self.board.finger(message, &touch, screen, screen).unwrap();
+            self.board.touched(message, &touch, screen, screen).unwrap();
         }
 
         /// What a line of script gives in the page.
@@ -1459,6 +1624,61 @@ mod tests {
             let _ = SetActiveWindow(GetWindow(window, GW_OWNER).unwrap());
         }
         hand.board.may.set(false);
+
+        // A finger that is held still takes the window along, exactly, or an edge of it, and the page hears nothing of the way.
+        unsafe { MoveWindow(window, 100, 90, 700, 500, true).unwrap() };
+        hand.wait(100);
+        hand.ask(
+            "window.on = []; addEventListener('pointermove', () => on.push('move')); \
+             for (const kind of ['praetoriumkept', 'praetoriumlet']) addEventListener(kind, (e) => on.push(kind, ...e.detail))",
+        );
+        let place = || {
+            let mut at = RECT::default();
+            unsafe { GetWindowRect(window, &mut at).unwrap() };
+            [at.left, at.top, at.right, at.bottom]
+        };
+        let still = pointer.seen().0;
+        let keys = || unsafe { (GetFocus(), GetActiveWindow()) };
+        let before = keys();
+        hand.touch_glass(WM_POINTERDOWN, 1, POINT { x: 163, y: 167 });
+        hand.ask("praetoriumHold()");
+        hand.wait(200);
+        for n in 1..=40 {
+            hand.touch_glass(WM_POINTERUPDATE, 1, POINT { x: 163 + 3 * n, y: 167 + n });
+            assert_eq!(place(), [100 + 3 * n, 90 + n, 800 + 3 * n, 590 + n], "it isn't under the finger");
+        }
+        hand.touch_glass(WM_POINTERUP, 1, POINT { x: 284, y: 208 });
+        assert_eq!(place(), [221, 131, 921, 631]);
+        let left = Place::read(&data, "ab").unwrap();
+        assert_eq!((left.left, left.top, left.width, left.height), (221, 131, 700, 500), "the place is not remembered");
+        hand.hears("pointerup touch 63 77");
+        assert_eq!(hand.ask("on.splice(0).join()"), "\"praetoriumlet\"");
+        hand.touch_glass(WM_POINTERDOWN, 1, POINT { x: 260, y: 400 });
+        hand.ask("praetoriumHold('left bottom')");
+        hand.wait(200);
+        hand.touch_glass(WM_POINTERUPDATE, 1, POINT { x: 200, y: 450 });
+        hand.touch_glass(WM_POINTERUP, 1, POINT { x: 200, y: 450 });
+        assert_eq!(place(), [161, 131, 921, 681]);
+        // The same with a finger that Windows keeps from the window.
+        hand.ask("on.length = 0");
+        hand.board.keep(Some(POINT { x: 261, y: 151 }));
+        hand.board.keep(Some(POINT { x: 261, y: 151 }));
+        hand.ask("praetoriumHold()");
+        hand.wait(200);
+        hand.board.keep(Some(POINT { x: 251, y: 171 }));
+        hand.board.keep(None);
+        assert_eq!(place(), [151, 151, 911, 701]);
+        assert_eq!(hand.ask("on.splice(0).join()"), "\"praetoriumkept,down,100,20,praetoriumlet\"");
+        // Lifted before the page's word came.
+        hand.ask("praetoriumHold()");
+        hand.wait(200);
+        assert_eq!(hand.ask("on.splice(0).join()"), "\"praetoriumlet\"");
+        hand.touch_glass(WM_POINTERDOWN, 1, POINT { x: 300, y: 300 });
+        hand.touch_glass(WM_POINTERUPDATE, 1, POINT { x: 330, y: 300 });
+        hand.touch_glass(WM_POINTERUP, 1, POINT { x: 330, y: 300 });
+        assert_eq!(place(), [151, 151, 911, 701], "it still follows");
+        assert_eq!(keys(), before, "moving the window took the keyboard");
+        assert_eq!(pointer.seen().0, still, "the browser set the pointer");
 
         // Its screen is another one than it was. Here the screen stays, and what is remembered of it changes.
         let remember = |screen: Screen| {
