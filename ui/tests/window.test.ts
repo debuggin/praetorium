@@ -312,11 +312,20 @@ test('the bar sends the window to another screen where there are several', () =>
   assert.deepEqual((await rows.allTextContents()).map((text) => text.trim()), ['Screen 1Here', 'Screen 2', 'Screen 3'])
 }))
 
+test('in an ordinary window the menu marks Boards and leads straight to Tasks', () => open('#/board/d3', async (page) => {
+  const menu = page.getByRole('navigation', { name: 'Views' })
+  assert.ok(await menu.isVisible(), 'the board has the Views menu')
+  assert.equal(await menu.getByRole('link', { name: 'Boards' }).getAttribute('aria-current'), 'page')
+  await menu.getByRole('link', { name: 'Tasks' }).tap()
+  await page.getByRole('main', { name: 'Tasks' }).waitFor()
+  assert.equal(await page.getByRole('link', { name: 'Go back' }).count(), 0)
+}))
+
 test('in an ordinary window the bar is there, and a pill leads to the page with the menu', () => open('#/board/d3', async (page) => {
   assert.equal(await page.locator('.drawer').count(), 0)
   for (const name of ['Arrange', 'Boards']) assert.ok(await page.getByRole('button', { name, exact: true }).isVisible())
   await page.getByRole('link', { name: /in Tasks$/ }).first().tap()
-  await page.locator('nav[aria-label=Views]').waitFor()
+  await page.getByRole('main', { name: 'Tasks' }).waitFor()
   assert.equal(await page.getByRole('link', { name: 'Go back' }).count(), 0)
 }))
 
