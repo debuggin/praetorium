@@ -89,8 +89,15 @@ which tasks rest on it.
 You don't need all three. Without one of the tools, or without one of the apps, everything else works in full. Only its own
 view is empty, and says in one line what is missing and where to add it.
 
-There is more in [Using Praetorium](docs/using-it.md), such as how fast the work is going, what an agent was told in reply to
-a question last week, and [boards](docs/boards.md) for a second screen. It also works [on your phone](docs/other-devices.md).
+**Boards.** Put the cards you want on a [board](docs/boards.md), for a second screen or for a widget in another program. On
+Windows a board has a window of its own for a touch screen, and when you touch it, your mouse pointer stays where it is.
+
+**Whatever else you need.** A [plugin](docs/plugins.md) adds pages and cards that Praetorium doesn't have.
+[Telemetry](https://github.com/debuggin/praetorium-telemetry) is one of them: it shows the metrics, traces and logs that your
+programs send to a GreptimeDB. You can also [write your own](docs/writing-plugins.md), which takes two files and no build.
+
+There is more in [Using Praetorium](docs/using-it.md), such as how fast the work is going, or what an agent was told in reply
+to a question last week. It also works [on your phone](docs/other-devices.md).
 
 ## Why Praetorium exists
 

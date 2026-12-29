@@ -36,9 +36,10 @@ calls from Claude Code.
 
 **Graph** draws the tasks from left to right, starting at the root of the project, and each task is to the right of the ones
 that block it. Click one, and everything that blocks it and everything it blocks lights up. What is finished or closed is
-hidden at first. Three of the buttons above the picture bring it back: **Finished today**, **Finished** for what was finished
-before that, and **Closed**. **Longest chain left** picks out the longest line of tasks that can only be done one after
-another. If you're in a hurry, those are the ones to hurry with.
+hidden at first, and so is a task that neither blocks another nor is blocked. Four of the buttons above the picture bring them
+back: **Finished today**, **Finished** for what was finished before that, **Closed** and **Not linked**. **Longest chain
+left** picks out the longest line of tasks that can only be done one after another. If you're in a hurry, those are the ones
+to hurry with.
 
 ![Finding what holds a task up](images/what-holds-it-up.gif)
 
@@ -47,9 +48,8 @@ graphs, one of what belongs to what and one of how the memories are linked.
 
 **Tasks** shows the same tasks in five columns, or as a tree of epics. An **Assigned** task has an agent. A **Ready** one can
 be started now, and a **Blocked** one can't, because another task has to be finished first. **Finished** ones are done, and
-**Closed** ones turned out not to be needed.
-**Today** at the side narrows them to what was finished or opened today, and a tap on one of the two numbers in a board's
-Today card takes you to the same list.
+**Closed** ones turned out not to be needed. **Today** at the side narrows them to what was finished or opened today, and a
+tap on one of the two numbers in a board's Today card takes you to the same list.
 
 ## Are we getting anywhere?
 

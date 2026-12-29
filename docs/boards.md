@@ -8,13 +8,13 @@ In a browser, leave a board by choosing another page in the menu on the left. On
 
 ## Make a board
 
-Open **Boards** in the menu. There's one already, with six cards: what's waiting for you, the agents, what's next,
-today, how busy the machine is, and which agents keep it busy. To make your own, click **Boards** at the top
-right and then **New board**.
+Open **Boards** in the menu. There's one already, with six cards: what's waiting for you, the agents, what's next, today, how
+busy the machine is, and which agents keep it busy. To make your own, click **Boards** at the top right and then **New
+board**.
 
-Click **Arrange** on a board of your own to change it. Drag a card by its handle to move it and by its corner to resize it, or use the arrow keys
-for both. The other cards make room. **Add card** has the cards that aren't on the board yet, and **Done** saves it. If
-you've moved something and leave without saving, Praetorium asks first.
+Click **Arrange** on a board of your own to change it. Drag a card by its handle to move it and by its corner to resize it, or
+use the arrow keys for both. The other cards make room. **Add card** has the cards that aren't on the board yet, and **Done**
+saves it. If you've moved something and leave without saving, Praetorium asks first. All of this works with a finger too.
 
 ![A card is dragged to another place, and the others make room](images/drag-a-card.gif)
 
@@ -23,8 +23,8 @@ press it again and they're all the same size.
 
 ![A board is arranged, and Auto fills it](images/arrange.gif)
 
-[Plugins](plugins.md) bring cards of their own, and those are under **Add card** too. Many other things can become a card. Wherever you see the pin, on a task, a filtered list or a chart, you can pin it to a
-board.
+[Plugins](plugins.md) bring cards of their own, and those are under **Add card** too. Many other things can become a card as
+well: wherever you see the pin, on a task, a filtered list or a chart, you can pin it to a board.
 
 ## Put pages beside the cards
 
@@ -49,10 +49,9 @@ window, only larger or smaller, whatever the browser's zoom is. If you've set on
 ## Give it a window of its own
 
 Click **Boards** at the top right, then **Copy command** beside a board. What you copy opens that board in a window of its
-own and puts it where you last had that window. Paste it into a terminal, the Run box of
-Windows, a shortcut, or a program that can start a command, such as iCUE. It goes to the Praetorium you copied it from,
-whatever its port and data folder, and it still works after you rename the board. The button is only there on the machine
-Praetorium runs on.
+own and puts it where you last had that window. Paste it into a terminal, the Run box of Windows, a shortcut, or a program
+that can start a command, such as iCUE. It goes to the Praetorium you copied it from, whatever its port and data folder, and
+it still works after you rename the board. The button is only there on the machine Praetorium runs on.
 
 In that window you see the cards and nothing else. The bar with **Arrange** and **Boards** is still there when you need it:
 swipe down from the upper edge, or drag down from there with the mouse, and it slides in over the cards. Swipe up or tap
@@ -71,7 +70,7 @@ usual](settings.md), say where: `praetorium --data FOLDER board NAME`.
 On Windows it's a window of Praetorium's own, made for a touch screen beside the one you work at. When you touch it, the
 mouse pointer stays where it is and the program you're working in stays in front. Only when you tap a field to type in does
 the window take the keyboard, and it gives it back when you're done. It has no frame, and it isn't in the taskbar or in
-Alt+Tab.
+Alt+Tab. **Close** at the end of the bar closes it.
 
 To move that window with a finger, bring the bar down and hold an empty place of it until the window's edges light up. The
 window then follows your finger until you let go. To change its size, hold a finger still on the board near an edge or a
@@ -108,4 +107,6 @@ addresses**, and copy the address of the board that's open, or of one card by it
 | `#/card/utilisation` | how busy the machine is |
 | `#/card/agent-utilisation` | which agents use the most of it |
 
-The cards of your [plugins](plugins.md) have such an address too, and it's in the same list. These addresses stay the same even if you rename the board. A card always fills its widget, whatever the size.
+The cards of your [plugins](plugins.md) have such an address too, and it's in the same list. These addresses stay the same even
+if you rename the board. A card always fills its widget, whatever the size, and a widget is always dark, whatever you've
+chosen for your boards.

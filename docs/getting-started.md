@@ -41,8 +41,9 @@ This copies the program into the folder `.praetorium` in your home, and it needs
 in. You can build there again, move that folder or delete it, and the installed Praetorium doesn't notice.
 
 To get a newer version, run `git pull` in that folder, build again as above, and give the same command again. If Praetorium
-is running, it ends, and the new one takes its place on the same port and with the same data. Board windows stay open. The
-version before it stays beside it, and this takes you back to it:
+is running, it ends, and the new one takes its place on the same port and with the same data. Board windows stay open, but
+they go on with the old version until you close them and open them again. The version before it stays beside the new one, and
+this takes you back to it:
 
 ```sh
 ~/.praetorium/praetorium-before install

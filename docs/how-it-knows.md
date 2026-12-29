@@ -25,12 +25,12 @@ a Mac, it can't see all that by itself, so a small script tells it, and ends aga
 itself. [Run it with Docker](docker.md#how-it-sees-your-agents) says how that works, and what it allows.
 
 **The apps themselves.** Two things only the apps can tell, so Praetorium runs their command lines to ask. When it meets an
-account for the first time, it asks the app for its version and who is signed in, with `claude auth status --json`, `codex
-app-server` or `agy login --status`, and remembers the answer. And while **Usage** is open, it asks each app at most once
-every five minutes how much of your limits is used, with `claude -p /usage`, `codex app-server` and `agy usage --json`. None
-of this starts a conversation or uses a model. For the limits, the app asks its maker with your own sign-in, and Praetorium
-only sees the answer. That needs Claude Code 2.1.273 or newer, or Antigravity 1.5.22 or newer. If you don't want Praetorium
-to run the apps at all, set [`find = false`](settings.md#where-the-apps-and-tools-are).
+account for the first time, it asks the app for its version and who is signed in, with `claude auth status --json`,
+`codex app-server` or, from Antigravity 1.6.4 on, `agy login --status`, and remembers the answer. And while **Usage** is open,
+it asks each app at most once every five minutes how much of your limits is used, with `claude -p /usage`, `codex app-server`
+and `agy usage --json`. None of this starts a conversation or uses a model. For the limits, the app asks its maker with your
+own sign-in, and Praetorium only sees the answer. That needs Claude Code 2.1.273 or newer, or Antigravity 1.5.22 or newer. If
+you don't want Praetorium to run the apps at all, set [`find = false`](settings.md#where-the-apps-and-tools-are).
 
 ## What it never does
 

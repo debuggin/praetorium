@@ -17,8 +17,8 @@ place, Praetorium doesn't start, and tells you which one it is.
 | macOS | `~/Library/Application Support/praetorium` |
 
 If you'd rather have it somewhere else, set the variable `PRAETORIUM_DATA` to that folder. Besides `settings.toml`, it holds
-your boards in `boards.toml`, your [plugins](plugins.md) in the folder `plugins`, the key for other devices, how busy the machine was in the last hour, and an index of what your
-agents did.
+your boards in `boards.toml`, your [plugins](plugins.md) in the folder `plugins`, the key for other devices, how busy the
+machine was in the last hour, and an index of what your agents did.
 
 Only one Praetorium runs on such a folder. If you start another one, it tells you where the first one is and ends.
 
