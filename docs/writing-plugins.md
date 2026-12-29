@@ -351,6 +351,7 @@ These classes are there for you:
 | `bench` | together with `card`, a box that fills the page |
 | `bar` | things beside each other, such as filters |
 | `field`, `pill`, `pill tight` | an input or a select, a button, and a small button |
+| `choices` | a group of buttons as wide as the longest label, with each label centred |
 | `row who` | a line in a list that can be clicked; `praetorium.link` has it already |
 | `rows scroll` | a list that scrolls |
 | `number` | the one big number of a card, always 56 pixels high |
@@ -361,6 +362,27 @@ These classes are there for you:
 
 A `pill` looks chosen when it has the class `on` or `aria-pressed="true"`. A `row who` puts what's in it on one line. If you need
 several, use `row` with a class of your own that says how it's laid out.
+
+For several groups on a line, put them in a `praetorium-filters` element. Use the same size of pill throughout and wrap
+each label in a `span`. Praetorium measures the spans across all the groups, even when you change the labels.
+
+```html
+<praetorium-filters>
+  <div class="choices" role="group" aria-label="Level">
+    <button class="pill tight" aria-pressed="true"><span>All</span></button>
+    <button class="pill tight" aria-pressed="false"><span>Warnings</span></button>
+    <button class="pill tight" aria-pressed="false"><span>Errors</span></button>
+  </div>
+  <div class="choices" role="group" aria-label="View">
+    <button class="pill tight" aria-pressed="true"><span>Service</span></button>
+    <button class="pill tight" aria-pressed="false"><span>Stream</span></button>
+  </div>
+</praetorium-filters>
+```
+
+Each group moves to the next line as a whole. If even one group is wider than the page, it scrolls sideways.
+For a single group you can also use `choices` on its own inside a `choice-strip` to get the same scrolling.
+Keep actions such as Copy and buttons that remove a filter outside the groups.
 
 If an element has the attribute `data-tip`, its text appears as a tooltip. [`look.css`](../ui/src/look.css) has all the rest,
 but only what's on this page is meant to stay as it is.
