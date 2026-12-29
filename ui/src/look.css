@@ -318,25 +318,120 @@ praetorium-filters > .choices > button > span {
     height: 44px;
   }
 }
-.field {
-  height: 32px;
-  min-width: 0;
-  padding: 0 13px;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  background: var(--well);
+/* Fields and the buttons on their line share a height. A finger needs a larger target. */
+:root {
+  --field-height: 32px;
 }
+@media (pointer: coarse) {
+  :root {
+    --field-height: 44px;
+  }
+}
+.bar:has(> .field, > label > .field) :is(.pill, .states button, .copy, .pin),
+.states button,
+.field {
+  height: var(--field-height);
+}
+.field {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  color: var(--ink);
+  font: 400 14px/1.45 var(--sans);
+}
+.field:is(:hover, :focus) {
+  border-color: var(--ink-3);
+}
+.command.field,
 .field::placeholder {
   color: var(--ink-3);
 }
+input.field[type='number'] {
+  appearance: textfield;
+}
+input.field::-webkit-inner-spin-button {
+  display: none;
+}
 select.field {
-  /* As wide as what is chosen, not as the longest there is to choose. */
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%238d8b89' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  appearance: none;
   field-sizing: content;
-  padding-right: 8px;
+  flex: none;
+  padding-right: 32px;
+  border: 0;
+  background: var(--arrow) right 10px center no-repeat color-mix(in srgb, var(--ink) 6%, transparent);
+  cursor: pointer;
+}
+select.field:has(option:checked:is([value=''], [data-all])) {
+  color: var(--ink-2);
+}
+select.field:is(:hover, :focus, :open) {
+  background-color: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 select.field option {
   background: var(--card);
   color: var(--ink);
+}
+/* Keep the system picker on touch screens and in browsers without a styleable picker. */
+@media (pointer: fine) {
+  @supports (appearance: base-select) {
+    select.field, select.field::picker(select) {
+      appearance: base-select;
+    }
+    select.field {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-right: 10px;
+      background-image: none;
+    }
+    select.field::picker-icon {
+      content: '';
+      flex: none;
+      width: 12px;
+      height: 12px;
+      background: var(--arrow);
+    }
+    select.field:open::picker-icon {
+      transform: rotate(180deg);
+    }
+    select.field::picker(select) {
+      width: max-content;
+      min-width: anchor-size(width);
+      margin-block: 4px;
+      padding: 4px;
+      background: var(--card);
+      color: var(--ink);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-in);
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--shade) 25%, transparent);
+    }
+    select.field option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      overflow-wrap: anywhere;
+    }
+    select.field option span {
+      margin-left: auto;
+      color: var(--ink-3);
+    }
+    select.field option:checked {
+      background: var(--raised);
+    }
+    select.field option:is(:hover, :focus-visible) {
+      background: var(--line);
+    }
+    select.field option::checkmark {
+      color: var(--ember);
+    }
+  }
 }
 .bar {
   display: flex;

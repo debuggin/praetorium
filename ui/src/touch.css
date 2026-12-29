@@ -54,7 +54,7 @@
   /* These look lighter than what a finger needs, which reaches over their edge. */
   #app :is(.pill, .states button, .kinds button) {
     position: relative;
-    min-height: 36px;
+    min-height: 44px;
   }
   #app .kinds button {
     position: absolute;

@@ -171,7 +171,7 @@
 
 <dialog bind:this={dialog} onclose={close} onclick={(event) => event.target === dialog && close()} onpointermove={(event) => (event.target as Element).closest('.scroll') && hold()} aria-label="Search">
   <div class="card box">
-    <div class="ask"><Icon name="search" /><input bind:value={q} oninput={() => (pasted = '')} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" />{#if q.trim().length >= 2 && !isLong}<Pin source={'search:' + q.trim()} />{/if}</div>
+    <div class="ask"><Icon name="search" /><input class="field" bind:value={q} oninput={() => (pasted = '')} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" />{#if q.trim().length >= 2 && !isLong}<Pin source={'search:' + q.trim()} />{/if}</div>
     {#if project}<h2 class="small lines">{project}</h2>{/if}
     <div class="scroll" role="listbox" aria-label="Found">
       {#if together}{@render found(together)}{/if}
@@ -222,12 +222,6 @@
   }
   input {
     flex: 1;
-    border: 0;
-    outline: 0;
-    background: none;
-    color: var(--ink);
-    font-size: 16px;
-    font-weight: 300;
   }
   h2 {
     flex: none;

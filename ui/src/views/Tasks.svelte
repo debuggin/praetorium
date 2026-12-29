@@ -141,7 +141,7 @@
         <span>{data.has.tasks ? many(filtering ? fitting.length : items.length, 'item') : ''}</span>
         {#if data.unread}<span class="small quiet">Reading the links of {count(data.unread)} more</span>{/if}
         <States of={states} />
-        <select class="field small push" aria-label="Priority" value={route.ask('p')} onchange={(event) => route.set({ p: event.currentTarget.value })}>
+        <select class="field push" aria-label="Priority" value={route.ask('p')} onchange={(event) => route.set({ p: event.currentTarget.value })}>
           <option value="">Any priority</option>{#each priorities as says, p (p)}<option value={String(p)}>{p}: {says}</option>{/each}
         </select>
       <Again />
@@ -195,10 +195,6 @@
 </div>
 
 <style>
-  select {
-    height: 28px;
-    max-width: 190px;
-  }
   .board {
     display: grid;
     grid-template-columns: repeat(var(--columns), minmax(200px, 1fr));

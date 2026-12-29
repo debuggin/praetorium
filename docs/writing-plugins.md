@@ -363,6 +363,12 @@ These classes are there for you:
 A `pill` looks chosen when it has the class `on` or `aria-pressed="true"`. A `row who` puts what's in it on one line. If you need
 several, use `row` with a class of your own that says how it's laid out.
 
+Use `class="field"` on a native `input` or `select`. Give it a label or an `aria-label`.
+For a text filter, use a placeholder such as “Filter calls by text”. On a select, give the
+unfiltered option an empty value or mark it with `data-all`. Put an optional count in a
+trailing `span` inside the option. Praetorium supplies the arrow, keyboard focus, spacing
+and colours. Touch screens keep the system picker.
+
 Set `interface = 3` in `plugin.toml` to use `praetorium-filters`, `choices` or `choice-strip`.
 For several groups on a line, put them in a `praetorium-filters` element. Use the same size of pill throughout and wrap
 each label in a `span`. Praetorium measures the spans across all the groups, even when you change the labels.

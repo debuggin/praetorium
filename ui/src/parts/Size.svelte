@@ -83,7 +83,6 @@
   .first { margin-top: 6px; border-top: 1px solid var(--line-strong); border-radius: 0 }
   .own { box-shadow: inset 2px 0 var(--ember) }
   .what { margin-right: auto }
-  .field { width: 84px; height: 44px; appearance: textfield }
-  .field::-webkit-inner-spin-button { display: none }
+  .field { width: calc(5ch + 26px) }
   .more .pill { padding-inline: 12px }
 </style>

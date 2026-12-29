@@ -38,7 +38,7 @@
   .scroll { max-height: 45dvh }
   form, .row { display: flex; gap: 10px; align-items: center }
   .row { width: 100%; padding: 0 10px; border-radius: var(--radius-in) }
-  .row, .pill, .field { height: 44px }
+  .row, header .pill { height: 44px }
   form { margin-top: 16px }
   .field { flex: 1 }
   p { color: var(--red); padding-top: 10px }

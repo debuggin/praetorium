@@ -29,7 +29,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 32px;
+    height: var(--field-height);
     padding: 0 calc(3ch + 4px);
     border: 1px solid var(--line-strong);
     border-radius: 99px;

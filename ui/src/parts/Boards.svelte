@@ -121,7 +121,7 @@
   .widget .on { color: var(--ember) }
   .widget:hover { background: var(--raised) }
   .pill { height: 44px; flex: none }
-  input { width: 100%; margin-top: 8px; height: 44px }
+  input { width: 100%; margin-top: 8px }
   .bar { margin-block: 18px 10px; flex-wrap: wrap }
   p[role=alert] { color: var(--red) }
 </style>

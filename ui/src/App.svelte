@@ -148,7 +148,7 @@
     if (key === 'Tab' || (!typing && (key === 'Enter' || key === 'Escape' || key === ' ' || key.startsWith('Arrow')))) document.documentElement.dataset.keys = ''
   }
   function key(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return
+    if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]') || event.target instanceof HTMLOptionElement) return
     if (boards.draft) {
       if (event.key === 'Escape' && (outlined || route.top === 'arrange') && !boards.saving) {
         // The same key would close at once what asks.
@@ -271,7 +271,7 @@
       {@render note()}
     {:else if !over}
       <header>
-        <button class="command" onclick={() => (searching = true)} data-tip={searchName} data-shortcut={search}>
+        <button class="command field" onclick={() => (searching = true)} data-tip={searchName} data-shortcut={search}>
           <Icon name="search" size={16} /><span class="cut">{searchName}</span><Keys keys={search} />
         </button>
         <Loom />
@@ -398,17 +398,6 @@
     align-items: center;
     gap: 10px;
     flex: 0 1 420px;
-    min-width: 0;
-    height: 40px;
-    padding: 0 7px 0 15px;
-    border: 1px solid var(--line);
-    border-top-color: var(--lamp);
-    border-radius: 99px;
-    background: var(--card);
-    color: var(--ink-3);
-  }
-  .command:hover {
-    border-color: var(--line-strong);
   }
   .command .cut { margin-right: auto }
   .line {

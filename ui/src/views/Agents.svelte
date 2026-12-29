@@ -98,7 +98,7 @@
       {#if filter.since}<button class="pill tight on" onclick={() => route.set({ since: '', until: '' })}>Began {when(Number(filter.since))} to {when(Number(filter.until))}<Icon name="close" size={12} /></button>{/if}
       <Again />
       <Copy pin={pinList('agents')} all={async () => [...tree.map(({ agent }) => agent), ...(hidden.has('ended') ? [] : await everyone())].map(write.agent)} n={tree.length + (hidden.has('ended') ? 0 : total)} says="agents{filtered ? ' that fit the filter' : ''}" />
-      <input class="field push" placeholder="Filter agents by name, prompt, model or id" aria-label="Filter agents by name, prompt, model or id" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
+      <input class="field push" size="36" placeholder="Filter agents by name, prompt, model or id" aria-label="Filter agents by name, prompt, model or id" value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
     <Times bins={times} what="agent" now={clock.now} since={filter.since} until={filter.until} narrow={(since, until) => route.set({ since, until })} />
     <div class="scroll rows" {@attach keep('list')} {@attach hold}>
@@ -120,9 +120,6 @@
   }
   .none {
     height: 170px;
-  }
-  input {
-    width: 310px;
   }
   .ended {
     margin: 20px 16px 6px;

@@ -134,10 +134,10 @@
       <span class="total">{page ? many(page.total, 'call') : ''}</span>
       <States of={outcomes} />
       {#each pickers as [name, any, say] (name)}
-        <select class={['field small', { set: asked[name] }]} aria-label={any} value={asked[name]} onchange={(event) => route.set({ [name]: event.currentTarget.value })}>
+        <select class="field" aria-label={any} value={asked[name]} onchange={(event) => route.set({ [name]: event.currentTarget.value })}>
           <option value="">{any}</option>
           {#if asked[name] && !choices(name).some(([value]) => (value ?? '?') === asked[name])}<option value={asked[name]}>{say(asked[name])}</option>{/if}
-          {#each choices(name) as [value, n] (value)}<option value={value ?? '?'}>{value === null ? 'Unknown' : say(value)} ({count(n)})</option>{/each}
+          {#each choices(name) as [value, n] (value)}<option value={value ?? '?'}>{value === null ? 'Unknown' : say(value)} <span>({count(n)})</span></option>{/each}
         </select>
       {/each}
       {#if at.since || at.until}
@@ -166,17 +166,6 @@
 <style>
   .total {
     min-width: 76px;
-  }
-  input {
-    width: 210px;
-  }
-  select {
-    height: 28px;
-    max-width: 136px;
-  }
-  .set {
-    border-color: var(--line-strong);
-    background: var(--raised);
   }
   .pill .cut {
     max-width: 320px;

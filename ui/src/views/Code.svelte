@@ -66,9 +66,9 @@
   {#if !pinned}<Side name="Code" {groups} />{/if}
   <section class="card bench">
     {#if !pinned}<form class="bar" onsubmit={search}>
-      <input class="field code" placeholder={ghost} aria-label={ghost} bind:value={form.pattern} />
-      <input class="field code" placeholder="Folder or file" aria-label="Folder or file" bind:value={form.path} />
-      <input class="field code glob" placeholder="Only files like *.rs !tests" aria-label="Only files like *.rs !tests" bind:value={form.glob} />
+      <input class="field" placeholder={ghost} aria-label={ghost} bind:value={form.pattern} />
+      <input class="field" placeholder="Folder or file" aria-label="Folder or file" bind:value={form.path} />
+      <input class="field" placeholder="Only files like *.rs !tests" aria-label="Only files like *.rs !tests" bind:value={form.glob} />
       {#if !asked.lang}<button type="button" class="pill" aria-pressed={asked.ignore_case} onclick={() => pick({ case: asked.ignore_case ? '' : 'any' })}>Any case</button>{/if}
       <button class="pill on">Search</button>
       <Again />
@@ -99,9 +99,6 @@
 <style>
   form .field {
     flex: 1 1 290px;
-  }
-  form .glob {
-    flex: 0 1 250px;
   }
   .rows > :global(*) {
     margin-inline: 8px;

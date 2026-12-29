@@ -51,12 +51,12 @@
     <div class="choices" role="group" aria-label="Time">
       {#each [1, 7, DAYS] as range (range)}<button class="pill tight" aria-pressed={at < 0 && chosen.range === range} onclick={() => show(range)}>{range === 1 ? 'Today' : `${range} days`}</button>{/each}
     </div>
-    <label class={['pill tight days', { on: at < 0 && ![1, 7, DAYS].includes(chosen.range) }]}>
-      <input inputmode="numeric" aria-label="Number of days, from 1 to {chosen.most}" value={chosen.range} onfocus={(event) => event.currentTarget.select()} onblur={(event) => take(event.currentTarget)} onkeydown={(event) => event.key === 'Enter' && take(event.currentTarget, true)} />{chosen.range === 1 ? 'day' : 'days'}
+    <label class="days">
+      <input class="field" inputmode="numeric" size={String(chosen.most).length} aria-label="Number of days, from 1 to {chosen.most}" value={chosen.range} onfocus={(event) => event.currentTarget.select()} onblur={(event) => take(event.currentTarget)} onkeydown={(event) => event.key === 'Enter' && take(event.currentTarget, true)} />{chosen.range === 1 ? 'day' : 'days'}
     </label>
     {#if at >= 0}<button class="pill tight on" onclick={() => route.set({ day: '' })}>{dayOf(chosen.day)}<Icon name="close" size={12} /></button>{/if}
     {#if touch && accounts.length > 1}
-      <select class={['field small', { set: route.ask('account') }]} aria-label="Tokens of which account" value={route.ask('account')} onchange={(event) => route.set({ account: event.currentTarget.value })}>
+      <select class="field" aria-label="Tokens of which account" value={route.ask('account')} onchange={(event) => route.set({ account: event.currentTarget.value })}>
         <option value="">Tokens of all accounts</option>
         {#each accounts as { key, name }, n (n)}<option value={key}>{name}</option>{/each}
       </select>
@@ -92,23 +92,10 @@
     min-height: 268px;
     padding: 16px 20px;
   }
-  .set {
-    border-color: var(--line-strong);
-    background: var(--raised);
-  }
-  .days input {
-    field-sizing: content;
-    min-width: 1.4em;
-    padding: 0;
-    border: 0;
-    border-bottom: 1px solid var(--line-strong);
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: center;
-  }
-  .days:focus-within {
-    border-color: var(--ink-3);
+  .days {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .pill .cut {
     max-width: 200px;

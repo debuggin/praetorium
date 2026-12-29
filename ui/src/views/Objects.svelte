@@ -251,7 +251,6 @@
   .find {
     width: 100%;
     margin-bottom: 8px;
-    font-size: 12.5px;
   }
   .rest {
     padding: 8px 8px 0 20px;
