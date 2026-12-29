@@ -26,27 +26,13 @@
     vertical-align: middle;
   }
   .pin:hover { color: var(--ember); background: var(--raised) }
-  :global(.hold) > .pin {
-    position: absolute;
-    top: 50%;
-    right: 35px;
-    translate: 0 -50%;
-    background: var(--raised);
-  }
   :global(.panel:has(.tools > .pin) .inner header > .bar:first-child) { padding-right: 150px }
   @media (pointer: coarse) {
     .pin { min-width: 44px; height: 44px }
-    :global(.hold) > .pin { right: 48px }
-    :global(#app .hold:has(> .pin) > .row) { padding-right: 96px !important }
     :global(#app .panel:has(.tools > .pin) .inner header > .bar:first-child) { padding-right: 200px }
   }
-  @media (pointer: coarse) and (min-width: 641px) and (min-height: 501px) {
-    /* In a narrow column the two buttons would cover the middle of the task link. */
-    :global(#app .column .hold:has(> .pin) > .row) { margin-right: 92px; padding-right: 4px !important }
-  }
   @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-    :global(.hold:not(.large *)) > .pin, :global(.branch) > .pin { display: none }
-    :global(#app .hold:not(.large *):has(> .pin) > .row) { padding-right: 12px !important }
+    :global(.branch) > .pin { display: none }
     :global(#app .panel:has(.tools > .pin) .inner header > .bar:first-child) { padding-right: 150px }
   }
 </style>
