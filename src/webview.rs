@@ -22,7 +22,7 @@ use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Input::Pointer::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{Error, HSTRING, Interface, PCWSTR, PWSTR, Result, w};
+use windows::core::{BOOL, Error, HSTRING, Interface, PCWSTR, PWSTR, Result, w};
 
 /// The word by which the program is told to be a board's window. It is not for typing.
 pub const WORD: &str = "board-window";
@@ -288,8 +288,7 @@ impl Board {
             let ground = COREWEBVIEW2_COLOR { A: 255, R: 0x0b, G: 0x0b, B: 0x0c };
             controller.cast::<ICoreWebView2Controller2>()?.SetDefaultBackgroundColor(ground)?;
             let page = controller.CoreWebView2()?;
-            // A board is swiped, and going back by it would lead away from it.
-            page.Settings()?.cast::<ICoreWebView2Settings6>()?.SetIsSwipeNavigationEnabled(false)?;
+            only_the_page(&page.Settings()?.cast()?)?;
             self.listen(&page, &controller, &composition, url)?;
             let (told, added) = mpsc::channel();
             page.AddScriptToExecuteOnDocumentCreated(
@@ -325,7 +324,8 @@ impl Board {
                     let mut to = PWSTR::null();
                     args.Uri(&mut to)?;
                     let to = take_pwstr(to);
-                    if origin(&to) != home {
+                    // What waits() says is a page of ours. No other can lead to one like it.
+                    if origin(&to) != home && !to.starts_with("data:text/html") {
                         args.SetCancel(true)?;
                         outside(&to);
                     }
@@ -358,10 +358,18 @@ impl Board {
                 })),
                 &mut token,
             )?;
-            // The browser's menu is a window of the browser, where a finger would take the pointer along again.
-            page.cast::<ICoreWebView2_11>()?.add_ContextMenuRequested(
-                &ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
-                    args.ok_or(E_POINTER)?.SetHandled(!board().inside.get())
+            let address = url.to_owned();
+            page.add_NavigationCompleted(
+                &NavigationCompletedEventHandler::create(Box::new(move |page, args| {
+                    let args = args.ok_or(E_POINTER)?;
+                    let (mut done, mut why) = (BOOL::default(), COREWEBVIEW2_WEB_ERROR_STATUS::default());
+                    args.IsSuccess(&mut done)?;
+                    args.WebErrorStatus(&mut why)?;
+                    // An address that went to the browser was called off here.
+                    if !done.as_bool() && why != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+                        page.ok_or(E_POINTER)?.NavigateToString(&HSTRING::from(waits(&address)))?;
+                    }
+                    Ok(())
                 })),
                 &mut token,
             )?;
@@ -744,6 +752,35 @@ fn edge(at: POINT, area: RECT, near: i32) -> Option<(u32, PCWSTR)> {
     Some((edge, shape))
 }
 
+/// Nothing of the browser shows round the page or over it, and nobody makes the page larger by mistake.
+fn only_the_page(settings: &ICoreWebView2Settings6) -> Result<()> {
+    unsafe {
+        // The address a link leads to, in the corner.
+        settings.SetIsStatusBarEnabled(false)?;
+        settings.SetIsPinchZoomEnabled(false)?;
+        settings.SetIsZoomControlEnabled(false)?;
+        settings.SetIsBuiltInErrorPageEnabled(false)?;
+        // A menu would be a window of the browser's, where a finger takes the pointer along again.
+        settings.SetAreDefaultContextMenusEnabled(false)?;
+        // Finding, printing and the like, each with a window. Copying and pasting stay.
+        settings.SetAreBrowserAcceleratorKeysEnabled(false)?;
+        settings.SetIsPasswordAutosaveEnabled(false)?;
+        settings.SetIsGeneralAutofillEnabled(false)?;
+        // A board is swiped, and going back by it would lead away from it.
+        settings.SetIsSwipeNavigationEnabled(false)
+    }
+}
+
+/// In place of the browser's own page while nobody answers at the address.
+fn waits(url: &str) -> String {
+    let url = serde_json::to_string(url).unwrap().replace('<', "\\u003c");
+    format!(
+        "<!doctype html><title>Praetorium</title><style>body{{margin:0;height:100vh;display:grid;place-items:center;\
+         background:#0b0b0c;color:#a5a29c;font:20px system-ui}}</style><p>Waiting for Praetorium</p>\
+         <script>setTimeout(() => location.replace({url}), 3000)</script>"
+    )
+}
+
 /// Scheme, name and port of an address.
 fn origin(url: &str) -> &str {
     let start = url.find("://").map_or(0, |at| at + 3);
@@ -836,8 +873,8 @@ mod tests {
         </script>"#;
 
     /// Serves the page above, and hands on what it tells.
-    fn page() -> (u16, mpsc::Receiver<String>) {
-        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    fn page(port: u16) -> (u16, mpsc::Receiver<String>) {
+        let door = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
         let port = door.local_addr().unwrap().port();
         let (tell, told) = mpsc::channel();
         std::thread::spawn(move || {
@@ -948,6 +985,22 @@ mod tests {
             self.board.finger(message, &touch, screen, screen).unwrap();
         }
 
+        /// What a line of script gives in the page.
+        fn ask(&self, script: &str) -> String {
+            let (tell, told) = mpsc::channel();
+            let done = ExecuteScriptCompletedHandler::create(Box::new(move |_, answer| {
+                let _ = tell.send(answer);
+                Ok(())
+            }));
+            unsafe { self.board.view.get().unwrap()._page.ExecuteScript(&HSTRING::from(script), &done).unwrap() };
+            loop {
+                self.pump();
+                if let Ok(answer) = told.try_recv() {
+                    return answer;
+                }
+            }
+        }
+
         fn wait(&self, time: u64) {
             let since = Instant::now();
             while since.elapsed() < Duration::from_millis(time) {
@@ -967,7 +1020,7 @@ mod tests {
         let data = std::env::temp_dir().join(format!("praetorium-window-{}", std::process::id()));
         std::fs::create_dir_all(&data).unwrap();
         std::fs::write(data.join("screen-ab.json"), r#"{"id":"ab","left":40,"top":30,"width":800,"height":600}"#).unwrap();
-        let (port, told) = page();
+        let (port, told) = page(0);
         let base = format!("http://127.0.0.1:{port}");
         let inside = |window| {
             let mut area = RECT::default();
@@ -1006,8 +1059,16 @@ mod tests {
         hand.touch(WM_POINTERDOWN, 2, 160, 70);
         hand.hears("pointerdown touch 60 70");
         hand.hears("pointerdown touch 160 70");
-        hand.touch(WM_POINTERUP, 1, 60, 70);
-        hand.touch(WM_POINTERUP, 2, 160, 70);
+        // Drawn apart, and later the wheel with Ctrl: neither makes the page larger.
+        for n in 1..=20 {
+            hand.touch(WM_POINTERUPDATE, 1, 60 - 2 * n, 70 + 5 * n);
+            hand.touch(WM_POINTERUPDATE, 2, 160 + 10 * n, 70 + 5 * n);
+            hand.wait(10);
+        }
+        assert_eq!(hand.ask("visualViewport.scale"), "1");
+        hand.touch(WM_POINTERUP, 1, 20, 170);
+        hand.touch(WM_POINTERUP, 2, 360, 170);
+        hand.wait(2000);
         hand.touch(WM_POINTERDOWN, 1, 70, 80);
         hand.wait(1000);
         // On Windows a long press counts when the finger goes up.
@@ -1044,6 +1105,13 @@ mod tests {
         hand.hears("click mouse 100 120");
         hand.tell(WM_MOUSEWHEEL, (-120i32 as u32 as usize) << 16, 140, 150);
         hand.hears("wheel 100");
+        let before = hand.ask("devicePixelRatio");
+        hand.tell(WM_MOUSEWHEEL, (120 << 16) | 8 /* MK_CONTROL */, 140, 150);
+        hand.wait(300);
+        assert_eq!(hand.ask("devicePixelRatio"), before);
+        let mut address = BOOL::from(true);
+        unsafe { hand.board.view.get().unwrap()._page.Settings().unwrap().IsStatusBarEnabled(&mut address).unwrap() };
+        assert!(!address.as_bool(), "the address of a link shows in the corner");
 
         // The same board once more, while its window stands outside all screens.
         unsafe { MoveWindow(window, -30000, 80, 700, 500, true).unwrap() };
@@ -1079,6 +1147,21 @@ mod tests {
             DestroyWindow(again.window).unwrap();
         }
         drop(again);
+
+        // Nobody answers there yet.
+        hand.pump();
+        unsafe { UnregisterClassW(&class("ab"), None).unwrap() };
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let board = show(&data, &format!("http://127.0.0.1:{port}"), "ab").unwrap();
+        let hand = Hand { board, ..hand };
+        let since = Instant::now();
+        while hand.ask("document.body?.innerText.trim()") != "\"Waiting for Praetorium\"" {
+            assert!(since.elapsed() < Duration::from_secs(20), "it doesn't say that it waits");
+            hand.wait(100);
+        }
+        let hand = Hand { told: page(port).1, ..hand };
+        hand.hears("here function");
+        unsafe { DestroyWindow(hand.board.window).unwrap() };
         drop(hand);
         // The browser lets go of its files a little later.
         while std::fs::remove_dir_all(&data).is_err() {
