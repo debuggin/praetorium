@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 use std::fs::{File, TryLockError};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
+use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 use tokio::sync::Notify;
 
 /// What a running praetorium leaves for the next one to find.
@@ -21,6 +23,8 @@ struct Running {
     #[serde(default)]
     url: Option<String>,
     secret: String,
+    #[serde(default)]
+    pid: Option<u32>,
 }
 
 impl Running {
@@ -33,7 +37,7 @@ impl Running {
     }
 }
 
-fn places() -> Result<(PathBuf, PathBuf), String> {
+pub(crate) fn places() -> Result<(PathBuf, PathBuf), String> {
     let user = settings::home()?;
     let data = settings::data(&user);
     Ok((user, data))
@@ -90,6 +94,55 @@ impl Place {
     }
 }
 
+/// How the server is told to end, and what takes its place then.
+#[derive(Default)]
+pub struct End {
+    told: Notify,
+    #[cfg(unix)]
+    next: std::sync::Mutex<Option<Command>>,
+}
+
+impl End {
+    pub fn now(&self) {
+        self.told.notify_one();
+    }
+
+    /// The installed program follows, started as this one was: with its environment, its output and its port. Nothing comes
+    /// from whoever asks for it. Gives the number of the process that will be the server.
+    pub fn and_hand_over(&self, office: &Office, port: u16) -> Result<u32, String> {
+        let program = crate::install::program(&office.user);
+        let mut next = Command::new(&program);
+        next.env("PRAETORIUM_PORT", port.to_string());
+        if settings::data(&office.user) != office.data {
+            next.env(settings::DATA, &office.data);
+        }
+        let pid = self.follow(next, &office.data).map_err(|e| format!("{} does not start. {e}", program.display()))?;
+        self.now();
+        Ok(pid)
+    }
+
+    /// This process becomes the next one when it has ended its work, so for whoever started it, it goes on.
+    #[cfg(unix)]
+    fn follow(&self, next: Command, _: &Path) -> std::io::Result<u32> {
+        std::fs::metadata(next.get_program())?;
+        *self.next.lock().unwrap() = Some(next);
+        Ok(std::process::id())
+    }
+
+    /// The next one finds nobody who says where he is, but the place still taken. So it waits for the end of this one.
+    #[cfg(windows)]
+    fn follow(&self, mut next: Command, data: &Path) -> std::io::Result<u32> {
+        let file = data.join("running.json");
+        let told = std::fs::read(&file)?;
+        std::fs::remove_file(&file)?;
+        std::os::windows::process::CommandExt::creation_flags(&mut next, windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+        match next.spawn() {
+            Ok(next) => Ok(next.id()),
+            Err(e) => keep(&file, &told).and(Err(e)),
+        }
+    }
+}
+
 pub enum Open {
     Quiet,
     Browser,
@@ -109,7 +162,7 @@ impl Open {
 /// With `folder` it looks there and nowhere else for the data, and so for the one that runs on it.
 pub fn start(mut open: Open, folder: Option<PathBuf>) -> Result<(), String> {
     let (user, usual) = places()?;
-    let data = folder.unwrap_or(usual);
+    let data = std::path::absolute(folder.unwrap_or(usual)).map_err(|e| e.to_string())?;
     if let Open::Board(name) = &open {
         let boards = crate::boards::Boards::read(&data)?.boards;
         // The id is what the page copies: it stays when the board gets another name.
@@ -121,6 +174,8 @@ pub fn start(mut open: Open, folder: Option<PathBuf>) -> Result<(), String> {
         open = Open::Board(board.id.clone());
     }
     std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
+    // On Windows nobody can move or delete the folder that a program was started in, such as the one it was built in.
+    std::env::set_current_dir(&data).map_err(|e| format!("{}: {e}", data.display()))?;
     let (place, there) = Place::enter(&data)?;
     if let Some(running) = there {
         drop(place);
@@ -141,13 +196,24 @@ fn run(office: Arc<Office>, open: Open, only: Option<Vec<u32>>, place: Option<Pl
     let runtime =
         tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
     let (looking, _server) = place.map(|place| (place.looking, place.server)).unzip();
-    runtime.block_on(listen(office, open, only, looking))?;
+    let stop = Arc::new(End::default());
+    runtime.block_on(listen(office, open, only, looking, stop.clone()))?;
     // The threads that read files have nothing to finish: what they had not kept is read again.
     runtime.shutdown_background();
+    #[cfg(unix)]
+    if let Some(mut next) = stop.next.lock().unwrap().take() {
+        return Err(std::os::unix::process::CommandExt::exec(&mut next).to_string());
+    }
     Ok(())
 }
 
-async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>, looking: Option<File>) -> Result<(), String> {
+async fn listen(
+    office: Arc<Office>,
+    open: Open,
+    only: Option<Vec<u32>>,
+    looking: Option<File>,
+    stop: Arc<End>,
+) -> Result<(), String> {
     let port = std::env::var("PRAETORIUM_PORT")
         .ok()
         .map(|p| p.parse::<u16>())
@@ -156,7 +222,6 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>, looking
         .or(office.settings.port);
     let (door, network) = network::open(&office.data, port, &office.settings, Ipv4Addr::UNSPECIFIED).await?;
     let port = network.port;
-    let stop = Arc::new(Notify::new());
     let secret = secret().map_err(|e| format!("no random number from the system: {e}"))?;
     let file = office.data.join("running.json");
     if let Some(https) = &network.lan_https
@@ -171,7 +236,7 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>, looking
             None
         }
     });
-    let running = Running { port, ipv6: network.local.is_ipv6(), url, secret: secret.clone() };
+    let running = Running { port, ipv6: network.local.is_ipv6(), url, secret: secret.clone(), pid: Some(std::process::id()) };
     keep(&file, &serde_json::to_vec(&running).unwrap_or_default()).map_err(|e| format!("{}: {e}", file.display()))?;
     // Who waited finds this one now.
     drop(looking);
@@ -188,7 +253,7 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>, looking
         served = async { axum::serve(door, site).await } => served.map_err(|e| e.to_string()),
         _ = tokio::signal::ctrl_c() => Ok(()),
         // The answer to the one who asked for it goes out first.
-        _ = async { stop.notified().await; tokio::time::sleep(Duration::from_millis(100)).await } => Ok(()),
+        _ = async { stop.told.notified().await; tokio::time::sleep(Duration::from_millis(100)).await } => Ok(()),
     };
     let _ = std::fs::remove_file(file);
     served
@@ -211,6 +276,46 @@ pub fn stop() -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(100));
     }
     Err("it was told to stop, but still answers".into())
+}
+
+/// The process that runs on this data.
+pub(crate) fn pid(data: &Path) -> Option<u32> {
+    running(data)?.pid
+}
+
+/// One that has ended is still listed on Linux and macOS until whoever started it takes notice.
+pub(crate) fn lives(system: &mut System, pid: Pid) -> bool {
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing());
+    system.process(pid).is_some_and(|program| program.status() != ProcessStatus::Zombie)
+}
+
+/// Lets the installed program take the place of the one that runs. False when none does.
+pub(crate) fn hand_over(data: &Path) -> Result<bool, String> {
+    let there = if data.is_dir() { Place::enter(data)?.1 } else { None };
+    let Some(old) = there else { return Ok(false) };
+    let asked = http().post(format!("http://{}/api/hand-over", old.local())).config().http_status_as_error(false).build();
+    let failed = |e| format!("The Praetorium that runs does not hand over. {e}");
+    let mut answer = asked.header("praetorium-secret", &old.secret).send_empty().map_err(failed)?;
+    if answer.status() == 405 {
+        return Err(
+            "The Praetorium that runs is too old to hand over. End it with `praetorium stop`, then start the installed one."
+                .into(),
+        );
+    }
+    let said = answer.body_mut().read_to_string().map_err(failed)?;
+    let pid = said.parse().map(Pid::from_u32).map_err(|_| format!("The Praetorium that runs does not hand over. {said}"))?;
+    let mut system = System::new().map_err(|e| e.to_string())?;
+    loop {
+        let lives = lives(&mut system, pid);
+        if let Some(new) = told(data).filter(|new| new.secret != old.secret) {
+            println!("It has taken the place of the one that ran, at {}", new.address());
+            return Ok(true);
+        }
+        if !lives {
+            return Err("It has ended the one that ran, but does not start. Start it yourself to see why.".into());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 /// Writes a file that only this user may read. On Windows the folder of the user's own data already sees to that.
@@ -238,7 +343,7 @@ pub(crate) fn browse(url: &str) {
         ("xdg-open", &[])
     };
     let quiet = std::process::Stdio::null;
-    let opened = std::process::Command::new(program).args(words).arg(url).stdin(quiet()).stdout(quiet()).stderr(quiet()).spawn();
+    let opened = Command::new(program).args(words).arg(url).stdin(quiet()).stdout(quiet()).stderr(quiet()).spawn();
     if opened.is_err() {
         println!("No browser could be opened; the address above works in any.");
     }

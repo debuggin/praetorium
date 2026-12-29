@@ -28,8 +28,12 @@ is required, your Rust is too old: `rustup update stable && rustup default stabl
 git clone https://github.com/debuggin/praetorium.git && cd praetorium
 cd ui && npm ci && npm run build && cd ..
 cargo build --release
-target/release/praetorium --open
+target/release/praetorium install
+~/.praetorium/praetorium --open
 ```
+
+`install` puts the program into the folder `.praetorium` in your home, and it runs from there. You can build, move or delete
+the folder you cloned without it noticing.
 
 Praetorium finds the apps and the three tools by itself, so there is usually nothing to set up. The first start reads all
 your agents' conversations once, which takes anything from seconds to a few minutes. After that it reads only what is new.

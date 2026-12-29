@@ -70,10 +70,14 @@ fn every_command_and_variable_is_there() {
     let sources = ["deploy/run.sh", "deploy/build.sh", "src/run.rs", "src/settings.rs"];
     let sources = sources.map(|file| std::fs::read_to_string(root.join(file)).unwrap()).concat();
     let variable = Regex::new(r"PRAETORIUM_[A-Z]+").unwrap();
+    let command = Regex::new(r"^(?:~/\.praetorium/|target/release/)?praetorium(?:-before)?( .*)?$").unwrap();
     let mut commands = 0;
     for (page, text) in pages() {
         for line in blocks(&text, "sh").iter().flat_map(|block| block.lines()) {
-            let Some(words) = line.split('#').next().unwrap().trim().strip_prefix("praetorium") else { continue };
+            let line = line.split('#').next().unwrap().trim();
+            let Some(words) = command.captures(line).map(|found| found.get(1).map_or("", |words| words.as_str())) else {
+                continue;
+            };
             assert!(usage.contains(&format!("praetorium{words}")), "{}: {line}", page.display());
             commands += 1;
         }
@@ -81,5 +85,5 @@ fn every_command_and_variable_is_there() {
             assert!(sources.contains(name.as_str()), "{}: {}", page.display(), name.as_str());
         }
     }
-    assert_eq!(commands, 4);
+    assert_eq!(commands, 9);
 }

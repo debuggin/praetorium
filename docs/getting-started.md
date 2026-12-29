@@ -24,17 +24,41 @@ cd ui && npm ci && npm run build && cd ..
 cargo build --release
 ```
 
-The result is `target/release/praetorium`, or `praetorium.exe` on Windows, and you can put it anywhere you like. Two things
-can go wrong:
+The result is `target/release/praetorium`, or `praetorium.exe` on Windows. Two things can go wrong:
 
 - Cargo says that the feature `trim-paths` is required. Your Rust is older than 1.101, and
   `rustup update stable && rustup default stable` gets you the newest one.
 - `rust-lld` can't open `kernel32.lib` or `libcmt.lib`. Either the Windows SDK or the C++ libraries are missing from Visual
   Studio Build Tools, or your shell sets `LIB` to a folder that doesn't have them.
 
+## Install it
+
+```sh
+target/release/praetorium install
+```
+
+This copies the program into the folder `.praetorium` in your home, and it needs nothing else from the folder you built it
+in. You can build there again, move that folder or delete it, and the installed Praetorium doesn't notice.
+
+To get a newer version, run `git pull` in that folder, build again as above, and give the same command again. If Praetorium
+is running, it ends, and the new one takes its place on the same port and with the same data. Board windows stay open. The
+version before it stays beside it, and this takes you back to it:
+
+```sh
+~/.praetorium/praetorium-before install
+```
+
+And this takes Praetorium out again. It ends Praetorium and its board windows, deletes the program, and leaves your boards,
+settings and history where they are. It tells you where that is, and [Settings](settings.md#the-data-folder) does as well.
+
+```sh
+~/.praetorium/praetorium uninstall
+```
+
 ## Start and stop it
 
-Put the program in a folder on your `PATH`, or type its whole path wherever it says `praetorium` here.
+Wherever it says `praetorium` here, type `~/.praetorium/praetorium`. In the Command Prompt of Windows that's
+`%USERPROFILE%\.praetorium\praetorium`.
 
 ```sh
 praetorium              # starts it and prints its address
@@ -49,7 +73,7 @@ one](settings.md#the-port).
 The first time, Praetorium reads all the conversations it can find. You don't have to wait for that. The page opens straight
 away, shows how far it has got, and fills up as it reads. After that it only reads what's new.
 
-We build and test it on Windows and Linux. We haven't tried it on macOS.
+We build, install and test it on Windows and Linux. We haven't tried any of it on macOS.
 
 ## What you should see
 
@@ -72,7 +96,7 @@ of the command that starts Praetorium. In PowerShell, set it on a line of its ow
 
 ```powershell
 $env:PRAETORIUM_DATA = 'C:\the\path\it\printed'
-target\release\praetorium --open
+~/.praetorium/praetorium --open
 ```
 
 From here, [Using Praetorium](using-it.md) goes through the views.

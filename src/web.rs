@@ -5,6 +5,7 @@ use crate::boards::{Boards, Change};
 use crate::network::{Ends, Network};
 use crate::office::Office;
 use crate::private::Names;
+use crate::run::End;
 use crate::settings::Listen;
 use crate::spoken;
 use crate::tools::{Refusal, Tool, forma, pensum, tabula};
@@ -22,7 +23,7 @@ use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use tokio::sync::{Mutex, Notify};
+use tokio::sync::Mutex;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 
@@ -38,13 +39,14 @@ pub struct Site {
     pub command: Option<String>,
     /// Who knows it may end the program: it stands in a file that only this user can read.
     pub secret: Arc<str>,
-    pub stop: Arc<Notify>,
+    pub stop: Arc<End>,
 }
 
 pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
     Router::new()
         .route("/api/hello", get(|| async { Json(json!({"praetorium": env!("CARGO_PKG_VERSION")})) }))
         .route("/api/stop", post(stop))
+        .route("/api/hand-over", post(hand_over))
         .route("/api/network", get(network).post(listen))
         .route("/api/network/forget", post(forget))
         .route("/api/boards", get(boards))
@@ -80,7 +82,8 @@ pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
 }
 
 /// What only the machine itself may ask, and the only things that change anything.
-const OWN: [&str; 5] = ["/api/boards/screen", "/api/boards/change", "/api/stop", "/api/network", "/api/network/forget"];
+const OWN: [&str; 6] =
+    ["/api/boards/screen", "/api/boards/change", "/api/stop", "/api/hand-over", "/api/network", "/api/network/forget"];
 
 type Pictures = Arc<Mutex<Names>>;
 
@@ -251,12 +254,27 @@ async fn page(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>, ur
     }
 }
 
+fn knows_the_secret(site: &Site, headers: &HeaderMap) -> bool {
+    headers.get("praetorium-secret").is_some_and(|given| given.as_bytes() == site.secret.as_bytes())
+}
+
 async fn stop(State(site): State<Site>, headers: HeaderMap) -> StatusCode {
-    if headers.get("praetorium-secret").is_none_or(|given| given.as_bytes() != site.secret.as_bytes()) {
+    if !knows_the_secret(&site, &headers) {
         return StatusCode::FORBIDDEN;
     }
-    site.stop.notify_one();
+    site.stop.now();
     StatusCode::OK
+}
+
+/// Ends it as well, and the installed program takes its place. The answer is the number of the process that this will be.
+async fn hand_over(State(site): State<Site>, headers: HeaderMap) -> Response {
+    if !knows_the_secret(&site, &headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match site.stop.and_hand_over(&site.office, site.network.port) {
+        Ok(pid) => pid.to_string().into_response(),
+        Err(why) => (StatusCode::CONFLICT, why).into_response(),
+    }
 }
 
 async fn boards(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>) -> Answer {

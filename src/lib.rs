@@ -9,6 +9,7 @@ pub mod held;
 pub mod homes;
 mod https;
 pub mod index;
+pub mod install;
 pub mod limits;
 pub mod live;
 pub mod load;

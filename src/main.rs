@@ -5,7 +5,9 @@ praetorium --open      opens it in the browser as well; if it runs already, only
 praetorium board NAME opens the named board in its own window
 praetorium --data FOLDER board NAME
                        the same, with the data in that folder
-praetorium stop        ends it";
+praetorium stop        ends it
+praetorium install     puts this program into .praetorium in your home; one that runs hands over to it
+praetorium uninstall   takes it out of there again, and leaves your data";
 
 fn main() -> std::process::ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -15,6 +17,8 @@ fn main() -> std::process::ExitCode {
         ["board", name] => run::start(run::Open::Board(name.into()), None),
         ["--data", folder, "board", name] => run::start(run::Open::Board(name.into()), Some(folder.into())),
         ["stop"] => run::stop(),
+        ["install"] => praetorium::install::install(),
+        ["uninstall"] => praetorium::install::uninstall(),
         ["docker-https"] if std::env::var_os("PRAETORIUM_CONTAINER").is_some() => docker_https(),
         _ => Err(USAGE.to_string()),
     };

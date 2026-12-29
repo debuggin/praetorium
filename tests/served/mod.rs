@@ -36,7 +36,7 @@ impl Served {
         let office = Office::open(folder.into(), folder.into()).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let (door, network) = runtime.block_on(network::open(folder, Some(port), &office.settings, all)).unwrap();
-        let stop = Arc::new(tokio::sync::Notify::new());
+        let stop = Arc::new(praetorium::run::End::default());
         let site = site(Site { office: office.clone(), network: network.clone(), command: None, secret: "known".into(), stop });
         runtime.spawn(async move { axum::serve(door, site).await });
         Self { port: network.port, office, network, _runtime: runtime }
