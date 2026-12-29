@@ -78,7 +78,7 @@ commands in that folder while the container is running, and leave out what you d
 for file in boards.toml settings.toml network-key; do
   docker exec -i praetorium sh -c "umask 077; cat > /data/praetorium/$file" < $file
 done
-tar -c plugins | docker exec -i praetorium tar -x -C /data/praetorium
+tar -c plugins | docker exec -i praetorium sh -c 'tar -x -C /data/praetorium'
 docker restart praetorium
 ```
 
