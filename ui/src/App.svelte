@@ -18,6 +18,7 @@
   import Bar from './parts/Bar.svelte'
   import Copy from './parts/Copy.svelte'
   import Drawer from './parts/Drawer.svelte'
+  import Screens from './parts/Screens.svelte'
   import Glyph from './parts/Glyph.svelte'
   import Icon from './parts/Icon.svelte'
   import Leave from './parts/Leave.svelte'
@@ -171,6 +172,7 @@
     <span class="push"></span>
     {#if boards.current}<Arrange />{/if}
     {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light />{/if}{/if}
+    {#if alone}<Screens />{/if}
     {#if alone && close}<button class="pill" onclick={() => close()}>Close</button>{/if}
   </div>
 {/snippet}

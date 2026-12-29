@@ -11,6 +11,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
+use windows::Win32::Devices::Display::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -41,7 +42,8 @@ const LEAST: (i32, i32) = (320, 160);
 
 /// What the page finds in this window and in no other. `praetoriumClose` closes it. `praetoriumMove` lets the mouse, whose
 /// button is down, take it along. `praetoriumHold` lets the finger that is down do so, or only the edges that are named. The
-/// event `praetoriumlet` says that this is over.
+/// event `praetoriumlet` says that this is over. `praetoriumScreens` asks for the screens of this computer, which the event
+/// `praetoriumscreens` brings, and `praetoriumSend` sends the window to one of them.
 ///
 /// The rest says when a field for text is tapped, and when nobody types any more. It also keeps a finger from starting a drag
 /// that belongs to Windows, which would hold the window up: such a drag waits for a button of the mouse to come up.
@@ -50,6 +52,8 @@ const PAGE: &str = r#"(() => {
   window.praetoriumClose = () => say('close')
   window.praetoriumMove = () => say('move')
   window.praetoriumHold = (edges = '') => say('hold ' + edges)
+  window.praetoriumScreens = () => say('screens')
+  window.praetoriumSend = (key) => say('screen ' + key)
   let finger = false, typing = false
   const field = (e) => e instanceof HTMLTextAreaElement || e?.isContentEditable
     || (e instanceof HTMLInputElement && !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/.test(e.type))
@@ -122,13 +126,47 @@ impl Place {
 
 /// All screens as they are now.
 fn screens() -> Vec<Screen> {
+    monitors().into_iter().filter_map(screen).collect()
+}
+
+fn monitors() -> Vec<HMONITOR> {
     unsafe extern "system" fn one(monitor: HMONITOR, _: HDC, _: *mut RECT, all: LPARAM) -> BOOL {
-        unsafe { (*(all.0 as *mut Vec<Screen>)).extend(screen(monitor)) };
+        unsafe { (*(all.0 as *mut Vec<HMONITOR>)).push(monitor) };
         true.into()
     }
     let mut all = vec![];
     let _ = unsafe { EnumDisplayMonitors(None, None, Some(one), LPARAM(&raw mut all as isize)) };
     all
+}
+
+/// What monitors call themselves, as Windows' settings show it, by what Windows calls them at their sockets.
+fn called() -> Vec<(String, String)> {
+    let (mut paths, mut modes) = (0, 0);
+    unsafe {
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes).is_err() {
+            return vec![];
+        }
+        let mut path = vec![DISPLAYCONFIG_PATH_INFO::default(); paths as usize];
+        let mut mode = vec![DISPLAYCONFIG_MODE_INFO::default(); modes as usize];
+        let all = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut paths, path.as_mut_ptr(), &mut modes, mode.as_mut_ptr(), None);
+        if all.is_err() {
+            return vec![];
+        }
+        path.truncate(paths as usize);
+        let name = |path: &DISPLAYCONFIG_PATH_INFO| {
+            let mut name = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
+            name.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+                size: size_of_val(&name) as u32,
+                adapterId: path.targetInfo.adapterId,
+                id: path.targetInfo.id,
+            };
+            (DisplayConfigGetDeviceInfo(&mut name.header) == 0).then_some(())?;
+            let text = |text: &[u16]| PCWSTR(text.as_ptr()).to_string().ok().filter(|text| !text.is_empty());
+            Some((text(&name.monitorDevicePath)?, text(&name.monitorFriendlyDeviceName)?))
+        };
+        path.iter().filter_map(name).collect()
+    }
 }
 
 fn screen(monitor: HMONITOR) -> Option<Screen> {
@@ -460,7 +498,11 @@ impl Board {
                     if let Some(edges) = said.strip_prefix("hold ") {
                         return board().hold(edges);
                     }
+                    if let Some(key) = said.strip_prefix("screen ") {
+                        return board().send(key);
+                    }
                     match said.as_str() {
+                        "screens" => board().say_screens(),
                         "type" => board().type_here(),
                         "typed" => board().typed(),
                         "move" => board().take_along(),
@@ -563,7 +605,7 @@ impl Board {
         unsafe {
             // Let go before the page's word came here.
             if GetKeyState(VK_LBUTTON.0 as i32) >= 0 {
-                return self.tell("praetoriumlet", "");
+                return self.tell("praetoriumlet", "[]");
             }
             let mut at = POINT::default();
             let _ = GetCursorPos(&mut at);
@@ -579,9 +621,48 @@ impl Board {
     /// An event for the page.
     fn tell(&self, name: &str, detail: &str) {
         if let Some(view) = self.view.get() {
-            let script = format!("dispatchEvent(new CustomEvent('{name}', {{ detail: [{detail}] }}))");
+            let script = format!("dispatchEvent(new CustomEvent('{name}', {{ detail: {detail} }}))");
             let _ = unsafe { view.page.ExecuteScript(&HSTRING::from(script), None) };
         }
+    }
+
+    /// The screens from left to right, and those above each other from the top.
+    fn say_screens(&self) {
+        let here = screen(unsafe { MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST) });
+        let (called, mut all) = (called(), screens());
+        all.sort_by_key(|screen| (screen.left, screen.top));
+        let all: Vec<_> = all
+            .iter()
+            .map(|screen| {
+                let name = called.iter().find(|(key, _)| key.eq_ignore_ascii_case(&screen.name));
+                serde_json::json!({
+                    "key": screen.name,
+                    // One that is built in doesn't say what it is called.
+                    "name": name.map_or("Monitor", |(_, name)| name),
+                    "width": screen.right - screen.left,
+                    "height": screen.bottom - screen.top,
+                    "here": here.as_ref() == Some(screen),
+                })
+            })
+            .collect();
+        self.tell("praetoriumscreens", &serde_json::Value::from(all).to_string());
+    }
+
+    /// To that screen, all of which it fills but the task bar.
+    fn send(&self, key: &str) -> Result<()> {
+        let to = monitors().into_iter().find_map(|monitor| Some((monitor, screen(monitor).filter(|screen| screen.name == key)?)));
+        let Some((monitor, screen)) = to else { return Ok(()) };
+        self.let_go();
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        unsafe { GetMonitorInfoW(monitor, &mut info).ok()? };
+        let RECT { left, top, right, bottom } = info.rcWork;
+        let place = Place { left, top, width: right - left, height: bottom - top, maximised: false, screen: Some(screen) };
+        self.moving.set(true);
+        let gone = self.go(&place);
+        self.moving.set(false);
+        self.remember();
+        self.say_screens();
+        gone
     }
 
     /// The page says that the finger was held still. From here on the page doesn't hear how it moves, since the window moves
@@ -594,7 +675,7 @@ impl Board {
         };
         // Lifted before the page's word came here.
         let (Some((by, at)), None) = (only, self.held.get()) else {
-            self.tell("praetoriumlet", "");
+            self.tell("praetoriumlet", "[]");
             return Ok(());
         };
         let edges = ["left", "top", "right", "bottom"].map(|edge| edges.is_empty() || edges.contains(edge));
@@ -622,7 +703,7 @@ impl Board {
         if self.held.take().is_some() {
             self.moving.set(false);
             self.remember();
-            self.tell("praetoriumlet", "");
+            self.tell("praetoriumlet", "[]");
         }
     }
 
@@ -642,7 +723,7 @@ impl Board {
                 (_, None) => "up",
                 _ => "move",
             };
-            self.tell("praetoriumkept", &format!("'{kind}', {}, {}", at.x, at.y));
+            self.tell("praetoriumkept", &format!("['{kind}', {}, {}]", at.x, at.y));
         }
     }
 
@@ -860,7 +941,7 @@ impl Board {
                 }
                 WM_INPUT => {
                     if self.panels.drawn(self.window, l) {
-                        self.tell("praetoriumbar", "");
+                        self.tell("praetoriumbar", "[]");
                     }
                     self.keep(self.panels.kept());
                     // Windows takes the report back.
@@ -971,7 +1052,7 @@ impl Board {
                 WM_EXITSIZEMOVE => {
                     self.moving.set(false);
                     self.remember();
-                    self.tell("praetoriumlet", "");
+                    self.tell("praetoriumlet", "[]");
                     None
                 }
                 WM_WINDOWPOSCHANGED => {
@@ -988,6 +1069,7 @@ impl Board {
                 WM_DISPLAYCHANGE => {
                     self.let_go();
                     let _ = self.stand();
+                    self.say_screens();
                     DONE
                 }
                 AGAIN => {
@@ -1679,6 +1761,24 @@ mod tests {
         assert_eq!(place(), [151, 151, 911, 701], "it still follows");
         assert_eq!(keys(), before, "moving the window took the keyboard");
         assert_eq!(pointer.seen().0, still, "the browser set the pointer");
+
+        // The page hears which screens there are, and sends the window to one.
+        hand.ask("window.screens = 0; addEventListener('praetoriumscreens', (e) => (screens = e.detail)); praetoriumScreens()");
+        let since = Instant::now();
+        while hand.ask("screens === 0") == "true" {
+            assert!(since.elapsed() < Duration::from_secs(10), "it doesn't say which screens there are");
+        }
+        assert_eq!(hand.ask("screens.length"), screens().len().to_string());
+        let on = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
+        let here = screen(on).unwrap();
+        let said = hand.ask("const at = screens.filter((s) => s.here); `${at.length} ${at[0].key} ${at[0].width} ${at[0].height} ${!!at[0].name}`");
+        let said: String = serde_json::from_str(&said).unwrap();
+        assert_eq!(said, format!("1 {} {} {} true", here.name, here.right - here.left, here.bottom - here.top));
+        hand.ask("praetoriumSend('nowhere'); praetoriumSend(at[0].key)");
+        hand.wait(300);
+        let RECT { left, top, right, bottom } = hand.board.info().rcWork;
+        assert_eq!(place(), [left, top, right, bottom], "it doesn't fill the screen");
+        assert_eq!(Place::read(&data, "ab").unwrap().screen, Some(here));
 
         // Its screen is another one than it was. Here the screen stays, and what is remembered of it changes.
         let remember = |screen: Screen| {

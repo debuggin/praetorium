@@ -264,6 +264,54 @@ test('a finger held still takes the window by the bar and its edges beside it, a
   assert.deepEqual(await held(), [], 'a swipe holds nothing')
 }))
 
+test('the bar sends the window to another screen where there are several', () => open(own, async (page) => {
+  type Told = Window & { screens: object[]; sent: string[] }
+  const screen = (key: string, name: string, width: number, height: number, here = false) => ({ key, name, width, height, here })
+  const several = [screen('a', 'XENEON EDGE', 2560, 720, true), screen('b', 'Alike', 1920, 1080), screen('c', 'Alike', 1920, 1080)]
+  const button = page.getByRole('button', { name: 'Move to another screen' })
+  const bring = async () => {
+    await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+    await page.waitForTimeout(200)
+  }
+  await bring()
+  assert.equal(await button.count(), 0, 'a browser has none')
+  await page.addInitScript(() => {
+    const told = window as unknown as Told
+    told.screens = []
+    told.sent = []
+    Object.assign(window, {
+      praetoriumScreens: () => dispatchEvent(new CustomEvent('praetoriumscreens', { detail: told.screens })),
+      praetoriumSend: (key: string) => told.sent.push(key),
+    })
+  })
+  const tell = (screens: object[]) => page.evaluate((all) => {
+    dispatchEvent(new CustomEvent('praetoriumscreens', { detail: ((window as unknown as Told).screens = all) }))
+  }, screens)
+  await page.reload()
+  await page.locator('.queue .row').first().waitFor()
+  await tell(several.slice(0, 1))
+  await bring()
+  assert.equal(await button.count(), 0, 'there is no other one')
+  await tell(several)
+  assert.ok((await button.boundingBox())!.height >= 44)
+  await button.tap()
+  const rows = page.locator('#screens .row')
+  assert.deepEqual((await rows.allTextContents()).map((text) => text.trim()), ['XENEON EDGE, 2560 × 720Here', 'Alike, 1920 × 1080, number 1', 'Alike, 1920 × 1080, number 2'])
+  assert.deepEqual(await page.locator('#screens [aria-current=true]').count(), 1)
+  assert.ok((await bar(page)) > 0, 'the bar stays while its list is open')
+  for (const row of await rows.all()) assert.ok((await row.boundingBox())!.height >= 44)
+  await rows.nth(2).tap()
+  assert.deepEqual(await page.evaluate(() => (window as unknown as Told).sent), ['c'])
+  assert.ok(await rows.first().isHidden())
+  assert.ok((await bar(page)) > 0, 'one can send it back')
+  await page.goto(page.url().replace('?app=1', '?app=1&private=1'))
+  await page.locator('.drawer').waitFor({ state: 'attached' })
+  await tell(several)
+  await bring()
+  await button.tap()
+  assert.deepEqual((await rows.allTextContents()).map((text) => text.trim()), ['Screen 1Here', 'Screen 2', 'Screen 3'])
+}))
+
 test('in an ordinary window the bar is there, and a pill leads to the page with the menu', () => open('#/board/d3', async (page) => {
   assert.equal(await page.locator('.drawer').count(), 0)
   for (const name of ['Arrange', 'Boards']) assert.ok(await page.getByRole('button', { name, exact: true }).isVisible())

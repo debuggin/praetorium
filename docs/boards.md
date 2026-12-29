@@ -57,8 +57,9 @@ the window take the keyboard, and it gives it back when you're done. It has no f
 Alt+Tab.
 
 To move that window with a finger, bring the bar down and hold an empty place of it until the window's edges light up. The
-window then follows your finger until you let go. To change its size, hold a finger still on the board near an edge or a corner
-while the bar is down. That edge lights up and follows. With the mouse you drag the bar by an empty place, and the window's
+window then follows your finger until you let go. To change its size, hold a finger still on the board near an edge or a
+corner while the bar is down. That edge lights up and follows. If your computer has several screens, tap **Screens** in the
+bar and choose one: the window goes there and fills it. With the mouse you drag the bar by an empty place, and the window's
 edges as those of any other window.
 
 For the keys, click in the window with the mouse first, since a touch leaves the keyboard with the program you're working
