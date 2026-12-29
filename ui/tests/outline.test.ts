@@ -65,7 +65,7 @@ for (const one of known)
     try {
       await pick(page, one.short ?? one.name)
       for (const screen of [choose(one), turn(choose(one))] as Screen[]) {
-        if (screen.width !== choose(one).width) await page.locator('.ways [aria-pressed=false]').click()
+        if (screen.width !== choose(one).width) await page.getByRole('group', { name: 'How it stands' }).getByRole('button', { pressed: false }).click()
         const frame = await inside(page)
         await frame.waitForFunction((width) => innerWidth === width, screen.width)
         if (hasBar(screen)) {
