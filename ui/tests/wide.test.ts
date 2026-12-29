@@ -30,6 +30,7 @@ const points = (page: Page, was: Buffer, is: Buffer) =>
 const has = (file: string, text: string) => git('show', `${commit}:./src/lib/${file}`).toString().includes(text)
 /** Older pages had other words for the states of tasks and agents, and the closed tasks in the column of the finished ones. */
 const reworded = !has('heat.ts', "word: 'Assigned'")
+const separate = !git('show', `${commit}:./src/look.css`).toString().includes('.choices {')
 if (reworded || !has('progress.ts', 'function parted'))
   for (const item of items) Object.assign(item, JSON.parse(JSON.stringify(item).replaceAll('"closed"', '"completed"')))
 
@@ -72,6 +73,21 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
   for (const theme of ['dark', 'light'] as const)
     test(`${width} by ${height}, ${theme}: as before`, async () => {
       const both = await Promise.all(dists.map((dist) => still(browser, dist, { viewport: { width, height } }, theme)))
+      // Before groups had one width, each button took its own. Put just that layout back
+      // before the graphs fit themselves. Compare every pixel, including the buttons.
+      if (separate) await both[1].page.addInitScript(() => {
+        document.addEventListener('readystatechange', () => {
+          const style = document.createElement('style')
+          style.textContent = `
+            #app .choices, #app .choice-strip:not(.states) { display: contents }
+            #app .states { display: flex; flex-wrap: wrap; gap: 6px; overflow: visible }
+            #app .states button { padding: 0 12px 0 8px }
+            #app .states b { width: auto }
+            #app .choices button { display: inline-flex }
+          `
+          document.head.append(style)
+        }, { once: true })
+      })
       // What is written in a drawing cannot be put right afterwards.
       if (reworded) for (const { page } of both) await page.addInitScript(() => {
         const drawing = CanvasRenderingContext2D.prototype
@@ -85,6 +101,13 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
           // Older search boxes drew Ctrl K in one pill. Keep its space and compare the rest of the header.
           if (await both[0].page.locator('.command > kbd').count() && await both[1].page.locator('.command .keys').count())
             await Promise.all(both.map(({ page }) => page.addStyleTag({ content: '.command kbd { visibility: hidden }' })))
+          // Token totals used to share a text node with their labels.
+          if (separate) await both[1].page.locator('.key button .value').evaluateAll((values) => {
+            for (const value of values) {
+              value.previousElementSibling!.textContent += ' ' + value.textContent
+              value.remove()
+            }
+          })
           // Landing predates the Boards entry. Compare everything else in the same places.
           const link = 'nav a.way[href="#/board"]'
           if (!(await both[0].page.locator(link).count()) && await both[1].page.locator(link).count())
