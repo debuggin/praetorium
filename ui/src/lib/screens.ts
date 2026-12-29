@@ -45,18 +45,20 @@ export const scaleOf = (screen: Screen) => { const is = told(screen); return is?
 export const narrowHeight = (cards: number) => (cards > 5 ? 12 * (LEAST[1] + 12) - 12 : 1250)
 /** The space between two cards, and the same round all of them. */
 export const SPACE = 12
+/** The width of the Views menu in a browser on a computer or tablet. */
+export const MENU = 58
 /** A widget is filled by the board alone: another program frames it. */
 export const isWidget = (screen: Screen) => known.some(({ name, short }) => short && name === screen.name)
 /** A tablet and a phone show a board in their browser, where praetorium's bar stands over it. On a monitor it has a window of
     its own, and there the bar is only drawn over it for a moment. */
 export const hasBar = (screen: Screen) => known.some(({ name, stands }) => stands && name === screen.name)
-/** What is seen of a board on that screen at once, with the space round the cards. On a phone, as lib/phone.ts tells it,
-    praetorium's menu stands below the board or beside it. */
+/** What is seen of a board on that screen at once, with the space round the cards. The browser's menu stands at the
+    left, except on an upright phone where it stands below the board. */
 export function seenOn(screen: Screen, touch = false): Size {
   const { width, height } = screen
   if (!hasBar(screen)) return [width, height]
   if (width <= 640) return [width, height - 111]
-  return [touch && height <= 500 ? width - 80 : width, height - 52]
+  return [width - (touch && height <= 500 ? 80 : MENU), height - 52]
 }
 /** The room of the cards: what is seen, less the space round them. */
 export const within = (screen: Screen, touch = false): Size =>

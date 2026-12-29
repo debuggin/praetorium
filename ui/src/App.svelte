@@ -11,7 +11,7 @@
   import { boxOf, comes } from './lib/move.ts'
   import { label } from './lib/pins.ts'
   import { plugins } from './lib/plugins.svelte.ts'
-  import { SPACE } from './lib/screens.ts'
+  import { MENU, SPACE } from './lib/screens.ts'
   import { follow, intoView, ownWindow, route, to } from './lib/route.svelte.ts'
   import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
   import { groupOf } from './lib/named.svelte.ts'
@@ -65,6 +65,7 @@
   const lost = $derived(route.view.startsWith('plugin/') && { key: route.view, name: 'Plugin', view: Plugin })
   const board = $derived(route.view === 'board' || !!boards.id || boards.bare)
   const now = $derived(board ? { key: boards.base, name: boards.alone ? (titles[boards.alone] ?? label(boards.alone)) : (boards.current?.name ?? 'Boards'), view: Board } : views.find((view) => view.key === route.view) || lost || own[0])
+  const current = $derived(board ? 'board' : now.key)
   /** The cards alone: in a widget, and in a window of the board's own, where the bar comes from the upper edge. */
   const alone = $derived(boards.bare || (board && ownWindow && (!boards.draft || outlined)))
   /** Praetorium's own window for a board has no frame, and gives the page this to close it. */
@@ -178,7 +179,7 @@
 
 {#snippet top()}
   <div class="line" inert={outlined}>
-    {#if !phone.current}<a class="way" {...intoView('start')} aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
+    {#if ownWindow && !phone.current}<a class="way" {...intoView('start')} aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
     <Path view={now.name} />
     {#if !phone.current && !alone}{@render note()}{/if}
     <span class="push"></span>
@@ -220,24 +221,24 @@
   {/if}
 {/snippet}
 
-<div class={['shell', { table: board && !alone, phone: phone.current && !alone && !over, screen: board || over, alone, bare: boards.bare, over }]}>
-  {#if !phone.current && !board && !over}
+<div class={['shell', { table: board && !alone, phone: phone.current && !alone && !over, screen: board || over, alone, bare: boards.bare, over }]} style:--menu-width="{MENU}px">
+  {#if !phone.current && !route.board}
     <nav aria-label="Views">
       <a class="way brand" {...intoView('start')} data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
       {#each views as { key, name, icon }, n (key)}
         <!-- Another click on the view that is open shows or hides its side bar, and the arrow says so. -->
-        {const again = $derived(now.key === key && !route.way.length)}
+        {const again = $derived(current === key && !route.way.length)}
         {const bar = $derived(again && turns())}
-        <a class="way" {...intoView(key)} aria-current={now.key === key ? 'page' : undefined} aria-expanded={bar ? side.open : undefined} aria-label={name}
+        <a class="way" {...intoView(key)} aria-current={current === key ? 'page' : undefined} aria-expanded={bar ? side.open : undefined} aria-label={name}
           data-tip="{name}{n < 10 ? `, key ${(n + 1) % 10}` : ''}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}"
           onclick={(event) => again && (event.preventDefault(), bar && turn())}>
-          {#if now.key === key}<i data-move="view"></i>{/if}
+          {#if current === key}<i data-move="view"></i>{/if}
           <Icon name={key} size={20} d={icon} />
           {#if key === 'agents' && running}<b data-tip="{running} active">{running}</b>{/if}
           {#if bar}<svg class="arrow" width="5" height="8" viewBox="0 0 5 8" aria-hidden="true"><path d={side.open ? 'M4.200 .8 1 4l3.200 3.200' : 'M.8 .8 4 4 .8 7.200'} /></svg>{/if}
         </a>
       {/each}
-      <div class="end"><Network /><Light /></div>
+      <div class="end"><Network />{#if !board}<Light />{/if}</div>
     </nav>
   {/if}
   <div class="main">
@@ -280,7 +281,7 @@
       {#if (alone || over) && (copied.text || copied.wrong || data.gone || (over && picks.all.length))}<div class="said">{@render note()}</div>{/if}
     </main>
   </div>
-  {#if phone.current && !alone && !over}<Bar {views} now={board ? 'board' : now.key} {running}><Network /><Light /></Bar>{/if}
+  {#if phone.current && !alone && !over}<Bar {views} now={current} {running}><Network /><Light /></Bar>{/if}
 </div>
 <Tip />
 {#if boards.pin}<PinTo />{/if}
@@ -291,7 +292,7 @@
   /* How far the page is from the left and the lower edge of the window: its cards, and what opens from a corner over them
      (.menu in look.css). */
   .shell {
-    --page-left: 58px;
+    --page-left: var(--menu-width);
     --page-below: 14px;
     --page-right: 14px;
     /* What is opened beside a view: never so narrow that its lines break after a few words. */
@@ -299,10 +300,11 @@
     --panel: clamp(var(--least), 36vw, 640px);
     overflow: clip;
     display: grid;
-    grid-template-columns: var(--page-left) minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     height: 100%;
   }
   nav {
+    width: var(--page-left);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -364,6 +366,7 @@
     margin-top: auto;
   }
   .main {
+    grid-column: 2;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -445,10 +448,9 @@
     visibility: hidden;
     transition-delay: var(--travel);
   }
-  .screen { grid-template-columns: minmax(0, 1fr) }
   .screen .main { padding: 4px 14px 14px; gap: 4px }
   .screen .line { height: 44px; gap: 6px }
-  .screen .way, .screen :global(.open), .screen :global(.tools button) { width: 44px; height: 44px }
+  .screen .line .way, .screen :global(.open), .screen :global(.tools button) { width: 44px; height: 44px }
   .screen :global(.path h1), .screen :global(.path button) { font-size: 18px }
   .screen :global(.path button) { min-height: 44px }
   .screen :global(.path h1), .screen :global(.path button) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

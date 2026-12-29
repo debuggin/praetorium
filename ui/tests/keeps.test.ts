@@ -307,7 +307,7 @@ const arranges = (page: Page) => page.getByRole('button', { name: 'Done', exact:
 for (const hand of HANDS)
   for (const [way, go, leads] of [
     ['Escape', ({ page }: At) => page.keyboard.press('Escape'), 'board'],
-    ['the logo', ({ page, use }: At) => use(page.getByRole('link', { name: 'Start', exact: true })), 'start'],
+    ['Start in the menu', ({ page, use }: At) => use(page.getByRole('link', { name: 'Start', exact: true })), 'start'],
     ['back', ({ page }: At) => page.goBack().then(() => undefined), 'board'],
     ['another address', ({ page }: At) => page.evaluate(() => void (location.hash = '#/memories')), 'memories'],
   ] as const)
