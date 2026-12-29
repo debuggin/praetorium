@@ -13,7 +13,7 @@ test('a screen is turned to its own numbers and back, and the next one chosen st
     assert.notEqual(upright(turn(screen)), upright(screen))
   }
   assert.ok(upright(choose(known.at(-1)!)), 'a phone stands')
-  assert.deepEqual([roomOn(across), roomOn(choose(small))], [[2532, 654], [840, 344]], 'only a widget has the board alone')
+  assert.deepEqual([roomOn(across), roomOn(choose(small))], [[2536, 696], [840, 344]], 'round the cards is the space between them, and none in a widget')
   assert.deepEqual(turn({ name: 'Mine', width: 1000, height: 300 }), { name: 'Mine', width: 300, height: 1000 })
 })
 

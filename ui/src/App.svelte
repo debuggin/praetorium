@@ -55,7 +55,7 @@
   const board = $derived(route.view === 'board' || !!boards.id || boards.bare)
   const now = $derived(board ? { key: route.view, name: boards.alone ? titles[boards.alone] : (boards.current?.name ?? 'Boards'), view: Board } : views.find((view) => view.key === route.view) ?? views[0])
   /** The cards alone: in a widget, and in a window of the board's own, where the bar comes from the upper edge. */
-  const alone = $derived(boards.bare || (board && ownWindow && !boards.draft))
+  const alone = $derived(boards.bare || (board && ownWindow && (!boards.draft || outlined)))
   /** Praetorium's own window for a board has no frame, and gives the page this to close it. */
   const close = (window as { praetoriumClose?: () => void }).praetoriumClose
   /** What was opened from such a board takes its place, without the menu. The way back to it stands above. */
@@ -171,7 +171,7 @@
   {/if}
 {/snippet}
 
-<div class={['shell', { phone: phone.current && !alone && !over, screen: board || over, alone, over }]}>
+<div class={['shell', { table: board && !alone, phone: phone.current && !alone && !over, screen: board || over, alone, over }]}>
   {#if !phone.current && !board && !over}
     <nav aria-label="Views">
       <a class="way brand" {...intoView('start')} data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
@@ -194,7 +194,7 @@
   <div class="main">
     {#if alone}
       {#if copied.text || copied.wrong || data.gone}<div class="said">{@render note()}</div>{/if}
-      {#if !boards.bare}<Drawer>{@render top()}</Drawer>{/if}
+      {#if !boards.bare && !outlined}<Drawer>{@render top()}</Drawer>{/if}
     {:else if board}
       {@render top()}
       {#if phone.current}{@render note()}{/if}
@@ -399,6 +399,11 @@
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
   .home { max-width: 50% }
   .screen .line > .pill { flex: none; height: 44px }
+  /* A board has the space round its cards itself, the same on all sides. */
+  .table .main.main { padding: max(4px, env(safe-area-inset-top)) env(safe-area-inset-right) 0 env(safe-area-inset-left) }
+  .table .line { padding-inline: 14px }
+  .table main { gap: 0 }
+  .table main :global(.panel) { margin: 12px 12px 12px 0 }
   /* A board has a screen that is used by finger, whatever else the machine has. */
   .over :global(:is(.row, .field, .part, .copy, .pill, .states button)) { min-height: 44px }
   .over :global(:is(.row, .part, .pill, .states, .field)) { font-size: 16px }

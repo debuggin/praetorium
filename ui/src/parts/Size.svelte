@@ -3,7 +3,7 @@
   import { boards } from '../lib/boards.svelte.ts'
   import { popover } from '../lib/layers.svelte.ts'
   import { LEAST } from '../lib/grid.ts'
-  import { choose, known, OWN, scaleOf, scales, turn, upright } from '../lib/screens.ts'
+  import { choose, known, OWN, scaleOf, scales, SPACE, turn, upright } from '../lib/screens.ts'
   import Icon from './Icon.svelte'
   let list = $state<HTMLDivElement>()
   const screen = $derived(boards.draft?.screen)
@@ -21,7 +21,7 @@
   }
   const ways = ['width', 'height'] as const
   /** On a screen of its own a board needs room for one card at least. */
-  const least = { width: LEAST[0] + 28, height: LEAST[1] + 66 }
+  const least = { width: LEAST[0] + 2 * SPACE, height: LEAST[1] + 2 * SPACE }
   const before = $derived({ width: screen?.width ?? innerWidth, height: screen?.height ?? innerHeight })
   function own(way: (typeof ways)[number], field: HTMLInputElement) {
     if (field.value && field.checkValidity()) boards.lay({ name: OWN, ...before, [way]: field.valueAsNumber })

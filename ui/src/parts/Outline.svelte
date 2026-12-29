@@ -3,7 +3,7 @@
   // screen and is only drawn smaller, as large as there is room for. So it is not like the picture there, it is that
   // picture, and the browser itself tells where on it the pointer is.
   import { boards, OUTLINE } from '../lib/boards.svelte.ts'
-  import { drawnAt, isWidget, type Screen } from '../lib/screens.ts'
+  import { drawnAt, hasBar, isWidget, type Screen } from '../lib/screens.ts'
   import { touch } from '../lib/phone.ts'
   let { screen }: { screen: Screen } = $props()
   let width = $state(0)
@@ -12,9 +12,10 @@
   let shown = $state('')
   let frame = $state<HTMLIFrameElement>()
   const scale = $derived(width && height ? drawnAt([screen.width, screen.height], [width - 2, height - 2]) : 0)
-  // Of its own address only what hides names goes with it.
-  const only = new URLSearchParams(location.search).get('private') === '1' ? '?private=1' : ''
-  const address = $derived(`${location.pathname}${only}#/${isWidget(screen) ? 'widget' : 'board'}/${boards.id}`)
+  // Of its own address only what hides names goes with it. On a monitor the board has a window of its own, without a bar.
+  const only = new URLSearchParams(location.search).get('private') === '1' ? ['private=1'] : []
+  const asked = $derived([...only, ...(hasBar(screen) || isWidget(screen) ? [] : ['app=1'])].join('&'))
+  const address = $derived(`${location.pathname}${asked && '?' + asked}#/${isWidget(screen) ? 'widget' : 'board'}/${boards.id}`)
   // What one takes hold of stays as large as a finger, or a pointer, needs it, however small the screen is drawn.
   const grow = $derived(scale ? Math.max(1, (touch ? 44 : 24) / 44 / scale) : 1)
   $effect(() => {

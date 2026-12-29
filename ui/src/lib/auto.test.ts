@@ -66,10 +66,10 @@ test('all alike: the board is full, the cards are as near to one size as the twe
     }
     const spread = Math.max(...cells) / Math.min(...cells)
     assert.ok(spread >= bounds[n - 1] - 1e-9, `${says}: ${spread}`)
-    // On the Xeneon Edge and the ZenScreen nothing nearer is possible at all. Eleven are the exception: 5 with 12 cells and 6 with 14
-    // have 144 together, but no cuts lay them side by side.
+    // On the Xeneon Edge and the ZenScreen nothing nearer is possible at all. Eleven are the exception on the Edge and on the
+    // upright ZenScreen: 5 with 12 cells and 6 with 14 have 144 together, but no cuts lay them side by side.
     if (String([screen.width, screen.height]) === '2560,720' || (screen.name.startsWith('ASUS') && screen.width * screen.height === 1920 * 1080))
-      assert.ok(Math.abs(spread - (n === 11 ? 15 / 12 : bounds[n - 1])) < 1e-9, `${says}: ${spread}, ${bounds[n - 1]}`)
+      assert.ok(Math.abs(spread - (n === 11 && screen.width !== 1920 ? 15 / 12 : bounds[n - 1])) < 1e-9, `${says}: ${spread}, ${bounds[n - 1]}`)
     const wide = unit[0] > unit[1]
     assert.deepEqual(read(even, wide).map(({ source }) => source), read(start, wide).map(({ source }) => source), says)
     assert.deepEqual(equal(start, unit), even, 'the same again')

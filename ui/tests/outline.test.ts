@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import type { Frame, Page } from 'playwright-core'
-import { choose, isWidget, known, turn, type Screen } from '../src/lib/screens.ts'
+import { choose, hasBar, isWidget, known, turn, type Screen } from '../src/lib/screens.ts'
 import { praetorium, type Praetorium } from './praetorium.ts'
 
 let site: Praetorium
@@ -75,7 +75,7 @@ for (const one of known)
         await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor()
         const there = await context.newPage()
         await there.setViewportSize({ width: screen.width, height: screen.height })
-        await there.goto(`${site.url}#/${isWidget(screen) ? 'widget' : 'board'}/${id}`)
+        await there.goto(`${site.url}${isWidget(screen) || hasBar(screen) ? '' : '?app=1'}#/${isWidget(screen) ? 'widget' : 'board'}/${id}`)
         await there.locator('.waiting .question').waitFor()
         await there.locator('.load .reading').first().waitFor()
         assert.deepEqual(outline, await picture(there))
@@ -131,7 +131,8 @@ for (const hasTouch of [false, true])
         // Whole, and as large as there is room.
         const [room, around] = await there.locator('.room').evaluate((room) => [room, room.parentElement!].map((one) => one.getBoundingClientRect()).map(({ x, y, right, bottom, width, height }) => ({ x, y, right, bottom, width, height })))
         assert.ok(room.x >= around.x - 1 && room.y >= around.y - 1 && room.right <= around.right + 1 && room.bottom <= around.bottom + 1, where)
-        assert.ok(Math.abs(room.width - around.width) < 1 || Math.abs(room.height - around.height) < 1, where)
+        const space = 2 * 12 * room.width / 2536
+        assert.ok(Math.abs(room.width + space - around.width) < 1 || Math.abs(room.height + space - around.height) < 1, where)
         if (!hasTouch) {
           // A curve is read where the pointer is.
           const curve = (await there.locator('.hour svg[role=img]').first().boundingBox())!
@@ -168,7 +169,7 @@ for (const [scale, sizes] of [[125, [[2048, 576], [576, 2048]]], [150, [[1707, 4
         const there = await site.browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale / 100, reducedMotion: 'reduce' })
         await there.clock.setFixedTime(await page.evaluate(() => Date.now()))
         const own = await there.newPage()
-        await own.goto(`${site.url}#/board/${id}`)
+        await own.goto(`${site.url}?app=1#/board/${id}`)
         await own.locator('.waiting .question').waitFor()
         await own.locator('.load .reading').first().waitFor()
         // Lines of a pixel are finer there: half a point is no other place.
@@ -326,7 +327,7 @@ for (const touch of [false, true])
     }
   })
 
-test('from a screen to a widget and back the arrangement stays, without the bar in the widget', async () => {
+test('from a screen to a widget and back the arrangement stays, without a bar in either', async () => {
   const { page, context, wrong } = await arranging()
   try {
     await pick(page, 'Corsair Xeneon Edge')
@@ -341,7 +342,7 @@ test('from a screen to a widget and back the arrangement stays, without the bar 
     await pick(page, 'Corsair Xeneon Edge')
     await page.locator('iframe[src*="board"].shown').waitFor()
     frame = await inside(page)
-    assert.equal(await frame.locator('.line').count(), 1)
+    assert.equal(await frame.locator('.line').count(), 0)
     assert.equal(await frame.locator('.tile').count(), 5)
     assert.deepEqual(wrong, [])
   } finally {

@@ -43,18 +43,26 @@ export const scaleOf = (screen: Screen) => { const is = told(screen); return is?
 /** On a screen as narrow as a phone the cards stand one below the other and the board scrolls. With more than five of them
     each twelfth of its height is enough for a card, so that there is room for further ones. */
 export const narrowHeight = (cards: number) => (cards > 5 ? 12 * (LEAST[1] + 12) - 12 : 1250)
-/** A widget is filled by the board alone. On a whole screen praetorium's bar stands over it, and there is a
-    margin; on one as narrow as a phone it is as high as its cards need, and scrolls. */
+/** The space between two cards, and the same round all of them. */
+export const SPACE = 12
+/** A widget is filled by the board alone: another program frames it. */
 export const isWidget = (screen: Screen) => known.some(({ name, short }) => short && name === screen.name)
-export const roomOn = (screen: Screen, cards = 5): Size => { const [width, height] = seenOn(screen); return [width, !isWidget(screen) && screen.width <= 680 ? narrowHeight(cards) : height] }
-/** What is seen of a board there at once. On a phone, as lib/phone.ts tells it, praetorium's menu stands below the board or
-    beside it. */
+/** A tablet and a phone show a board in their browser, where praetorium's bar stands over it. On a monitor it has a window of
+    its own, and there the bar is only drawn over it for a moment. */
+export const hasBar = (screen: Screen) => known.some(({ name, stands }) => stands && name === screen.name)
+/** What is seen of a board on that screen at once, with the space round the cards. On a phone, as lib/phone.ts tells it,
+    praetorium's menu stands below the board or beside it. */
 export function seenOn(screen: Screen, touch = false): Size {
   const { width, height } = screen
-  if (isWidget(screen)) return [width, height]
-  if (width <= 640) return [width - 16, height - 119]
-  return touch && height <= 500 ? [width - 88, height - 60] : [width - 28, height - 66]
+  if (!hasBar(screen)) return [width, height]
+  if (width <= 640) return [width, height - 111]
+  return [touch && height <= 500 ? width - 80 : width, height - 52]
 }
+/** The room of the cards: what is seen, less the space round them. */
+export const within = (screen: Screen, touch = false): Size =>
+  isWidget(screen) ? [screen.width, screen.height] : (seenOn(screen, touch).map((points) => points - 2 * SPACE) as Size)
+/** The whole room of the cards. On a screen as narrow as a phone they need more height than is seen, and it scrolls. */
+export const roomOn = (screen: Screen, cards = 5): Size => { const [width, height] = within(screen); return [width, !isWidget(screen) && screen.width <= 680 ? narrowHeight(cards) : height] }
 /** How large a board laid out for a screen is drawn where there is so much room: whole, and as large as it can be. */
 export const drawnAt = ([width, height]: Size, [w, h]: Size) => width && height ? Math.min(w / width, h / height) : 0
 /** A screen of the list, standing as the one before it did, or as it mostly stands. */

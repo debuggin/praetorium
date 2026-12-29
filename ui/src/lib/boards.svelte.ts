@@ -25,11 +25,13 @@ function shapeFor({ id, screen }: Board): Shape {
   if (screen) return shape(...roomOn(screen))
   const last = visits.getItem('board.shape.' + id)
   if (last === 'wide' || last === 'across' || last === 'narrow' || last === 'tall') return last
-  return shape(innerWidth, innerHeight - 66)
+  return shape(...roomOn(here()))
 }
 
+/** This window as a screen, less the bar where it has one. */
+const here = (): Screen => ({ name: '', width: innerWidth, height: innerHeight - (ownWindow ? 0 : 52) })
 /** The room a board has on its screen, or in this window. */
-const unitFor = ({ screen, cards }: Pick<Board, 'screen' | 'cards'>) => unitOf(...roomOn(screen ?? { name: '', width: innerWidth, height: innerHeight }, cards?.length))
+const unitFor = ({ screen, cards }: Pick<Board, 'screen' | 'cards'>) => unitOf(...roomOn(screen ?? here(), cards?.length))
 
 export function filtered(view: string, extra: Record<string, string> = {}) {
   const { way, whole, board, ...filter } = Object.fromEntries(route.now.words)

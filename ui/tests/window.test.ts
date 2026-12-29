@@ -62,7 +62,7 @@ const bar = (page: Page) => page.locator('.drawer').evaluate((one) => Math.round
 for (const how of ['touch', 'mouse'])
   test(`the bar is drawn from the upper edge by ${how}, over cards that stand still`, () => open(own, async (page) => {
     const still = await tiles(page)
-    assert.deepEqual([Math.min(...still.map(([x]) => x)), Math.min(...still.map(([, y]) => y)), Math.max(...still.map(([x, , w]) => x + w)), Math.max(...still.map(([, y, , h]) => y + h))], [0, 0, 2560, 720])
+    assert.deepEqual([Math.min(...still.map(([x]) => x)), Math.min(...still.map(([, y]) => y)), Math.max(...still.map(([x, , w]) => x + w)), Math.max(...still.map(([, y, , h]) => y + h))], [12, 12, 2548, 708])
     assert.deepEqual(await others(page), [])
     for (const [x, y] of [[4, 4], [1280, 2], [2556, 716], [640, 360]]) {
       await page.mouse.move(x, y)

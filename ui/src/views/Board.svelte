@@ -13,7 +13,7 @@
   import Outline from '../parts/Outline.svelte'
   import { visits } from '../lib/store.ts'
   import { isPhone, touch } from '../lib/phone.ts'
-  import { drawnAt, narrowHeight, seenOn } from '../lib/screens.ts'
+  import { drawnAt, isWidget, narrowHeight, seenOn, SPACE, within } from '../lib/screens.ts'
   const kinds: Partial<Record<string, typeof Crew>> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
   const needsLoad = $derived(boards.cards.some(({ source }) => ['load', 'list:loaded', 'chart:cpu', 'chart:memory', 'chart:gpu', 'chart:disks'].includes(source)))
   followLoad(() => needsLoad)
@@ -25,10 +25,13 @@
   const screen = $derived(outlined ? null : boards.draft?.screen)
   // A board that was laid out for a screen looks everywhere as Arrange shows it: it has the size it has on that screen, and
   // only the whole is drawn larger or smaller. So neither the window nor the browser's zoom changes a line in it.
-  const own = $derived(outlined || boards.draft || !boards.current?.screen ? null : seenOn(boards.current.screen, touch))
+  const meant = $derived(outlined || boards.draft ? null : boards.current?.screen)
+  const own = $derived(meant && within(meant, touch))
+  /** With the space round the cards. Only where another program frames the board it has none. */
+  const whole = $derived(!own || !meant ? null : !isWidget(meant) ? seenOn(meant, touch) : boards.bare ? own : (own.map((points) => points + 2 * SPACE) as [number, number]))
   let across = $state(0)
   let down = $state(0)
-  const scale = $derived(own ? drawnAt(own, [across, down]) : 1)
+  const scale = $derived(whole ? drawnAt(whole, [across, down]) : 1)
   $effect(() => {
     if (screen || !width || !height) return
     const room = [width, height] as const
@@ -44,8 +47,8 @@
   $effect(() => outlined ? undefined : rememberScreen(boards.current?.id ?? ''))
 </script>
 
-<div class="around" bind:clientWidth={across} bind:clientHeight={down}>
-<div class={['room', { drawn: own, large: own && !isPhone(boards.current!.screen!.width, boards.current!.screen!.height) }]} style:width={own && `${own[0]}px`} style:height={own && `${own[1]}px`} style:scale={own && scale}>
+<div class={['around', { spaced: !boards.bare }]} style:--space="{SPACE}px" bind:clientWidth={across} bind:clientHeight={down}>
+<div class={['room', { drawn: own, large: meant && !isPhone(meant.width, meant.height) }]} style:width={own && `${own[0]}px`} style:height={own && `${own[1]}px`} style:scale={own && scale}>
   {#if boards.error}
     <p role="alert">{boards.error}</p>
   {:else if boards.id && !boards.current}
@@ -83,6 +86,7 @@
 
 <style>
   .around { position: relative; height: 100%; overflow: clip }
+  .spaced { padding: var(--space) }
   .room { position: relative; height: 100%; container: room / size; overflow: auto }
   .drawn { position: absolute; left: 50%; top: 50%; translate: -50% -50% }
   .cards {
@@ -93,7 +97,7 @@
       "crew    queue"   2.55fr
       "day     day"     1.2fr
       "load    loaded"  1.65fr / 1fr 1fr;
-    gap: 12px;
+    gap: var(--space);
   }
   .waiting { grid-area: waiting }
   .crew { grid-area: crew }
