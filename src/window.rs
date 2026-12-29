@@ -103,15 +103,15 @@ fn line(program: &str, data: &str) -> String {
 /// From a container the program cannot be started outside, but the machine's own browser can.
 fn from_outside(system: &str, url: &str) -> String {
     let browser = match system {
-        "windows" => "cmd /c start msedge --app=",
+        "windows" => "cmd /c start msedge --app=URL/?app=1#/board/",
         "macos" => {
-            r#"sh -c 'for b in "Google Chrome" "Microsoft Edge" Chromium; do open -na "$b" --args --app="$0" && exit; done; open "$0"' "#
+            r#"sh -c 'for b in "Google Chrome" "Microsoft Edge" Chromium; do open -na "$b" --args --app="URL/?app=1#/board/$0" && exit; done; open "URL/#/board/$0"' "#
         }
         _ => {
-            r#"sh -c 'for b in google-chrome chromium chromium-browser microsoft-edge; do command -v $b >/dev/null && exec $b --app="$0"; done; exec xdg-open "$0"' "#
+            r#"sh -c 'for b in google-chrome chromium chromium-browser microsoft-edge; do command -v $b >/dev/null && exec $b --app="URL/?app=1#/board/$0"; done; exec xdg-open "URL/#/board/$0"' "#
         }
     };
-    format!("{browser}{url}/#/board/")
+    browser.replace("URL", url)
 }
 
 #[test]
@@ -128,7 +128,10 @@ fn a_command_is_quoted_only_where_it_must_be() {
         r"'/opt/it'\''s a tool/praetorium' --data '/srv/my data' board "
     };
     assert_eq!(line(blank, data), quoted);
-    assert_eq!(from_outside("windows", "http://127.0.0.1:8790"), "cmd /c start msedge --app=http://127.0.0.1:8790/#/board/");
+    assert_eq!(
+        from_outside("windows", "http://127.0.0.1:8790"),
+        "cmd /c start msedge --app=http://127.0.0.1:8790/?app=1#/board/"
+    );
 }
 
 #[test]

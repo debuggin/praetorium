@@ -3,11 +3,11 @@ import { alone, land, onward, preset, same, shape, titles, unitOf, type Held, ty
 import { glide, type Box } from './move.ts'
 import { api, data, get } from './data.svelte.ts'
 import { roomOn, type Screen } from './screens.ts'
-import { route, to } from './route.svelte.ts'
+import { ownWindow, route, to } from './route.svelte.ts'
 import { visits } from './store.ts'
 
 export type Card = { source: string; x: number; y: number; w: number; h: number }
-export type Board = { id: string; name: string; main: boolean; cards: Card[] | null; shelf: string[]; screen?: Screen | null }
+export type Board = { id: string; name: string; cards: Card[] | null; shelf: string[]; screen?: Screen | null }
 type File = { boards: Board[]; command?: string }
 export const local = document.documentElement.hasAttribute('data-local') || ['127.0.0.1', '[::1]', 'localhost'].includes(location.hostname)
 export const widgetOrigin = document.documentElement.dataset.origin ?? location.origin
@@ -18,7 +18,7 @@ export const outlined = window.name === OUTLINE && parent !== window
 export const address = (id: string) => to('board/' + id)
 export const fresh = (name: string): Board => ({
   id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, '0')).join(''),
-  name: name.trim(), main: false, cards: null, shelf: [],
+  name: name.trim(), cards: null, shelf: [],
 })
 
 function shapeFor({ id, screen }: Board): Shape {
@@ -32,7 +32,7 @@ function shapeFor({ id, screen }: Board): Shape {
 const unitFor = ({ screen }: Board) => unitOf(...roomOn(screen ?? { name: '', width: innerWidth, height: innerHeight }))
 
 export function filtered(view: string, extra: Record<string, string> = {}) {
-  const { way, whole, ...filter } = Object.fromEntries(route.now.words)
+  const { way, whole, board, ...filter } = Object.fromEntries(route.now.words)
   return 'list:' + to(view, { ...filter, ...extra }).slice(2)
 }
 
@@ -278,62 +278,19 @@ class Boards {
 export const boards = new Boards()
 if (outlined) Object.assign(window, { praetorium: boards })
 
-/** Open an item in the last ordinary window of this browser, if it is still there.
- * A private window only talks to other private windows. */
-const group = 'praetorium.main.' + (new URLSearchParams(location.search).get('private') === '1' ? 'private' : 'ordinary')
-const channel = new BroadcastChannel(group)
-const own = crypto.getRandomValues(new Uint32Array(2)).join('-')
-const onBoard = () => route.view === 'board' || !!boards.id || boards.bare
-export function followWindows() {
-  const focus = () => {
-    if (!onBoard()) visits.setItem(group, own)
-  }
-  addEventListener('focus', focus)
+/** Reads the boards where one is seen or chosen, and again when one was changed. */
+export function followBoards() {
   $effect(() => {
-    if (onBoard() || boards.pin) {
+    if (route.view === 'board' || boards.id || boards.bare || route.board || boards.pin) {
       void data.boards
       void boards.read()
-    } else focus()
-  })
-  channel.onmessage = ({ data }) => {
-    if (onBoard() || data.to !== own || !data.href?.startsWith('#/')) return
-    channel.postMessage({ opened: data.request })
-    route.go(data.href)
-    window.focus()
-  }
-}
-
-export function inMain(event: MouseEvent) {
-  if (event.defaultPrevented || event.button || event.metaKey || event.shiftKey || event.altKey || event.ctrlKey || !boards.current?.main) return
-  const link = (event.target as Element).closest<HTMLAnchorElement>('.room a[href^="#/"]')
-  if (!link) return
-  const href = link.dataset.in ? to('start', {}, [link.dataset.in]) : link.hash
-  event.preventDefault()
-  sendToMain(href)
-}
-
-export function sendToMain(href: string) {
-  const toWindow = visits.getItem(group)
-  const open = () => window.open(location.pathname + location.search + href, group)
-  if (!toWindow || toWindow === own) return void open()
-  const request = own + performance.now()
-  const answer = (e: MessageEvent) => {
-    if (e.data.opened === request) {
-      clearTimeout(timer)
-      channel.removeEventListener('message', answer)
     }
-  }
-  channel.addEventListener('message', answer)
-  channel.postMessage({ to: toWindow, href, request })
-  const timer = setTimeout(() => {
-    channel.removeEventListener('message', answer)
-    if (!open()) route.go(href)
-  }, 600)
+  })
 }
 
 /** Dragging a window between monitors need not resize it. Save on leaving it as well. */
 export function rememberScreen(id: string) {
-  if (!id || !local || new URLSearchParams(location.search).get('app') !== '1') return
+  if (!id || !local || !ownWindow) return
   let timer: number
   let last = ''
   function save() {

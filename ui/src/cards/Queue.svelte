@@ -46,6 +46,7 @@
     <div class="group">
     <button class="switch" aria-expanded={!route.hides().has(state)} onclick={() => route.flip(state)}>
       <span class="number">{items.length}</span>{title}
+      <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d={route.hides().has(state) ? 'M1.500 1.500 6 6l4.500-4.500' : 'M1.500 6 6 1.500 10.500 6'} /></svg>
     </button>
     {#if items.length > (state === 'open' ? first : working)}
       <a class="pill push" href={tasks(state)} aria-label="All {items.length} {title} in Tasks">Tasks</a>
@@ -82,6 +83,7 @@
     padding: 4px 0;
     color: var(--ink-2);
   }
+  .switch svg { fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
   .group:not(:first-child) { margin-top: 16px }
   .switch[aria-expanded='false'] { text-decoration: line-through }
   .number { font-size: clamp(32px, 8cqh, 54px); color: var(--ink) }

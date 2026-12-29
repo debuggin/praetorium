@@ -31,11 +31,10 @@
     open = true
     field?.select()
   }
-  async function save(board: Board | null, stay = false) {
+  async function save(board: Board | null) {
     error = ''
     try {
       await boards.save(mode === 'make' ? null : was, board)
-      if (stay) return void (was = boards.current ?? null)
       box.close()
       route.go(board ? address(board.id) : '#/board')
     } catch (e) {
@@ -73,11 +72,6 @@
         {/if}
         <button class="pill" onclick={() => show('widgets')}>Widget addresses</button>
       </div>
-      {#if was}
-        <button class="row" aria-pressed={was.main} disabled={boards.saving} onclick={() => save({ ...was!, main: !was!.main }, true)}>
-          Open in main window <span class="push">{was.main ? 'On' : 'Off'}</span>
-        </button>
-      {/if}
     {/if}
   {:else if mode === 'widgets'}
     <p class="quiet">For a program that shows a web page as a widget, such as Corsair iCUE. They stay the same.</p>

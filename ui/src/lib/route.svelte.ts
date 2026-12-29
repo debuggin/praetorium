@@ -47,6 +47,8 @@ export function to(view: string, words: Record<string, string> = {}, way: string
   const query = new URLSearchParams(all).toString().replace(/%(?:3A|2F|7E|2C)/g, (code) => plain[code as keyof typeof plain])
   return `#/${view}${query ? `?${query}` : ''}`
 }
+/** The same place, opened from a board. */
+const within = ({ view, words, way }: ReturnType<typeof read>, board: string) => to(view, { ...Object.fromEntries(words), board }, way)
 export const split = (thing: string): [Kind, string] => [thing.slice(0, thing.indexOf(':')) as Kind, thing.slice(thing.indexOf(':') + 1)]
 
 /** Things that are drawn and have no element of their own tell here where they stand. */
@@ -61,6 +63,11 @@ function placeOf(thing: string): Box | null {
   }
   return null
 }
+
+/** A window that was opened for a board says so in its address (src/window.rs). */
+export const ownWindow = new URLSearchParams(location.search).get('app') === '1'
+const isBare = (view: string) => /^(widget|card)(\/|$)/.test(view)
+const isBoard = (view: string) => isBare(view) || /^board(\/|$)/.test(view)
 
 let count = 0
 const fresh = () => `${Date.now().toString(36)}.${count++}`
@@ -238,8 +245,25 @@ class Route {
     this.#replace(next, this.#is.came === address() ? next : this.#is.came)
     this.now = read()
   }
+  /** The board that this window or widget is there for. What is opened from it names it in its own address. */
+  get board() {
+    if (!isBoard(this.view)) return this.ask('board')
+    return ownWindow || isBare(this.view) ? this.view : ''
+  }
+  /** Back to that board, as it was left. */
+  toBoard() {
+    const { board } = this
+    const { depth } = this.#is
+    for (let at = depth - 1; at >= 0 && trail[at]; at--) {
+      const place = read(trail[at])
+      if (place.view === board && !place.way.length) return history.go(at - depth)
+    }
+    this.go(to(board))
+  }
   /** Comes into a view by an address. */
-  go(to: string, was?: Left) {
+  go(wanted: string, was?: Left) {
+    const place = read(wanted)
+    const to = this.board && !isBoard(place.view) ? within(place, this.board) : wanted
     if (to === address()) return
     const loses = this.#is.top.map((name) => layers.get(name)).find((layer) => layer?.loses?.())
     if (loses) return loses.ask!(() => this.go(to, was))

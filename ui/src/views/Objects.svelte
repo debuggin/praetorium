@@ -18,7 +18,6 @@
   import States from '../parts/States.svelte'
   import Side, { type Group } from '../parts/Side.svelte'
 
-  import { boards, sendToMain } from '../lib/boards.svelte.ts'
   let { pinned }: { pinned?: URLSearchParams } = $props()
   const ask = (key: string) => pinned ? pinned.get(key) ?? '' : route.ask(key)
 
@@ -132,10 +131,7 @@
   function pick(id: string, box: Parameters<typeof route.open>[1]) {
     if (pinned) {
       if (!id) return
-      const more = id.startsWith('more ')
-      const href = to('objects', Object.fromEntries(pinned), more ? [] : [id])
-      if (boards.current?.main) return sendToMain(href)
-      return more ? route.go(href) : route.open(id, box, false)
+      return id.startsWith('more ') ? route.go(to('objects', Object.fromEntries(pinned))) : route.open(id, box, false)
     }
     if (!id) return route.back(0)
     if (id.startsWith('more ')) {

@@ -35,10 +35,9 @@ function controls(page: Page, touch: boolean) {
 
 for (const touch of [true, false]) {
   const device = touch ? 'touch' : 'keyboard'
-  test(`the board address survives a rename, sends to main and is removed once by ${device}`, async () => {
+  test(`the board address survives a rename, opens a task beside its cards and is removed once by ${device}`, async () => {
     const ctx = await site.browser.newContext({ hasTouch: touch, reducedMotion: 'reduce', viewport: { width: 2048, height: 576 } })
     const page = await ctx.newPage()
-    const main = await ctx.newPage()
     const { use, press, type } = controls(page, touch)
     try {
       await page.goto(site.url + '#/start')
@@ -59,17 +58,11 @@ for (const touch of [true, false]) {
       await page.reload()
       await page.getByRole('heading', { name: 'Pier', exact: true }).waitFor()
       assert.equal(await page.locator('.room .stand').count(), 5)
-      await main.goto(site.url + '#/tasks')
-      await main.locator('.column .task').first().waitFor()
-      await press('Boards')
-      await press('Open in main window Off')
-      await press('Open in main window On')
-      await press('Open in main window Off')
-      await page.getByRole('button', { name: 'Open in main window On' }).waitFor()
-      await press('Close boards')
       await use(page.locator('.waiting .blocked'))
-      await main.waitForURL(/way=task:p-5tb8e/, { timeout: 5000 })
-      assert.equal(page.url(), url)
+      await page.waitForURL(/way=task:p-5tb8e/, { timeout: 5000 })
+      await press('One step out')
+      await page.waitForURL(url)
+      assert.equal(ctx.pages().length, 1)
       await press('Boards')
       await press('Remove')
       await press('Cancel')

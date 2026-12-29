@@ -17,8 +17,9 @@ pub struct Boards {
 pub struct Board {
     pub id: String,
     pub name: String,
-    #[serde(default)]
-    main: bool,
+    /// In the files of before, and of no use any more.
+    #[serde(default, skip_serializing)]
+    main: serde::de::IgnoredAny,
     cards: Option<Vec<Card>>,
     #[serde(default)]
     shelf: Vec<String>,

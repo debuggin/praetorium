@@ -106,21 +106,21 @@ fn a_board_opens(folder: &Path, data: &str, container: Option<&str>) {
 
     let (server, port) = start();
     let text = copied(port);
-    opens(&text, folder, port, container);
+    opens(&text, folder, port);
     change(serde_json::json!({ "was": boards.boards[0], "board": { "id": ID, "name": "South quay" } }));
-    opens(&text, folder, port, container);
+    opens(&text, folder, port);
     drop(server);
     let (_server, port) = start();
     // In a container the address is all there is, and it has the port in it.
     let text = if container.is_some() { copied(port) } else { text };
-    opens(&text, folder, port, container);
+    opens(&text, folder, port);
 
     let said = program(&praetorium, folder).arg("--data").arg(&data).args(["board", "East quay"]).output().unwrap();
     let why = String::from_utf8(said.stderr).unwrap();
     assert!(!said.status.success() && why.contains(&format!("No board named East quay in {}.", data.display())), "{why}");
 }
 
-fn opens(text: &str, folder: &Path, port: u16, container: Option<&str>) {
+fn opens(text: &str, folder: &Path, port: u16) {
     for shell in if cfg!(windows) { &["cmd", "powershell"][..] } else { &["sh"] } {
         let file: PathBuf = folder.join("opened.txt");
         let mut run = program(shell, folder);
@@ -136,7 +136,6 @@ fn opens(text: &str, folder: &Path, port: u16, container: Option<&str>) {
         assert!(done.status.success(), "{shell}: {text}\n{done:?}");
         let opened = wait("the board opens", || std::fs::read_to_string(&file).ok());
         std::fs::remove_file(&file).unwrap();
-        let query = if container.is_some() { "" } else { "?app=1" };
-        assert_eq!(opened, format!("--app=http://{HERE}:{port}/{query}#/board/{ID}"), "{shell}: {text}");
+        assert_eq!(opened, format!("--app=http://{HERE}:{port}/?app=1#/board/{ID}"), "{shell}: {text}");
     }
 }

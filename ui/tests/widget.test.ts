@@ -129,7 +129,7 @@ test('what is copied in Boards opens as it is, and goes on doing so when the boa
       copied.push(await page.evaluate(() => navigator.clipboard.readText()))
     }
     assert.deepEqual(copied, [`${site.url}#/widget/d1`, ...Object.keys(cards).map((name) => `${site.url}#/card/${name}`)])
-    await save({ was: { ...board, main: false, shelf: [] }, board: { ...board, name: 'Long quay' } })
+    await save({ was: { ...board, shelf: [] }, board: { ...board, name: 'Long quay' } })
     const own = await context.newPage()
     await own.setViewportSize({ width: 1688, height: 696 })
     await own.goto(copied[0])
@@ -166,8 +166,8 @@ test('the command line of a board is copied with its id, and another device gets
     await button.getByText('Copied', { exact: true }).waitFor()
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command + 'd2e4')
     // Another device isn't told of it.
-    await page.route('**/api/boards?*', (route) => route.fulfill({ json: { version: 1, boards: [{ ...board, main: false, cards: null, shelf: [] }] } }))
-    await page.route('**/api/boards', (route) => route.fulfill({ json: { version: 1, boards: [{ ...board, main: false, cards: null, shelf: [] }] } }))
+    await page.route('**/api/boards?*', (route) => route.fulfill({ json: { version: 1, boards: [{ ...board, cards: null, shelf: [] }] } }))
+    await page.route('**/api/boards', (route) => route.fulfill({ json: { version: 1, boards: [{ ...board, cards: null, shelf: [] }] } }))
     await page.reload()
     await page.getByRole('button', { name: 'Boards', exact: true }).click()
     await page.getByRole('dialog').getByRole('link', { name: 'North quay' }).waitFor()

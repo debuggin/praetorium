@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { boards, followWindows, inMain, outlined } from './lib/boards.svelte.ts'
+  import { boards, followBoards, outlined } from './lib/boards.svelte.ts'
   import Arrange from './parts/Arrange.svelte'
   import PinTo from './parts/PinTo.svelte'
   import Boards from './parts/Boards.svelte'
-  import { titles } from './lib/grid.ts'
+  import { alone as single, titles } from './lib/grid.ts'
   import { data } from './lib/data.svelte.ts'
   import { onTop } from './lib/layers.svelte.ts'
-  import { follow, intoView, route, to } from './lib/route.svelte.ts'
+  import { follow, intoView, ownWindow, route, to } from './lib/route.svelte.ts'
   import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
   import { groupOf } from './lib/named.svelte.ts'
   import { down, isSelecting, letGo, press, release } from './lib/select.ts'
@@ -14,6 +14,7 @@
   import { phone } from './lib/phone.ts'
   import Bar from './parts/Bar.svelte'
   import Copy from './parts/Copy.svelte'
+  import Drawer from './parts/Drawer.svelte'
   import Glyph from './parts/Glyph.svelte'
   import Icon from './parts/Icon.svelte'
   import Leave from './parts/Leave.svelte'
@@ -53,16 +54,18 @@
   ]
   const board = $derived(route.view === 'board' || !!boards.id || boards.bare)
   const now = $derived(board ? { key: route.view, name: boards.alone ? titles[boards.alone] : (boards.current?.name ?? 'Boards'), view: Board } : views.find((view) => view.key === route.view) ?? views[0])
-  /** A link in a widget can lead to another view, and a widget has no button to go back. So the way back stands there. */
-  let widget = $state.raw<{ name: string; hash: string } | null>(null)
-  $effect(() => {
-    if (boards.bare) widget = { name: now.name, hash: to(route.view) }
-  })
+  /** The cards alone: in a widget, and in a window of the board's own, where the bar comes from the upper edge. */
+  const alone = $derived(boards.bare || (board && ownWindow && !boards.draft))
+  /** Praetorium's own window for a board has no frame, and gives the page this to close it. */
+  const close = (window as { praetoriumClose?: () => void }).praetoriumClose
+  /** What was opened from such a board takes its place, without the menu. The way back to it stands above. */
+  const over = $derived(board ? '' : route.board)
+  const from = $derived(over.startsWith('card/') ? titles[single[over.slice(5)]] : (boards.all.find(({ id }) => id === over.split('/')[1])?.name ?? 'the board'))
   let searching = $state(false)
   onTop('search', () => searching, { show: () => (searching = true), hide: () => (searching = false) })
   onTop('pin', () => !!boards.pin, { hide: () => (boards.pin = '') })
   data.follow()
-  followWindows()
+  followBoards()
 
   const running = $derived(data.live.filter((agent) => agent.state === 'running').length)
   const reading = $derived(data.state?.reading)
@@ -117,10 +120,24 @@
   }
 </script>
 
-<svelte:window onkeydown={key} onclick={(event) => { inMain(event); follow(event) }} onkeydowncapture={byKeys} onpointerdowncapture={(event) => (byHand(), press(event))} onpointerupcapture={release} onpointercancelcapture={release} onmousedowncapture={down} onclickcapture={letGo} />
+<svelte:window onkeydown={key} onclick={follow} onkeydowncapture={byKeys} onpointerdowncapture={(event) => (byHand(), press(event))} onpointerupcapture={release} onpointercancelcapture={release} onmousedowncapture={down} onclickcapture={letGo} />
 
 {#snippet home()}
-  {#if widget}<a class="pill home" href={widget.hash}><Icon name="start" size={16} /><span class="cut">Back to {widget.name}</span></a>{/if}
+  <a class="pill home" href={to(over)} onclick={(event) => { event.preventDefault(); route.toBoard() }}><Icon name="back" size={16} /><span class="cut">Back to {from}</span></a>
+{/snippet}
+
+{#snippet parts()}<button class="tool" popovertarget="side" aria-label="Parts of {now.name}"><Icon name="side" size={20} /></button>{/snippet}
+
+{#snippet top()}
+  <div class="line" inert={outlined}>
+    {#if !phone.current}<a class="way" {...intoView('start')} aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
+    <Path view={now.name} />
+    {#if !phone.current && !alone}{@render note()}{/if}
+    <span class="push"></span>
+    {#if boards.current && !route.way.length}<Arrange />{/if}
+    {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light />{/if}{/if}
+    {#if alone && close}<button class="pill" onclick={() => close()}>Close</button>{/if}
+  </div>
 {/snippet}
 
 {#snippet note()}
@@ -154,8 +171,8 @@
   {/if}
 {/snippet}
 
-<div class={['shell', { phone: phone.current && !boards.bare, screen: board, bare: boards.bare }]}>
-  {#if !phone.current && !board}
+<div class={['shell', { phone: phone.current && !alone && !over, screen: board || over, alone, over }]}>
+  {#if !phone.current && !board && !over}
     <nav aria-label="Views">
       <a class="way brand" {...intoView('start')} data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
       {#each views as { key, name }, n (key)}
@@ -175,25 +192,25 @@
     </nav>
   {/if}
   <div class="main">
-    {#if boards.bare}
+    {#if alone}
       {#if copied.text || copied.wrong || data.gone}<div class="said">{@render note()}</div>{/if}
+      {#if !boards.bare}<Drawer>{@render top()}</Drawer>{/if}
     {:else if board}
-      <div class="line" inert={outlined}>
-        {#if !phone.current}<a class="way" {...intoView('start')} aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
-        {@render home()}
-        <Path view={now.name} />
-        {#if !phone.current}{@render note()}{/if}
-        <span class="push"></span>
-        {#if boards.current && !route.way.length}<Arrange />{/if}
-        {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light />{/if}{/if}
-      </div>
+      {@render top()}
       {#if phone.current}{@render note()}{/if}
-    {:else if phone.current}
+    {:else if over}
       <div class="line">
         {@render home()}
         <Path view={now.name} />
+        {@render note()}
         <span class="push"></span>
-        {#if besides()}<button class="tool" popovertarget="side" aria-label="Parts of {now.name}"><Icon name="side" size={20} /></button>{/if}
+        {#if besides()}{@render parts()}{/if}
+      </div>
+    {:else if phone.current}
+      <div class="line">
+        <Path view={now.name} />
+        <span class="push"></span>
+        {#if besides()}{@render parts()}{/if}
         <button class="tool" onclick={() => (searching = true)} aria-label="Search"><Icon name="search" size={20} /></button>
       </div>
       {@render note()}
@@ -205,7 +222,6 @@
         <Loom />
       </header>
       <div class="line">
-        {@render home()}
         <Path view={now.name} />
         {@render note()}
       </div>
@@ -215,7 +231,7 @@
       {#if route.way.length && !below}<Panel />{/if}
     </main>
   </div>
-  {#if phone.current && !boards.bare}<Bar {views} now={board ? 'board' : now.key} {running}><Network /><Light /></Bar>{/if}
+  {#if phone.current && !alone && !over}<Bar {views} now={board ? 'board' : now.key} {running}><Network /><Light /></Bar>{/if}
 </div>
 <Tip />
 {#if boards.pin}<PinTo />{/if}
@@ -381,12 +397,23 @@
   .screen:not(.phone) :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
   .screen .line { flex: none }
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
-  .home { flex: none; max-width: 50%; height: 32px }
-  @media (pointer: coarse) { .home { height: 44px } }
-  .bare .main { position: relative; padding: 0; gap: 0 }
+  .home { max-width: 50% }
+  .screen .line > .pill { flex: none; height: 44px }
+  /* A board has a screen that is used by finger, whatever else the machine has. */
+  .over :global(:is(.row, .field, .part, .copy, .pill, .states button)) { min-height: 44px }
+  .over :global(:is(.row, .part, .pill, .states, .field)) { font-size: 16px }
+  .over :global(.hold > .copy) { min-width: 44px }
+  .over :global(.hold > .row) { padding-right: 52px }
+  .over :global(.task > :is(svg, i)) { align-self: center; margin-top: 0 }
+  .alone .main { position: relative; padding: 0; gap: 0 }
+  /* What is opened lies over the cards, so that they stand still. */
+  .alone main { position: relative }
+  .alone main :global(.panel) { position: absolute; z-index: 3; inset: 0 0 0 auto; width: clamp(400px, 36vw, 640px); max-width: 100% }
+  .alone main :global(.panel.whole) { width: 100% }
+  @media (max-width: 1000px) { .alone main :global(.panel) { width: 100% } }
   /* Only for the moment in which there is something to say. */
-  .bare .said { position: absolute; z-index: 4; inset: auto 12px 12px; padding: 0; border: 0; background: none }
-  .bare .said .note { width: fit-content; max-width: 100%; margin: 0; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-in); background: var(--raised) }
+  .alone .said { position: absolute; z-index: 4; inset: auto 12px 12px; padding: 0; border: 0; background: none }
+  .alone .said .note { width: fit-content; max-width: 100%; margin: 0; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-in); background: var(--raised) }
   /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */
   .phone {
     --page-left: 8px;

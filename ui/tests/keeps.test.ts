@@ -173,26 +173,6 @@ for (const hand of HANDS) {
       await page.waitForURL(/#\/start/)
     }))
 
-  test(`${hand}: 7. the switch in the boards menu turns, and the menu stays`, async () => {
-    const id = { mouse: 'b1', keys: 'b2', finger: 'b3' }[hand]
-    await on(hand, `#/board/${id}`, async ({ page, use }) => {
-      assert.ok((await page.request.post(`${site.url}api/boards/change`, { data: { board: { id, name: `Mole ${id}` } } })).ok())
-      await page.getByRole('heading', { name: `Mole ${id}` }).waitFor()
-      const at = page.url()
-      await use(page.getByRole('button', { name: 'Boards', exact: true }))
-      const dialog = page.getByRole('dialog', { name: 'Boards' })
-      for (const [turned, pressed] of [['On', 'true'], ['Off', 'false'], ['On', 'true']]) {
-        await use(dialog.getByRole('button', { name: /^Open in main window/ }))
-        await dialog.getByRole('button', { name: `Open in main window ${turned}` }).waitFor()
-        assert.equal(await dialog.getByRole('button', { name: /^Open in main window/ }).getAttribute('aria-pressed'), pressed)
-        assert.ok(await dialog.isVisible())
-      }
-      await page.goBack()
-      await dialog.waitFor({ state: 'hidden' })
-      assert.equal(page.url(), at)
-    })
-  })
-
   test(`${hand}: 8. the span that was chosen in History is marked, and only that`, () =>
     on(hand, '#/history', async ({ page, part }) => {
       const marked = () => page.locator('aside .line').nth(1).locator('[aria-pressed="true"]').allTextContents().then((all) => all.map((one) => one.trim()))

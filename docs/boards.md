@@ -32,20 +32,25 @@ of your own, and the board appears in an outline of that screen. If you've set o
 
 ## Give it a window of its own
 
-Click **Boards** at the top right, then **Copy command** beside a board. What you copy opens that board in a window without
-the browser's bars, using Chrome, Edge or Chromium, and puts it where you last had that window. Paste it into a terminal, the
-Run box of Windows, a shortcut, or a program that can start a command, such as iCUE. It goes to the Praetorium you copied it
-from, whatever its port and data folder, and it still works after you rename the board. The button is only there on the
-machine Praetorium runs on.
+Click **Boards** at the top right, then **Copy command** beside a board. What you copy opens that board in a window of its
+own, using Chrome, Edge or Chromium, and puts it where you last had that window. Paste it into a terminal, the Run box of
+Windows, a shortcut, or a program that can start a command, such as iCUE. It goes to the Praetorium you copied it from,
+whatever its port and data folder, and it still works after you rename the board. The button is only there on the machine
+Praetorium runs on.
+
+In that window you see the cards and nothing else. The bar with **Arrange** and **Boards** is still there when you need it:
+swipe down from the upper edge, or drag down from there with the mouse, and it slides in over the cards. Swipe up or tap
+beside it and it's gone again.
+
+Everything you tap opens in the same window. A task or an agent opens over the cards, and the cross closes it. A button such as
+**Tasks** on a card turns the whole board into your tasks, and the button at the top left takes you back to the board.
+Widgets do the same.
 
 You can also type `praetorium board NAME` yourself. If your Praetorium has its data [somewhere else than
 usual](settings.md), say where: `praetorium --data FOLDER board NAME`.
 
 If Praetorium runs [with Docker](docker.md), what you copy starts the browser itself, because the program isn't on your
 machine. On Windows that's always Edge, and the window doesn't return to its last place by itself.
-
-If you switch on **Open in main window** under **Boards**, whatever you click on that board
-opens in your ordinary Praetorium window instead of on the small screen.
 
 ## Put it into another program
 

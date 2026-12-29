@@ -1,0 +1,196 @@
+// A board in a window of its own, as `praetorium board` opens it, on a screen that is touched: the cards alone, the bar that
+// is drawn from the upper edge, and what a tap opens, with the way back.
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import type { Page } from 'playwright-core'
+import { praetorium, type Praetorium } from './praetorium.ts'
+
+let site: Praetorium
+before(async () => (site = await praetorium()))
+after(() => site?.stop())
+
+const board = { id: 'd3', name: 'Lookout', cards: [
+  { source: 'waiting', x: 0, y: 0, w: 3, h: 7 }, { source: 'chart:speed', x: 0, y: 7, w: 3, h: 5 }, { source: 'crew', x: 3, y: 0, w: 3, h: 6 },
+  { source: 'list:work', x: 3, y: 6, w: 3, h: 6 }, { source: 'queue', x: 6, y: 0, w: 3, h: 5 }, { source: 'list:next', x: 6, y: 5, w: 3, h: 7 },
+  { source: 'list:tasks?hide=completed', x: 9, y: 0, w: 3, h: 6 }, { source: 'load', x: 9, y: 6, w: 3, h: 6 },
+] }
+async function open(address: string, use: (page: Page) => Promise<void>, size = { width: 2560, height: 720 }) {
+  const context = await site.browser.newContext({ hasTouch: true, reducedMotion: 'reduce', viewport: size })
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  const wrong: string[] = []
+  page.on('pageerror', (e) => wrong.push(e.message))
+  try {
+    await page.request.post(`${site.url}api/boards/change`, { data: { board } })
+    await page.goto(site.url + address)
+    await page.locator('.queue .row').first().waitFor()
+    await page.waitForTimeout(400)
+    await use(page)
+    assert.equal(context.pages().length, 1, 'nothing opens in another window')
+    assert.deepEqual(wrong, [])
+  } finally {
+    await context.close()
+  }
+}
+const own = '?app=1#/board/d3'
+const tiles = (page: Page) => page.locator('.tile').evaluateAll((all) => all.map((one) => { const { x, y, width, height } = one.getBoundingClientRect(); return [x, y, width, height].map(Math.round) }))
+/** What of praetorium is in sight beside the cards. */
+const others = (page: Page) => page.locator('a, button, h1, nav, header').evaluateAll((all) => all.filter((one) => !one.closest('.tile') && one.checkVisibility() && one.getBoundingClientRect().bottom > 0).map((one) => one.textContent || one.getAttribute('aria-label')))
+async function stroke(page: Page, how: string, [x, y]: [number, number], [dx, dy]: [number, number], half?: () => Promise<void>) {
+  const at = (n: number) => ({ x: x + (n * dx) / 8, y: y + (n * dy) / 8 })
+  if (how === 'mouse') {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    for (let n = 1; n <= 8; n++) {
+      await page.mouse.move(at(n).x, at(n).y)
+      if (n === 4) await half?.()
+    }
+    return page.mouse.up()
+  }
+  const session = await page.context().newCDPSession(page)
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(0)] })
+  for (let n = 1; n <= 8; n++) {
+    await page.waitForTimeout(20)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(n)] })
+    if (n === 4) await half?.()
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await session.detach()
+}
+const bar = (page: Page) => page.locator('.drawer').evaluate((one) => Math.round(one.getBoundingClientRect().bottom))
+
+for (const how of ['touch', 'mouse'])
+  test(`the bar is drawn from the upper edge by ${how}, over cards that stand still`, () => open(own, async (page) => {
+    const still = await tiles(page)
+    assert.deepEqual([Math.min(...still.map(([x]) => x)), Math.min(...still.map(([, y]) => y)), Math.max(...still.map(([x, , w]) => x + w)), Math.max(...still.map(([, y, , h]) => y + h))], [0, 0, 2560, 720])
+    assert.deepEqual(await others(page), [])
+    for (const [x, y] of [[4, 4], [1280, 2], [2556, 716], [640, 360]]) {
+      await page.mouse.move(x, y)
+      assert.deepEqual(await others(page), [], `the mouse at ${x}, ${y}`)
+    }
+    const whole = await page.locator('.drawer').evaluate((one) => (one as HTMLElement).offsetHeight)
+    // Above the first row of a card, and above the name of one.
+    for (const x of [700, 60]) {
+      await stroke(page, how, [x, 6], [0, 160], async () => assert.ok((await bar(page)) > 0, 'it follows'))
+      assert.equal(await bar(page), whole)
+      for (const name of ['Arrange', 'Boards']) assert.ok(await page.getByRole('button', { name, exact: true }).isVisible())
+      assert.ok(await page.getByRole('heading', { name: 'Lookout', exact: true }).isVisible())
+      assert.deepEqual(await tiles(page), still)
+      if (x === 700) await stroke(page, how, [x, 40], [0, -60])
+      else if (how === 'touch') await page.touchscreen.tap(1000, 300)
+      else await page.mouse.click(1000, 300)
+      assert.equal(await bar(page), 0)
+      assert.deepEqual(await others(page), [])
+      assert.equal(await page.locator('.panel').count(), 0, 'the tap beside it opens nothing')
+      assert.deepEqual(await tiles(page), still)
+    }
+    // Too short, sideways, and from further down. A stroke to the right is the browser's own way back.
+    for (const [from, by] of [[[700, 6], [0, 12]], [[700, 6], [-200, 20]], [[700, 200], [0, 200]]] as [[number, number], [number, number]][]) {
+      await stroke(page, how, from, by)
+      assert.equal(await bar(page), 0, `${from} by ${by}`)
+    }
+  }))
+
+test('scrolling a card and tapping its first row bring no bar', () => open(own, async (page) => {
+  const list = page.locator('.tile .stand', { has: page.getByRole('heading', { name: 'Tasks', exact: true }) }).first()
+  const content = list.locator('.content')
+  await content.evaluate((one) => (one.scrollTop = 60))
+  const box = (await content.boundingBox())!
+  const before = await content.evaluate((one) => one.scrollTop)
+  assert.ok(before > 0, 'it can be scrolled')
+  await stroke(page, 'touch', [box.x + 100, box.y + 10], [0, 150])
+  await page.waitForTimeout(300)
+  assert.ok((await content.evaluate((one) => one.scrollTop)) < before)
+  assert.equal(await bar(page), 0)
+  await page.locator('.crew .entry').first().tap()
+  await page.locator('.panel').waitFor()
+  assert.equal(await bar(page), 0)
+}))
+
+test('Arrange and Boards work from the bar, and the bar stays while one arranges', () => open(own, async (page) => {
+  await stroke(page, 'touch', [700, 6], [0, 160])
+  await page.getByRole('button', { name: 'Boards', exact: true }).tap()
+  const dialog = page.getByRole('dialog', { name: 'Boards' })
+  await dialog.getByRole('button', { name: 'New board' }).waitFor()
+  assert.equal(await dialog.getByText('main window').count(), 0)
+  await dialog.getByRole('button', { name: 'Close boards' }).tap()
+  await page.getByRole('button', { name: 'Arrange', exact: true }).tap()
+  await page.getByRole('button', { name: 'Done', exact: true }).waitFor()
+  assert.equal(await page.locator('.drawer').count(), 0)
+  await page.getByRole('button', { name: 'Cancel', exact: true }).tap()
+  await page.locator('.drawer').waitFor({ state: 'attached' })
+  assert.deepEqual(await others(page), [])
+}))
+
+for (const [where, address] of [['its own window', own], ['a widget', '#/widget/d3']])
+  test(`in ${where} a tap opens on the board, and each pill has a way back`, () => open(address, async (page) => {
+    const still = await tiles(page)
+    const at = page.url()
+    for (const row of ['.crew .entry', '.queue .row']) {
+      await page.locator(row).first().tap()
+      await page.locator('.panel .inner').waitFor()
+      assert.deepEqual(await tiles(page), still)
+      const close = page.getByRole('button', { name: 'One step out' })
+      const { width, height } = (await close.boundingBox())!
+      assert.ok(width >= 44 && height >= 44, `${width} by ${height}`)
+      await close.tap()
+      await page.locator('.panel').waitFor({ state: 'detached' })
+      assert.equal(page.url(), at)
+    }
+    // One list is folded, and is so when one comes back.
+    await page.locator('.queue .switch').nth(1).tap()
+    await page.waitForURL(/hide=claimed/)
+    const left = page.url()
+    const pills = page.locator('.tile a.pill')
+    const n = await pills.count()
+    assert.ok(n >= 5, `${n} pills`)
+    for (let i = 0; i < n; i++) {
+      const name = await pills.nth(i).textContent()
+      await pills.nth(i).tap()
+      const back = page.getByRole('link', { name: 'Back to Lookout', exact: true })
+      await back.waitFor()
+      assert.equal(await page.locator('.tile').count(), 0, `${name} has the whole board`)
+      assert.equal(await page.locator('nav[aria-label=Views], .command, .loom').count(), 0, 'and no menu')
+      const { width, height, y } = (await back.boundingBox())!
+      assert.ok(width >= 44 && height >= 44 && y >= 0, name!)
+      if (name === 'Tasks' && await page.locator('.column').count()) {
+        // Also with a thing open there, and after the page was loaded anew.
+        await page.locator('.column .task').first().tap()
+        await page.locator('.panel').waitFor()
+        await page.reload()
+      }
+      await back.tap()
+      await page.locator('.queue .row').first().waitFor()
+      assert.equal(page.url(), left)
+      assert.equal(await page.locator('.queue .switch').nth(1).getAttribute('aria-expanded'), 'false')
+      assert.deepEqual(await tiles(page), still)
+    }
+  }))
+
+test('the bar closes the window where Praetorium has one of its own, and only there', () => open(own, async (page) => {
+  const close = page.getByRole('button', { name: 'Close', exact: true })
+  assert.equal(await close.count(), 0)
+  // What that window gives its page before anything of it runs.
+  await page.addInitScript(() => Object.assign(window, { praetoriumClose: () => (document.title = 'closed') }))
+  await page.reload()
+  await page.locator('.queue .row').first().waitFor()
+  assert.deepEqual(await others(page), [])
+  await stroke(page, 'touch', [700, 6], [0, 160])
+  assert.ok((await close.boundingBox())!.height >= 44)
+  await close.tap()
+  assert.equal(await page.title(), 'closed')
+}))
+
+test('in an ordinary window the bar is there, and a pill leads to the page with the menu', () => open('#/board/d3', async (page) => {
+  assert.equal(await page.locator('.drawer').count(), 0)
+  for (const name of ['Arrange', 'Boards']) assert.ok(await page.getByRole('button', { name, exact: true }).isVisible())
+  await page.getByRole('link', { name: /in Tasks$/ }).first().tap()
+  await page.locator('nav[aria-label=Views]').waitFor()
+  assert.equal(await page.getByRole('link', { name: /^Back to/ }).count(), 0)
+}))
+
+test('the window of a board tells where it is', () => open(own, async (page) => {
+  const told = page.waitForRequest(/api\/boards\/screen/)
+  await page.setViewportSize({ width: 2400, height: 700 })
+  assert.equal((await told).postDataJSON().id, 'd3')
+}))

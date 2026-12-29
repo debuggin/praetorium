@@ -11,7 +11,7 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
     let file = data.join("boards.toml");
     let save = |change: Value| Boards::change(&data, serde_json::from_value(change).unwrap());
     let left = json!({"id":"a", "name":"Across"});
-    let right = json!({"id":"b", "name":"Upright", "main":true, "cards":[{"source":"waiting", "x":0,"y":0,"w":6,"h":8}]});
+    let right = json!({"id":"b", "name":"Upright", "cards":[{"source":"waiting", "x":0,"y":0,"w":6,"h":8}]});
     std::thread::scope(|scope| {
         scope.spawn(|| save(json!({"board":left})).unwrap());
         scope.spawn(|| save(json!({"board":right})).unwrap());
@@ -29,6 +29,9 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
     assert_eq!(json!(all), json!(Boards::read(&data).unwrap()));
     let text = fs::read_to_string(&file).unwrap();
     assert_eq!(text.matches("screen").count(), 1, "{text}");
+    fs::write(&file, text.replace("name = \"On deck\"\n", "name = \"On deck\"\nmain = true\n")).unwrap();
+    assert!(fs::read_to_string(&file).unwrap().contains("main = true"));
+    assert_eq!(json!(Boards::read(&data).unwrap()), json!(all), "a file of before is read, and its switch is let go");
     assert_eq!(json!(all)["boards"].as_array().unwrap().iter().find(|b| b["id"] == "b").unwrap()["screen"]["width"], 2560);
     assert_eq!(save(json!({"was":left})).unwrap().boards.len(), 1);
     for bad in [
