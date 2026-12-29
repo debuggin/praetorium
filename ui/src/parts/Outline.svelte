@@ -3,7 +3,7 @@
   // screen and is only drawn smaller, as large as there is room for. So it is not like the picture there, it is that
   // picture, and the browser itself tells where on it the pointer is.
   import { boards, OUTLINE } from '../lib/boards.svelte.ts'
-  import { isWidget, type Screen } from '../lib/screens.ts'
+  import { drawnAt, isWidget, type Screen } from '../lib/screens.ts'
   import { touch } from '../lib/phone.ts'
   let { screen }: { screen: Screen } = $props()
   let width = $state(0)
@@ -11,7 +11,7 @@
   /** The address whose page has taken over the arrangement. */
   let shown = $state('')
   let frame = $state<HTMLIFrameElement>()
-  const scale = $derived(width && height ? Math.min(1, (width - 2) / screen.width, (height - 2) / screen.height) : 0)
+  const scale = $derived(width && height ? drawnAt([screen.width, screen.height], [width - 2, height - 2]) : 0)
   // Of its own address only what hides names goes with it.
   const only = new URLSearchParams(location.search).get('private') === '1' ? '?private=1' : ''
   const address = $derived(`${location.pathname}${only}#/${isWidget(screen) ? 'widget' : 'board'}/${boards.id}`)

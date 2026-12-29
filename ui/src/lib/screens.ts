@@ -42,7 +42,17 @@ export const scaleOf = (screen: Screen) => { const is = told(screen); return is?
 /** A widget is filled by the board alone. On a whole screen praetorium's bar stands over it, and there is a
     margin; on one as narrow as a phone it is as high as five cards need, and scrolls. */
 export const isWidget = (screen: Screen) => known.some(({ name, short }) => short && name === screen.name)
-export const roomOn = (screen: Screen): Size => isWidget(screen) ? [screen.width, screen.height] : [screen.width - 28, screen.width <= 680 ? 1250 : screen.height - 66]
+export const roomOn = (screen: Screen): Size => { const [width, height] = seenOn(screen); return [width, !isWidget(screen) && screen.width <= 680 ? 1250 : height] }
+/** What is seen of a board there at once. On a phone, as lib/phone.ts tells it, praetorium's menu stands below the board or
+    beside it. */
+export function seenOn(screen: Screen, touch = false): Size {
+  const { width, height } = screen
+  if (isWidget(screen)) return [width, height]
+  if (width <= 640) return [width - 16, height - 119]
+  return touch && height <= 500 ? [width - 88, height - 60] : [width - 28, height - 66]
+}
+/** How large a board laid out for a screen is drawn where there is so much room: whole, and as large as it can be. */
+export const drawnAt = ([width, height]: Size, [w, h]: Size) => width && height ? Math.min(w / width, h / height) : 0
 /** A screen of the list, standing as the one before it did, or as it mostly stands. */
 export function choose(one: Known, before?: Screen | null, scale = 1): Screen {
   const [width, height] = sized(one, before ? upright(before) : !!one.stands, scale)

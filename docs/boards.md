@@ -27,7 +27,8 @@ board.
 
 You can also arrange a board for a screen you aren't sitting at. While you're arranging, the button that says **This window**
 has a list of screens and widgets with their sizes. Pick one, switch it between Landscape and Portrait, or type in a size
-of your own, and the board appears in an outline of that screen. If you've set one of the monitors in the list to 125% or
+of your own, and the board appears in an outline of that screen. From then on the board looks the same in every
+window, only larger or smaller, whatever the browser's zoom is. If you've set one of the monitors in the list to 125% or
 150% in its system, pick the same scale here.
 
 ## Give it a window of its own

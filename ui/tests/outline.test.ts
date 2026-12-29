@@ -93,6 +93,61 @@ for (const one of known)
     }
   })
 
+/** The same lines and elements, in points of the board itself, however large it is drawn. */
+const inItself = (from: Page | Frame) => picture(from).then(async (lines) => {
+  const [x, y, k] = await from.evaluate(() => {
+    const room = document.querySelector<HTMLElement>('.room')!
+    const box = room.getBoundingClientRect()
+    return [box.x, box.y, box.width / room.offsetWidth]
+  })
+  return lines.flatMap((line) => {
+    const words = line.split(' ')
+    const [left, top, wide, high] = words.splice(-4).map(Number)
+    // What is not shown has no place.
+    return wide && high ? [{ what: words.join(' '), at: [(left - x) / k, (top - y) / k, wide / k, high / k] }] : []
+  })
+})
+
+// 2560 by 720 with the browser at 150% and at 80%, and an ordinary window of a large and of a small screen.
+for (const hasTouch of [false, true])
+  test(`a board laid out for the Xeneon Edge is in every window what Arrange shows, by ${hasTouch ? 'finger' : 'mouse'}`, async () => {
+    const { page, context, id, wrong } = await arranging({ width: 1600, height: 900 }, hasTouch)
+    try {
+      await pick(page, 'Corsair Xeneon Edge')
+      const arranged = await inItself(await inside(page))
+      await page.getByRole('button', { name: 'Done', exact: true }).click()
+      await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor()
+      for (const [width, height] of [[1707, 480], [3200, 900], [3840, 2020], [1280, 800]]) for (const view of ['board', 'widget']) {
+        const there = await context.newPage()
+        await there.setViewportSize({ width, height })
+        await there.goto(`${site.url}#/${view}/${id}`)
+        await there.locator('.waiting .question').waitFor()
+        await there.locator('.load .reading').first().waitFor()
+        const seen = await inItself(there)
+        const where = `${view} in ${width} by ${height}`
+        assert.deepEqual(seen.map(({ what }) => what), arranged.map(({ what }) => what), where)
+        for (const [n, { what, at }] of seen.entries())
+          at.forEach((value, m) => assert.ok(Math.abs(value - arranged[n].at[m]) <= 2, `${where}: ${what} at ${at}, and in Arrange ${arranged[n].at}`))
+        // Whole, and as large as there is room.
+        const [room, around] = await there.locator('.room').evaluate((room) => [room, room.parentElement!].map((one) => one.getBoundingClientRect()).map(({ x, y, right, bottom, width, height }) => ({ x, y, right, bottom, width, height })))
+        assert.ok(room.x >= around.x - 1 && room.y >= around.y - 1 && room.right <= around.right + 1 && room.bottom <= around.bottom + 1, where)
+        assert.ok(Math.abs(room.width - around.width) < 1 || Math.abs(room.height - around.height) < 1, where)
+        if (!hasTouch) {
+          // A curve is read where the pointer is.
+          const curve = (await there.locator('.hour svg[role=img]').first().boundingBox())!
+          const x = curve.x + curve.width / 2
+          await there.mouse.move(x, curve.y + curve.height / 2)
+          const mark = (await there.locator('.hour svg[role=img]').first().locator('circle').last().boundingBox())!
+          assert.ok(Math.abs(mark.x + mark.width / 2 - x) < curve.width / 60, `${where}: the point is at ${mark.x}, the pointer at ${x}`)
+        }
+        await there.close()
+      }
+      assert.deepEqual(wrong, [])
+    } finally {
+      await context.close()
+    }
+  })
+
 const drawn = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 for (const [scale, sizes] of [[125, [[2048, 576], [576, 2048]]], [150, [[1707, 480], [480, 1707]]]] as const)
   test(`with ${scale}% set in the system, the outline of the Xeneon Edge is what a window there shows`, async () => {

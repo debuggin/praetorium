@@ -45,8 +45,8 @@
     :global(#app .column .hold:has(> .pin) > .row) { margin-right: 92px; padding-right: 4px !important }
   }
   @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-    :global(.hold) > .pin, :global(.branch) > .pin { display: none }
-    :global(#app .hold:has(> .pin) > .row) { padding-right: 12px !important }
+    :global(.hold:not(.large *)) > .pin, :global(.branch) > .pin { display: none }
+    :global(#app .hold:not(.large *):has(> .pin) > .row) { padding-right: 12px !important }
     :global(#app .panel:has(.tools > .pin) .inner header > .bar:first-child) { padding-right: 150px }
   }
 </style>

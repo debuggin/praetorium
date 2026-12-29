@@ -89,6 +89,8 @@
 
 /* A phone, as lib/phone.ts tells it. */
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  /* Not in a board that is drawn as on a larger screen (views/Board): there the size of this window says nothing. */
+  @scope (:root) to (.large) {
   /* The panel copies what a row stands for; on the row its words need the room. */
   #app .hold > .copy,
   #app .branch > .copy {
@@ -361,6 +363,7 @@
     padding: 12px 14px;
   }
 
+  }
 }
 /* A tablet, upright or on its side: it has the room of a window, and no tooltip that would tell what is cut. */
 @media (pointer: coarse) and (min-width: 641px) and (min-height: 501px) {
@@ -445,6 +448,7 @@
 }
 /* Upright a row has its name on the first lines and all else below it. */
 @media (max-width: 640px) {
+  @scope (:root) to (.large) {
   #app .limit .holds:empty {
     display: none;
   }
@@ -573,6 +577,7 @@
     inset: auto calc(8px + var(--float)) calc(var(--page-below) + var(--float)) auto;
     width: min(300px, calc(100% - 2 * (8px + var(--float))));
   }
+  }
 }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #app #network {
@@ -597,6 +602,7 @@
 }
 /* On its side a phone shows the list and leaves the pictures above it out. */
 @media (min-width: 641px) and (max-height: 500px) and (pointer: coarse) {
+  @scope (:root) to (.large) {
   #app .share {
     grid-template-columns: 16px minmax(0, 1fr) repeat(var(--c), 60px);
   }
@@ -625,6 +631,7 @@
   }
   #app .board {
     grid-template-columns: repeat(var(--columns), 300px);
+  }
   }
 }
 

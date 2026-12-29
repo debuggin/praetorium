@@ -87,7 +87,9 @@ export function travel(change: () => void) {
       const [cx, cy] = far.get(element.parentElement?.closest<HTMLElement>('[data-move]') as HTMLElement) ?? [0, 0]
       const [dx, dy] = [x - cx, y - cy]
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue
-      running.set(element, element.animate({ transform: [`translate(${dx}px, ${dy}px)`, 'none'] }, timing('travel')))
+      // On a board that is drawn larger or smaller, a point of its own is not a point of the window.
+      const drawn = element.offsetWidth ? boxOf(element).w / element.offsetWidth : 1
+      running.set(element, element.animate({ transform: [`translate(${dx / drawn}px, ${dy / drawn}px)`, 'none'] }, timing('travel')))
     }
   } finally {
     within = false

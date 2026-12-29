@@ -37,7 +37,7 @@
   const told = $derived(at ? `${timeOf(at)}: ${ends.map(({ name, value, part: own }) => `${several ? name : says} ${percent(value)}${part ? `, ${part} ${percent(own ?? 0)}` : ''}`).join(', ')}` : '')
   function move(event: PointerEvent) {
     const area = (event.currentTarget as Element).getBoundingClientRect()
-    const time = now - HOUR * (1 - (event.clientX - area.left) / (width - R))
+    const time = now - HOUR * (1 - ((event.clientX - area.left) * (width / area.width)) / (width - R))
     over = times.reduce((best, at, n) => (Math.abs(at - time) < Math.abs(times[best] - time) ? n : best), 0)
   }
   function key(event: KeyboardEvent) {

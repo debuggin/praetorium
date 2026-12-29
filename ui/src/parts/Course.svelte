@@ -42,7 +42,7 @@
   const shows = (name: string) => !route.hides().has(name)
   function move(event: PointerEvent) {
     const area = (event.currentTarget as Element).getBoundingClientRect()
-    over = Math.max(0, Math.min(periods.length - 1, Math.round(((event.clientX - area.left - start) / (width - start - R)) * (periods.length - 1))))
+    over = Math.max(0, Math.min(periods.length - 1, Math.round((((event.clientX - area.left) * (width / area.width) - start) / (width - start - R)) * (periods.length - 1))))
   }
   function key(event: KeyboardEvent) {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]

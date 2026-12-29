@@ -12,6 +12,8 @@
   import Waiting from '../cards/Waiting.svelte'
   import Outline from '../parts/Outline.svelte'
   import { visits } from '../lib/store.ts'
+  import { isPhone, touch } from '../lib/phone.ts'
+  import { drawnAt, seenOn } from '../lib/screens.ts'
   const kinds: Partial<Record<string, typeof Crew>> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
   const needsLoad = $derived(boards.cards.some(({ source }) => ['load', 'list:loaded', 'chart:cpu', 'chart:memory', 'chart:gpu', 'chart:disks'].includes(source)))
   followLoad(() => needsLoad)
@@ -21,6 +23,12 @@
   const landing = $derived(boards.grip?.now.find((card) => card.source === boards.grip!.source))
   const fixed = $derived(boards.alone !== null || !!(boards.draft ?? boards.current)?.cards)
   const screen = $derived(outlined ? null : boards.draft?.screen)
+  // A board that was laid out for a screen looks everywhere as Arrange shows it: it has the size it has on that screen, and
+  // only the whole is drawn larger or smaller. So neither the window nor the browser's zoom changes a line in it.
+  const own = $derived(outlined || boards.draft || !boards.current?.screen ? null : seenOn(boards.current.screen, touch))
+  let across = $state(0)
+  let down = $state(0)
+  const scale = $derived(own ? drawnAt(own, [across, down]) : 1)
   $effect(() => {
     if (screen || !width || !height) return
     const room = [width, height] as const
@@ -36,7 +44,8 @@
   $effect(() => outlined ? undefined : rememberScreen(boards.current?.id ?? ''))
 </script>
 
-<div class="room">
+<div class="around" bind:clientWidth={across} bind:clientHeight={down}>
+<div class={['room', { drawn: own, large: own && !isPhone(boards.current!.screen!.width, boards.current!.screen!.height) }]} style:width={own && `${own[0]}px`} style:height={own && `${own[1]}px`} style:scale={own && scale}>
   {#if boards.error}
     <p role="alert">{boards.error}</p>
   {:else if boards.id && !boards.current}
@@ -70,9 +79,12 @@
   {/if}
   {#if boards.warning && !outlined}<p role="alert" class="card warning">{boards.warning}</p>{/if}
 </div>
+</div>
 
 <style>
+  .around { position: relative; height: 100%; overflow: clip }
   .room { position: relative; height: 100%; container: room / size; overflow: auto }
+  .drawn { position: absolute; left: 50%; top: 50%; translate: -50% -50% }
   .cards {
     display: grid;
     height: 100%;
