@@ -85,7 +85,7 @@ for (const [name, { title, has }] of Object.entries(cards))
           })
           assert.ok(below > -1 && below < 8 && over === 0, `${size.join(' by ')}: the graph ends ${below} above the lower edge of the card`)
         }
-        // The day and the machine alone have nothing in them that opens.
+        // What the day opens is a list (tests/today), and the machine alone has nothing that opens.
         if (name === 'today' || name === 'utilisation') continue
         const row = frame.locator('.tile .hold a.row').first()
         await row.tap()

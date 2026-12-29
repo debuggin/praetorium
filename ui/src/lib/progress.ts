@@ -43,13 +43,32 @@ export function further(at: number, step: Step, by = 1) {
 }
 
 export const byHour = (periods: Period[]) => periods.length > 1 && periods[1].at === further(periods[0].at, 'hour')
-/** Times without those that came many in one minute. */
-function believed(times: number[]) {
-  const minutes = Map.groupBy(times, (at) => Math.floor(at / 60_000))
-  return times.filter((at) => minutes.get(Math.floor(at / 60_000))!.length <= AT_ONCE)
+/** Without those that came many in one minute. */
+function believed<T extends { at: number }>(all: T[]) {
+  const minute = ({ at }: T) => Math.floor(at / 60_000)
+  const minutes = Map.groupBy(all, minute)
+  return all.filter((one) => minutes.get(minute(one))!.length <= AT_ONCE)
 }
+const openings = <T extends Counted>(work: T[]) => believed(work.flatMap((item) => (item.created ? { item, at: item.created } : [])))
 /** When an item ended, and when it was opened again. */
 const turns = ({ states }: Counted) => states.filter(([, state], n) => over(state) !== over(states[n - 1]?.[1] ?? ''))
+
+/** When each task was finished: once, at the last time, and only while it still is. What was closed as not needed was not. */
+const endings = <T extends Counted>(work: T[]) =>
+  believed(work.flatMap((item) => {
+    const last = item.state === 'completed' && item.states.findLast(([, state]) => state === 'completed')
+    return last ? { item, at: last[0] } : []
+  }))
+const inDay = (now: number) => {
+  const today = startOf(now, 'day')
+  return ({ at }: { at: number }) => at >= today && at <= now
+}
+/** The tasks that `pace` counts today, the last one first. */
+export function todays<T extends Counted>(items: T[], what: string, now = Date.now()): T[] {
+  const work = items.filter((item) => item.kind !== 'epic')
+  const all = what === 'finished' ? endings(work) : what === 'opened' ? openings(work) : []
+  return all.filter(inDay(now)).sort((a, b) => b.at - a.at).map(({ item }) => item)
+}
 
 export type Pace = { /** How many days the usual is taken from; none when no whole day is known. */ days: number; done: Hours; opened: Hours }
 /** How many by now, by this hour of a usual day, and both by the hour: today up to now, the usual day to its end. */
@@ -64,15 +83,13 @@ export function hourOfDay(at: number) {
 /** Today beside the mean of the whole days before it that are known. */
 export function pace(items: Counted[], since: number | null, now = Date.now(), days = 7): Pace {
   const work = items.filter((item) => item.kind !== 'epic')
-  const made = believed(work.flatMap((item) => item.created ?? []))
-  const ended = believed(work.flatMap((item) => turns(item).filter(([, state]) => over(state)).map(([at]) => at)))
   const today = startOf(now, 'day')
   const before = Array.from({ length: days }, (_, n) => further(today, 'day', -1 - n)).filter((day) => day >= (since ?? now))
   const known = new Set(before)
   const hourNow = hourOfDay(now)
-  const hours = (times: number[]): Hours => {
-    const own = times.filter((at) => at >= today && at <= now).map(hourOfDay)
-    const past = times.filter((at) => known.has(startOf(at, 'day'))).map(hourOfDay)
+  const hours = (times: { at: number }[]): Hours => {
+    const own = times.filter(inDay(now)).map(({ at }) => hourOfDay(at))
+    const past = times.filter(({ at }) => known.has(startOf(at, 'day'))).map(({ at }) => hourOfDay(at))
     const by = (all: number[], hour: number) => all.filter((at) => at < hour).length
     const share = (n: number) => (before.length ? n / before.length : 0)
     return {
@@ -82,7 +99,7 @@ export function pace(items: Counted[], since: number | null, now = Date.now(), d
       mean: Array.from({ length: 25 }, (_, hour) => share(by(past, hour))),
     }
   }
-  return { days: before.length, done: hours(ended), opened: hours(made) }
+  return { days: before.length, done: hours(endings(work)), opened: hours(openings(work)) }
 }
 
 /** Period by period from when it is known what became of the items. */
@@ -115,7 +132,7 @@ export function course(items: Counted[], step: Step, since: number | null, now =
       if (period && over(state)) state === 'completed' ? period.done++ : period.dropped++
     }
   }
-  for (const at of believed(work.flatMap((item) => item.created ?? []))) if (at >= start) of(at)!.opened++
+  for (const { at } of openings(work)) if (at >= start) of(at)!.opened++
   let [left, all] = [0, 0]
   for (const period of periods) (period.left = left += period.left), (period.all = all += period.all)
   return periods

@@ -2,9 +2,11 @@
   import { filtered as pinList } from '../lib/boards.svelte.ts'
   import { columnOf, tasksMatching } from '../lib/filters.ts'
   import { reach } from '../lib/chain.ts'
+  import { clock } from '../lib/clock.svelte.ts'
   import { inChosen, projects, settleProject } from '../lib/chosen.svelte.ts'
   import { data, finished, stage, type Item } from '../lib/data.svelte.ts'
   import { travel } from '../lib/move.ts'
+  import { todays } from '../lib/progress.ts'
   import { write } from '../lib/reference.ts'
   import { keep, kept, route } from '../lib/route.svelte.ts'
   import { count, many, priorities } from '../lib/words.ts'
@@ -27,8 +29,9 @@
   const words = $derived(route.ask('q').toLowerCase().split(/\s+/).filter(Boolean))
   const items = $derived(data.tasks.filter(inChosen))
   const hidden = $derived(route.hides())
+  const today = $derived(route.ask('today'))
   const fits = $derived(tasksMatching(Object.fromEntries(route.now.words), hidden))
-  const filtering = $derived(words.length > 0 || !!route.ask('kind') || !!route.ask('p') || hidden.size > 0)
+  const filtering = $derived(words.length > 0 || !!route.ask('kind') || !!route.ask('p') || !!today || hidden.size > 0)
   const fitting = $derived(items.filter(fits))
   const urgent = (a: Item, b: Item) => (a.priority ?? 9) - (b.priority ?? 9) || (a.created ?? 0) - (b.created ?? 0)
   const ended = (item: Item) => item.states.at(-1)?.[0] ?? 0
@@ -47,6 +50,9 @@
     const all = Map.groupBy(items.filter((item) => item.kind !== 'epic'), columnOf)
     return Object.entries({ claimed: 'in work', open: 'can start', waiting: 'waits', completed: 'finished' }).map(([state, name]) => ({ state, name, n: all.get(state)?.length ?? 0 }))
   })
+  /** What was finished or opened today is one list, whatever state it has come to. */
+  const those = $derived(today ? todays(data.tasks, today, clock.now).filter((item) => inChosen(item) && fits(item)) : [])
+  const day = steady(() => those, (item) => item.id, () => asked)
   /** Every item under the epic it stands in, one step below the top; what is in work first, what is finished last. */
   const mass = $derived.by(() => {
     const work = items.filter((item) => item.kind !== 'epic')
@@ -65,12 +71,13 @@
       })),
     }))
   })
-  const asked = $derived([route.ask('project'), route.ask('q'), route.ask('kind'), route.ask('p'), route.ask('hide')].join(' '))
+  const asked = $derived([route.ask('project'), route.ask('q'), route.ask('kind'), route.ask('p'), today, route.ask('hide')].join(' '))
   const lists = Object.fromEntries(['claimed', 'open', 'waiting', 'completed'].map((key) => [key, steady(() => columns.find((column) => column.key === key)?.all ?? [], (item) => item.id, () => asked)]))
   const groups = $derived.by((): Group[] => {
     const shapes = [{ key: 'board', name: 'Board', on: as === 'board', pick: () => route.set({ as: '' }) }, { key: 'tree', name: 'Tree of epics', on: as === 'tree', pick: () => route.set({ as: 'tree' }) }]
     const kinds = [...Map.groupBy(items, (item) => item.kind)].map(([kind, all]) => ({ key: kind, name: kind, count: all.length, on: route.ask('kind') === kind, pick: () => route.set({ kind: route.ask('kind') === kind ? '' : kind }) }))
-    return [{ parts: shapes }, { name: 'Kinds', parts: kinds }]
+    const days = ['finished', 'opened'].map((what) => ({ key: what, name: what, count: todays(data.tasks, what, clock.now).filter(inChosen).length, on: today === what, pick: () => route.set({ today: today === what ? '' : what }) }))
+    return [{ parts: shapes }, { name: 'Kinds', parts: kinds }, { name: 'Today', parts: days }]
   })
 
   // The tree: epics as they stand in each other, with their work below them when they are open.
@@ -152,6 +159,14 @@
           </div>
         {:else}<Nothing kind="empty" says={filtering ? 'No item fits these filters.' : 'There is no item here yet.'} />{/each}
       </div>
+    {:else if today}
+      <div class="column day">
+        <h2><Glyph state={today === 'finished' ? 'completed' : 'open'} /><span class="cut">{today === 'finished' ? 'Finished' : 'Opened'} today</span><Copy pin={pinList('tasks')} all={() => those.map(write.task)} n={those.length} says="items, {today} today" /><span class="number"><Num of={those.length} /></span></h2>
+        <div class="scroll rows" {@attach keep('today')} {@attach day.hold}>
+          <Fresh n={day.fresh} take={day.take} />
+          <div class="pairs">{#each day.all as item (item.id)}<TaskRow {item} glyph={today === 'opened'} bare />{:else}<p class="quiet small nil">Nothing fits</p>{/each}</div>
+        </div>
+      </div>
     {:else}
       <div class="board" style:--columns={columns.length}>
         {#each columns as column (column.key)}
@@ -192,6 +207,11 @@
     border-radius: var(--radius-in);
     background: var(--well);
   }
+  .day {
+    --half: 560px;
+    flex: 1;
+    margin: 0 6px 12px;
+  }
   .column h2 {
     display: flex;
     align-items: center;
@@ -205,8 +225,8 @@
     white-space: nowrap;
   }
   /* In a narrow column the name needs the room until one looks there. */
-  .column:not(:hover, :focus-within) h2 > :global(.copy),
-  .column:not(:hover, :focus-within) h2 > :global(.pin:not(:focus-visible)) {
+  .board .column:not(:hover, :focus-within) h2 > :global(.copy),
+  .board .column:not(:hover, :focus-within) h2 > :global(.pin:not(:focus-visible)) {
     display: none;
   }
   .nil {

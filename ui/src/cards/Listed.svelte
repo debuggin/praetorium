@@ -3,6 +3,7 @@
   import { data, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
   import { agentsMatching, tasksMatching, timed } from '../lib/filters.ts'
   import { pinOf } from '../lib/pins.ts'
+  import { todays } from '../lib/progress.ts'
   import { write } from '../lib/reference.ts'
   import { into } from '../lib/route.svelte.ts'
   import { steady } from '../lib/steady.svelte.ts'
@@ -54,8 +55,9 @@
     }
     if (pin.view === 'tasks') {
       const fits = tasksMatching(f, hidden)
-      return first(data.tasks.filter((item) => (!f.project || f.project === 'all' || f.project === item.project) && fits(item))
-        .sort((a,b) => (a.priority ?? 9) - (b.priority ?? 9)))
+      const all = (f.today ? todays(data.tasks, f.today, clock.now) : data.tasks)
+        .filter((item) => (!f.project || f.project === 'all' || f.project === item.project) && fits(item))
+      return first(f.today ? all : all.sort((a,b) => (a.priority ?? 9) - (b.priority ?? 9)))
     }
     if (pin.view === 'agents') {
       const fits = agentsMatching(f)

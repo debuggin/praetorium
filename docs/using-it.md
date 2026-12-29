@@ -46,6 +46,8 @@ If you'd rather have the root on the right, there's a switch for that above the 
 graphs, one of what belongs to what and one of how the memories are linked.
 
 **Tasks** shows the same tasks in columns, from the ones being worked on to the finished ones, or as a tree of epics.
+**Today** at the side narrows them to what was finished or opened today, and a tap on one of the two numbers in a board's
+Today card takes you to the same list.
 
 ## Are we getting anywhere?
 

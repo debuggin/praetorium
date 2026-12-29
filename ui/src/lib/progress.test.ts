@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AT_ONCE, burnDown, byHour, course, hourOfDay, pace, startOf, toldSince } from './progress.ts'
+import { AT_ONCE, burnDown, byHour, course, hourOfDay, pace, startOf, todays, toldSince } from './progress.ts'
 import { lastDays, unknownDays } from './usage.ts'
 
 const at = (day: number, hour = 12) => new Date(2026, 0, day, hour).getTime()
@@ -80,6 +80,16 @@ test('today is measured by the same hour of the days before it', () => {
   assert.deepEqual([told.mean[9], told.mean[10], told.mean[24]], [0, 1, 1.5])
   assert.deepEqual(told.today.slice(8), [0, 1, 2, 3])
   assert.deepEqual(pace([], null, at(3)).done.now, 0)
+})
+
+test('a task counts as finished once, at its last ending and while it still is, and the tasks of a number are as many as it says', () => {
+  const twice = task(at(1), [at(2, 9), 'completed'], [at(3, 8), 'open'], [at(3, 9), 'completed'])
+  const again = task(at(3, 7), [at(3, 8), 'completed'], [at(3, 9), 'open'])
+  const items = [twice, again, task(at(3), [at(3, 13), 'completed']), task(at(1), [at(3, 14), 'closed']), { ...twice, kind: 'epic' }, { ...task(at(1)), state: 'completed' }, ...Array.from({ length: AT_ONCE + 1 }, () => task(at(3, 10)))]
+  const { done, opened } = pace(items, at(1, 0), at(3, 20))
+  assert.deepEqual([done.now, done.mean[24], opened.now], [2, 0, 2])
+  assert.deepEqual(todays(items, 'finished', at(3, 20)), [items[2], twice])
+  assert.deepEqual(todays(items, 'opened', at(3, 20)), [items[2], again])
 })
 
 test('pace compares local clock times even when the clocks change', () => {

@@ -71,7 +71,7 @@
       <Fresh n={rows.fresh} take={rows.take} />
       {#if data.memoriesAway || wrong}<Nothing kind="failed" says={data.memoriesAway ?? wrong} />
       {:else}
-        <div class="all">
+        <div class="pairs">
         {#each rows.all.slice(0, most.is) as memory (memory.id)}
           <Hold thing="memory:{memory.id}" line={() => write.memory(memory)}><a class="row memory" {...into(`memory:${memory.id}`)}>
             <p class="lines">{memory.text}</p>
@@ -123,13 +123,8 @@
   .facts > :nth-child(n + 3) {
     grid-column: 1 / -1;
   }
-  /* On a very wide screen two stand beside each other, so that the eye need not cross it. */
-  @container list (min-width: 1900px) {
-    .all {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0 24px;
-    }
+  .pairs {
+    --half: 938px;
   }
   @container list (max-width: 900px) {
     .memory {

@@ -390,6 +390,13 @@ select.field option {
   scrollbar-gutter: stable;
   min-height: 0;
 }
+/* A list of which two rows stand beside each other where each has the width `--half`, so that the eye need not cross a
+   very wide screen. */
+.pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--half), 50% - 12px)), 1fr));
+  gap: 0 24px;
+}
 /* A view stands on benches. The panel beside it belongs to all views. */
 .view {
   display: flex;

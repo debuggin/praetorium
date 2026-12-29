@@ -1,4 +1,6 @@
-import { finished, stage, type Agent, type Item } from './data.svelte.ts'
+import { clock } from './clock.svelte.ts'
+import { data, finished, stage, type Agent, type Item } from './data.svelte.ts'
+import { todays } from './progress.ts'
 
 type Filter = Record<string, string>
 
@@ -16,7 +18,9 @@ const words = (q = '') => q.toLowerCase().split(/\s+/).filter(Boolean)
 
 export function tasksMatching(filter: Filter, hidden: Set<string>) {
   const terms = words(filter.q)
+  const today = filter.today && new Set(todays(data.tasks, filter.today, clock.now))
   return (item: Item) =>
+    (!today || today.has(item)) &&
     (!filter.kind || item.kind === filter.kind) &&
     (!filter.p || String(item.priority) === filter.p) &&
     (item.kind === 'epic' && filter.kind !== 'epic' ? !hidden.size : !hidden.has(columnOf(item))) &&
