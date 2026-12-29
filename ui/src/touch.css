@@ -77,7 +77,7 @@
   #app .key {
     row-gap: 0;
   }
-  #app .key > button {
+  #app .key button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -130,14 +130,11 @@
   #app .states {
     flex: 1 0 calc(100% + 12px);
     min-width: 0;
-    flex-wrap: nowrap;
+    max-width: calc(100% + 12px);
     margin-inline: -6px;
     padding: 4px 6px;
     overflow-x: auto;
     scrollbar-width: none;
-  }
-  #app .states button {
-    flex: none;
   }
   #app .picture > .facts.facts {
     margin: 0;
@@ -174,9 +171,6 @@
     padding: 12px 0 0;
     border-top: 1px solid var(--line);
     border-bottom: 0;
-  }
-  #app #side .states {
-    flex-wrap: wrap;
   }
   #app #side .key {
     flex-direction: column;

@@ -79,7 +79,7 @@
       </div>
       <div>
         <!-- On a phone the numbers stand right above it, and without them it takes one line. -->
-        <Key of={THREE.map((part, n) => [phone.current ? NAMES[part] : `${NAMES[part]} ${parts?.[part]}`, PARTS[n], 'bar', part])} />
+        <Key of={THREE.map((part, n) => [NAMES[part], PARTS[n], 'bar', part, phone.current ? undefined : parts?.[part]])} />
         <Days {days} {since} until={end} first={used.first} pick={(day) => route.set({ day: chosen.day === day ? '' : String(day) })} />
       </div>
     </div>
