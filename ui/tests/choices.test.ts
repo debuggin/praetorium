@@ -80,7 +80,7 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
         // A plugin can have several groups. They share the widest label even across a line break.
         await page.evaluate(() => {
           const line = document.createElement('praetorium-filters')
-          for (const words of [['All', 'Warnings', 'Errors'], ['Service', 'Stream']]) {
+          for (const words of [['15 min', '1 hour', '6 hours', '24 hours', '7 days'], ['All', 'Warnings', 'Errors'], ['Service', 'Stream']]) {
             const group = line.appendChild(document.createElement('div'))
             group.className = 'choices'
             for (const word of words) {
@@ -96,10 +96,24 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
         const groups = page.locator('praetorium-filters .choices')
         await groups.last().waitFor()
         for (const group of await groups.all()) await check(group.locator('button'))
-        const [a, b, c, d] = await measure(groups.locator('button'))
-        assert.deepEqual([d.width, d.height], [a.width, a.height])
-        if (phone) assert.ok(d.y >= a.y + a.height)
-        else assert.ok(d.y === a.y && d.x - c.x > b.x - a.x)
+        const buttons = groups.locator('button')
+        const all = await measure(buttons)
+        const [a, b] = all
+        for (const one of all) assert.deepEqual([one.width, one.height], [a.width, a.height])
+        for (const i of [5, 8]) {
+          const previous = all[i - 1], next = all[i]
+          if (phone) assert.ok(next.y >= previous.y + previous.height)
+          else assert.ok(next.y === previous.y && next.x - previous.x > b.x - a.x)
+        }
+        // A changed label and a scaled board still use the full width of the widest word.
+        await page.locator('praetorium-filters').evaluate(async (line) => {
+          line.style.transform = 'scale(0.75)'
+          line.querySelector('span')!.textContent = 'Last fifteen minutes'
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+        })
+        const changed = await measure(buttons)
+        assert.ok(changed[0].width > a.width)
+        for (const one of changed) assert.equal(one.width, changed[0].width)
         assert.deepEqual(wrong, [])
       } finally {
         await close()
