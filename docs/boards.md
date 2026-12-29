@@ -54,9 +54,14 @@ usual](settings.md), say where: `praetorium --data FOLDER board NAME`.
 On Windows it's a window of Praetorium's own, made for a touch screen beside the one you work at. When you touch it, the
 mouse pointer stays where it is and the program you're working in stays in front. Only when you tap a field to type in does
 the window take the keyboard, and it gives it back when you're done. It has no frame, and it isn't in the taskbar or in
-Alt+Tab. To move it to another screen, click in it with the mouse and press Win+Shift+Left or Right. Win+Up makes it fill the
-screen, dragging an edge changes its size, and Alt+F4 closes it. Opening the board a second time brings back the window you
-already have. This uses WebView2, which is part of Windows 11. If your Windows 10 doesn't have it, the board opens in a
+Alt+Tab.
+
+To move that window, bring the bar down, hold an empty place of it with the mouse and drag, also to another screen. Dragging an
+edge changes its size. For the keys, click in the window with the mouse first, since a touch leaves the keyboard with the
+program you're working in. Win+Shift+Left or Right then moves it to another screen, Win+Up makes it fill the screen, Alt+Space
+and then M lets you move it with the arrow keys, and Alt+F4 closes it. If you move, turn or resize its screen in Windows'
+settings, the window goes along and covers as much of it as before. If you unplug that screen, the window comes back to it when
+you plug it in again. Opening the board a second time brings back the window you already have. This uses WebView2, which is part of Windows 11. If your Windows 10 doesn't have it, the board opens in a
 browser and Praetorium says so.
 
 On Linux and macOS, and on a Windows without WebView2, the window is one of Chrome, Edge or Chromium without the browser's

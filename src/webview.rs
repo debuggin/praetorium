@@ -5,7 +5,7 @@
 //! the pointer stays where the mouse left it, and the program one works in stays in front.
 use crate::panel::Panels;
 use serde::{Deserialize, Serialize};
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -36,13 +36,15 @@ const AGAIN: u32 = WM_APP;
 /// drag to another program (DesktopWindowTreeHostWin::HandleTouchEvent). It is a feature that can be switched off.
 const BROWSER: &str = "--disable-features=EnableTouchDragCursorSync";
 
-/// What the page finds in this window. `praetoriumClose` is there in no other, and closes it.
+/// What the page finds in this window and in no other: `praetoriumClose` closes it, and `praetoriumMove` lets the mouse, whose
+/// button is down, take it along.
 ///
 /// The rest says when a field for text is tapped, and when nobody types any more. It also keeps a finger from starting a drag
 /// that belongs to Windows, which would hold the window up: such a drag waits for a button of the mouse to come up.
 const PAGE: &str = r#"(() => {
   const say = (word) => chrome.webview.postMessage(word)
   window.praetoriumClose = () => say('close')
+  window.praetoriumMove = () => say('move')
   let finger = false, typing = false
   const field = (e) => e instanceof HTMLTextAreaElement || e?.isContentEditable
     || (e instanceof HTMLInputElement && !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/.test(e.type))
@@ -57,8 +59,19 @@ const PAGE: &str = r#"(() => {
   addEventListener('focusout', look, true)
 })()"#;
 
+/// One of the screens of this computer.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+struct Screen {
+    /// What Windows calls the monitor at its socket. That stays when the monitor is moved, turned or away for a while.
+    name: String,
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
 /// Where the window stood, in pixels. A browser's window has a file of its own, since a browser counts in other units.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 struct Place {
     left: i32,
     top: i32,
@@ -66,6 +79,9 @@ struct Place {
     height: i32,
     #[serde(default)]
     maximised: bool,
+    /// The screen it stood on, as that was then. Older files don't say it.
+    #[serde(default)]
+    screen: Option<Screen>,
 }
 
 impl Place {
@@ -76,6 +92,54 @@ impl Place {
             (place.width > 0 && place.height > 0).then_some(place)
         })
     }
+
+    /// The same place on its screen when that lies elsewhere now or has another size, so that what filled it fills it again.
+    /// None when that screen is away.
+    fn on(&self, screens: &[Screen]) -> Option<Self> {
+        let Some(then) = &self.screen else { return Some(self.clone()) };
+        let now = screens.iter().find(|screen| screen.name == then.name)?;
+        let along = |at: i32, (from, to): (i32, i32), (start, end): (i32, i32)| {
+            start + ((at - from) as f64 * (end - start) as f64 / (to - from) as f64).round() as i32
+        };
+        let across = |x| along(x, (then.left, then.right), (now.left, now.right));
+        let down = |y| along(y, (then.top, then.bottom), (now.top, now.bottom));
+        let (left, top) = (across(self.left), down(self.top));
+        Some(Self {
+            left,
+            top,
+            width: across(self.left + self.width) - left,
+            height: down(self.top + self.height) - top,
+            maximised: self.maximised,
+            screen: Some(now.clone()),
+        })
+    }
+}
+
+/// All screens as they are now.
+fn screens() -> Vec<Screen> {
+    unsafe extern "system" fn one(monitor: HMONITOR, _: HDC, _: *mut RECT, all: LPARAM) -> BOOL {
+        unsafe { (*(all.0 as *mut Vec<Screen>)).extend(screen(monitor)) };
+        true.into()
+    }
+    let mut all = vec![];
+    let _ = unsafe { EnumDisplayMonitors(None, None, Some(one), LPARAM(&raw mut all as isize)) };
+    all
+}
+
+fn screen(monitor: HMONITOR) -> Option<Screen> {
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    let mut device = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+    let name = unsafe {
+        GetMonitorInfoW(monitor, (&raw mut info).cast()).ok().ok()?;
+        let output = PCWSTR(info.szDevice.as_ptr());
+        // A screen without a monitor, as in a session from afar, has only the name of its output.
+        let found =
+            EnumDisplayDevicesW(output, 0, &mut device, EDD_GET_DEVICE_INTERFACE_NAME).as_bool() && device.DeviceID[0] != 0;
+        if found { PCWSTR(device.DeviceID.as_ptr()).to_string() } else { output.to_string() }.ok()?
+    };
+    let RECT { left, top, right, bottom } = info.monitorInfo.rcMonitor;
+    Some(Screen { name, left, top, right, bottom })
 }
 
 /// The class is the board's own, so that a second start finds the first one's window.
@@ -168,8 +232,11 @@ struct Board {
     before: Cell<HWND>,
     /// The mouse is over the window.
     inside: Cell<bool>,
+    /// It is on its way, by the mouse or by us, and where it is counts only at the end.
     moving: Cell<bool>,
-    place: Cell<Option<Place>>,
+    place: RefCell<Option<Place>>,
+    /// The screens for which it stands where it stands.
+    screens: RefCell<Vec<Screen>>,
     panels: Panels,
 }
 
@@ -188,21 +255,8 @@ fn show(data: &Path, base: &str, id: &str) -> Result<Box<Board>> {
     }
     let board = Board::window(data, id)?;
     board.view(&data.join("webview"), &format!("{base}/?app=1#/board/{id}"))?;
-    unsafe {
-        if let Some(Place { left, top, width, height, maximised }) = Place::read(data, id) {
-            let show = if maximised { SW_SHOWMAXIMIZED } else { SW_SHOWNOACTIVATE };
-            let placement = WINDOWPLACEMENT {
-                length: size_of::<WINDOWPLACEMENT>() as u32,
-                showCmd: show.0 as u32,
-                rcNormalPosition: RECT { left, top, right: left + width, bottom: top + height },
-                ..Default::default()
-            };
-            SetWindowPlacement(board.window, &placement)?;
-            board.come_back()?;
-        } else {
-            let _ = ShowWindow(board.window, SW_SHOWNOACTIVATE);
-        }
-    }
+    *board.place.borrow_mut() = Place::read(data, id);
+    board.stand()?;
     board.fit()?;
     // Without it the bar still comes for the mouse.
     let _ = Panels::listen(board.window);
@@ -224,9 +278,25 @@ impl Board {
             if RegisterClassW(&kind) == 0 {
                 return Err(Error::from_thread());
             }
-            // A tool window is in neither the task bar nor Alt+Tab. Without the box to minimise it nothing makes it vanish.
+            // A window that is not activated and belongs to another one that nobody sees is in neither the task bar nor
+            // Alt+Tab. A tool window isn't either, but Windows moves none by its keys, nor along with its screen.
+            let nobody = CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("Static"),
+                None,
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                Some(module),
+                None,
+            )?;
+            // Without the box to minimise it nothing makes it vanish.
             let window = CreateWindowExW(
-                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP,
+                WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
                 &class,
                 w!("Praetorium"),
                 WS_OVERLAPPEDWINDOW & !WS_MINIMIZEBOX,
@@ -234,7 +304,7 @@ impl Board {
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
-                None,
+                Some(nobody),
                 None,
                 Some(module),
                 None,
@@ -247,7 +317,8 @@ impl Board {
                 before: Cell::default(),
                 inside: Cell::new(false),
                 moving: Cell::new(false),
-                place: Cell::new(None),
+                place: RefCell::default(),
+                screens: RefCell::new(screens()),
                 panels: Panels::default(),
             });
             SetWindowLongPtrW(window, GWLP_USERDATA, &raw const *board as isize);
@@ -363,6 +434,7 @@ impl Board {
                     match take_pwstr(said).as_str() {
                         "type" => board().type_here(),
                         "typed" => board().typed(),
+                        "move" => board().take_along(),
                         "close" => PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))?,
                         _ => {}
                     }
@@ -399,21 +471,16 @@ impl Board {
                 })),
                 &mut token,
             )?;
-            // The keys of the window itself, which the page would keep.
+            // The key of the window itself, which the page would keep. Alt+Space reaches it.
             controller.add_AcceleratorKeyPressed(
                 &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
                     let args = args.ok_or(E_POINTER)?;
                     let (mut kind, mut key) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0);
                     args.KeyEventKind(&mut kind)?;
                     args.VirtualKey(&mut key)?;
-                    if kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
-                        let (what, more) = match VIRTUAL_KEY(key as u16) {
-                            VK_F4 => (SC_CLOSE, 0),
-                            VK_SPACE => (SC_KEYMENU, ' ' as isize),
-                            _ => return Ok(()),
-                        };
+                    if kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN && VIRTUAL_KEY(key as u16) == VK_F4 {
                         args.SetHandled(true)?;
-                        PostMessageW(Some(window), WM_SYSCOMMAND, WPARAM(what as usize), LPARAM(more))?;
+                        PostMessageW(Some(window), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0))?;
                     }
                     Ok(())
                 })),
@@ -462,20 +529,79 @@ impl Board {
         }
     }
 
-    fn placement(&self) -> Result<WINDOWPLACEMENT> {
-        let mut at = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
-        unsafe { GetWindowPlacement(self.window, &mut at) }.map(|()| at)
+    /// The bar is held with the mouse, and the window goes along as any window does by its title bar.
+    fn take_along(&self) {
+        unsafe {
+            // Let go before the page's word came here.
+            if GetKeyState(VK_LBUTTON.0 as i32) >= 0 {
+                return;
+            }
+            let mut at = POINT::default();
+            let _ = GetCursorPos(&mut at);
+            let screen = LPARAM((at.y as isize) << 16 | (at.x as isize & 0xFFFF));
+            let _ = ScreenToClient(self.window, &mut at);
+            // From here on Windows has the button, and the page wouldn't hear that it comes up.
+            let _ = self.mouse(WM_LBUTTONUP, WPARAM(0), LPARAM((at.y as isize) << 16 | (at.x as isize & 0xFFFF)));
+            let _ = ReleaseCapture();
+            let _ = PostMessageW(Some(self.window), WM_SYSCOMMAND, WPARAM((SC_MOVE | HTCAPTION) as usize), screen);
+        }
     }
 
-    /// When the screen it stood on is gone, it goes to the corner of the nearest one, no larger than that.
+    fn info(&self) -> MONITORINFO {
+        let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = unsafe { GetMonitorInfoW(MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST), &mut screen) };
+        screen
+    }
+
+    /// Goes where it was left, also when its screen lies elsewhere now or has another size. While that screen is away it goes
+    /// to the corner of the nearest one, no larger than that, and its place stays remembered.
+    fn stand(&self) -> Result<()> {
+        *self.screens.borrow_mut() = screens();
+        let place = self.place.borrow().clone();
+        let there = place.as_ref().and_then(|place| place.on(&self.screens.borrow()));
+        let away = place.is_some() && there.is_none();
+        self.moving.set(true);
+        let stood = match there.or(place) {
+            // Where it is while its screen is away, Windows and one's hand may have chosen.
+            _ if away && unsafe { IsWindowVisible(self.window) }.as_bool() => Ok(()),
+            Some(place) => self.go(&place),
+            None => {
+                let _ = unsafe { ShowWindow(self.window, SW_SHOWNOACTIVATE) };
+                Ok(())
+            }
+        };
+        let stood = stood.and_then(|()| self.come_back());
+        self.moving.set(false);
+        if !away {
+            self.remember();
+        }
+        stood
+    }
+
+    fn go(&self, place: &Place) -> Result<()> {
+        unsafe {
+            if IsWindowVisible(self.window).as_bool() && self.stands().as_ref() == Some(place) {
+                return Ok(());
+            }
+            let &Place { left, top, width, height, maximised, .. } = place;
+            if IsZoomed(self.window).as_bool() || IsIconic(self.window).as_bool() {
+                let _ = ShowWindow(self.window, SW_SHOWNOACTIVATE);
+            }
+            // Twice: on the way to a screen of another scale Windows changes the size.
+            for _ in 0..2 {
+                SetWindowPos(self.window, None, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE)?;
+            }
+            let _ = ShowWindow(self.window, if maximised { SW_SHOWMAXIMIZED } else { SW_SHOWNOACTIVATE });
+        }
+        Ok(())
+    }
+
     fn come_back(&self) -> Result<()> {
         unsafe {
             if !MonitorFromWindow(self.window, MONITOR_DEFAULTTONULL).is_invalid() {
                 return Ok(());
             }
-            let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-            GetMonitorInfoW(MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST), &mut screen).ok()?;
-            let (mut now, there) = (RECT::default(), screen.rcWork);
+            let (mut now, there) = (RECT::default(), self.info().rcWork);
             GetWindowRect(self.window, &mut now)?;
             let width = (now.right - now.left).min(there.right - there.left);
             let height = (now.bottom - now.top).min(there.bottom - there.top);
@@ -483,14 +609,39 @@ impl Board {
         }
     }
 
+    /// Where it is now.
+    fn stands(&self) -> Option<Place> {
+        let mut at = RECT::default();
+        let maximised = unsafe { IsZoomed(self.window) }.as_bool();
+        unsafe {
+            if IsIconic(self.window).as_bool() {
+                return None;
+            }
+            if maximised {
+                let mut all = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+                GetWindowPlacement(self.window, &mut all).ok()?;
+                // This one is counted from the corner of what the task bar leaves.
+                let (screen, corner) = (self.info(), all.rcNormalPosition);
+                let (x, y) = (screen.rcWork.left - screen.rcMonitor.left, screen.rcWork.top - screen.rcMonitor.top);
+                at = RECT { left: corner.left + x, top: corner.top + y, right: corner.right + x, bottom: corner.bottom + y };
+            } else {
+                GetWindowRect(self.window, &mut at).ok()?;
+            }
+        }
+        let on = unsafe { MonitorFromWindow(self.window, MONITOR_DEFAULTTONULL) };
+        let RECT { left, top, right, bottom } = at;
+        Some(Place { left, top, width: right - left, height: bottom - top, maximised, screen: screen(on) })
+    }
+
     fn remember(&self) {
-        let shown = self.view.get().is_some() && unsafe { IsWindowVisible(self.window) }.as_bool();
-        let Some(at) = shown.then(|| self.placement().ok()).flatten() else { return };
-        let RECT { left, top, right, bottom } = at.rcNormalPosition;
-        let maximised = at.showCmd == SW_SHOWMAXIMIZED.0 as u32;
-        let place = Place { left, top, width: right - left, height: bottom - top, maximised };
-        if self.place.replace(Some(place)) != Some(place) {
+        if !unsafe { IsWindowVisible(self.window) }.as_bool() || self.view.get().is_none() {
+            return;
+        }
+        let Some(place) = self.stands() else { return };
+        // When the screens change, Windows moves windows before it says so. That is no place somebody chose.
+        if self.place.borrow().as_ref() != Some(&place) && *self.screens.borrow() == screens() {
             let _ = std::fs::write(&self.file, serde_json::to_vec(&place).unwrap());
+            *self.place.borrow_mut() = Some(place);
         }
     }
 
@@ -659,10 +810,7 @@ impl Board {
                 // No frame. A maximised window is larger than its screen by the frame that it doesn't have here.
                 WM_NCCALCSIZE if w.0 != 0 => {
                     if IsZoomed(self.window).as_bool() {
-                        let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-                        if GetMonitorInfoW(MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST), &mut screen).as_bool() {
-                            (*(l.0 as *mut NCCALCSIZE_PARAMS)).rgrc[0] = screen.rcWork;
-                        }
+                        (*(l.0 as *mut NCCALCSIZE_PARAMS)).rgrc[0] = self.info().rcWork;
                     }
                     DONE
                 }
@@ -670,6 +818,15 @@ impl Board {
                 WM_SIZE | WM_SHOWWINDOW => {
                     let _ = self.fit();
                     None
+                }
+                // Its screen has another scale now, and it covers as much of that as before.
+                WM_DPICHANGED
+                    if !self.moving.get()
+                        && self.stands().is_some_and(|now| {
+                            now.screen.is_some() && self.place.borrow().as_ref().is_some_and(|place| place.screen == now.screen)
+                        }) =>
+                {
+                    DONE
                 }
                 WM_DPICHANGED => {
                     let RECT { left, top, right, bottom } = *(l.0 as *const RECT);
@@ -689,13 +846,22 @@ impl Board {
                     if let Some(view) = self.view.get() {
                         let _ = view.controller.NotifyParentWindowPositionChanged();
                     }
-                    if !self.moving.get() {
+                    // It may only have come over or under another one.
+                    let still = SWP_NOMOVE | SWP_NOSIZE;
+                    if !self.moving.get() && (*(l.0 as *const WINDOWPOS)).flags & still != still {
                         self.remember();
                     }
                     None
                 }
+                WM_DISPLAYCHANGE => {
+                    let _ = self.stand();
+                    DONE
+                }
                 AGAIN => {
-                    let _ = self.come_back();
+                    if IsIconic(self.window).as_bool() {
+                        let _ = ShowWindow(self.window, SW_SHOWNOACTIVATE);
+                    }
+                    let _ = self.stand();
                     let _ = SetWindowPos(self.window, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     DONE
                 }
@@ -840,6 +1006,28 @@ mod tests {
         let display = RECT { left: -2560, top: 0, right: 0, bottom: 720 };
         assert_eq!(exactly(POINT { x: -1280, y: 360 }, device, display), POINT { x: 17000, y: 4800 });
         assert_eq!(exactly(POINT { x: 5, y: 5 }, RECT::default(), RECT::default()), POINT::default());
+    }
+
+    #[test]
+    fn a_place_goes_with_its_screen() {
+        let screen = |name: &str, left, top, right, bottom| Screen { name: name.into(), left, top, right, bottom };
+        let place = |left, top, width, height, screen| Place { left, top, width, height, maximised: false, screen };
+        let then = screen("b", -2560, 0, 0, 720);
+        let whole = place(-2560, 0, 2560, 720, Some(then.clone()));
+        let part = place(-2460, 107, 1280, 360, Some(then.clone()));
+        let (main, moved) = (screen("a", 0, 0, 3840, 2160), screen("b", -2560, -111, 0, 609));
+        let both = [main.clone(), moved.clone()];
+        assert_eq!(whole.on(&[main.clone(), then.clone()]).as_ref(), Some(&whole));
+        assert_eq!(whole.on(&both), Some(place(-2560, -111, 2560, 720, Some(moved.clone()))));
+        assert_eq!(part.on(&both), Some(place(-2460, -4, 1280, 360, Some(moved))));
+        for now in [screen("b", 3840, 100, 4560, 2660), screen("b", -1920, 0, 0, 540)] {
+            let fills = place(now.left, now.top, now.right - now.left, now.bottom - now.top, Some(now.clone()));
+            assert_eq!(whole.on(&[main.clone(), now]), Some(fills), "it doesn't fill its screen again");
+        }
+        assert_eq!(whole.on(std::slice::from_ref(&main)), None);
+        // A file from before says no screen.
+        let older = place(1, 2, 3, 4, None);
+        assert_eq!(older.on(&[main]).as_ref(), Some(&older));
     }
 
     #[test]
@@ -1030,6 +1218,38 @@ mod tests {
             }
         }
 
+        /// Lets another thread do something with the keys and the mouse, since a menu and a move hold this one up. What it sends
+        /// goes to whatever has the keyboard here, as Windows does it.
+        fn meanwhile(&self, does: impl FnOnce(&dyn Fn(u32, u16, isize), &dyn Fn() -> (u32, RECT)) + Send) {
+            let (me, window) = (unsafe { GetCurrentThreadId() }, self.board.window.0 as usize);
+            let about = move || {
+                let mut about = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+                unsafe { GetGUIThreadInfo(me, &mut about).unwrap() };
+                about
+            };
+            std::thread::scope(|threads| {
+                let other = threads.spawn(move || {
+                    let key = |message, key: u16, l: isize| {
+                        unsafe { PostMessageW(Some(about().hwndFocus), message, WPARAM(key as usize), LPARAM(l)).unwrap() };
+                        std::thread::sleep(Duration::from_millis(300));
+                    };
+                    let state = || {
+                        let mut at = RECT::default();
+                        unsafe { GetWindowRect(HWND(window as *mut _), &mut at).unwrap() };
+                        (about().flags.0, at)
+                    };
+                    does(&key, &state);
+                    // Whatever still holds the window up ends.
+                    unsafe { PostMessageW(Some(HWND(window as *mut _)), WM_CANCELMODE, WPARAM(0), LPARAM(0)).unwrap() };
+                });
+                while !other.is_finished() {
+                    self.pump();
+                }
+                other.join().unwrap();
+            });
+            self.wait(100);
+        }
+
         fn tell(&self, message: u32, w: usize, x: i32, y: i32) {
             let l = LPARAM(((y as isize) << 16) | (x as isize & 0xFFFF));
             unsafe { SendMessageW(self.board.window, message, Some(WPARAM(w)), Some(l)) };
@@ -1187,6 +1407,96 @@ mod tests {
         unsafe { hand.board.view.get().unwrap().page.Settings().unwrap().IsStatusBarEnabled(&mut address).unwrap() };
         assert!(!address.as_bool(), "the address of a link shows in the corner");
 
+        // What Windows' own keys for windows, and its care for windows when the screens change, refuse is a tool window.
+        // This one is in neither the task bar nor Alt+Tab since it isn't activated and belongs to one nobody sees.
+        unsafe {
+            let style = WINDOW_EX_STYLE(GetWindowLongW(window, GWL_EXSTYLE) as u32);
+            assert!(!style.contains(WS_EX_TOOLWINDOW) && !style.contains(WS_EX_APPWINDOW) && style.contains(WS_EX_NOACTIVATE));
+            assert!(!IsWindowVisible(GetWindow(window, GW_OWNER).unwrap()).as_bool());
+            let style = WINDOW_STYLE(GetWindowLongW(window, GWL_STYLE) as u32);
+            assert!(style.contains(WS_THICKFRAME | WS_MAXIMIZEBOX | WS_SYSMENU));
+        }
+        const MENU: u32 = GUI_INMENUMODE.0 | GUI_SYSTEMMENUMODE.0;
+        // With the keyboard here, Alt+Space, M and an arrow move it.
+        hand.board.may.set(true);
+        let held = |keys: &[VIRTUAL_KEY]| {
+            let mut all = [0; 256];
+            keys.iter().for_each(|key| all[key.0 as usize] = 0x80);
+            unsafe { SetKeyboardState(&all).unwrap() };
+        };
+        unsafe {
+            let _ = SetActiveWindow(window);
+        }
+        hand.wait(300);
+        held(&[VK_MENU, VK_LMENU]);
+        hand.meanwhile(|key, state| {
+            let before = state().1;
+            key(WM_SYSKEYDOWN, VK_SPACE.0, 0x2039_0001);
+            assert_eq!(state().0, MENU, "Alt+Space brings no menu");
+            key(WM_KEYDOWN, VK_M.0, 0x32_0001);
+            assert_eq!(state().0, GUI_INMOVESIZE.0, "M doesn't begin to move it");
+            key(WM_KEYDOWN, VK_RIGHT.0, 0x14D_0001);
+            key(WM_KEYDOWN, VK_RETURN.0, 0x1C_0001);
+            assert_eq!(state().0, 0);
+            let after = state().1;
+            assert!(after.left > before.left && after.right - after.left == before.right - before.left, "{before:?} {after:?}");
+        });
+        // The page's word lets the mouse take it along, but only while its button is down.
+        held(&[]);
+        hand.ask("praetoriumMove()");
+        hand.meanwhile(|_, state| {
+            std::thread::sleep(Duration::from_millis(300));
+            assert_eq!(state().0, 0, "it follows the mouse without a button");
+        });
+        held(&[VK_LBUTTON]);
+        hand.ask("setTimeout(praetoriumMove, 300)");
+        hand.meanwhile(|_, state| {
+            std::thread::sleep(Duration::from_millis(900));
+            assert_eq!(state().0, GUI_INMOVESIZE.0, "the bar doesn't move it");
+        });
+        held(&[]);
+        unsafe {
+            let _ = SetActiveWindow(GetWindow(window, GW_OWNER).unwrap());
+        }
+        hand.board.may.set(false);
+
+        // Its screen is another one than it was. Here the screen stays, and what is remembered of it changes.
+        let remember = |screen: Screen| {
+            let Screen { left, top, right, bottom, .. } = screen;
+            let whole = Place { left, top, width: right - left, height: bottom - top, maximised: false, screen: Some(screen) };
+            *hand.board.place.borrow_mut() = Some(whole.clone());
+            whole
+        };
+        let here = screen(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) }).unwrap();
+        let fills = |what: &str| {
+            assert_eq!(inside(window), (here.right - here.left, here.bottom - here.top), "{what}");
+            let place = Place::read(&data, "ab").unwrap();
+            assert_eq!((place.left, place.top, place.screen.as_ref()), (here.left, here.top, Some(&here)), "{what}");
+        };
+        remember(Screen {
+            left: here.left + 100,
+            top: here.top + 111,
+            right: here.right + 100,
+            bottom: here.bottom + 111,
+            ..here.clone()
+        });
+        hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+        fills("moved");
+        remember(Screen { left: 0, top: 0, right: 720, bottom: 2560, ..here.clone() });
+        hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+        fills("turned");
+        // A screen that is away: Windows moves the window elsewhere, and says that the screens changed only then.
+        let away = remember(Screen { name: "away".into(), left: -9000, top: 0, right: -7000, bottom: 900 });
+        hand.board.screens.borrow_mut().clear();
+        unsafe { MoveWindow(window, 200, 150, 700, 500, true).unwrap() };
+        hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+        hand.tell(AGAIN, 0, 0, 0);
+        assert_eq!(hand.board.place.borrow().as_ref(), Some(&away), "its place is forgotten");
+        assert_eq!(inside(window), (700, 500));
+        remember(here.clone());
+        hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+        fills("back again");
+
         // The same board once more, while its window stands outside all screens.
         unsafe { MoveWindow(window, -30000, 80, 700, 500, true).unwrap() };
         start(&data, &base, "ab").unwrap();
@@ -1194,8 +1504,9 @@ mod tests {
         assert!(!unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) }.is_invalid(), "it stays outside");
 
         unsafe { MoveWindow(window, 90, 80, 700, 500, true).unwrap() };
-        let place = Place { left: 90, top: 80, width: 700, height: 500, maximised: false };
-        assert_eq!(Place::read(&data, "ab"), Some(place));
+        let on = screen(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) });
+        let place = Place { left: 90, top: 80, width: 700, height: 500, maximised: false, screen: on };
+        assert_eq!(Place::read(&data, "ab"), Some(place.clone()));
         let mut whole = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         unsafe {
             let _ = ShowWindow(window, SW_MAXIMIZE);

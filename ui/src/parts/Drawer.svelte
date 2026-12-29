@@ -12,8 +12,10 @@
   let height = $state(0)
   /** How far it is out while it is drawn. */
   let out = $state<number | null>(null)
-  let held: { id: number; x: number; y: number; from: number } | null = null
+  let held: { id: number; x: number; y: number; from: number; empty: boolean } | null = null
   let drawn = false
+  /** Praetorium's own window goes along with the mouse, held at an empty place of the bar. */
+  const along = (window as { praetoriumMove?: () => void }).praetoriumMove
 
   // It goes when one goes elsewhere or opens something. That something closes is no reason: the bar does it itself.
   const view = $derived(route.view)
@@ -32,13 +34,20 @@
   function down(event: PointerEvent) {
     drawn = false
     if (event.button || !event.isPrimary || document.querySelector('dialog[open], :popover-open')) return
-    if (shown || event.clientY <= EDGE) held = { id: event.pointerId, x: event.clientX, y: event.clientY, from: shown ? height : 0 }
+    const at = event.target as Element
+    const empty = shown && event.pointerType === 'mouse' && !!at.closest('.drawer') && !at.closest('a, button, input, select')
+    if (shown || event.clientY <= EDGE) held = { id: event.pointerId, x: event.clientX, y: event.clientY, from: shown ? height : 0, empty }
   }
   function move(event: PointerEvent) {
     if (event.pointerId !== held?.id) return
     const [dx, dy] = [event.clientX - held.x, event.clientY - held.y]
     if (out === null) {
       if (Math.hypot(dx, dy) < STILL) return
+      if (along && held.empty) {
+        held = null
+        drawn = true
+        return along()
+      }
       // Only down when it is hidden, and up when it is there.
       if (Math.abs(dx) > Math.abs(dy) || dy > 0 === shown) return void (held = null)
       drawn = true

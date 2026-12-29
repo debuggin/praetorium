@@ -181,6 +181,34 @@ test('the bar closes the window where Praetorium has one of its own, and only th
   assert.equal(await page.title(), 'closed')
 }))
 
+test('the mouse takes the window along by an empty place of the bar, and a finger or a button does not', () => open(own, async (page) => {
+  const bring = () => page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+  // Nothing takes it along in a browser: there the stroke puts the bar away.
+  await bring()
+  await page.waitForTimeout(100)
+  const at: [number, number] = [1280, 26]
+  await stroke(page, 'mouse', at, [0, -40])
+  await page.waitForTimeout(100)
+  assert.equal(await bar(page), 0)
+  await page.addInitScript(() => Object.assign(window, { praetoriumMove: () => (document.title += '+') }))
+  await page.reload()
+  await page.locator('.queue .row').first().waitFor()
+  const title = await page.title()
+  await bring()
+  await page.waitForTimeout(100)
+  await stroke(page, 'mouse', at, [4, 2])
+  assert.equal(await page.title(), title, 'it was only a click')
+  for (const by of [[60, 0], [0, 60], [0, -40]] as [number, number][]) await stroke(page, 'mouse', at, by)
+  assert.equal(await page.title(), `${title}+++`, 'once for each stroke')
+  assert.ok((await bar(page)) > 0, 'the bar stays')
+  const arrange = (await page.getByRole('button', { name: 'Arrange', exact: true }).boundingBox())!
+  await stroke(page, 'mouse', [arrange.x + 10, arrange.y + 10], [80, 0])
+  await stroke(page, 'touch', at, [0, -40])
+  await page.waitForTimeout(100)
+  assert.equal(await page.title(), `${title}+++`)
+  assert.equal(await bar(page), 0, 'a finger puts it away')
+}))
+
 test('in an ordinary window the bar is there, and a pill leads to the page with the menu', () => open('#/board/d3', async (page) => {
   assert.equal(await page.locator('.drawer').count(), 0)
   for (const name of ['Arrange', 'Boards']) assert.ok(await page.getByRole('button', { name, exact: true }).isVisible())
