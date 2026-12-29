@@ -16,6 +16,8 @@ pub mod load;
 pub mod mirror;
 pub mod network;
 pub mod office;
+#[cfg(windows)]
+mod panel;
 mod private;
 pub mod readers;
 pub mod run;

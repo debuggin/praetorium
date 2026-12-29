@@ -3,6 +3,7 @@
 //! In a browser's window a touch takes the pointer to the finger and brings the window to the front, and nothing outside the
 //! browser can prevent it. This window takes the touches itself and hands them to the page. Windows never sees them again, so
 //! the pointer stays where the mouse left it, and the program one works in stays in front.
+use crate::panel::Panels;
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, OnceCell};
 use std::path::{Path, PathBuf};
@@ -30,6 +31,10 @@ pub const WORD: &str = "board-window";
 const EDGE: i32 = 5;
 /// The same board was opened again.
 const AGAIN: u32 = WM_APP;
+
+/// Chromium itself sets the pointer to where a finger comes down, whenever the mouse is outside its window, to be ready for a
+/// drag to another program (DesktopWindowTreeHostWin::HandleTouchEvent). It is a feature that can be switched off.
+const BROWSER: &str = "--disable-features=EnableTouchDragCursorSync";
 
 /// What the page finds in this window. `praetoriumClose` is there in no other, and closes it.
 ///
@@ -165,13 +170,14 @@ struct Board {
     inside: Cell<bool>,
     moving: Cell<bool>,
     place: Cell<Option<Place>>,
+    panels: Panels,
 }
 
 struct View {
     environment: ICoreWebView2Environment3,
     controller: ICoreWebView2Controller,
     composition: ICoreWebView2CompositionController,
-    _page: ICoreWebView2,
+    page: ICoreWebView2,
     _drawn: (IDCompositionDesktopDevice, IDCompositionTarget, IDCompositionVisual2),
 }
 
@@ -198,6 +204,8 @@ fn show(data: &Path, base: &str, id: &str) -> Result<Box<Board>> {
         }
     }
     board.fit()?;
+    // Without it the bar still comes for the mouse.
+    let _ = Panels::listen(board.window);
     Ok(board)
 }
 
@@ -240,6 +248,7 @@ impl Board {
                 inside: Cell::new(false),
                 moving: Cell::new(false),
                 place: Cell::new(None),
+                panels: Panels::default(),
             });
             SetWindowLongPtrW(window, GWLP_USERDATA, &raw const *board as isize);
             SetWindowsHookExW(WH_CBT, Some(may_front), None, GetCurrentThreadId())?;
@@ -257,11 +266,14 @@ impl Board {
 
     fn view(&self, folder: &Path, url: &str) -> Result<()> {
         unsafe {
+            let options = CoreWebView2EnvironmentOptions::default();
+            options.set_additional_browser_arguments(BROWSER.into());
+            let options: ICoreWebView2EnvironmentOptions = options.into();
             let (told, environment) = mpsc::channel();
             CreateCoreWebView2EnvironmentWithOptions(
                 None,
                 &HSTRING::from(folder),
-                None,
+                &options,
                 &CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |done, made| {
                     let _ = told.send(done.and_then(|()| made.ok_or_else(|| E_POINTER.into())));
                     Ok(())
@@ -300,7 +312,7 @@ impl Board {
             )?;
             answer(&added)?;
             page.Navigate(&HSTRING::from(url))?;
-            let _ = self.view.set(View { environment, controller, composition, _page: page, _drawn: (device, target, visual) });
+            let _ = self.view.set(View { environment, controller, composition, page, _drawn: (device, target, visual) });
         }
         Ok(())
     }
@@ -555,6 +567,7 @@ impl Board {
                     if GetPointerType(id, &mut kind).is_err() || kind != PT_TOUCH {
                         return None;
                     }
+                    self.panels.given();
                     let mut touch = POINTER_TOUCH_INFO::default();
                     let (mut device, mut display) = Default::default();
                     if GetPointerTouchInfo(id, &mut touch).is_ok() {
@@ -564,6 +577,15 @@ impl Board {
                     DONE
                 }
                 WM_POINTERCAPTURECHANGED => DONE,
+                WM_INPUT => {
+                    if self.panels.drawn(self.window, l)
+                        && let Some(view) = self.view.get()
+                    {
+                        let _ = view.page.ExecuteScript(w!("dispatchEvent(new Event('praetoriumbar'))"), None);
+                    }
+                    // Windows takes the report back.
+                    None
+                }
                 WM_POINTERACTIVATE => Some(LRESULT(PA_NOACTIVATE as isize)),
                 WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
                 WM_MOUSEMOVE => {
@@ -992,7 +1014,7 @@ mod tests {
                 let _ = tell.send(answer);
                 Ok(())
             }));
-            unsafe { self.board.view.get().unwrap()._page.ExecuteScript(&HSTRING::from(script), &done).unwrap() };
+            unsafe { self.board.view.get().unwrap().page.ExecuteScript(&HSTRING::from(script), &done).unwrap() };
             loop {
                 self.pump();
                 if let Ok(answer) = told.try_recv() {
@@ -1011,6 +1033,56 @@ mod tests {
         fn tell(&self, message: u32, w: usize, x: i32, y: i32) {
             let l = LPARAM(((y as isize) << 16) | (x as isize & 0xFFFF));
             unsafe { SendMessageW(self.board.window, message, Some(WPARAM(w)), Some(l)) };
+        }
+    }
+
+    /// Counts how often the browser sets the pointer. On a desktop that nobody sees Windows would not let it, so the function
+    /// is replaced within that one process, which this test started, by one that counts and keeps the last place.
+    struct PointerSet {
+        browser: HANDLE,
+        room: *mut std::ffi::c_void,
+    }
+
+    impl PointerSet {
+        fn watch(page: &ICoreWebView2) -> Self {
+            use windows::Win32::System::Diagnostics::Debug::WriteProcessMemory;
+            use windows::Win32::System::LibraryLoader::GetProcAddress;
+            use windows::Win32::System::Memory::*;
+            unsafe {
+                let mut id = 0;
+                page.BrowserProcessId(&mut id).unwrap();
+                let rights = PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE;
+                let browser = OpenProcess(rights, false, id).unwrap();
+                let room = VirtualAllocEx(browser, None, 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+                assert!(!room.is_null());
+                // The system's libraries lie at the same place in every process.
+                let set = GetProcAddress(GetModuleHandleW(w!("user32")).unwrap(), windows::core::s!("SetCursorPos")).unwrap();
+                // mov rax, room; lock inc qword [rax]; mov [rax+8], ecx; mov [rax+12], edx; mov eax, 1; ret
+                let mut code = vec![0x48, 0xB8];
+                code.extend((room as u64).to_le_bytes());
+                code.extend([0xF0, 0x48, 0xFF, 0x00, 0x89, 0x48, 0x08, 0x89, 0x50, 0x0C, 0xB8, 1, 0, 0, 0, 0xC3]);
+                let mut before = PAGE_PROTECTION_FLAGS::default();
+                let place = set as *const std::ffi::c_void;
+                VirtualProtectEx(browser, place, code.len(), PAGE_EXECUTE_READWRITE, &mut before).unwrap();
+                WriteProcessMemory(browser, place, code.as_ptr().cast(), code.len(), None).unwrap();
+                VirtualProtectEx(browser, place, code.len(), before, &mut before).unwrap();
+                Self { browser, room }
+            }
+        }
+
+        fn seen(&self) -> (u64, [i32; 2]) {
+            let mut seen = (0u64, [0i32; 2]);
+            unsafe {
+                windows::Win32::System::Diagnostics::Debug::ReadProcessMemory(
+                    self.browser,
+                    self.room,
+                    (&raw mut seen).cast(),
+                    16,
+                    None,
+                )
+                .unwrap();
+            }
+            seen
         }
     }
 
@@ -1044,6 +1116,7 @@ mod tests {
             hand.touch(WM_POINTERUP, finger, to.0, to.1);
         };
 
+        let pointer = PointerSet::watch(&hand.board.view.get().unwrap().page);
         hand.touch(WM_POINTERDOWN, 1, 60, 70);
         hand.touch(WM_POINTERUP, 1, 60, 70);
         hand.hears("pointerdown touch 60 70");
@@ -1096,6 +1169,7 @@ mod tests {
         hand.hears("focus");
         hand.hears("click touch 320 10");
         hand.wait(500);
+        assert_eq!(pointer.seen().0, 0, "the browser set the pointer to {:?}", pointer.seen().1);
         // Nothing is in front on this desktop, so whether Windows then gives the keyboard is seen on the user's only.
         assert!(hand.board.may.get(), "a tapped field asks for no keyboard");
 
@@ -1110,7 +1184,7 @@ mod tests {
         hand.wait(300);
         assert_eq!(hand.ask("devicePixelRatio"), before);
         let mut address = BOOL::from(true);
-        unsafe { hand.board.view.get().unwrap()._page.Settings().unwrap().IsStatusBarEnabled(&mut address).unwrap() };
+        unsafe { hand.board.view.get().unwrap().page.Settings().unwrap().IsStatusBarEnabled(&mut address).unwrap() };
         assert!(!address.as_bool(), "the address of a link shows in the corner");
 
         // The same board once more, while its window stands outside all screens.

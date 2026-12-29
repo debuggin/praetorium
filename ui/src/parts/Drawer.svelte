@@ -40,6 +40,14 @@
     if (out !== null) shown = event.type === 'pointerup' ? (shown ? out > height * 0.7 : out > height * 0.3) : shown
     held = out = null
   }
+  /** Windows keeps a finger's stroke from the edge of the screen. Praetorium's own window hears of it all the same. */
+  function told() {
+    if (!document.querySelector('dialog[open], :popover-open')) shown = true
+  }
+  $effect(() => {
+    addEventListener('praetoriumbar', told)
+    return () => removeEventListener('praetoriumbar', told)
+  })
   /** What was drawn is not clicked as well. */
   function click(event: MouseEvent) {
     if (!drawn) return

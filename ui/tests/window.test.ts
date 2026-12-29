@@ -194,3 +194,17 @@ test('the window of a board tells where it is', () => open(own, async (page) => 
   await page.setViewportSize({ width: 2400, height: 700 })
   assert.equal((await told).postDataJSON().id, 'd3')
 }))
+
+test("the window's word brings the bar", () => open(own, async (page) => {
+  await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+  await page.waitForTimeout(100)
+  assert.ok((await bar(page)) > 0)
+  await page.touchscreen.tap(1000, 400)
+  await page.waitForTimeout(100)
+  assert.equal(await bar(page), 0)
+}))
+
+// The rubber itself shows in no browser without a window, so this holds only what keeps it off.
+test('nothing stretches or goes back a page under a finger', () => open(own, async (page) => {
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehavior), 'none')
+}))

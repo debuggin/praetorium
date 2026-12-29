@@ -56,6 +56,11 @@
   /* So many pixels a second a point runs along a strand, evenly, so that the eye can go with it: a longer one takes longer. */
   --strand: 360;
 }
+/* What fits its place stands still under a finger. Chromium would stretch it like rubber, the whole page or a list, in every
+   direction, and go back a page by a swipe. Only the root's own word counts, for all that scrolls in it. */
+html {
+  overscroll-behavior: none;
+}
 [data-theme='light'] {
   color-scheme: light;
   --ground: #efece5;
