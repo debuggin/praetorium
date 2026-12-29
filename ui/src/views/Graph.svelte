@@ -276,6 +276,7 @@
   .legend {
     display: flex;
     flex: 1 0 100%;
+    min-width: 0;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 20px;
