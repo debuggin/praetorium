@@ -198,7 +198,8 @@ mod tests {
         assert!(now().is_empty());
         file.lock().unwrap();
         assert_eq!(now(), [(name.clone(), std::process::id())]);
-        drop(file);
+        // Closing it is not enough: a program that another test is just starting has the file as well, until it runs.
+        file.unlock().unwrap();
         assert!(now().is_empty());
         std::fs::remove_file(&name).unwrap();
     }
