@@ -5,12 +5,16 @@
   export type Part = { key: string; name: string; count?: number; on?: boolean; depth?: number; /** A quiet name on one line: whose the part above it is. */ short?: boolean; state?: string; mark?: string; pick: () => void; title?: string }
   export type Group = { name?: string; parts: Part[] }
   const narrow = new MediaQuery('max-width: 760px')
+  /** Beside an open panel the view needs the room in such a window; the way back brings the menu again. */
+  const little = new MediaQuery('max-width: 1800px')
   /** Whether the menu's second column is open, and whether the view that is there has one. */
   export const side = $state({ open: visits.getItem('side') !== 'shut', there: 0 })
   /** Whether it can be shown or hidden now: the view has one, and the window has room for it. */
   export const turns = () => side.there > 0 && !narrow.current
   /** Whether it comes over the view, by a button of its own. */
   export const besides = () => side.there > 0 && phone.current
+  /** Whether it stands there now, `chosen` when a panel is open. */
+  export const stands = (chosen: boolean) => turns() && !phone.current && side.open && !(chosen && little.current)
   export function turn() {
     side.open = !side.open
     visits.setItem('side', side.open ? 'open' : 'shut')
@@ -120,7 +124,7 @@
     border-radius: 50%;
     background: var(--ember);
   }
-  /* Beside an open panel the view needs the room; the way back brings the menu again. */
+  /* As `little` says. */
   @media (max-width: 1800px) {
     :global(.chosen) aside:not(.over) {
       display: none;

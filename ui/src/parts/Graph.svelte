@@ -30,7 +30,7 @@
   import type { Asked, Laid } from '../lib/layout.ts'
   import { boxOf, eased, lasts, type Box } from '../lib/move.ts'
   import { many } from '../lib/words.ts'
-  import { drawn as places, intoPanel, keeps } from '../lib/route.svelte.ts'
+  import { intoPanel, keeps } from '../lib/route.svelte.ts'
   import { tip, TOUCH } from '../lib/tip.svelte.ts'
   import { picks } from '../lib/picks.svelte.ts'
   import { touch } from '../lib/phone.ts'
@@ -46,7 +46,6 @@
     picked = '',
     lit = null,
     onpick,
-    thing,
     thingOf,
     lineOf,
     round = false,
@@ -62,9 +61,7 @@
     /** Only these are bright; the rest steps back. */
     lit?: Set<string> | null
     /** Told which node was clicked and where it stands on the screen. */
-    onpick: (id: string, from: Box | null) => void
-    /** The node of a thing that the page speaks of, if it is in this graph. */
-    thing: (name: string) => string | null
+    onpick: (id: string) => void
     /** The name of a node as a thing, empty when it is none, and how it is named to an agent. */
     thingOf: (id: string) => string
     lineOf: (id: string) => string
@@ -357,16 +354,11 @@
     const themes = new MutationObserver(() => theme++)
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     document.fonts.ready.then(() => theme++)
-    const tell = (name: string) => {
-      const n = at.get(thing(name) ?? '')
-      return n === undefined || !laid ? null : boxAt(n)
-    }
-    places.add(tell)
     return () => {
       const own = (last = { canvas: mine.canvas, map: mapped ? mine.map : null })
       // Only for the one that comes in the same moment.
       queueMicrotask(() => last === own && (last = null))
-      watch.disconnect(), themes.disconnect(), worker.terminate(), places.delete(tell), cancelAnimationFrame(clock)
+      watch.disconnect(), themes.disconnect(), worker.terminate(), cancelAnimationFrame(clock)
     }
   })
 
@@ -1029,7 +1021,7 @@
     if (grip && !grip.moved) {
       const n = hit(event)
       if (n >= 0 && (event.ctrlKey || event.metaKey || event.shiftKey)) picks.turn({ thing: thingOf(drawn.nodes[n].id), line: () => lineOf(drawn.nodes[n].id) })
-      else onpick(n < 0 ? '' : drawn.nodes[n].id, n < 0 ? null : boxAt(n))
+      else onpick(n < 0 ? '' : drawn.nodes[n].id)
     }
     leave(event)
   }
@@ -1078,7 +1070,7 @@
       ArrowRight: arrow(1, 0),
       ArrowUp: arrow(0, -1),
       ArrowDown: arrow(0, 1),
-      Enter: () => hover >= 0 && (onpick(drawn.nodes[hover].id, boxAt(hover)), intoPanel()),
+      Enter: () => hover >= 0 && (onpick(drawn.nodes[hover].id), intoPanel()),
       '+': () => zoom(1.25),
       '=': () => zoom(1.25),
       '-': () => zoom(0.8),

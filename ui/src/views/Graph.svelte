@@ -160,7 +160,6 @@
   }
   const lineOf = (id: string) => (kind === 'memory' ? write.memory(data.memoryById.get(id)!) : write.task(data.byId.get(id)!))
   const named = () => nodes.map((node) => lineOf(node.id))
-  const thing = (name: string) => (split(name)[0] === kind ? split(name)[1] : null)
   const away = $derived(kind === 'memory' ? data.memoriesAway : data.tasksAway)
   const has = $derived(kind === 'memory' ? data.has.memories : data.has.tasks)
 
@@ -194,7 +193,7 @@
   const step = $derived(onChain ? chain.indexOf(picked) + 1 : 0)
   const walk = (by: number) => {
     const next = chain[Math.max(0, Math.min(chain.length - 1, step ? step - 1 + by : 0))]
-    if (next && next !== picked) route.open(`task:${next}`, null, false)
+    if (next && next !== picked) route.open(`task:${next}`, false)
   }
 </script>
 
@@ -232,11 +231,11 @@
     {/if}
     {#if nodes.length}
       {#key by === 'order' ? rootLast : by}
-        <Graph bind:this={graph} by={[by, project, [...hidden], only && picked].join(' ')} {nodes} {lines} {lit} {picked} {thing} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory' && !phone.current} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'order'}
+        <Graph bind:this={graph} by={[by, project, [...hidden], only && picked].join(' ')} {nodes} {lines} {lit} {picked} {lineOf} thingOf={(id) => `${kind}:${id}`} round={kind === 'memory' && !phone.current} kind={kind === 'memory' ? 'web' : by === 'place' ? 'tree' : 'order'}
           rootLast={by === 'order' && rootLast} near={start} under={picked && phone.current ? covered : 0}
-          onpick={(id, from) => (id ? route.open(`${kind}:${id}`, from, false) : route.back(0))} />
+          onpick={(id) => (id ? route.open(`${kind}:${id}`, false) : route.back(0))} />
       {/key}
-      {#if phone.current && picked}<Near id={picked} title={row(picked).name} state={row(picked).state} go={(thing) => route.open(thing, null, false)} groups={joined} empty={by === 'order' ? 'It waits for nothing and nothing waits for it.' : undefined} bind:height={covered} />{/if}
+      {#if phone.current && picked}<Near id={picked} title={row(picked).name} state={row(picked).state} go={(thing) => route.open(thing, false)} groups={joined} empty={by === 'order' ? 'It waits for nothing and nothing waits for it.' : undefined} bind:height={covered} />{/if}
     {:else}
       <Nothing kind={away ? 'failed' : has ? 'empty' : 'loading'} says={away ?? (has ? (every.length ? 'All that is here is hidden. A click on a state above shows it.' : 'There is nothing to draw here yet.') : `Asking ${kind === 'memory' ? 'tabula' : 'pensum'}`)} />
     {/if}

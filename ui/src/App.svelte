@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { boards, followBoards, outlined } from './lib/boards.svelte.ts'
   import Arrange from './parts/Arrange.svelte'
   import PinTo from './parts/PinTo.svelte'
   import Boards from './parts/Boards.svelte'
-  import { alone as single, titles } from './lib/grid.ts'
+  import { titles } from './lib/grid.ts'
   import { data } from './lib/data.svelte.ts'
   import { onTop } from './lib/layers.svelte.ts'
+  import { boxOf, comes } from './lib/move.ts'
+  import { SPACE } from './lib/screens.ts'
   import { follow, intoView, ownWindow, route, to } from './lib/route.svelte.ts'
   import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
   import { groupOf } from './lib/named.svelte.ts'
@@ -26,7 +29,7 @@
   import Path from './parts/Path.svelte'
   import Search from './parts/Search.svelte'
   import Tip from './parts/Tip.svelte'
-  import { besides, side, turn, turns } from './parts/Side.svelte'
+  import { besides, side, stands, turn, turns } from './parts/Side.svelte'
   import Agents from './views/Agents.svelte'
   import Board from './views/Board.svelte'
   import Code from './views/Code.svelte'
@@ -58,9 +61,8 @@
   const alone = $derived(boards.bare || (board && ownWindow && (!boards.draft || outlined)))
   /** Praetorium's own window for a board has no frame, and gives the page this to close it. */
   const close = (window as { praetoriumClose?: () => void }).praetoriumClose
-  /** What was opened from such a board takes its place, without the menu. The way back to it stands above. */
+  /** What was opened from such a board takes its place, without the menu. The way back to it stands in the corner below. */
   const over = $derived(board ? '' : route.board)
-  const from = $derived(over.startsWith('card/') ? titles[single[over.slice(5)]] : (boards.all.find(({ id }) => id === over.split('/')[1])?.name ?? 'the board'))
   let searching = $state(false)
   onTop('search', () => searching, { show: () => (searching = true), hide: () => (searching = false) })
   onTop('pin', () => !!boards.pin, { hide: () => (boards.pin = '') })
@@ -73,6 +75,43 @@
 
   /** In a graph on a phone the chosen thing stands below it (parts/Near), until one opens it. */
   const below = $derived(phone.current && ['graph', 'objects'].includes(now.key) && !whole)
+
+  const chosen = $derived(route.way.length > 0 && !below)
+  /** The way back to the board stands at the foot of the view's own parts. Where those are not, the view leaves it a strip. */
+  const strip = $derived(!!over && !stands(chosen))
+  let foot = $state([0, 0])
+  const back = $derived(over ? `--foot-w: ${foot[0]}px; --foot-h: ${foot[1]}px` : '')
+  const { lines: card } = $derived(boards)
+  const lying = $derived(board ? `--space: ${boards.bare ? 0 : SPACE}px; --b-top: ${card.top}px; --b-right: ${card.right}px; --b-bottom: ${card.bottom}px; --b-room: ${card.room}px; --b-wide: ${card.wide}px; --b-scale: ${card.scale}` : back)
+
+  // What gives way to another view goes out from where it stood, however the page around it has changed by then.
+  const page = $derived(now.key)
+  let frame = $state<HTMLElement>()
+  const standing = () => frame?.querySelector<HTMLElement>(':scope > .place:not([inert])')
+  let stood: { element: HTMLElement; x: number; y: number; w: number; h: number } | null | undefined
+  $effect.pre(() => {
+    void page
+    const element = untrack(standing)
+    const { x, y } = element ? boxOf(untrack(() => frame!)) : { x: 0, y: 0 }
+    // Where it stands, wherever it is on its way there.
+    stood = element && { element, x: x + element.offsetLeft, y: y + element.offsetTop, w: element.offsetWidth, h: element.offsetHeight }
+  })
+  $effect(() => {
+    void page
+    // One that turns round and comes back stands as the page has it again.
+    const back = standing()
+    if (back) Object.assign(back.style, { inset: '', width: '', height: '' })
+    if (!stood?.element.isConnected || !stood.element.inert) return
+    const { x, y } = boxOf(frame!)
+    Object.assign(stood.element.style, { inset: `${stood.y - y}px auto auto ${stood.x - x}px`, width: `${stood.w}px`, height: `${stood.h}px` })
+  })
+  $effect(() => {
+    void page
+    return () => boards.end()
+  })
+  /** A page comes over a board, and goes from it. Between two pages nothing slides. */
+  const before = { board: false, over: '' }
+  $effect(() => void Object.assign(before, { board, over }))
 
   const lines = () => picks.all.map((pick) => pick.line())
 
@@ -122,10 +161,6 @@
 
 <svelte:window onkeydown={key} onclick={follow} onkeydowncapture={byKeys} onpointerdowncapture={(event) => (byHand(), press(event))} onpointerupcapture={release} onpointercancelcapture={release} onmousedowncapture={down} onclickcapture={letGo} />
 
-{#snippet home()}
-  <a class="pill home" href={to(over)} onclick={(event) => { event.preventDefault(); route.toBoard() }}><Icon name="back" size={16} /><span class="cut">Back to {from}</span></a>
-{/snippet}
-
 {#snippet parts()}<button class="tool" popovertarget="side" aria-label="Parts of {now.name}"><Icon name="side" size={20} /></button>{/snippet}
 
 {#snippet top()}
@@ -147,7 +182,7 @@
     <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'claimed'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
   {:else if picks.all.length}
     <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} />
-      <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), null, false), picks.clear())}>Open together</button>
+      <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), false), picks.clear())}>Open together</button>
       <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
   {:else if data.gone}
     <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: praetorium has stopped. What you see is as it was.</p>
@@ -193,20 +228,11 @@
   {/if}
   <div class="main">
     {#if alone}
-      {#if copied.text || copied.wrong || data.gone}<div class="said">{@render note()}</div>{/if}
       {#if !boards.bare && !outlined}<Drawer>{@render top()}</Drawer>{/if}
     {:else if board}
       {@render top()}
       {#if phone.current}{@render note()}{/if}
-    {:else if over}
-      <div class="line">
-        {@render home()}
-        <Path view={now.name} />
-        {@render note()}
-        <span class="push"></span>
-        {#if besides()}{@render parts()}{/if}
-      </div>
-    {:else if phone.current}
+    {:else if phone.current && !over}
       <div class="line">
         <Path view={now.name} />
         <span class="push"></span>
@@ -214,7 +240,7 @@
         <button class="tool" onclick={() => (searching = true)} aria-label="Search"><Icon name="search" size={20} /></button>
       </div>
       {@render note()}
-    {:else}
+    {:else if !over}
       <header>
         <button class="command" onclick={() => (searching = true)}>
           <Icon name="search" size={16} /><span class="cut">Search tasks, memories, agents and calls</span><kbd>Ctrl K</kbd>
@@ -226,9 +252,18 @@
         {@render note()}
       </div>
     {/if}
-    <main class={{ chosen: route.way.length > 0 && !below }}>
-      <div class={["place", whole && "away"]}>{#key now.key}<now.view />{/key}</div>
-      {#if route.way.length && !below}<Panel />{/if}
+    <main aria-label={now.name} bind:this={frame}>
+      {#key now.key}
+        <div class={['place', { chosen, whole, over, strip, beside: !board && !over }]} style={back} transition:comes={{ still: before.board === board || !(before.over || over) }}><now.view /></div>
+      {/key}
+      {#if chosen}<Panel on={{ board, over: !!over, strip }} style={lying} />{/if}
+      {#if over}
+        <div class="way-back" transition:comes bind:offsetWidth={foot[0]} bind:offsetHeight={foot[1]}>
+          <a class="pill" href={to(over)} onclick={(event) => { event.preventDefault(); route.toBoard() }}><Icon name="back" size={16} />Go back</a>
+          {#if besides()}{@render parts()}{/if}
+        </div>
+      {/if}
+      {#if (alone || over) && (copied.text || copied.wrong || data.gone || (over && picks.all.length))}<div class="said">{@render note()}</div>{/if}
     </main>
   </div>
   {#if phone.current && !alone && !over}<Bar {views} now={board ? 'board' : now.key} {running}><Network /><Light /></Bar>{/if}
@@ -244,6 +279,11 @@
   .shell {
     --page-left: 58px;
     --page-below: 14px;
+    --page-right: 14px;
+    /* What is opened beside a view: never so narrow that its lines break after a few words. */
+    --least: 400px;
+    --panel: clamp(var(--least), 36vw, 640px);
+    overflow: clip;
     display: grid;
     grid-template-columns: var(--page-left) minmax(0, 1fr);
     height: 100%;
@@ -315,7 +355,7 @@
     gap: 10px;
     min-width: 0;
     min-height: 0;
-    padding: 12px 14px var(--page-below) 0;
+    padding: 12px var(--page-right) var(--page-below) 0;
   }
   header {
     display: flex;
@@ -373,19 +413,23 @@
     overflow-wrap: anywhere;
   }
   main {
-    display: flex;
+    position: relative;
     flex: 1;
-    gap: 12px;
     min-height: 0;
   }
   .place {
     container: place / inline-size;
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 0;
+    position: absolute;
+    inset: 0;
+    transition: visibility 0s;
   }
-  .away {
-    display: none;
+  .beside.chosen {
+    right: calc(var(--panel) + 12px);
+  }
+  /* What the panel covers whole is out of reach as soon as the panel lies on it. */
+  .whole {
+    visibility: hidden;
+    transition-delay: var(--travel);
   }
   .screen { grid-template-columns: minmax(0, 1fr) }
   .screen .main { padding: 4px 14px 14px; gap: 4px }
@@ -397,31 +441,41 @@
   .screen:not(.phone) :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
   .screen .line { flex: none }
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
-  .home { max-width: 50% }
   .screen .line > .pill { flex: none; height: 44px }
   /* A board has the space round its cards itself, the same on all sides. */
+  .table { --page-right: env(safe-area-inset-right, 0px) }
   .table .main.main { padding: max(4px, env(safe-area-inset-top)) env(safe-area-inset-right) 0 env(safe-area-inset-left) }
   .table .line { padding-inline: 14px }
-  .table main { gap: 0 }
-  .table main :global(.panel) { margin: 12px 12px 12px 0 }
   /* A board has a screen that is used by finger, whatever else the machine has. */
   .over :global(:is(.row, .field, .part, .copy, .pill, .states button)) { min-height: 44px }
   .over :global(:is(.row, .part, .pill, .states, .field)) { font-size: 16px }
   .over :global(:is(.copy, .pin)) { min-width: 44px; height: 44px }
   .over :global(.task > :is(svg, i)) { align-self: center; margin-top: 0 }
-  .alone .main { position: relative; padding: 0; gap: 0 }
-  /* What is opened lies over the cards, so that they stand still, with the space round it that they have: none in a widget. */
-  .alone main { position: relative }
-  .alone main :global(.panel) { position: absolute; z-index: 3; --round: 12px; inset: var(--round) var(--round) var(--round) auto; width: clamp(400px, 36vw, 640px); max-width: calc(100% - 2 * var(--round)) }
-  .bare main :global(.panel) { --round: 0px }
-  .alone main :global(.panel.whole) { width: 100% }
-  @media (max-width: 1000px) { .alone main :global(.panel) { width: 100% } }
+  .alone, .shell.over { --page-right: 0px }
+  :is(.alone, .shell.over) .main { padding: 0; gap: 0 }
+  /* A page that lies over a board has the space round it that the cards have, and the way back stands in its corner. */
+  main > .over, main > :global(.panel.over) { --left: 12px; --low: 12px }
+  .place.over { z-index: 1; background: var(--ground); --away-x: 100vw; inset: max(12px, env(safe-area-inset-top)) 12px var(--low) var(--left) }
+  .over.chosen { right: calc(var(--panel) + 24px) }
+  .place.over:not(.strip) :global(aside.scroll) { margin-bottom: calc(var(--foot-h) + 12px) }
+  .way-back { --away-x: calc(-100% - 12px); --away-y: calc(100% + 12px); position: absolute; z-index: 2; left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 4px }
+  .way-back .pill { height: 44px; background: var(--ground) }
+  /* The strip is taken from the longer side of the window. */
+  @media (orientation: landscape) {
+    main > .strip, main > :global(.panel.strip) { --left: calc(var(--foot-w) + 24px) }
+    .way-back { flex-direction: column-reverse }
+  }
+  @media (orientation: portrait) {
+    main > .strip, main > :global(.panel.strip) { --low: calc(var(--foot-h) + 24px) }
+  }
   /* Only for the moment in which there is something to say. */
-  .alone .said { position: absolute; z-index: 4; inset: auto 12px 12px; padding: 0; border: 0; background: none }
-  .alone .said .note { width: fit-content; max-width: 100%; margin: 0; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-in); background: var(--raised) }
+  .said { position: absolute; z-index: 4; inset: auto 12px 12px; padding: 0; border: 0; background: none }
+  .said .note { width: fit-content; max-width: 100%; margin: 0; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-in); background: var(--raised) }
+  .over .said .note { margin-left: auto }
   /* On a phone the views stand over their bar, which is at the thumb; on its side the bar is at the left. */
   .phone {
     --page-left: 8px;
+    --page-right: 8px;
     --page-below: calc(67px + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
@@ -429,7 +483,7 @@
   .phone .main {
     flex: 1;
     gap: 4px;
-    padding: 4px 8px 8px;
+    padding: 4px var(--page-right) 8px 8px;
     padding-top: max(4px, env(safe-area-inset-top));
   }
   .phone .line {
@@ -463,13 +517,18 @@
       --page-below: 8px;
       flex-direction: row-reverse;
     }
-    .phone .main {
-      padding-right: max(8px, env(safe-area-inset-right));
+    .phone {
+      --page-right: max(8px, env(safe-area-inset-right));
     }
   }
   @media (max-width: 1000px) {
-    .chosen .place {
-      display: none;
+    .place.chosen {
+      right: 0;
+      visibility: hidden;
+      transition-delay: var(--travel);
+    }
+    .over.chosen {
+      right: 12px;
     }
   }
   @media (max-width: 760px) {

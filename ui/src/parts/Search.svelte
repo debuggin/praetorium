@@ -10,7 +10,6 @@
   import { above, last as wordOf, plain } from '../lib/code.ts'
   import { data, get, stage, type Agent, type Call, type Item, type Memory } from '../lib/data.svelte.ts'
   import { route, split, to } from '../lib/route.svelte.ts'
-  import { boxOf } from '../lib/move.ts'
   import { groupOf, named, wayTo } from '../lib/named.svelte.ts'
   import { lookUp, type Learned } from '../lib/spoken.ts'
   import { isReference, type Spoken } from '../lib/text.ts'
@@ -70,7 +69,7 @@
     const thing = await wayTo(all)
     if (!thing) return void (missing = true)
     close()
-    route.open(thing, null, false)
+    route.open(thing, false)
   }
   let missing = $state(false)
   function paste(event: ClipboardEvent) {
@@ -146,11 +145,10 @@
     const name = rows.find((row) => row.project && row.note === undefined)?.project
     return rows.every((row) => !row.project || row.project === name) ? name : undefined
   })
-  function open(row: Row, from: Element | null) {
+  function open(row: Row) {
     if (row.key === 'named') return void goTo(names)
-    const box = from && boxOf(from)
     close()
-    if (row.thing) route.open(row.thing, box, false)
+    if (row.thing) route.open(row.thing, false)
     else route.go(row.href!)
   }
   function key(event: KeyboardEvent) {
@@ -159,12 +157,12 @@
       hold()
       at = (at + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % Math.max(1, rows.length)
       queueMicrotask(() => dialog.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }))
-    } else if (event.key === 'Enter' && rows[at]) open(rows[at], dialog.querySelector('[aria-selected="true"]'))
+    } else if (event.key === 'Enter' && rows[at]) open(rows[at])
   }
 </script>
 
 {#snippet found(row: Row)}
-  <button class="row" role="option" aria-selected={rows[at]?.key === row.key} onclick={(event) => open(row, event.currentTarget)} tabindex="-1">
+  <button class="row" role="option" aria-selected={rows[at]?.key === row.key} onclick={() => open(row)} tabindex="-1">
     <span class="id shrink"><Middle text={row.id} /></span><span class="lines title">{row.title}</span>
     {#if row.state}<Chip state={row.state} />{/if}
     {#if row.note !== undefined || !project}<span class="quiet small">{row.note ?? row.project}</span>{/if}

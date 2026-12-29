@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { add, fits, land, onward, preset, same, shape, unitOf, type Held, type Shape, type Unit } from './grid.ts'
+import { add, columns, fits, land, onward, preset, same, shape, unitOf, type Held, type Shape, type Unit } from './grid.ts'
 import type { Card } from './boards.svelte.ts'
 
 function check(cards: Card[]) {
@@ -107,4 +107,13 @@ test('what a card needs at least is counted in points: on the Xeneon Edge five s
   }
   assert.ok(beside('wide') >= 5)
   assert.equal(beside('narrow'), 1)
+})
+
+test('the last column and the one before it are told by where cards begin', () => {
+  const of = (...all: [number, number][]) => columns(all.map(([x, w]) => ({ x, w })))
+  assert.deepEqual(of([0, 625], [637, 625], [1274, 625], [1911, 625]), { last: 625, before: 625 })
+  assert.deepEqual(of([0, 625], [637, 1262], [1911, 625]), { last: 625, before: 1262 })
+  assert.deepEqual(of([0, 1899], [1911, 625], [637, 625], [1274, 625]), { last: 625, before: 625 }, 'a row of wide cards above changes nothing')
+  assert.deepEqual(of([0, 625], [1273, 625], [1274, 625], [637, 624]), { last: 625, before: 624 }, 'one point off is the same column')
+  assert.deepEqual(of([0, 1000], [0, 1000]), { last: 1000, before: 0 })
 })

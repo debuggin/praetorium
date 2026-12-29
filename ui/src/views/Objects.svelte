@@ -128,10 +128,10 @@
     const reached = reach(from, (thing) => (links.get(thing) ?? []).map((link) => other(link, thing)).filter((next) => rest.includes(next)))
     return rest.slice(1).filter((thing) => reached.has(thing))
   }
-  function pick(id: string, box: Parameters<typeof route.open>[1]) {
+  function pick(id: string) {
     if (pinned) {
       if (!id) return
-      return id.startsWith('more ') ? route.go(to('objects', Object.fromEntries(pinned))) : route.open(id, box, false)
+      return id.startsWith('more ') ? route.go(to('objects', Object.fromEntries(pinned))) : route.open(id, false)
     }
     if (!id) return route.back(0)
     if (id.startsWith('more ')) {
@@ -141,7 +141,7 @@
     }
     // A second click on the chosen one folds it away again, with what was opened only from there.
     if (id === route.last) return id === from ? route.back(0) : route.set({ open: spell(still(id)) }, true, [])
-    route.open(id, box, false, { words: { open: spell(opened.includes(id) ? opened.slice(1) : [...opened.slice(1), id]) } })
+    route.open(id, false, { words: { open: spell(opened.includes(id) ? opened.slice(1) : [...opened.slice(1), id]) } })
   }
   // The legend: a kind or a link in it lists what one can begin from.
   const list = $derived(!pinned && isList(ask('list')) ? (ask('list') as keyof typeof lists) : null)
@@ -213,9 +213,9 @@
   <section class="card picture">
     {#if nodes.length}
       {#if !pinned && !phone.current}{@render facts()}{/if}
-      <Graph by={[...drawn.opened, ask('more'), ask('hide')].join(' ')} {nodes} {lines} {lit} kind="layers" {picked} thing={(name) => name} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick}
+      <Graph by={[...drawn.opened, ask('more'), ask('hide')].join(' ')} {nodes} {lines} {lit} kind="layers" {picked} thingOf={(id) => (id.startsWith('more ') ? '' : id)} {lineOf} onpick={pick}
         near={phone.current ? (drawn.opened[0] ?? '') : null} under={sheet ? covered : 0} />
-      {#if sheet}<Near id={split(sheet)[1].split(/[/#]/).at(-1)!.slice(0, 24)} title={about(sheet).title} state={about(sheet).state} go={(thing) => pick(thing, null)} groups={joined} bind:height={covered} />{/if}
+      {#if sheet}<Near id={split(sheet)[1].split(/[/#]/).at(-1)!.slice(0, 24)} title={about(sheet).title} state={about(sheet).state} go={pick} groups={joined} bind:height={covered} />{/if}
     {:else}
       <Nothing kind={wrong ? 'failed' : data.has.agents && data.has.tasks && !from ? 'empty' : 'loading'} says={wrong || (from ? 'Gathering its links' : 'There is nothing to start from yet: no project and no agent is known.')} />
     {/if}

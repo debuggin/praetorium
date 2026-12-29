@@ -117,26 +117,20 @@ export function glide(change: () => void, inHand?: string) {
   }
 }
 
-const between = (from: Box, to: Box) =>
-  `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${Math.max(from.w, 1) / to.w}, ${Math.max(from.h, 1) / to.h})`
-
-/** What was clicked becomes the panel: its surface grows out of there, and the words come with it. */
-export function become(panel: HTMLElement, from: Box) {
-  if (!lasts('travel')) return
-  const surface = panel.querySelector<HTMLElement>('.surface')!
-  running.get(surface)?.cancel()
-  running.set(surface, surface.animate({ transform: [between(from, boxOf(panel)), 'none'] }, timing('travel')))
-  panel.querySelector('.words')!.animate({ opacity: [0, 0, 1] }, timing('travel'))
+/** From which side a card comes, and to which it goes: that of the edges it is nearest to. Two that meet are their corner. Of
+    two that face each other neither is nearer, so the others decide; and where there are none, it is the right, or below. */
+export function sideOf({ x, y, w, h }: Box, room: { w: number; h: number }) {
+  const free = { left: x, above: y, right: room.w - x - w, below: room.h - y - h }
+  // Places on a page are counted in whole points, so two that are equal may be one apart.
+  const near = (points: number) => Number(points <= Math.min(...Object.values(free)) + 1)
+  const [across, down] = [near(free.right) - near(free.left), near(free.below) - near(free.above)]
+  if (across || down) return [across, down] as const
+  return near(free.right) ? ([1, 0] as const) : ([0, 1] as const)
 }
-
-/** The panel goes back into what it came from; when that is not to be seen, it only gives way. */
-export function giveBack(from: Box, to: Box | null) {
-  if (!lasts('travel')) return
-  const ghost = document.createElement('div')
-  ghost.className = 'card ghost'
-  Object.assign(ghost.style, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.w}px`, height: `${from.h}px` })
-  document.body.append(ghost)
-  const home = to && onScreen(to)
-  const frames = home ? { transform: ['none', between(to, from)], opacity: [1, 0.9, 0] } : { opacity: [1, 0] }
-  ghost.animate(frames, timing(home ? 'travel' : 'quick')).finished.finally(() => ghost.remove())
-}
+/** What opens comes in from its side and goes out to it, for Svelte's `transition:`, which turns round in the middle when one
+    does. How far that is stands in the styles, as --away-x and --away-y. */
+export const comes = (_: Element, { still = false } = {}) => ({
+  duration: still ? 0 : lasts('travel'),
+  easing: eased,
+  css: (_: number, away: number) => `translate: calc(var(--away-x, 0px) * ${away}) calc(var(--away-y, 0px) * ${away})`,
+})

@@ -50,6 +50,8 @@ class Boards {
   /** What the arrow keys have moved since the keyboard came to it. */
   keyed: { before: Card[]; held: Held } | null = null
   warning = $state('')
+  /** The lines of the cards, counted from the edges of the page, and how wide what lies over them is (parts/Panel). */
+  lines = $state.raw({ top: 0, right: 0, bottom: 0, room: 0, scale: 1, wide: 0 })
   pin = $state('')
   pinned = $state('')
   #notice = 0
@@ -134,6 +136,12 @@ class Boards {
     if (this.over) return this.over.leave(go)
     if (this.changed) this.leaving = { go }
     else this.cancel()
+  }
+
+  /** One has gone from the board. */
+  end() {
+    this.original = this.draft = this.grip = this.keyed = this.leaving = null
+    this.warning = ''
   }
 
   cancel(): void {

@@ -108,7 +108,7 @@ test('a link out of a widget to another view leaves a way back to the card', asy
       await frame.locator('.entry').filter({ hasText: 'Spring at the ticket office' }).tap()
       await frame.locator('.panel a').filter({ hasText: /calls$/ }).tap()
       await frame.waitForURL(/#\/history/)
-      await frame.getByRole('link', { name: 'Back to Agents', exact: true }).tap()
+      await frame.getByRole('link', { name: 'Go back', exact: true }).tap()
       await frame.waitForURL(/#\/card\/agents$/)
       await frame.locator('.entry').first().waitFor()
       assert.equal(await frame.locator('nav, .line').count(), 0)

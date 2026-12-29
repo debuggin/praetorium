@@ -128,7 +128,7 @@
   }
   function open(event: MouseEvent) {
     const hit = at(event)
-    if (hit) route.open(hit.cell.thing, { x: event.clientX, y: event.clientY, w: form.cell, h: form.cell }, !!canvas.closest('.panel'))
+    if (hit) route.open(hit.cell.thing, !!canvas.closest('.panel'))
   }
 </script>
 

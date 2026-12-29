@@ -23,6 +23,16 @@ export function preset(size: Shape): Card[] {
   return places[size].map(([x,y,w,h], n) => ({ source: Object.keys(titles)[n], x, y, w, h }))
 }
 
+/** How wide the last column of a board is, and the one before it, told by where cards begin; 0 when there is only one. */
+export function columns(all: { x: number; w: number }[]) {
+  const last = all.reduce((most, { x }) => Math.max(most, x), 0)
+  // Places on a page are counted in whole points, so two cards of one column may begin one apart.
+  const others = all.filter(({ x }) => x < last - 1)
+  const before = others.reduce((most, { x }) => Math.max(most, x), 0)
+  const end = others.reduce((most, { x, w }) => (x + w <= last ? Math.max(most, x + w) : most), 0)
+  return { last: all.reduce((most, { x, w }) => Math.max(most, x + w), 0) - last, before: others.length ? end - before : 0 }
+}
+
 export const fits = (a: Card, others: Card[]) => others.every((b) =>
   a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)
 

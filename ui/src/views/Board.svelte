@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte'
-  import { alone, shape, titles } from '../lib/grid.ts'
+  import { untrack } from 'svelte'
+  import { alone, columns, shape, titles } from '../lib/grid.ts'
   import Handles from '../parts/Handles.svelte'
   import { boards, outlined, rememberScreen, type Card } from '../lib/boards.svelte.ts'
   import { followLoad } from '../lib/usage.svelte.ts'
@@ -10,6 +10,7 @@
   import Queue from '../cards/Queue.svelte'
   import Utilisation from '../cards/Utilisation.svelte'
   import Waiting from '../cards/Waiting.svelte'
+  import { comes, sideOf } from '../lib/move.ts'
   import Outline from '../parts/Outline.svelte'
   import { visits } from '../lib/store.ts'
   import { isPhone, touch } from '../lib/phone.ts'
@@ -40,15 +41,38 @@
   $effect(() => {
     if (!outlined && boards.current && !fixed && width && height) visits.setItem('board.shape.' + boards.id, shape(width, height))
   })
-  onDestroy(() => {
-    boards.original = boards.draft = boards.grip = boards.keyed = boards.leaving = null
-    boards.warning = ''
+  let around = $state<HTMLElement>()
+  let room = $state<HTMLElement>()
+  let tiles = $state<HTMLElement>()
+  /** How far each card is from being out of sight, on the side it comes from. */
+  let away = $state.raw(new Map<string, [number, number]>())
+  $effect(() => {
+    void [across, down, scale, width, height, boards.cards]
+    if (!around || !room || !tiles) return
+    const [frame, own] = [around, room].map((one) => one!.getBoundingClientRect())
+    const size = { w: tiles.offsetWidth, h: tiles.offsetHeight }
+    // In the points of the cards, as they lie when nothing moves.
+    const all = [...tiles.querySelectorAll<HTMLElement>('.tile')].map((tile) => ({ name: tile.dataset.glide!, box: { x: tile.offsetLeft, y: tile.offsetTop, w: tile.offsetWidth, h: tile.offsetHeight } }))
+    const [beside, over] = [(own.left - frame.left) / scale, (own.top - frame.top) / scale]
+    away = new Map(all.map(({ name, box: { x, y, w, h } }) => {
+      const [right, below] = sideOf({ x, y, w, h }, size)
+      return [name, [right < 0 ? -(x + w + beside) : right && size.w - x + beside, below < 0 ? -(y + h + over) : below && size.h - y + over]]
+    }))
+    const { last, before } = columns(all.map(({ box }) => box))
+    boards.lines = {
+      top: own.top - frame.top, right: frame.right - own.right, bottom: frame.bottom - own.bottom, room: own.width, scale,
+      wide: before ? (last + before / 2) * scale : own.width,
+    }
   })
+  /** What Arrange shows is the board as it is, so there nothing comes or goes, nor when it has been arranged in its outline. */
+  let framed = false
+  $effect(() => void (framed = !!screen))
+  const still = () => !!boards.draft || framed
   $effect(() => outlined ? undefined : rememberScreen(boards.current?.id ?? ''))
 </script>
 
-<div class={['around', { spaced: !boards.bare }]} style:--space="{SPACE}px" bind:clientWidth={across} bind:clientHeight={down}>
-<div class={['room', { drawn: own, large: meant && !isPhone(meant.width, meant.height) }]} style:width={own && `${own[0]}px`} style:height={own && `${own[1]}px`} style:scale={own && scale}>
+<div class={['around', { spaced: !boards.bare }]} style:--space="{SPACE}px" bind:this={around} bind:clientWidth={across} bind:clientHeight={down}>
+<div bind:this={room} class={['room', { scrolls: width <= 680 && boards.alone === null,  drawn: own, large: meant && !isPhone(meant.width, meant.height) }]} style:width={own && `${own[0]}px`} style:height={own && `${own[1]}px`} style:scale={own && scale}>
   {#if boards.error}
     <p role="alert">{boards.error}</p>
   {:else if boards.id && !boards.current}
@@ -61,11 +85,12 @@
   {:else if screen}
     <Outline {screen} />
   {:else}
-    <div class={['cards', { fixed, alone: boards.alone }]} style:--grow={boards.grow} style:--narrow="{narrowHeight(boards.cards.length)}px" bind:clientWidth={width} bind:clientHeight={height}>
+    <div class={['cards', { fixed, alone: boards.alone }]} style:--grow={boards.grow} style:--narrow="{narrowHeight(boards.cards.length)}px" bind:this={tiles} bind:clientWidth={width} bind:clientHeight={height}>
       {#each boards.cards as card (card.source)}
         {const Kind = $derived(kinds[card.source])}
         {const held = $derived(boards.grip?.source === card.source ? boards.grip.box : null)}
         <div class={['tile', card.source === 'list:loaded' ? 'loaded' : Kind && card.source, { held }]} data-glide={card.source}
+          style:--away-x="{away.get(card.source)?.[0] ?? 0}px" style:--away-y="{away.get(card.source)?.[1] ?? 0}px" transition:comes|global={{ still: still() }}
           style:grid-area={fixed ? area(held ? boards.grip!.from : card) : undefined}>
           <div class="sheet" style:translate={held && `${held.x}px ${held.y}px`} style:width={held && `${held.w}px`} style:height={held && `${held.h}px`}>
             <div class="body" inert={!!boards.draft}>
@@ -87,7 +112,9 @@
 <style>
   .around { position: relative; height: 100%; overflow: clip }
   .spaced { padding: var(--space) }
-  .room { position: relative; height: 100%; container: room / size; overflow: auto }
+  .room { position: relative; height: 100%; container: room / size }
+  /* Only where it is more than fits: elsewhere the cards come and go over its edges. */
+  .scrolls { overflow: hidden auto }
   .drawn { position: absolute; left: 50%; top: 50%; translate: -50% -50% }
   .cards {
     display: grid;

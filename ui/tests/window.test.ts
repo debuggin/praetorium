@@ -147,7 +147,7 @@ for (const [where, address] of [['its own window', own], ['a widget', '#/widget/
     for (let i = 0; i < n; i++) {
       const name = await pills.nth(i).textContent()
       await pills.nth(i).tap()
-      const back = page.getByRole('link', { name: 'Back to Lookout', exact: true })
+      const back = page.getByRole('link', { name: 'Go back', exact: true })
       await back.waitFor()
       assert.equal(await page.locator('.tile').count(), 0, `${name} has the whole board`)
       assert.equal(await page.locator('nav[aria-label=Views], .command, .loom').count(), 0, 'and no menu')
@@ -186,7 +186,7 @@ test('in an ordinary window the bar is there, and a pill leads to the page with 
   for (const name of ['Arrange', 'Boards']) assert.ok(await page.getByRole('button', { name, exact: true }).isVisible())
   await page.getByRole('link', { name: /in Tasks$/ }).first().tap()
   await page.locator('nav[aria-label=Views]').waitFor()
-  assert.equal(await page.getByRole('link', { name: /^Back to/ }).count(), 0)
+  assert.equal(await page.getByRole('link', { name: 'Go back' }).count(), 0)
 }))
 
 test('the window of a board tells where it is', () => open(own, async (page) => {

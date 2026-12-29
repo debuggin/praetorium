@@ -6,7 +6,7 @@
 // place of its own on the way, so that back closes it and leaves the page.
 import { tick } from 'svelte'
 import { picks } from './picks.svelte.ts'
-import { become, boxOf, giveBack, travel, type Box } from './move.ts'
+import { travel } from './move.ts'
 import { tab } from './store.ts'
 import { tip } from './tip.svelte.ts'
 
@@ -50,19 +50,6 @@ export function to(view: string, words: Record<string, string> = {}, way: string
 /** The same place, opened from a board. */
 const within = ({ view, words, way }: ReturnType<typeof read>, board: string) => to(view, { ...Object.fromEntries(words), board }, way)
 export const split = (thing: string): [Kind, string] => [thing.slice(0, thing.indexOf(':')) as Kind, thing.slice(thing.indexOf(':') + 1)]
-
-/** Things that are drawn and have no element of their own tell here where they stand. */
-export const drawn = new Set<(thing: string) => Box | null>()
-function placeOf(thing: string): Box | null {
-  // What stands in the panel is nearer than what stands in the view.
-  const found = [...document.querySelectorAll<HTMLElement>(`[data-in="${CSS.escape(thing)}"]`)].findLast((element) => element.checkVisibility())
-  if (found) return boxOf(found)
-  for (const ask of drawn) {
-    const box = ask(thing)
-    if (box) return box
-  }
-  return null
-}
 
 /** A window that was opened for a board says so in its address (src/window.rs). */
 export const ownWindow = new URLSearchParams(location.search).get('app') === '1'
@@ -146,7 +133,7 @@ class Route {
       return history.back()
     }
     for (const name of was.top.toReversed()) if (!top.includes(name)) layers.get(name)?.hide()
-    if (!same) this.#turn(null, true)
+    if (!same) this.#turn(true)
     for (const name of top) if (!was.top.includes(name)) layers.get(name)!.show!()
   }
   /** What lies on top of the page, if anything does. */
@@ -268,7 +255,7 @@ class Route {
     const loses = this.#is.top.map((name) => layers.get(name)).find((layer) => layer?.loses?.())
     if (loses) return loses.ask!(() => this.go(to, was))
     this.#push(to, was?.came ?? to, was?.key)
-    this.#turn(null, true)
+    this.#turn(true)
   }
   /** The address of a view as one left it; that of the view one is in shows it without what is opened in it. */
   leads(view: string) {
@@ -287,18 +274,17 @@ class Route {
   /** Everything as it was when one came into the view. It is a step, so that the way back undoes it. */
   startOver() {
     this.#push(this.#is.came, this.#is.came)
-    this.#turn(null, true)
+    this.#turn(true)
   }
-  /** Goes into a thing from where it was clicked: from the view the way begins anew, from the panel it goes on. Each is
-      a step. `through` is for going through a list from one to the next, which is one step together. */
-  open(thing: string, from: Box | null, inPanel: boolean, { words = {}, through = false }: { words?: Record<string, string>; through?: boolean } = {}) {
+  /** Goes into a thing: from the view the way begins anew, from the panel it goes on. Each is a step. `through` is for going through a list from one to the next, which is one step together. */
+  open(thing: string, inPanel: boolean, { words = {}, through = false }: { words?: Record<string, string>; through?: boolean } = {}) {
     if (thing === this.last) return
     const known = this.way.indexOf(thing)
     if (inPanel && known >= 0) return this.back(known + 1)
     const next = to(this.view, { ...this.#words, ...words }, inPanel ? [...this.way, thing] : [thing])
     if (through && this.way.length === 1) this.#replace(next)
     else this.#push(next, this.#is.came, this.#is.key)
-    this.#turn(from)
+    this.#turn()
   }
   /** Out to where the way had so many steps: to the last place in this view that was so. */
   back(steps: number) {
@@ -315,17 +301,11 @@ class Route {
     this.#turn()
   }
 
-  #turn(from: Box | null = null, load = false) {
+  #turn(load = false) {
     const [old, next] = [this.now, read()]
-    const panel = () => document.querySelector<HTMLElement>('.panel')
-    const [was, is] = [old.way.at(-1), next.way.at(-1)]
     const same = old.view === next.view
-    const out = was && was !== is && next.way.length < old.way.length
     const held = document.activeElement
     const inPanel = !!held?.closest('.panel')
-    const surface = out && same ? panel()?.querySelector('.surface') : null
-    const leaves = surface && boxOf(surface)
-    const source = !same || out || !is || is === was ? null : (from ?? placeOf(is))
     if (load) this.#settled = false
     if (same) travel(() => (this.now = next))
     else this.now = next
@@ -333,14 +313,11 @@ class Route {
       // A view that has just come has asked for its sight itself.
       if (load && same) for (const [name, { load }] of keepers) load(this.sight(name))
       this.#settled = true
-      const now = panel()
-      // The keyboard goes back to what the panel came from.
-      if (inPanel && !held!.isConnected) {
-        const back = now?.querySelector<HTMLElement>('.inner') ?? document.querySelector<HTMLElement>(`[data-in="${CSS.escape(was!)}"], .graph canvas`)
+      // The keyboard goes back to what the panel came from. A panel on its way out is inert.
+      if (inPanel && (!held!.isConnected || held!.closest('[inert]'))) {
+        const back = document.querySelector<HTMLElement>('.panel:not([inert]) .inner') ?? document.querySelector<HTMLElement>(`[data-in="${CSS.escape(old.way.at(-1)!)}"], .graph canvas`)
         back?.focus({ preventScroll: true })
       }
-      if (source && now) become(now, source)
-      else if (leaves) giveBack(leaves, placeOf(was!))
     })
   }
 }
@@ -356,7 +333,7 @@ export const into = (thing: string) => ({
 /** What makes a link of the menu lead to a view as one left it. A board has an address of its own, and Boards the usual one. */
 export const intoView = (view: string) => (view === 'board' ? { href: to(view) } : { href: route.leads(view), 'data-view': view })
 
-export const intoPanel = () => void tick().then(() => document.querySelector<HTMLElement>('.panel .inner')?.focus({ preventScroll: true }))
+export const intoPanel = () => void tick().then(() => document.querySelector<HTMLElement>('.panel:not([inert]) .inner')?.focus({ preventScroll: true }))
 
 /** Takes the clicks on all links of the pages. */
 export function follow(event: MouseEvent) {
@@ -370,8 +347,12 @@ export function follow(event: MouseEvent) {
   if (choose) return picks.take(link, event.shiftKey)
   const thing = link.dataset.in
   if (thing) {
-    // The keys j and k click a row by themselves.
-    route.open(thing, boxOf(link), !!link.closest('.panel'), { through: !event.isTrusted })
+    const inPanel = !!link.closest('.panel')
+    // Of several clicks of a mouse only the first is one on the row: the others take its text (lib/select).
+    if (event.detail > 1 && (event as PointerEvent).pointerType === 'mouse') return
+    // Once more on the row that is chosen lets go of it. The keys j and k click a row by themselves, and stay on the last.
+    if (event.isTrusted && !inPanel && thing === route.last) return route.back(0)
+    route.open(thing, inPanel, { through: !event.isTrusted })
     // Opened by the keyboard: that goes on in the panel. Going through a list with j and k stays in the list.
     if (event.isTrusted && !event.detail) intoPanel()
   }

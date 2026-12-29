@@ -438,12 +438,6 @@ select.field option {
   padding: 4px 10px;
   border-radius: 9px;
 }
-.ghost {
-  position: fixed;
-  z-index: 9;
-  transform-origin: 0 0;
-  pointer-events: none;
-}
 /* Text that was written elsewhere stands in a well. */
 .said {
   padding: 12px 14px;

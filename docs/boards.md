@@ -44,9 +44,9 @@ In that window you see the cards and nothing else. The bar with **Arrange** and 
 swipe down from the upper edge, or drag down from there with the mouse, and it slides in over the cards. Swipe up or tap
 beside it and it's gone again.
 
-Everything you tap opens in the same window. A task or an agent opens over the cards, and the cross closes it. A button such as
-**Tasks** on a card turns the whole board into your tasks, and the button at the top left takes you back to the board.
-Widgets do the same.
+Everything you tap opens in the same window. A task or an agent slides in over the cards. Tap it again on its card, or tap
+the cross, and it slides out. A button such as **Tasks** on a card turns the whole board into your tasks, and **Go back** at
+the bottom left takes you back to the board. Widgets do the same.
 
 You can also type `praetorium board NAME` yourself. If your Praetorium has its data [somewhere else than
 usual](settings.md), say where: `praetorium --data FOLDER board NAME`.
