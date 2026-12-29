@@ -169,7 +169,7 @@
     <Path view={now.name} />
     {#if !phone.current && !alone}{@render note()}{/if}
     <span class="push"></span>
-    {#if boards.current && !route.way.length}<Arrange />{/if}
+    {#if boards.current}<Arrange />{/if}
     {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light />{/if}{/if}
     {#if alone && close}<button class="pill" onclick={() => close()}>Close</button>{/if}
   </div>

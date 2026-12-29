@@ -1,13 +1,26 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { boards, local, outlined } from '../lib/boards.svelte.ts'
   import { popover } from '../lib/layers.svelte.ts'
   import { label } from '../lib/pins.ts'
+  import { route } from '../lib/route.svelte.ts'
   import { titles } from '../lib/grid.ts'
   import Size from './Size.svelte'
   const hints = { content: 'Gives each card the size its content needs', equal: 'Gives all cards the same size', nothing: 'By content and all alike are the same here' }
   /** Looked up when somebody comes to the button, and not at each step of a card. */
   let hint = $state(hints.content)
   const look = () => (hint = hints[boards.nextAuto || 'content'])
+  /** What is open goes first: its step back is one from the board, and not one from arranging it. */
+  let waits = $state(false)
+  function begin() {
+    waits = true
+    route.back(0)
+  }
+  $effect(() => {
+    if (!waits || route.way.length) return
+    waits = false
+    void tick().then(() => boards.arrange())
+  })
   let tray = $state<HTMLDivElement>()
   const available = $derived([...new Set([...Object.keys(titles), ...(boards.draft?.shelf ?? [])])]
     .filter((source) => !boards.cards.some((card) => card.source === source)))
@@ -27,7 +40,7 @@
   <button class="pill" disabled={boards.saving} onclick={() => boards.cancel()}>Cancel</button>
   <button class="pill on" disabled={boards.saving} onclick={() => boards.done()}>Done</button>
 {:else if local}
-  <button class="pill" onclick={() => boards.arrange()}>Arrange</button>
+  <button class="pill" onclick={begin}>Arrange</button>
 {/if}
 
 <style>

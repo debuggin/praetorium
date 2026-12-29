@@ -1,6 +1,6 @@
 <script lang="ts">
   // The bar of a board in its own window: out of sight, until one draws it down from the upper edge. It lies over the cards,
-  // follows the finger or the mouse, and goes with a stroke up or a tap beside it.
+  // follows the finger or the mouse, and goes with a stroke up or a tap beside it. Details that are open go when it comes.
   import type { Snippet } from 'svelte'
   import { route } from '../lib/route.svelte.ts'
   let { children }: { children: Snippet } = $props()
@@ -15,10 +15,20 @@
   let held: { id: number; x: number; y: number; from: number } | null = null
   let drawn = false
 
+  // It goes when one goes elsewhere or opens something. That something closes is no reason: the bar does it itself.
+  const view = $derived(route.view)
   $effect(() => {
-    void route.now
+    void view
     shown = false
   })
+  $effect(() => {
+    if (route.way.length) shown = false
+  })
+  /** It is out, and what was open over the cards makes room for it. */
+  function comes() {
+    shown = true
+    route.back(0)
+  }
   function down(event: PointerEvent) {
     drawn = false
     if (event.button || !event.isPrimary || document.querySelector('dialog[open], :popover-open')) return
@@ -37,12 +47,15 @@
   }
   function up(event: PointerEvent) {
     if (event.pointerId !== held?.id) return
-    if (out !== null) shown = event.type === 'pointerup' ? (shown ? out > height * 0.7 : out > height * 0.3) : shown
+    if (out !== null && event.type === 'pointerup') {
+      if (shown) shown = out > height * 0.7
+      else if (out > height * 0.3) comes()
+    }
     held = out = null
   }
   /** Windows keeps a finger's stroke from the edge of the screen. Praetorium's own window hears of it all the same. */
   function told() {
-    if (!document.querySelector('dialog[open], :popover-open')) shown = true
+    if (!document.querySelector('dialog[open], :popover-open')) comes()
   }
   $effect(() => {
     addEventListener('praetoriumbar', told)

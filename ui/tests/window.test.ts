@@ -230,3 +230,65 @@ test('what a tap opens has the space of the cards round it, and a stroke opens n
   await page.getByRole('button', { name: 'Over the whole width' }).tap()
   assert.deepEqual(await space(), [12, 12, 12, 12])
 }))
+
+for (const how of ['touch', 'mouse', "the window's word"])
+  test(`the bar, brought by ${how}, closes the details and stays, and Arrange begins from it`, () => open(own, async (page) => {
+    const at = page.url()
+    await page.locator('.crew .entry').first().tap()
+    await page.locator('.panel').waitFor()
+    if (how !== "the window's word") {
+      // Not far enough: the details stay, also while it is drawn.
+      const height = await page.locator('.drawer').evaluate((one) => (one as HTMLElement).offsetHeight)
+      await stroke(page, how, [700, 6], [0, Math.round(height * 0.25)])
+      await page.waitForTimeout(100)
+      assert.equal(await bar(page), 0)
+      assert.equal(await page.locator('.panel:not([inert])').count(), 1)
+      await stroke(page, how, [700, 6], [0, 160], async () => assert.equal(await page.locator('.panel:not([inert])').count(), 1, 'it is only being drawn'))
+    } else await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+    await page.locator('.panel').waitFor({ state: 'detached' })
+    await page.waitForTimeout(100)
+    assert.ok((await bar(page)) > 0, 'the bar stays')
+    assert.equal(page.url(), at)
+    assert.equal(await page.locator('.tile [aria-current=true]').count(), 0)
+    await page.getByRole('button', { name: 'Arrange', exact: true }).tap()
+    await page.getByRole('button', { name: 'Done', exact: true }).waitFor()
+    // While one arranges there is no such bar, and the stroke does nothing.
+    await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+    await stroke(page, 'mouse', [700, 4], [0, 160])
+    assert.ok(await page.getByRole('button', { name: 'Done', exact: true }).isVisible())
+    await page.getByRole('button', { name: 'Cancel', exact: true }).tap()
+    await page.locator('.drawer').waitFor({ state: 'attached' })
+    assert.equal(await page.locator('.panel').count(), 0)
+  }))
+
+test('in an ordinary window Arrange stands beside open details, closes them and begins', () => open('#/board/d3', async (page) => {
+  await page.locator('.crew .entry').first().click()
+  await page.locator('.panel').waitFor()
+  await page.getByRole('button', { name: 'Arrange', exact: true }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).waitFor()
+  await page.waitForTimeout(200)
+  assert.ok(await page.getByRole('button', { name: 'Done', exact: true }).isVisible(), 'and goes on')
+  assert.equal(await page.locator('.panel').count(), 0)
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.getByRole('button', { name: 'Arrange', exact: true }).waitFor()
+  assert.equal(await page.locator('.panel').count(), 0)
+}))
+
+test('on another device there is no Arrange, with details open or without', () => open('#/board/d3', async (page) => {
+  // The same pages under a name that is not this machine's, as a phone or a tablet has them.
+  await page.route('http://harbour.test/**', async (route) => {
+    const { pathname, search } = new URL(route.request().url())
+    // The news never end, and nothing here asks for them.
+    if (pathname === '/api/news') return route.abort()
+    const response = await page.request.fetch(site.url.slice(0, -1) + pathname + search)
+    await route.fulfill({ response, body: pathname === '/' ? (await response.text()).replace(/ data-local(="[^"]*")?/, '') : await response.body() })
+  })
+  await page.goto('http://harbour.test/#/board/d3')
+  await page.locator('.crew .entry').first().waitFor()
+  const arrange = page.getByRole('button', { name: 'Arrange', exact: true })
+  assert.equal(await arrange.count(), 0)
+  await page.locator('.crew .entry').first().tap()
+  await page.locator('.panel').waitFor()
+  assert.equal(await arrange.count(), 0)
+  assert.ok(await page.getByRole('button', { name: 'Boards', exact: true }).isVisible())
+}, { width: 1180, height: 820 }))
