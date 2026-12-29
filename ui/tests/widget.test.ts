@@ -36,8 +36,11 @@ const cards = {
   today: { title: 'Today', has: '.chart svg' },
   utilisation: { title: 'Utilisation', has: '.reading svg' },
 }
+/** Where it is noon now: what the harbour finished two hours ago is then of today, also when the tests run just after midnight. */
+const ahead = 12 - new Date().getUTCHours()
+const timezoneId = `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}`
 async function widget(address: string) {
-  const context = await site.browser.newContext({ hasTouch: true, reducedMotion: 'reduce', viewport: { width: 840, height: 344 } })
+  const context = await site.browser.newContext({ hasTouch: true, reducedMotion: 'reduce', timezoneId, viewport: { width: 840, height: 344 } })
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
   const wrong: string[] = []
