@@ -38,6 +38,9 @@ pub struct Board {
     cards: Option<Vec<Card>>,
     #[serde(default)]
     shelf: Vec<String>,
+    /// The pages beside the cards, in their order: pages of plugins, written as their widgets are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pages: Vec<String>,
     /// The screen it was laid out for. It is shown the same in any window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     screen: Option<Screen>,
@@ -69,13 +72,18 @@ pub struct Change {
     board: Option<Board>,
 }
 
+/// A widget or a page of a plugin. Whether it is there now does not count: its place says so itself, and it comes back with
+/// the plugin.
+fn of_plugin(s: &str) -> bool {
+    s.split_once('/').is_some_and(|(plugin, part)| is_name(plugin) && is_name(part))
+}
+
 fn source(s: &str) -> bool {
     matches!(s, "waiting" | "crew" | "queue" | "day" | "load")
         || s.split_once(':').is_some_and(|(kind, what)| {
             let (view, query) = what.split_once('?').unwrap_or((what, ""));
             match kind {
-                // Whether it is there now does not count: the card says so itself, and comes back with the plugin.
-                "plugin" => view.split_once('/').is_some_and(|(plugin, widget)| is_name(plugin) && is_name(widget)),
+                "plugin" => of_plugin(view),
                 "task" | "agent" | "memory" | "search" => !what.trim().is_empty(),
                 "list" => {
                     matches!(what, "work" | "claimed" | "next" | "finished" | "loaded")
@@ -127,6 +135,10 @@ impl Boards {
             }
             if board.shelf.iter().any(|s| !source(s) || !sources.insert(s)) {
                 return Err("Check boards.toml for unknown or repeated pins.".into());
+            }
+            let mut pages = HashSet::new();
+            if board.pages.iter().any(|s| !s.strip_prefix("plugin:").is_some_and(of_plugin) || !pages.insert(s)) {
+                return Err("Check boards.toml for unknown or repeated pages.".into());
             }
         }
         Ok(())

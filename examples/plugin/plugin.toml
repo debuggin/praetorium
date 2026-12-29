@@ -1,5 +1,5 @@
 # Which interface of Praetorium it is written for.
-interface = 1
+interface = 2
 name = "Example"
 style = "plugin.css"
 
@@ -7,10 +7,11 @@ style = "plugin.css"
 [settings]
 rows = 50
 
-# In the menu, at #/plugin/example/calls.
+# In the menu, at #/plugin/example/calls. A board can have it beside its cards.
 [pages.calls]
 name = "Calls about"
 icon = "M3.500 4.500h13v8.500h-7l-3.500 3v-3h-2.500zM7 8.700h6"
+board = true
 
 # Under "Add card" on a board, and by itself at #/card/plugin/example/latest.
 [widgets.latest]

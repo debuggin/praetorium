@@ -321,15 +321,15 @@ fn a_line_that_the_source_closes_costs_no_answer() {
 #[test]
 fn what_is_wrong_with_one_is_told_of_that_one() {
     let data = folder("wrong");
-    let good = "interface = 1\nname = 'Good'\n[pages.one]\nname = 'One'\n[pages.another]\nname = 'Another'\n[widgets.two]\nname = 'Two'\npage = 'one'\n";
+    let good = "interface = 1\nname = 'Good'\n[pages.one]\nname = 'One'\n[pages.another]\nname = 'Another'\nboard = true\n[widgets.two]\nname = 'Two'\npage = 'one'\n";
     plugin(&data, "good", good);
     let source = "[sources.s]\nkind = 'greptimedb'\nurl = 'http://127.0.0.1:1'\n";
     let query = |rest: &str| format!("interface = 1\nname = 'x'\n{source}[queries.q]\nsource = 's'\n{rest}");
     let wrong = [
         (
             "a-newer",
-            "interface = 2\nname = 'x'\nholograms = true".to_string(),
-            "It is written for interface 2 of plugins, and this Praetorium has 1.",
+            "interface = 3\nname = 'x'\nholograms = true".to_string(),
+            "It is written for interface 3 of plugins, and this Praetorium has 2.",
         ),
         ("b-none", "name = 'x'".into(), "does not say which interface"),
         ("c-broken", "interface = 1\nname = 'x".into(), "line 2"),
@@ -381,7 +381,7 @@ fn what_is_wrong_with_one_is_told_of_that_one() {
     assert_eq!(one("good")["wrong"], Value::Null);
     assert_eq!(
         one("good")["pages"],
-        json!([{"name": "One", "icon": null, "key": "one"}, {"name": "Another", "icon": null, "key": "another"}]),
+        json!([{"name": "One", "icon": null, "board": false, "key": "one"}, {"name": "Another", "icon": null, "board": true, "key": "another"}]),
         "in their order"
     );
     assert_eq!(one("empty")["wrong"], "There is no plugin.toml in its folder.");

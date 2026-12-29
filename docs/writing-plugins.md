@@ -19,12 +19,13 @@ page is enough. The folder in `plugins` can also be a link to the place where yo
 This is most of the example's `plugin.toml`:
 
 ```toml
-interface = 1
+interface = 2
 name = "Example"
 
 [pages.calls]
 name = "Calls about"
 icon = "M3.500 4.500h13v8.500h-7l-3.500 3v-3h-2.500zM7 8.700h6"
+board = true
 
 [widgets.latest]
 name = "Calls about"
@@ -78,7 +79,7 @@ Every `plugin.toml` starts with these:
 
 | Key | What it is |
 |---|---|
-| `interface` | the version of what this page describes, which is `1` |
+| `interface` | the version of what this page describes, which is `2`. Pages beside a board's cards and `praetorium.touch` came with it, and the rest was there in `1` |
 | `name` | what the plugin is called |
 | `style` | a CSS file in the folder, if you have one |
 
@@ -91,7 +92,7 @@ You can have as many of each as you like.
 
 | Table | What it brings | Keys |
 |---|---|---|
-| `[pages.NAME]` | a page in the menu, at `#/plugin/FOLDER/NAME` | `name`, `icon` |
+| `[pages.NAME]` | a page in the menu, at `#/plugin/FOLDER/NAME` | `name`, `icon`, `board` |
 | `[widgets.NAME]` | a card under **Add card**, also at `#/card/plugin/FOLDER/NAME` | `name`, `size`, `page` |
 | `[details.NAME]` | something that opens at the side, as a task or an agent does | `name` |
 
@@ -100,6 +101,35 @@ is the width and height in pixels, header included, at which the widget looks be
 board. When somebody adds the widget or drags it smaller, it gets whatever room there is, so it has to work at other sizes too.
 `page` puts a link to one of your pages into the widget's header. The link takes the widget's words along, so use the same
 [words](#words-in-the-address) for the same things in both.
+
+### A page beside a board's cards
+
+People can put whole pages beside the cards of a [board](boards.md) and swipe to them. If one of yours is good for that, give it
+`board = true`, and it's offered under **Pages** when a board is arranged:
+
+```toml
+[pages.tides]
+name = "Tides"
+board = true
+```
+
+That's all you need if the page works as it is. Often it's better drawn another way there, since a board is used by finger, is
+seen from further away, and may be wide and low. Then export a second function with the same name in `boards`, and Praetorium
+calls that one on a board:
+
+```js
+export const pages = { tides(element, praetorium) { /* in the menu */ } }
+export const boards = { tides(element, praetorium) { /* beside the cards of a board */ } }
+```
+
+It works like any other page, with the space around it that the cards have. A few things are good to know:
+
+- Its [words](#words-in-the-address) are kept with the board in that browser. When people come back, even on another day, they
+  see what they chose last. So show something useful from the start, without a tap first.
+- While nobody sees the page, its live queries rest and what you `ask` waits. What you've drawn stays. When somebody swipes to
+  it, they see that at once, and the queries go on. The same goes for your widgets while another page is in sight.
+- A finger that moves sideways turns the page. An element that scrolls sideways keeps the finger for itself. So does one whose
+  style has `touch-action: none` or `pan-y`, for example a chart that people drag over.
 
 ### Settings of your own
 
@@ -198,8 +228,8 @@ gives you such a number as a string. Use `BigInt`, or turn it into milliseconds 
 ## The script
 
 `plugin.js` is an ES module, and it can import other modules from its folder, as in `import { draw } from './draw.js'`. It
-exports up to three objects, `pages`, `widgets` and `details`, whose functions have the names from `plugin.toml`. All three
-kinds of functions work the same way, and they may be `async`.
+exports up to four objects, `pages`, `widgets`, `details` and [`boards`](#a-page-beside-a-boards-cards), whose functions have
+the names from `plugin.toml`. All of them work the same way, and they may be `async`.
 
 A page gets an element that fills the view. A widget's element is inside a card that already has the name at the top. It's as
 high as the rest of the card, and the card scrolls if there's too much in it. A detail's element is below its title at the side.
@@ -274,7 +304,7 @@ thing is what's in the row, text or elements. A thing is written like this:
 
 Your detail finds the id in `praetorium.id`. It has no words, and can't set any. If you want to make the link yourself, `praetorium.href(thing)` gives you the
 address, and `praetorium.open(thing)` opens it from the script. `praetorium.page('calls', { word: 'ferry' })` gives you the
-address of one of your pages, for the `href` of a link.
+address of one of your pages, for the `href` of a link. If that page is the one people are looking at on a board, the link stays there.
 
 ### Everything else
 
@@ -283,6 +313,7 @@ address of one of your pages, for the `href` of a link.
 | `praetorium.settings` | your settings, with what people have changed |
 | `praetorium.theme` | `'dark'` or `'light'` |
 | `praetorium.phone` | whether the window is as small as a phone: up to 640 pixels wide, or a phone on its side |
+| `praetorium.touch` | whether it's used by finger: on a phone or a tablet, and on every board |
 | `praetorium.private` | whether names are being [hidden for a picture](using-it.md#showing-it-to-others) |
 | `praetorium.title(text)` | sets the title of a widget or a detail |
 | `praetorium.keep(name, element)` | remembers how far an element was scrolled, for when people come back |

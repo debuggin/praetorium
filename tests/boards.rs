@@ -17,7 +17,7 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
         scope.spawn(|| save(json!({"board":right})).unwrap());
     });
     let new = json!({"id":"b", "name":"On deck","shelf":["list:tasks?q=ferry","graph:objects?from=task:p-5tb8e","chart:cpu"],
-        "screen":{"name":"Corsair Xeneon Edge","width":2560,"height":720}});
+        "pages":["plugin:pier/water","plugin:pier/wind"], "screen":{"name":"Corsair Xeneon Edge","width":2560,"height":720}});
     save(json!({"was":right,"board":new})).unwrap();
     assert!(save(json!({"was":right})).unwrap_err().contains("another window"));
     assert!(save(json!({"board":{"id":"c","name":"on deck"}})).is_err());
@@ -29,6 +29,8 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
     assert_eq!(json!(all), json!(Boards::read(&data).unwrap()));
     let text = fs::read_to_string(&file).unwrap();
     assert_eq!(text.matches("screen").count(), 1, "{text}");
+    assert_eq!(text.matches("pages").count(), 1, "only a board that has further pages names them: {text}");
+    assert!(text.find("plugin:pier/water").unwrap() < text.find("plugin:pier/wind").unwrap(), "in their order");
     fs::write(&file, text.replace("name = \"On deck\"\n", "name = \"On deck\"\nmain = true\n")).unwrap();
     assert!(fs::read_to_string(&file).unwrap().contains("main = true"));
     assert_eq!(json!(Boards::read(&data).unwrap()), json!(all), "a file of before is read, and its switch is let go");
@@ -41,6 +43,9 @@ fn two_windows_a_restart_a_copy_and_a_damaged_file() {
         "version = 1\n[[boards]]\nid='a'\nname='Pier'\nshelf=['graph:objects']",
         "version = 1\n[[boards]]\nid='a'\nname='Pier'\nshelf=['chart:weather']",
         "version = 1\n[[boards]]\nid='a'\nname='Pier'\nscreen={name='Edge',width=0,height=720}",
+        "version = 1\n[[boards]]\nid='a'\nname='Pier'\npages=['day']",
+        "version = 1\n[[boards]]\nid='a'\nname='Pier'\npages=['plugin:pier']",
+        "version = 1\n[[boards]]\nid='a'\nname='Pier'\npages=['plugin:pier/water','plugin:pier/water']",
         "version = 2\nboards = []",
         "version = 1\nboards = []\nextra = true",
         "version = 1\n[[boards]]\nid='a'\nname='Pier'\ncards=[{source='day',x=1,y=0,w=12,h=2}]",

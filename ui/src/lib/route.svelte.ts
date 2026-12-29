@@ -47,6 +47,11 @@ export function to(view: string, words: Record<string, string> = {}, way: string
   const query = new URLSearchParams(all).toString().replace(/%(?:3A|2F|7E|2C)/g, (code) => plain[code as keyof typeof plain])
   return `#/${view}${query ? `?${query}` : ''}`
 }
+/** The words of an address without praetorium's own. */
+export function wordsOf(words: URLSearchParams): Record<string, string> {
+  const { way, whole, board, ...own } = Object.fromEntries(words)
+  return own
+}
 /** The same place, opened from a board. */
 const within = ({ view, words, way }: ReturnType<typeof read>, board: string) => to(view, { ...Object.fromEntries(words), board }, way)
 export const split = (thing: string): [Kind, string] => [thing.slice(0, thing.indexOf(':')) as Kind, thing.slice(thing.indexOf(':') + 1)]

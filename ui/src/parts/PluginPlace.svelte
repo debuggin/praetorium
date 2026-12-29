@@ -2,17 +2,23 @@
   // The place of one part of a plugin: a page, a card or a detail. The plugin draws into it, and what is wrong with the plugin
   // is said here and nowhere else.
   import { untrack } from 'svelte'
+  import { boards } from '../lib/boards.svelte.ts'
   import { phone } from '../lib/phone.ts'
   import { begin, plugins, type Kind } from '../lib/plugins.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
   import { theme } from '../lib/theme.svelte.ts'
-  let { plugin, kind, name, words = {}, id = '', title = () => {} }: { plugin: string; kind: Kind; name: string; words?: Record<string, string>; id?: string; title?: (text: string) => void } = $props()
+  let { plugin, kind, name, words = {}, id = '', title = () => {}, page }: {
+    plugin: string; kind: Kind; name: string; words?: Record<string, string>; id?: string; title?: (text: string) => void
+    /** Which of the pages of a board it is, and how its words are chosen there. */
+    page?: { n: number; say: (words: Record<string, string>, step: boolean) => void }
+  } = $props()
   let element = $state<HTMLElement>()
   let wrongs = $state.raw(new Map<string, string>())
   const lacks = $derived(plugins.lacks(plugin, kind, name))
   /** Each is said once, however many queries it stops. */
   const says = $derived(lacks ? [lacks] : [...new Set(wrongs.values())])
   let place: ReturnType<typeof begin> | undefined
+  const seen = $derived(page ? boards.sees(page.n) : kind !== 'widgets' || boards.sees(0))
 
   $effect(() => {
     if (!element || !plugins.ready || lacks) return
@@ -22,6 +28,7 @@
       const now = begin({
         ...own,
         words: () => words,
+        say: page && ((words, step) => page.say(words, step)),
         title: (text) => title(text),
         says(what, wrong) {
           if ((wrongs.get(what) ?? '') === wrong) return
@@ -30,7 +37,7 @@
           else all.delete(what)
           wrongs = all
         },
-      })
+      }, seen)
       place = now
       return () => {
         place = undefined
@@ -38,6 +45,7 @@
       }
     })
   })
+  $effect(() => place?.sees(seen))
   const around = $derived(JSON.stringify([words, theme.now, phone.current]))
   let was = ''
   $effect(() => {

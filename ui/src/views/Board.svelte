@@ -12,12 +12,15 @@
   import Waiting from '../cards/Waiting.svelte'
   import { comes, sideOf } from '../lib/move.ts'
   import Outline from '../parts/Outline.svelte'
+  import Pages from '../parts/Pages.svelte'
+  import PluginPlace from '../parts/PluginPlace.svelte'
+  import { read } from '../lib/plugins.svelte.ts'
   import { visits } from '../lib/store.ts'
   import { isPhone, touch } from '../lib/phone.ts'
   import { drawnAt, isWidget, narrowHeight, seenOn, SPACE, within } from '../lib/screens.ts'
   const kinds: Partial<Record<string, typeof Crew>> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
   const needsLoad = $derived(boards.cards.some(({ source }) => ['load', 'list:loaded', 'chart:cpu', 'chart:memory', 'chart:gpu', 'chart:disks'].includes(source)))
-  followLoad(() => needsLoad)
+  followLoad(() => needsLoad && boards.sees(0))
   let width = $state(0)
   let height = $state(0)
   const area = (card: Card) => `${card.y + 1} / ${card.x + 1} / span ${card.h} / span ${card.w}`
@@ -71,6 +74,15 @@
   $effect(() => outlined ? undefined : rememberScreen(boards.current?.id ?? ''))
 </script>
 
+{#snippet page(source: string, n: number)}
+  {const { plugin, name } = $derived(read(source.slice('plugin:'.length)))}
+  <!-- Its content goes by the room there is, so it fills any window, whatever screen the cards were laid out for. -->
+  <div class={['around further', { spaced: !boards.bare }]} style:--space="{SPACE}px">
+    <PluginPlace {plugin} kind="pages" {name} words={boards.words(source)} page={{ n, say: (words, step) => boards.say(source, words, step) }} />
+  </div>
+{/snippet}
+
+{#snippet cards()}
 <div class={['around', { spaced: !boards.bare }]} style:--space="{SPACE}px" bind:this={around} bind:clientWidth={across} bind:clientHeight={down}>
 <div bind:this={room} class={['room', { scrolls: width <= 680 && boards.alone === null,  drawn: own, large: meant && !isPhone(meant.width, meant.height) }]} style:width={own && `${own[0]}px`} style:height={own && `${own[1]}px`} style:scale={own && scale}>
   {#if boards.error}
@@ -108,6 +120,9 @@
   {#if boards.warning && !outlined}<p role="alert" class="card warning">{boards.warning}</p>{/if}
 </div>
 </div>
+{/snippet}
+
+<Pages {cards} {page} />
 
 <style>
   .around { position: relative; height: 100%; overflow: clip }
@@ -116,6 +131,9 @@
   /* Only where it is more than fits: elsewhere the cards come and go over its edges. */
   .scrolls { overflow: hidden auto }
   .drawn { position: absolute; left: 50%; top: 50%; translate: -50% -50% }
+  /* A board is used by finger, whatever else the machine has. */
+  .further :global(:is(.row, .field, .copy, .pill)) { min-height: 44px }
+  .further :global(:is(.row, .field, .pill)) { font-size: 16px }
   .cards {
     display: grid;
     height: 100%;

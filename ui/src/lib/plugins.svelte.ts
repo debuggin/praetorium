@@ -4,7 +4,7 @@ import { own as sizes } from './auto.ts'
 import { boards, local } from './boards.svelte.ts'
 import { data, get } from './data.svelte.ts'
 import { named, valuesOf, type Answer, type Raw } from './live.ts'
-import { phone } from './phone.ts'
+import { phone, touch } from './phone.ts'
 import { keep, keeps, route, to } from './route.svelte.ts'
 import { theme } from './theme.svelte.ts'
 
@@ -16,7 +16,7 @@ export type Plugin = {
   wrong?: string
   style?: string | null
   settings?: Record<string, unknown>
-  pages?: (Part & { icon?: string | null })[]
+  pages?: (Part & { icon?: string | null; /** Whether a board can have it beside its cards. */ board: boolean })[]
   widgets?: (Part & { size?: [number, number] | null; page?: string | null })[]
   details?: Part[]
 }
@@ -46,6 +46,8 @@ class Plugins {
   pages = $derived(this.all.flatMap(({ key, name, wrong, pages }) => (wrong ? [{ key: `plugin/${key}`, name, icon: '' }] : pages!.map((page) => ({ key: `plugin/${key}/${page.key}`, name: page.name, icon: page.icon ?? '' })))))
   /** All widgets, as cards that nothing was chosen for yet. */
   cards = $derived(this.all.flatMap(({ key, widgets }) => (widgets ?? []).map((widget) => sourceOf(key, widget.key))))
+  /** All pages that a board can have beside its cards. */
+  boards = $derived(this.all.flatMap(({ key, pages }) => (pages ?? []).filter(({ board }) => board).map((page) => sourceOf(key, page.key))))
 
   async read() {
     try {
@@ -61,10 +63,10 @@ class Plugins {
   part(plugin: string, kind: Kind, name: string) {
     return (this.byKey.get(plugin)?.[kind] as Part[] | undefined)?.find(({ key }) => key === name)
   }
-  /** What a card of a board is called. */
-  title(source: string) {
+  /** What a card of a board is called, or a page beside the cards. */
+  title(source: string, kind: Kind = 'widgets') {
     const { plugin, name } = read(source.slice('plugin:'.length))
-    return this.part(plugin, 'widgets', name)?.name ?? `${plugin}, ${name}`
+    return this.part(plugin, kind, name)?.name ?? `${plugin}, ${name}`
   }
   /** Why there is nothing to show of a part; empty when there is. */
   lacks(plugin: string, kind: Kind, name: string) {
@@ -79,7 +81,7 @@ export const plugins = new Plugins()
 
 /** What a plugin's function may give back: what is to be done at the end, or that and what is to be done at a change. */
 type Given = void | (() => void) | { change?: () => void; end?: () => void }
-type Script = Partial<Record<Kind, Record<string, (element: HTMLElement, praetorium: Praetorium) => Given | Promise<Given>>>>
+type Script = Partial<Record<Kind | 'boards', Record<string, (element: HTMLElement, praetorium: Praetorium) => Given | Promise<Given>>>>
 
 const KNOWN = /^(task|memory|agent|call|project|code|plugin):./
 /** The words of an address that are praetorium's own. */
@@ -91,6 +93,8 @@ export type Place = {
   name: string
   element: HTMLElement
   words: () => Words
+  /** Chooses the words of a page beside the cards of a board. All other places have theirs from the address or the card. */
+  say?: (words: Words, step: boolean) => void
   id: string
   title: (text: string) => void
   /** Says what is wrong with one matter, and with '' that it is over. */
@@ -152,8 +156,21 @@ class Praetorium {
   #place: Place
   #ends: (() => void)[] = []
   #over = false
-  constructor(place: Place) {
+  /** What it asks again and again, each with what ends that while the place is seen. */
+  #lives = new Set<{ begin: () => () => void; end?: () => void }>()
+  #seen: boolean
+  /** What it asked once while nobody saw it. */
+  #waits: (() => void)[] = []
+  constructor(place: Place, seen: boolean) {
     this.#place = place
+    this.#seen = seen
+  }
+  /** A place that is not seen asks for nothing and stays as it is. When it is seen, it goes on. */
+  static sees(praetorium: Praetorium, seen: boolean) {
+    if (praetorium.#seen === seen) return
+    praetorium.#seen = seen
+    for (const one of praetorium.#lives) one.end = seen ? one.begin() : void one.end?.()
+    if (seen) for (const go of praetorium.#waits.splice(0)) go()
   }
   /** It ends with its place: what is still running is let go. */
   static end(praetorium: Praetorium) {
@@ -168,6 +185,10 @@ class Praetorium {
   }
   get phone() {
     return phone.current
+  }
+  /** Whether it is used by finger: on a phone or a tablet, and on every board. */
+  get touch() {
+    return touch || route.onBoard
   }
   get private() {
     return new URLSearchParams(location.search).get('private') === '1'
@@ -190,6 +211,7 @@ class Praetorium {
 
   /** Asks a query of the settings file once. */
   async ask(query: string, values: Record<string, unknown> = {}): Promise<Answer> {
+    if (!this.#seen) await new Promise<void>((go) => this.#waits.push(go))
     return this.#mine(async () => named(await inTurn(() => get<Raw>(`plugin/${this.#place.plugin}/${encodeURIComponent(query)}`, { values: valuesOf(values) }))))
   }
   /** Shows its answer, and each new one, until the place or `stop` ends it. */
@@ -207,12 +229,15 @@ class Praetorium {
         console.error(e)
       }
     }
-    const end = data.answers.watch(plugin, query, values, every, {
+    const begin = () => data.answers.watch(plugin, query, values, every, {
       show: (answer) => (says(what, ''), void safely(`${what} shown`, () => show(answer))),
       wrong: (message) => (wrong ? void safely(`${what} shown`, () => wrong(message)) : says(what, message)),
     })
+    const one = { begin, end: this.#seen ? begin() : undefined }
+    this.#lives.add(one)
     const stop = () => {
-      end()
+      one.end?.()
+      this.#lives.delete(one)
       this.#ends = this.#ends.filter((one) => one !== stop)
       says(what, '')
     }
@@ -229,6 +254,7 @@ class Praetorium {
     const bad = Object.keys(words).find((name) => OWN.includes(name) || !/^[\w-]+$/.test(name))
     if (bad) throw new Error(`"${bad}" cannot be a word of an address here`)
     const next = Object.fromEntries(Object.entries(words).map(([name, value]) => [name, value === null || value === undefined ? '' : String(value)]))
+    if (this.#place.say) return this.#place.say(next, step)
     if (kind === 'pages' || (kind === 'widgets' && boards.alone !== null)) return route.set(next, step && kind === 'pages')
     if (kind === 'details') throw new Error('a detail has no words to set')
     if (!this.sets) throw new Error("only Praetorium's own machine can change a board")
@@ -266,8 +292,11 @@ class Praetorium {
   open(thing: string) {
     route.open(this.#known(thing), !!this.#place.element.closest('.panel'))
   }
-  /** The address of one of the plugin's pages. */
+  /** The address of one of the plugin's pages. Beside the cards of a board a page, and what is opened from it, lead to it there. */
   page(name: string, words: Words = {}) {
+    const { plugin, kind, name: own, say } = this.#place
+    const source = sourceOf(plugin, name)
+    if (say ? own === name : kind === 'details' && boards.pages[boards.at - 1] === source) return to(boards.view(source), words)
     return to(`plugin/${this.#place.plugin}/${name}`, words)
   }
 
@@ -291,9 +320,9 @@ class Praetorium {
 export type { Praetorium }
 
 /** Lets a plugin draw one of its parts. What goes wrong there is said in the place and goes no further. */
-export function begin(place: Place) {
+export function begin(place: Place, seen: boolean) {
   const { plugin, kind, name, element, says } = place
-  const praetorium = new Praetorium(place)
+  const praetorium = new Praetorium(place, seen)
   let is: Exclude<Given, void | (() => void)> | null = null
   let over = false
   places.add(place)
@@ -309,7 +338,7 @@ export function begin(place: Place) {
       await styled(plugins.byKey.get(plugin)!)
       const script: Script = await import(/* @vite-ignore */ `/plugins/${plugin}/plugin.js`)
       if (over) return
-      const draw = script[kind]?.[name]
+      const draw = (place.say && script.boards?.[name]) || script[kind]?.[name]
       if (typeof draw !== 'function') return says('script', `plugin.js does not give a function for this, as export const ${kind} = { ${/^[a-z]\w*$/i.test(name) ? name : `'${name}'`}(element, praetorium) {} }`)
       const given = await draw(element, praetorium)
       is = typeof given === 'function' ? { end: given } : (given ?? {})
@@ -328,6 +357,7 @@ export function begin(place: Place) {
         console.error(e)
       }
     },
+    sees: (seen: boolean) => Praetorium.sees(praetorium, seen),
     end() {
       over = true
       places.delete(place)

@@ -5,11 +5,11 @@ import { glide, type Box } from './move.ts'
 import { api, data, get, turns } from './data.svelte.ts'
 import { isPlugin, plugins, read as readPart, sourceOf } from './plugins.svelte.ts'
 import { roomOn, type Screen } from './screens.ts'
-import { ownWindow, route, to } from './route.svelte.ts'
+import { ownWindow, route, to, wordsOf } from './route.svelte.ts'
 import { visits } from './store.ts'
 
 export type Card = { source: string; x: number; y: number; w: number; h: number }
-export type Board = { id: string; name: string; cards: Card[] | null; shelf: string[]; screen?: Screen | null }
+export type Board = { id: string; name: string; cards: Card[] | null; shelf: string[]; /** The pages of plugins beside the cards. */ pages?: string[]; screen?: Screen | null }
 type File = { boards: Board[]; command?: string }
 export const local = document.documentElement.hasAttribute('data-local') || ['127.0.0.1', '[::1]', 'localhost'].includes(location.hostname)
 export const widgetOrigin = document.documentElement.dataset.origin ?? location.origin
@@ -42,9 +42,8 @@ export function filtered(view: string, extra: Record<string, string> = {}) {
 
 /** The widget of a plugin that an address asks for: `#/card/plugin/telemetry/metric?metric=cpu`. */
 function cardAt({ view, words }: typeof route.now) {
-  const { way, whole, board, ...own } = Object.fromEntries(words)
   const { plugin, name } = readPart(view.slice('card/plugin/'.length))
-  return sourceOf(plugin, name, own)
+  return sourceOf(plugin, name, wordsOf(words))
 }
 /** And the address of one. */
 export const cardAddress = (source: string) => '#/card/' + source.replace(':', '/')
@@ -138,7 +137,8 @@ class Boards {
     if (!draft || !original) return false
     const { name, width, height } = draft.screen ?? {}
     const was = original.screen
-    return name !== was?.name || width !== was?.width || height !== was?.height || !same(this.cards, original.cards ?? preset(this.shape))
+    const pages = (board: Board) => (board.pages ?? []).join()
+    return name !== was?.name || width !== was?.width || height !== was?.height || pages(draft) !== pages(original) || !same(this.cards, original.cards ?? preset(this.shape))
   }
   /** One is leaving with something changed, and is asked; `go` leads on from there. */
   leaving = $state.raw<{ go?: () => void } | null>(null)
@@ -259,6 +259,11 @@ class Boards {
     this.change(added(this.cards, source, this.shape, this.unit))
   }
 
+  /** Chooses the pages beside the cards, in their order. */
+  choose(pages: string[]) {
+    if (this.draft) this.draft = { ...this.draft, pages }
+  }
+
   /** What the next press of Auto gives. */
   get nextAuto() {
     return this.draft?.cards && pressed(this.draft.cards, this.unit)?.gives
@@ -278,13 +283,51 @@ class Boards {
   ready = $state(false)
   error = $state('')
   saving = $state(false)
-  id = $derived(/^(?:board|widget)\/(.*)/.exec(route.view)?.[1] ?? '')
+  id = $derived(/^(?:board|widget)\/([^/]*)/.exec(route.view)?.[1] ?? '')
+  /** The address of the board itself, whichever of its pages one sees: `board/d3/plugin/telemetry/live` is one of `board/d3`. */
+  base = $derived(/^(?:board|widget)\/[^/]*/.exec(route.view)?.[0] ?? route.view)
   current = $derived(this.all.find((b) => b.id === this.id))
   /** The card that an address asks for by itself; empty when there is none of that name. */
   alone = $derived(!route.view.startsWith('card/') ? null : route.view.startsWith('card/plugin/') ? cardAt(route.now) : (alone[route.view.slice(5)] ?? ''))
   /** Whether nothing of praetorium stands around the board, or the card: so it fills a widget. */
   bare = $derived(this.alone !== null || route.view === 'widget' || route.view.startsWith('widget/'))
   cards = $derived(this.alone !== null ? (this.alone ? [{ source: this.alone, x: 0, y: 0, w: 12, h: 12 }] : []) : this.grip?.now ?? this.draft?.cards ?? this.current?.cards ?? preset(this.shape))
+
+  /** What one swipes to from the cards. */
+  pages = $derived(outlined || !this.id ? [] : (this.current?.pages ?? []))
+  /** The page that is seen: 0 are the cards. While they are arranged there is no other. */
+  at = $derived(this.draft ? 0 : this.pages.findIndex((page) => this.view(page) === route.view) + 1)
+  /** The page that a finger is drawing in. */
+  toward = $state<number | null>(null)
+  /** Whether any of a page is in sight. Only then it asks for something. */
+  sees(n: number) {
+    return n === this.at || n === this.toward
+  }
+  /** Its address, without words. */
+  view(page: string) {
+    return `${this.base}/${page.replace(':', '/')}`
+  }
+  /** What was chosen on each page, as it was left. The browser keeps it over the visits. */
+  #chosen = $state.raw<Record<string, Record<string, string>>>(JSON.parse(visits.getItem('board.pages') ?? '{}'))
+  /** The words of a page, also of one that is not seen. */
+  words(page: string): Record<string, string> {
+    return this.view(page) === route.view ? wordsOf(route.now.words) : (this.#chosen[`${this.id} ${page}`] ?? {})
+  }
+  say(page: string, words: Record<string, string>, step: boolean) {
+    if (this.view(page) === route.view) route.set(words, step)
+    else this.keep(page, { ...this.words(page), ...words })
+  }
+  keep(page: string, words: Record<string, string>) {
+    const own = Object.fromEntries(Object.entries(words).filter(([, value]) => value))
+    this.#chosen = { ...this.#chosen, [`${this.id} ${page}`]: own }
+    visits.setItem('board.pages', JSON.stringify(this.#chosen))
+  }
+  /** Goes to a page, without what is open over this one. */
+  turn(n: number) {
+    const page = this.pages[n - 1]
+    route.go(page ? to(this.view(page), this.words(page)) : to(this.base))
+  }
+
   #turn = turns()
 
   async read() {

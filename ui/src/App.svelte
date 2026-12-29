@@ -64,7 +64,7 @@
   /** A page of a plugin that is not there says so itself. */
   const lost = $derived(route.view.startsWith('plugin/') && { key: route.view, name: 'Plugin', view: Plugin })
   const board = $derived(route.view === 'board' || !!boards.id || boards.bare)
-  const now = $derived(board ? { key: route.view, name: boards.alone ? (titles[boards.alone] ?? label(boards.alone)) : (boards.current?.name ?? 'Boards'), view: Board } : views.find((view) => view.key === route.view) || lost || own[0])
+  const now = $derived(board ? { key: boards.base, name: boards.alone ? (titles[boards.alone] ?? label(boards.alone)) : (boards.current?.name ?? 'Boards'), view: Board } : views.find((view) => view.key === route.view) || lost || own[0])
   /** The cards alone: in a widget, and in a window of the board's own, where the bar comes from the upper edge. */
   const alone = $derived(boards.bare || (board && ownWindow && (!boards.draft || outlined)))
   /** Praetorium's own window for a board has no frame, and gives the page this to close it. */

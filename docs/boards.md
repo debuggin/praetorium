@@ -24,6 +24,18 @@ press it again and they're all the same size.
 [Plugins](plugins.md) bring cards of their own, and those are under **Add card** too. Many other things can become a card. Wherever you see the pin, on a task, a filtered list or a chart, you can pin it to a
 board.
 
+## Put pages beside the cards
+
+A board can have whole pages beside its cards, if you have [plugins](plugins.md) that bring some. Click **Arrange**, then
+**Pages**, and tap the ones you want. The arrows change their order.
+
+Swipe sideways anywhere on the board, and the next page comes along with your finger. If you let go early, it glides back. Swipe
+the other way to get back to the cards. The dots at the lower edge show where you are, and you can tap or click them too. A
+list or a chart that scrolls sideways keeps your finger for itself, and while you arrange a board, no page turns.
+
+Start the swipe a little away from the edge of the screen. The outermost edge belongs to the system: on Windows, a swipe from the
+right edge opens the notifications, and on phones, one from the side often goes back. Praetorium can't change that.
+
 ## Lay it out for another screen
 
 You can also arrange a board for a screen you aren't sitting at. While you're arranging, the button that says **This window**

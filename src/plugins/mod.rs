@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// What a plugin can rely on. It goes up when something is added; a plugin says in its settings file which it needs.
-pub const INTERFACE: u32 = 1;
+pub const INTERFACE: u32 = 2;
 pub const FILE: &str = "plugin.toml";
 pub const SCRIPT: &str = "plugin.js";
 
@@ -192,6 +192,9 @@ struct Page {
     name: String,
     /// One path on a grid of 20.
     icon: Option<String>,
+    /// Whether a board can have it beside its cards.
+    #[serde(default)]
+    board: bool,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
