@@ -3,7 +3,8 @@
   import { copy, together } from '../lib/picks.svelte.ts'
   import Pin from './Pin.svelte'
   import Icon from './Icon.svelte'
-  let { line, all, n = 0, says, pin }: {
+  let { line, all, n = 0, says, pin, chosen = false }: {
+    chosen?: boolean
     pin?: string
     /** One thing. */
     line?: () => string
@@ -21,10 +22,10 @@
     clearTimeout(timer)
     timer = window.setTimeout(() => (done = false), 1400)
   }
-  const title = $derived(line ? 'Copy a reference to paste to an agent (c)' : `Copy references to all ${n}, to paste to an agent`)
+  const title = $derived(line ? 'Copy a reference to paste to an agent' : `Copy references to all ${n}, to paste to an agent`)
 </script>
 
 {#if line || n}
-  <button class={['copy', { done }]} onclick={click} {title} aria-label={title}><Icon name={done ? 'done' : 'copy'} size={16} />{#if !line}<span>{n}</span>{/if}</button>
+  <button class={['copy', { done }]} onclick={click} data-tip={title} data-shortcut={line || chosen ? 'C' : undefined} aria-label={title}><Icon name={done ? 'done' : 'copy'} size={16} />{#if !line}<span>{n}</span>{/if}</button>
 {/if}
 {#if pin}<Pin source={pin} />{/if}

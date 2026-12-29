@@ -1063,6 +1063,8 @@
     hover = best
   }
   function key(event: KeyboardEvent) {
+    // Modified numbers belong to the menu even on a layout where Shift+0 types 0.
+    if ((event.shiftKey || event.altKey) && /^Digit\d$/.test(event.code)) return
     const step = 140 / goal.k
     const arrow = (dx: number, dy: number) => () => (event.shiftKey ? moved({ ...goal, x: goal.x + dx * step, y: goal.y + dy * step }) : onward(dx, dy))
     const ways: Record<string, () => void> = {
@@ -1106,9 +1108,9 @@
   {#if marked && !touch}<div class="mark" style:transform="translate({marked.x}px, {marked.y}px)"><Copy line={() => lineOf(marked!.id)} /></div>{/if}
   <div class="tools">
     {#if !upright}
-      <button class="pill tight solid" onclick={() => zoom(0.8)} aria-label="Zoom out">−</button>
-      <button class="pill tight solid" onclick={() => show()}>Show all</button>
-      <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in">+</button>
+      <button class="pill tight solid" onclick={() => zoom(0.8)} aria-label="Zoom out" data-tip={'Zoom out\nWith graph focused'} data-shortcut="−">−</button>
+      <button class="pill tight solid" onclick={() => show()} data-tip={'Show all\nWith graph focused'} data-shortcut="0">Show all</button>
+      <button class="pill tight solid" onclick={() => zoom(1.25)} aria-label="Zoom in" data-tip={'Zoom in\nWith graph focused'} data-shortcut="+">+</button>
       <Again opened />
     {/if}
   </div>

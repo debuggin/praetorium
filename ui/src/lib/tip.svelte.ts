@@ -23,11 +23,12 @@ function about(target: Element, whole: boolean, finger: boolean) {
   const parts = finger ? [...target.querySelectorAll<HTMLElement>('[data-tip]')].filter((one) => one.checkVisibility()) : []
   const says = [...all.filter(isCut).map(textOf), noted?.dataset.tip ?? '', ...parts.map((one) => one.dataset.tip!)]
   const text = [...new Set(says.filter(Boolean))].join('\n')
-  return text ? { text, by: whole ? target : cut && isCut(cut) ? cut : noted! } : null
+  return text ? { text, shortcut: finger ? undefined : noted?.dataset.shortcut, by: whole ? target : cut && isCut(cut) ? cut : noted! } : null
 }
 
 class Tip {
   text = $state('')
+  shortcut = $state('')
   box = $state.raw<Box | null>(null)
   #timer = 0
   #on: Element | null = null
@@ -40,8 +41,9 @@ class Tip {
   #of: Element | null = null
 
   /** Shows a text beside a place in `of`, such as something that is drawn there and has no element of its own. */
-  show(text: string, box: Box, of: Element) {
+  show(text: string, box: Box, of: Element, shortcut = '') {
     this.text = text
+    this.shortcut = shortcut
     this.box = box
     this.#of = of
     this.#watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] })
@@ -59,7 +61,7 @@ class Tip {
     // It stands below the whole row, so that it covers none of it.
     const [own, row] = [boxOf(found.by), boxOf(found.by.closest('.row, button, a') ?? found.by)]
     this.#on = found.by
-    this.show(found.text, { ...row, x: own.x }, found.by)
+    this.show(found.text, { ...row, x: own.x }, found.by, found.shortcut)
   }
   over = (event: PointerEvent) => {
     const target = event.target as Element

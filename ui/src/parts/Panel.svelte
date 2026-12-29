@@ -26,7 +26,7 @@
     <div class="tools">
       {#if here.line}<Copy line={here.line} pin={/^(task|memory|agent):/.test(route.last) ? route.last : undefined} />{/if}
       <button class="widen" onclick={() => route.set({ whole: whole ? '' : 'yes' })} aria-label={whole ? 'Beside the view' : 'Over the whole width'} data-tip={whole ? 'Beside the view' : 'Over the whole width'}><Icon name={whole ? 'less' : 'more'} /></button>
-      <button onclick={() => (whole && phone.current ? route.set({ whole: '' }) : route.back(route.way.length - 1))} aria-label="One step out" data-tip="One step out, Escape"><Icon name="close" /></button>
+      <button onclick={() => (whole && phone.current ? route.set({ whole: '' }) : route.back(route.way.length - 1))} aria-label="One step out" data-tip="One step out" data-shortcut="Escape"><Icon name="close" /></button>
     </div>
     {#key route.last}
       {const [kind, id] = $derived(split(route.last))}

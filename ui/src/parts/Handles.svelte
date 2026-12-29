@@ -53,10 +53,10 @@
   }
 </script>
 
-<button class="move" aria-label="Move {name}" data-tip="Move with the arrow keys or drag"
+<button class="move" aria-label="Move {name}" data-tip="Move" data-shortcut="← ↑ ↓ →"
   onkeydown={(e) => key(e, false)} onblur={() => (boards.keyed = null)} onpointerdown={(e) => drag(e, false)}><Icon name="move" size={20} /><span class="cut">{name}</span></button>
 <button class="off" aria-label="Take off {name}" data-tip="Take off" onclick={() => boards.change(boards.cards.filter((c) => c.source !== card.source))}><Icon name="close" size={20} /></button>
-<button class="resize" aria-label="Resize {name}" data-tip="Resize with the arrow keys or drag"
+<button class="resize" aria-label="Resize {name}" data-tip="Resize" data-shortcut="← ↑ ↓ →"
   onkeydown={(e) => key(e, true)} onblur={() => (boards.keyed = null)} onpointerdown={(e) => drag(e, true)}><Icon name="resize" size={20} /></button>
 
 <style>

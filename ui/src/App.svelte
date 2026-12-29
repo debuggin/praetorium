@@ -24,6 +24,7 @@
   import Screens from './parts/Screens.svelte'
   import Glyph from './parts/Glyph.svelte'
   import Icon from './parts/Icon.svelte'
+  import Keys from './parts/Keys.svelte'
   import Leave from './parts/Leave.svelte'
   import Light from './parts/Light.svelte'
   import Loom from './parts/Loom.svelte'
@@ -60,7 +61,10 @@
     { key: 'usage', name: 'Usage', view: Usage },
     { key: 'board', name: 'Boards', view: Board },
   ]
-  const views = $derived([...own, ...plugins.pages.map((page) => ({ ...page, view: Plugin }))])
+  const shortcuts = ['', 'Shift ', 'Alt '].flatMap((prefix) => [...'1234567890'].map((digit) => prefix + digit))
+  const views = $derived([...own, ...plugins.pages.map((page) => ({ ...page, view: Plugin }))].map((view, i) => ({ ...view, shortcut: shortcuts[i] })))
+  const search = 'Ctrl K'
+  const searchName = 'Search tasks, memories, agents and calls'
   /** A page of a plugin that is not there says so itself. */
   const lost = $derived(route.view.startsWith('plugin/') && { key: route.view, name: 'Plugin', view: Plugin })
   const board = $derived(route.view === 'board' || !!boards.id || boards.bare)
@@ -144,7 +148,7 @@
     if (key === 'Tab' || (!typing && (key === 'Enter' || key === 'Escape' || key === ' ' || key.startsWith('Arrow')))) document.documentElement.dataset.keys = ''
   }
   function key(event: KeyboardEvent) {
-    if (document.querySelector('dialog[open]') && !searching) return
+    if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return
     if (boards.draft) {
       if (event.key === 'Escape' && (outlined || route.top === 'arrange') && !boards.saving) {
         // The same key would close at once what asks.
@@ -153,23 +157,33 @@
       }
       return
     }
-    const typing = event.target instanceof HTMLElement && event.target.matches('input, select, textarea')
-    const plain = !event.ctrlKey && !event.metaKey && !event.altKey
-    if ((event.key === 'k' && (event.ctrlKey || event.metaKey)) || (event.key === '/' && !typing)) {
-      event.preventDefault()
-      searching = true
-    } else if (event.key === 'Escape') {
+    const typing = event.target instanceof HTMLElement && (event.target.matches('input, select, textarea') || event.target.isContentEditable)
+    if (event.key === 'Escape') {
       // It closes only what lies on top, and that closes by itself.
       if (route.top) return
       if (typing) (event.target as HTMLElement).blur()
       else if (picks.all.length) picks.clear()
       else route.back(route.way.length - 1)
-    } else if (!typing && plain && event.key === 'c' && !isSelecting()) {
+      return
+    }
+    if (typing || (event.altKey && event.shiftKey)) return
+    const command = event.ctrlKey || event.metaKey
+    // Shift and Alt can change the character (Shift+1 gives !). Read the number row by position.
+    const prefix = event.shiftKey ? 'Shift ' : event.altKey ? 'Alt ' : ''
+    const digit = /^Digit\d$/.test(event.code) ? event.code.at(-1) : event.key
+    const view = !command && views[shortcuts.indexOf(prefix + digit)]
+    if (view) {
+      event.preventDefault()
+      route.visit(view.key)
+    } else if (!event.altKey && (command ? event.key === 'k' : event.key === '/')) {
+      event.preventDefault()
+      searching = true
+    } else if (command || event.altKey) return
+    else if (event.key === 'c' && !isSelecting()) {
       const own = heldBy(document.activeElement)?.line ?? here.line
       if (picks.all.length) copy(together(lines()))
       else if (own) copy(own())
-    } else if (!typing && plain && views['1234567890'.indexOf(event.key)]) route.visit(views['1234567890'.indexOf(event.key)].key)
-    else if (!typing && plain && (event.key === 'j' || event.key === 'k')) step(event.key === 'j' ? 1 : -1)
+    } else if (event.key === 'j' || event.key === 'k') step(event.key === 'j' ? 1 : -1)
   }
 </script>
 
@@ -196,9 +210,9 @@
   {:else if copied.text || copied.wrong}
     <p class="note" role="status"><Glyph state={copied.wrong ? 'failed' : 'claimed'} /><span class="cut">{copied.wrong || `Copied: ${copied.text}`}</span></p>
   {:else if picks.all.length}
-    <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} />
+    <p class="note">{picks.all.length} chosen<Copy all={lines} n={picks.all.length} chosen />
       <button class="pill tight" onclick={() => (route.open(groupOf(picks.all.map((pick) => pick.thing)), false), picks.clear())}>Open together</button>
-      <button class="pill tight" onclick={() => picks.clear()}>Let go</button></p>
+      <button class="pill tight" onclick={() => picks.clear()} data-tip="Let go" data-shortcut="Escape">Let go</button></p>
   {:else if data.gone}
     <p class="note"><Glyph state="failed" />Not live since {timeOf(data.gone)}: praetorium has stopped. What you see is as it was.</p>
   {:else if reading?.first}
@@ -224,13 +238,13 @@
 <div class={['shell', { table: board && !alone, phone: phone.current && !alone && !over, screen: board || over, alone, bare: boards.bare, over }]} style:--menu-width="{MENU}px">
   {#if !phone.current && !route.board}
     <nav aria-label="Views" inert={outlined}>
-      <a class="way brand" {...intoView('start')} data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
-      {#each views as { key, name, icon }, n (key)}
+      <a class="way brand" {...intoView('start')} data-tip="Praetorium" data-shortcut={views[0].shortcut}><Mark name="praetorium" size={26} /></a>
+      {#each views as { key, name, icon, shortcut } (key)}
         <!-- Another click on the view that is open shows or hides its side bar, and the arrow says so. -->
         {const again = $derived(current === key && !route.way.length)}
         {const bar = $derived(again && turns())}
         <a class="way" {...intoView(key)} aria-current={current === key ? 'page' : undefined} aria-expanded={bar ? side.open : undefined} aria-label={name}
-          data-tip="{name}{n < 10 ? `, key ${(n + 1) % 10}` : ''}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}"
+          data-tip="{name}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}" data-shortcut={shortcut}
           onclick={(event) => again && (event.preventDefault(), bar && turn())}>
           {#if current === key}<i data-move="view"></i>{/if}
           <Icon name={key} size={20} d={icon} />
@@ -252,13 +266,13 @@
         <Path view={now.name} />
         <span class="push"></span>
         {#if besides()}{@render parts()}{/if}
-        <button class="tool" onclick={() => (searching = true)} aria-label="Search"><Icon name="search" size={20} /></button>
+        <button class="tool" onclick={() => (searching = true)} aria-label="Search" data-tip={searchName} data-shortcut={search}><Icon name="search" size={20} /></button>
       </div>
       {@render note()}
     {:else if !over}
       <header>
-        <button class="command" onclick={() => (searching = true)}>
-          <Icon name="search" size={16} /><span class="cut">Search tasks, memories, agents and calls</span><kbd>Ctrl K</kbd>
+        <button class="command" onclick={() => (searching = true)} data-tip={searchName} data-shortcut={search}>
+          <Icon name="search" size={16} /><span class="cut">{searchName}</span><Keys keys={search} />
         </button>
         <Loom />
       </header>
@@ -396,14 +410,7 @@
   .command:hover {
     border-color: var(--line-strong);
   }
-  kbd {
-    margin-left: auto;
-    padding: 3px 10px;
-    border: 1px solid var(--line);
-    border-radius: 99px;
-    font: 11.5px var(--mono);
-    white-space: nowrap;
-  }
+  .command .cut { margin-right: auto }
   .line {
     display: flex;
     align-items: center;
@@ -551,7 +558,7 @@
   }
   @media (max-width: 760px) {
     header :global(.loom),
-    kbd {
+    .command :global(.keys) {
       display: none;
     }
   }

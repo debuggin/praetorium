@@ -87,7 +87,7 @@ looking at. From there you can click on to the next thing. The back button of yo
 you back the same way, and if something is open on top of the page, they close that first. Go to another view and come back,
 and it's just as you left it, filters included. Every place has its own address that you can keep.
 
-**Search.** `Ctrl+K` or `/` opens the search from anywhere. Type a few words, or paste a piece of a chat, and Praetorium
+**Search.** Outside a field, `Ctrl+K` or `/` opens the search. Type a few words, or paste a piece of a chat, and Praetorium
 lists the tasks, memories, commits, files, functions and agents it mentions, as they are now. Nothing opens until you choose
 it, and what you typed is still there the next time you open the search.
 
@@ -110,9 +110,13 @@ the tokens.
 **Lists that stand still.** Everything stays up to date without reloading, but a list never moves while your pointer is on
 it. New rows wait at the top until you click for them or move the pointer away.
 
-**Keys.** `1` to `9` and `0` change the view, `j` and `k` go through a list, `Enter` opens something and `Escape` closes it
-again. `c` copies a reference to whatever is open. A graph has keys of its own once you've clicked into it: the arrow keys go
-from one thing to the next, `+` and `-` zoom, and `0` shows all of it.
+**Keys.** Point at a view in the menu to see its shortcut. Outside a field, `1` to `9` and `0` open the first ten views
+in order. Use the same digits with `Shift` for the next ten, starting with `Shift+1` for Boards, and with `Alt` for the
+ten after that. Plugin pages follow Boards. Pages past the thirtieth have no shortcut.
+
+`j` and `k` go through a list, `Enter` opens something and `Escape` closes it again. `c` copies a reference to the
+selection, the focused row or the open detail. Once you've clicked into a graph, the arrow keys go from one thing
+to the next, `+` and `-` zoom, and `0` shows the whole graph.
 
 ## Showing it to others
 

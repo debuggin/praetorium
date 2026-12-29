@@ -82,6 +82,9 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
       try {
         for (const [name, address] of Object.entries(STILL)) {
           await Promise.all(both.map(({ go }) => go(address)))
+          // Older search boxes drew Ctrl K in one pill. Keep its space and compare the rest of the header.
+          if (await both[0].page.locator('.command > kbd').count() && await both[1].page.locator('.command .keys').count())
+            await Promise.all(both.map(({ page }) => page.addStyleTag({ content: '.command kbd { visibility: hidden }' })))
           // Landing predates the Boards entry. Compare everything else in the same places.
           const link = 'nav a.way[href="#/board"]'
           if (!(await both[0].page.locator(link).count()) && await both[1].page.locator(link).count())

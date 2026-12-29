@@ -5,8 +5,9 @@
   import { outlined } from '../lib/boards.svelte.ts'
   import { popover } from '../lib/layers.svelte.ts'
   import { intoView } from '../lib/route.svelte.ts'
+  import { fine } from '../lib/phone.ts'
   import Icon from './Icon.svelte'
-  let { views, now, running, children }: { views: { key: string; name: string; icon?: string }[]; now: string; running: number; /** What stands below the views. */ children: Snippet } = $props()
+  let { views, now, running, children }: { views: { key: string; name: string; icon?: string; shortcut: string }[]; now: string; running: number; /** What stands below the views. */ children: Snippet } = $props()
   const FIRST = 4
   const further = $derived(views.slice(FIRST))
   const other = $derived(further.some(({ key }) => key === now))
@@ -17,12 +18,12 @@
 {#snippet inside(key: string, name: string)}<Icon name={key} size={22} /><span>{name}</span>{#if key === 'agents' && running}<b>{running}</b>{/if}{/snippet}
 
 <nav class="bar" aria-label="Views" inert={outlined}>
-  {#each views.slice(0, FIRST) as { key, name } (key)}<a class="to" {...intoView(key)} aria-current={now === key ? 'page' : undefined}>{@render inside(key, name)}</a>{/each}
+  {#each views.slice(0, FIRST) as { key, name, shortcut } (key)}<a class="to" {...intoView(key)} data-tip={fine.current ? name : undefined} data-shortcut={shortcut} aria-current={now === key ? 'page' : undefined}>{@render inside(key, name)}</a>{/each}
   <button class="to" popovertarget="more" aria-current={other ? 'page' : undefined} aria-expanded={open}>{@render inside('dots', 'More')}</button>
 </nav>
 <div class="card sheet" id="more" popover bind:this={sheet} {@attach popover('more')} ontoggle={(event) => (open = event.newState === 'open')}>
   <nav aria-label="More views">
-    {#each further as { key, name, icon } (key)}<a class="row" {...intoView(key)} aria-current={now === key ? 'page' : undefined} onclick={() => sheet!.hidePopover()}><Icon name={key} size={20} d={icon} />{name}</a>{/each}
+    {#each further as { key, name, icon, shortcut } (key)}<a class="row" {...intoView(key)} data-tip={fine.current ? name : undefined} data-shortcut={shortcut} aria-current={now === key ? 'page' : undefined} onclick={() => sheet!.hidePopover()}><Icon name={key} size={20} d={icon} />{name}</a>{/each}
   </nav>
   <div class="below">{@render children()}</div>
 </div>
