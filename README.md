@@ -133,9 +133,9 @@ silent longest at the top. Whether that's a hard problem or a hung build is for 
 door to knock on.
 
 And then the work took off. On 27 December, the first day we have records of and not quite a whole one, my agents finished 40
-tasks. On the 28th, with all four tools at work, it was 87 by half past eight in the evening. I didn't have to ask anybody
-for those numbers. Whether we're having a fast day or a slow one is now a graph I can look at, and nobody has to put down
-their work to tell me about the past.
+tasks. On the 28th, with all four tools at work, they finished 103. I didn't have to ask anybody for those numbers. Whether
+we're having a fast day or a slow one is now a graph I can look at, and nobody has to put down their work to tell me about
+the past.
 
 What we do differently since then:
 
