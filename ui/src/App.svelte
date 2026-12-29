@@ -166,8 +166,8 @@
       else route.back(route.way.length - 1)
       return
     }
-    if (typing || (event.altKey && event.shiftKey)) return
     const command = event.ctrlKey || event.metaKey
+    if ((typing && !command) || (event.altKey && event.shiftKey)) return
     // Shift and Alt can change the character (Shift+1 gives !). Read the number row by position.
     const prefix = event.shiftKey ? 'Shift ' : event.altKey ? 'Alt ' : ''
     const digit = /^Digit\d$/.test(event.code) ? event.code.at(-1) : event.key

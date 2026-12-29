@@ -82,17 +82,23 @@ test('a shifted number takes precedence over the character it produces', async (
   }
 })
 
-test('typing digits, shifted symbols and search keys in a field stays there', async () => {
+test('typing characters stays in a field, but Ctrl+K opens search without losing the text', async () => {
   const page = await site.open('#/tasks')
   try {
     const field = page.getByLabel('Filter tasks by title')
     await field.focus()
     for (const keys of shortcuts) await press(page, keys)
-    await page.keyboard.press('/')
-    assert.equal(await field.inputValue(), '1234567890!@#$%^&*()/')
-    await page.keyboard.press('Control+k')
+    await page.keyboard.type('cjk/')
+    const typed = '1234567890!@#$%^&*()cjk/'
+    assert.equal(await field.inputValue(), typed)
     assert.equal(await field.evaluate((el) => el === document.activeElement), true)
     assert.match(page.url(), /#\/tasks/)
+    await page.keyboard.press('Control+k')
+    const search = page.getByRole('dialog', { name: 'Search' })
+    assert.ok(await search.isVisible())
+    await page.keyboard.press('Escape')
+    await search.waitFor({ state: 'hidden' })
+    assert.equal(await field.inputValue(), typed)
   } finally {
     await page.close()
   }
