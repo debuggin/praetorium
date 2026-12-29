@@ -75,11 +75,11 @@ pub fn open(data: &Path, base: &str, id: &str) {
     super::run::browse(&format!("{base}/#/board/{id}"));
 }
 
-/// What opens a board from anywhere on this machine, up to the board's id, which comes behind it. It names the data folder,
+/// What opens a board from anywhere on this machine, with {id} where the board's id belongs. It names the data folder,
 /// since that leads to the server that runs on it, whatever its port. None when a path cannot be written as text.
-pub fn command(data: &Path, url: &str) -> Option<String> {
+pub fn command(data: &Path, url: &str, port: u16) -> Option<String> {
     if let Ok(system) = std::env::var("PRAETORIUM_CONTAINER") {
-        return Some(from_outside(&system, url));
+        return Some(from_outside(&system, url, port));
     }
     // Without a separator at the end, which would hide the quote behind it on Windows.
     let data: PathBuf = std::path::absolute(data).ok()?.components().collect();
@@ -89,7 +89,7 @@ pub fn command(data: &Path, url: &str) -> Option<String> {
 fn line(program: &str, data: &str) -> String {
     let plain = |c: char| c.is_alphanumeric() || "_-.:".contains(c) || std::path::is_separator(c);
     if program.chars().chain(data.chars()).all(plain) {
-        return format!("{program} --data {data} board ");
+        return format!("{program} --data {data} board {{id}}");
     }
     if cfg!(windows) {
         // PowerShell takes a quoted first word for a text, and cmd and the Run box need the quotes. All three start this.
@@ -98,25 +98,29 @@ fn line(program: &str, data: &str) -> String {
                 word.chars().flat_map(|c| std::iter::repeat_n(c, if "'‘’‚‛".contains(c) { 2 } else { 1 })).collect();
             format!("'{word}'")
         };
-        format!("powershell -NoProfile -c \"& {} --data {} board\" ", quoted(program), quoted(data))
+        format!("powershell -NoProfile -c \"& {} --data {} board\" {{id}}", quoted(program), quoted(data))
     } else {
         let quoted = |word: &str| format!("'{}'", word.replace('\'', r"'\''"));
-        format!("{} --data {} board ", quoted(program), quoted(data))
+        format!("{} --data {} board {{id}}", quoted(program), quoted(data))
     }
 }
 
-/// From a container the program cannot be started outside, but the machine's own browser can.
-fn from_outside(system: &str, url: &str) -> String {
-    let browser = match system {
-        "windows" => "cmd /c start msedge --app=URL/?app=1#/board/",
+/// A container doesn't know what is installed outside. On Windows the board gets its own window when Praetorium is installed
+/// there too, and everywhere else one of the machine's browser.
+fn from_outside(system: &str, url: &str, port: u16) -> String {
+    let line = match system {
+        // No $ in it: PowerShell, when it is given this line, would put something else there.
+        "windows" => {
+            r#"powershell -NoProfile -c "if (Test-Path ~\.praetorium\praetorium.exe) {~\.praetorium\praetorium --port PORT board {id}} else {start msedge '--app=URL/?app=1#/board/{id}'}""#
+        }
         "macos" => {
-            r#"sh -c 'for b in "Google Chrome" "Microsoft Edge" Chromium; do open -na "$b" --args --app="URL/?app=1#/board/$0" && exit; done; open "URL/#/board/$0"' "#
+            r#"sh -c 'for b in "Google Chrome" "Microsoft Edge" Chromium; do open -na "$b" --args --app="URL/?app=1#/board/$0" && exit; done; open "URL/#/board/$0"' {id}"#
         }
         _ => {
-            r#"sh -c 'for b in google-chrome chromium chromium-browser microsoft-edge; do command -v $b >/dev/null && exec $b --app="URL/?app=1#/board/$0"; done; exec xdg-open "URL/#/board/$0"' "#
+            r#"sh -c 'for b in google-chrome chromium chromium-browser microsoft-edge; do command -v $b >/dev/null && exec $b --app="URL/?app=1#/board/$0"; done; exec xdg-open "URL/#/board/$0"' {id}"#
         }
     };
-    browser.replace("URL", url)
+    line.replace("URL", url).replace("PORT", &port.to_string())
 }
 
 #[test]
@@ -126,17 +130,16 @@ fn a_command_is_quoted_only_where_it_must_be() {
     } else {
         ["/opt/praetorium", "/opt/it's a tool/praetorium", "/srv/my data"]
     };
-    assert_eq!(line(plain, plain), format!("{plain} --data {plain} board "));
+    assert_eq!(line(plain, plain), format!("{plain} --data {plain} board {{id}}"));
     let quoted = if cfg!(windows) {
-        r#"powershell -NoProfile -c "& 'C:\It''s a tool\praetorium.exe' --data 'D:\My data' board" "#
+        r#"powershell -NoProfile -c "& 'C:\It''s a tool\praetorium.exe' --data 'D:\My data' board" {id}"#
     } else {
-        r"'/opt/it'\''s a tool/praetorium' --data '/srv/my data' board "
+        r"'/opt/it'\''s a tool/praetorium' --data '/srv/my data' board {id}"
     };
     assert_eq!(line(blank, data), quoted);
-    assert_eq!(
-        from_outside("windows", "http://127.0.0.1:8790"),
-        "cmd /c start msedge --app=http://127.0.0.1:8790/?app=1#/board/"
-    );
+    let outside = from_outside("windows", "http://127.0.0.1:8790", 8790);
+    assert!(outside.contains(" --port 8790 board {id}} else {start msedge '--app=http://127.0.0.1:8790/?app=1#/board/{id}'}"));
+    assert!(!outside.contains('$'), "{outside}");
 }
 
 #[test]

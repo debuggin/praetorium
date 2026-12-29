@@ -209,6 +209,14 @@ pub fn start(data: &Path, base: &str, id: &str) -> std::result::Result<(), Strin
     let mut window = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
     window.args(["--data".as_ref(), data.as_os_str(), WORD.as_ref(), base.as_ref(), id.as_ref()]);
     let alone = windows_sys::Win32::System::Threading::DETACHED_PROCESS;
+    // What was given to this program to write to is not for the window, or whoever reads it would wait until that is closed.
+    unsafe {
+        use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+        use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+        for own in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+            SetHandleInformation(GetStdHandle(own), HANDLE_FLAG_INHERIT, 0);
+        }
+    }
     std::os::windows::process::CommandExt::creation_flags(&mut window, alone);
     let window = window.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     let mut said = String::new();

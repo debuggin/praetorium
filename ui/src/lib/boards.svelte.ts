@@ -273,7 +273,7 @@ class Boards {
     this.warning = `These ${this.cards.length} cards cannot all be read ${screen ? 'on ' + screen.name : 'in this window'}. Take some off or choose a larger size.`
     this.#tell()
   }
-  /** What opens a board from a command line, up to its id. Only this machine is told. */
+  /** What opens a board from a command line, with {id} where its id belongs. Only this machine is told. */
   command = $state('')
   ready = $state(false)
   error = $state('')

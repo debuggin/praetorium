@@ -1,5 +1,7 @@
 //! Starting, finding the one that runs, and ending.
 
+use crate::boards::Name;
+use crate::container;
 use crate::network;
 use crate::office::Office;
 use crate::settings;
@@ -43,7 +45,7 @@ pub(crate) fn places() -> Result<(PathBuf, PathBuf), String> {
     Ok((user, data))
 }
 
-fn http() -> ureq::Agent {
+pub(crate) fn http() -> ureq::Agent {
     let config = ureq::Agent::config_builder().proxy(None).timeout_global(Some(Duration::from_secs(3)));
     config.build().into()
 }
@@ -157,33 +159,60 @@ impl Open {
             Self::Board(id) => crate::window::open(data, url, &id),
         }
     }
+
+    /// A board by its id, whether it was asked for by that or by its name.
+    fn by_id(self, data: &Path) -> Result<Self, String> {
+        let Self::Board(name) = self else { return Ok(self) };
+        let all = crate::boards::Boards::read(data)?.boards.into_iter().map(|b| Name { id: b.id, name: b.name });
+        let id = crate::boards::find(all.collect(), &name)
+            .ok_or_else(|| format!("No board named {name} in {}. Open Boards to make one.", data.display()))?;
+        Ok(Self::Board(id))
+    }
 }
 
-/// With `folder` it looks there and nowhere else for the data, and so for the one that runs on it.
-pub fn start(mut open: Open, folder: Option<PathBuf>) -> Result<(), String> {
+/// Which Praetorium is meant.
+pub enum Which {
+    Usual,
+    /// The one that runs on this data folder, and no other.
+    On(PathBuf),
+    /// The one that answers at this port of this machine, whoever runs it.
+    At(u16),
+}
+
+pub fn start(open: Open, which: Which) -> Result<(), String> {
     let (user, usual) = places()?;
-    let data = std::path::absolute(folder.unwrap_or(usual)).map_err(|e| e.to_string())?;
-    if let Open::Board(name) = &open {
-        let boards = crate::boards::Boards::read(&data)?.boards;
-        // The id is what the page copies: it stays when the board gets another name.
-        let board = boards
-            .iter()
-            .find(|b| b.id == *name)
-            .or_else(|| boards.iter().find(|b| b.name.trim().to_lowercase() == name.trim().to_lowercase()))
-            .ok_or_else(|| format!("No board named {name} in {}. Open Boards to make one.", data.display()))?;
-        open = Open::Board(board.id.clone());
-    }
+    let (data, port) = match which {
+        Which::Usual => (usual, None),
+        Which::On(folder) => (folder, None),
+        Which::At(port) => (usual, Some(port)),
+    };
+    let data = std::path::absolute(data).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
     // On Windows nobody can move or delete the folder that a program was started in, such as the one it was built in.
     std::env::set_current_dir(&data).map_err(|e| format!("{}: {e}", data.display()))?;
+    if let (Open::Board(name), Some(port)) = (&open, port) {
+        return container::open(&data, port, name);
+    }
     let (place, there) = Place::enter(&data)?;
     if let Some(running) = there {
         drop(place);
+        let open = open.by_id(&data)?;
         let url = running.address();
         println!("Praetorium runs already at {url}");
         open.show(&data, &url);
         return Ok(());
     }
+    match &open {
+        Open::Board(name) => {
+            if let Some(port) = container::port(&user, &data)? {
+                // Whoever starts a server here meanwhile need not wait for the container.
+                drop(place);
+                return container::open(&data, port, name);
+            }
+        }
+        _ => container::forget(&data),
+    }
+    let open = open.by_id(&data)?;
     run(Office::open(user, data)?, open, None, Some(place))
 }
 
@@ -214,12 +243,7 @@ async fn listen(
     looking: Option<File>,
     stop: Arc<End>,
 ) -> Result<(), String> {
-    let port = std::env::var("PRAETORIUM_PORT")
-        .ok()
-        .map(|p| p.parse::<u16>())
-        .transpose()
-        .map_err(|e| e.to_string())?
-        .or(office.settings.port);
+    let port = office.settings.own_port()?;
     let (door, network) = network::open(&office.data, port, &office.settings, Ipv4Addr::UNSPECIFIED).await?;
     let port = network.port;
     let secret = secret().map_err(|e| format!("no random number from the system: {e}"))?;
@@ -229,18 +253,22 @@ async fn listen(
     {
         println!("HTTPS is unavailable for lan_domain. {why}");
     }
-    let url = network.https.as_ref().and_then(|https| match https.acceptor() {
-        Ok(_) => Some(format!("https://{}", https.authority(port))),
-        Err(why) => {
-            println!("HTTPS is unavailable. {why}");
-            None
-        }
-    });
-    let running = Running { port, ipv6: network.local.is_ipv6(), url, secret: secret.clone(), pid: Some(std::process::id()) };
+    if let Some(https) = &network.https
+        && let Err(why) = https.acceptor()
+    {
+        println!("HTTPS is unavailable. {why}");
+    }
+    let url = network.address();
+    let running = Running {
+        port,
+        ipv6: network.local.is_ipv6(),
+        url: Some(url.clone()),
+        secret: secret.clone(),
+        pid: Some(std::process::id()),
+    };
     keep(&file, &serde_json::to_vec(&running).unwrap_or_default()).map_err(|e| format!("{}: {e}", file.display()))?;
     // Who waited finds this one now.
     drop(looking);
-    let url = running.address();
     println!("Praetorium is at {url}\nCtrl+C or `praetorium stop` ends it.");
     if let Some(wrong) = network.wrong() {
         println!("{wrong}");
@@ -249,7 +277,7 @@ async fn listen(
     // It waits for the board's window, and that for the page that is served below.
     let (data, shown) = (office.data.clone(), url.clone());
     tokio::task::spawn_blocking(move || open.show(&data, &shown));
-    let command = crate::window::command(&office.data, &url);
+    let command = crate::window::command(&office.data, &url, port);
     let site = web::site(Site { office, network, command, secret: secret.into(), stop: stop.clone() });
     let served = tokio::select! {
         served = async { axum::serve(door, site).await } => served.map_err(|e| e.to_string()),

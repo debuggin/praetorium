@@ -48,6 +48,9 @@ version before it stays beside it, and this takes you back to it:
 ~/.praetorium/praetorium-before install
 ```
 
+If the server runs [with Docker](docker.md#a-boards-own-window-on-windows), you only install the program for the windows of your
+boards, and never start it.
+
 And this takes Praetorium out again. It ends Praetorium and its board windows, deletes the program, and leaves your boards,
 settings and history where they are. It tells you where that is, and [Settings](settings.md#the-data-folder) does as well.
 
@@ -64,6 +67,7 @@ Wherever it says `praetorium` here, type `~/.praetorium/praetorium`. In the Comm
 praetorium              # starts it and prints its address
 praetorium --open       # starts it and opens the page; if it's already running, it only opens the page
 praetorium board NAME   # opens one of your boards in a window of its own
+praetorium --port PORT board NAME   # the same, for a Praetorium at another port, such as one in a container
 praetorium stop         # stops it, just like Ctrl+C
 ```
 

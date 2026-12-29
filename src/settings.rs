@@ -57,6 +57,12 @@ impl Settings {
         self.find != Some(false)
     }
 
+    /// The port that is set for this start or for all.
+    pub fn own_port(&self) -> Result<Option<u16>, String> {
+        let set = std::env::var("PRAETORIUM_PORT").ok().map(|port| port.parse()).transpose();
+        Ok(set.map_err(|e: std::num::ParseIntError| e.to_string())?.or(self.port))
+    }
+
     pub fn read(data: &Path) -> Result<Self, String> {
         let file = data.join("settings.toml");
         match std::fs::read_to_string(&file) {
@@ -90,10 +96,15 @@ pub fn home() -> Result<PathBuf, String> {
 
 /// The folder with the index, the settings and what says that praetorium runs.
 pub fn data(home: &Path) -> PathBuf {
-    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
-    if let Some(folder) = set(DATA) {
-        return folder;
-    }
+    set(DATA).unwrap_or_else(|| usual(home))
+}
+
+fn set(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from)
+}
+
+/// That folder when nobody names another.
+pub fn usual(home: &Path) -> PathBuf {
     let base = if cfg!(windows) {
         set("LOCALAPPDATA").unwrap_or_else(|| home.join("AppData/Local"))
     } else if cfg!(target_os = "macos") {

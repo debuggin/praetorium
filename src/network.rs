@@ -196,6 +196,14 @@ impl Network {
         }
     }
 
+    /// The address for this machine itself.
+    pub fn address(&self) -> String {
+        match &self.https {
+            Some(https) if https.acceptor().is_ok() => format!("https://{}", https.authority(self.port)),
+            _ => format!("http://{}", SocketAddr::new(self.local, self.port)),
+        }
+    }
+
     pub fn wrong(&self) -> Option<String> {
         self.now.lock().unwrap().opened.wrong.clone()
     }

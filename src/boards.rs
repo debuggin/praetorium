@@ -13,6 +13,20 @@ pub struct Boards {
     pub boards: Vec<Board>,
 }
 
+/// What a board is asked for by.
+#[derive(Deserialize)]
+pub struct Name {
+    pub id: String,
+    pub name: String,
+}
+
+/// The id of the board that is meant. The id is what the page copies: it stays when the board gets another name.
+pub fn find(all: Vec<Name>, name: &str) -> Option<String> {
+    let same = |one: &Name| one.name.trim().to_lowercase() == name.trim().to_lowercase();
+    let at = all.iter().position(|one| one.id == name).or_else(|| all.iter().position(same))?;
+    all.into_iter().nth(at).map(|one| one.id)
+}
+
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Board {

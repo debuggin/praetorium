@@ -168,13 +168,13 @@ test('the command line of a board is copied with its id, and another device gets
     const board = { id: 'd2e4', name: 'North quay' }
     assert.ok((await page.request.post(`${site.url}api/boards/change`, { data: { board } })).ok())
     const { command } = await (await page.request.get(`${site.url}api/boards`)).json()
-    assert.match(command, /harbour.* --data .*data'? board"? $/)
+    assert.match(command, /harbour.* --data .*data'? board"? \{id\}$/)
     await page.goto(`${site.url}#/board/d2e4`)
     await page.getByRole('button', { name: 'Boards', exact: true }).click()
     const button = page.getByRole('button', { name: 'Copy command line of North quay', exact: true })
     await button.click()
     await button.getByText('Copied', { exact: true }).waitFor()
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command + 'd2e4')
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command.replace('{id}', 'd2e4'))
     // Another device isn't told of it.
     await page.route('**/api/boards?*', (route) => route.fulfill({ json: { version: 1, boards: [{ ...board, cards: null, shelf: [] }] } }))
     await page.route('**/api/boards', (route) => route.fulfill({ json: { version: 1, boards: [{ ...board, cards: null, shelf: [] }] } }))

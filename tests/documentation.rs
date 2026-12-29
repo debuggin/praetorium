@@ -119,5 +119,5 @@ fn every_command_and_variable_is_there() {
             assert!(sources.contains(name.as_str()), "{}: {}", page.display(), name.as_str());
         }
     }
-    assert_eq!(commands, 9);
+    assert_eq!(commands, 12);
 }

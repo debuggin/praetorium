@@ -54,7 +54,7 @@
   {#if mode === 'choose'}
     <div class="scroll">
       {#each boards.all as board (board.id)}
-        {const command = $derived(boards.command + board.id)}
+        {const command = $derived(boards.command.replaceAll('{id}', board.id))}
         {const done = $derived(copied.text === command)}
         <div class="board">
           <a class="row" href={base + address(board.id)} aria-current={board.id === boards.id ? 'page' : undefined} onclick={() => box.close()}>

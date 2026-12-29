@@ -2,7 +2,8 @@
 
 Praetorium also runs in a container, and apart from [a few differences](#whats-different) it shows you the same there as
 anywhere else. It keeps its own data in a volume and only reads the conversations of your agents. It starts from scratch, so
-it reads all of them again, and it knows nothing of the settings or boards of a Praetorium you ran without Docker.
+it reads all of them again, and it knows nothing of the settings or boards of a Praetorium you ran without Docker until you
+[bring them along](#bring-your-boards-and-settings-along).
 
 ## Start it
 
@@ -31,6 +32,9 @@ docker stop praetorium && docker rm praetorium
 sh deploy/run.sh "praetorium:$(printf '%s' "$commit" | cut -c1-12)"
 ```
 
+If your boards have [windows of their own on Windows](#a-boards-own-window-on-windows), update the program there as well, then
+close each window and open its board again. An open window goes on with the pages it has.
+
 If you add an account to one of the apps, swap the container too, because its folders are only mounted when it starts.
 
 To get rid of it, run this. It removes the container, and on a Mac also the launchd entry and its files. Your settings,
@@ -39,6 +43,48 @@ boards and index stay until you delete the volume with `docker volume rm praetor
 ```sh
 sh deploy/run.sh remove
 ```
+
+## A board's own window on Windows
+
+On Windows a board can have [a window of its own](boards.md#give-it-a-window-of-its-own), made for a touch screen, while the
+server stays in the container. The window belongs to the Windows program, so [build and
+install](getting-started.md#build-it) that too, but don't start it. Then open a board:
+
+```sh
+~/.praetorium/praetorium board NAME
+```
+
+The program sees that Praetorium runs in a container here, opens the board from there, and starts no server of its own. It
+remembers this, so after a reboot you can open a board before the container is up, and it waits. The place of the window is
+kept on Windows, and everything else in the container.
+
+If your container has another port than 8790, say so the first time. **Copy command** under **Boards** gives you a line that
+has the port in it already.
+
+```sh
+~/.praetorium/praetorium --port PORT board NAME
+```
+
+To go back to a Praetorium without Docker, stop the container with `docker stop praetorium` and start the program with
+`~/.praetorium/praetorium`. It has the boards and settings it had before, and opens its own boards again.
+
+## Bring your boards and settings along
+
+Your boards, settings and plugins are files in the [data folder](settings.md#the-data-folder) of the Praetorium you ran before,
+and so is `network-key`, the key your phone signed in with. With that one your phone needn't scan the code again. Run these
+commands in that folder while the container is running, and leave out what you don't have:
+
+```sh
+for file in boards.toml settings.toml network-key; do
+  docker exec -i praetorium sh -c "umask 077; cat > /data/praetorium/$file" < $file
+done
+tar -c plugins | docker exec -i praetorium tar -x -C /data/praetorium
+docker restart praetorium
+```
+
+Paths in `settings.toml` have to be right for the container, so look at `certificate`, `key` and every `token_file` before you
+copy it. [Change its settings](#change-its-settings) says where those files go. The history isn't in these files: Praetorium
+reads it again from the conversations.
 
 ## How it sees your agents
 

@@ -51,7 +51,10 @@ pub fn install() -> Result<(), String> {
     let program = file(&folder, NOW);
     println!("Praetorium is installed as {}", program.display());
     if !run::hand_over(&data)? {
-        println!("It does not run yet. The same path starts it.");
+        match crate::container::port(&user, &data)? {
+            Some(port) => println!("The Praetorium in the container at http://127.0.0.1:{port} opens its boards with it."),
+            None => println!("It does not run yet. The same path starts it."),
+        }
     }
     Ok(())
 }

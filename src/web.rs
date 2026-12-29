@@ -38,7 +38,7 @@ struct Pages;
 pub struct Site {
     pub office: Arc<Office>,
     pub network: Arc<Network>,
-    /// What opens a board from a command line, up to the board's id.
+    /// What opens a board from a command line, with {id} where the board's id belongs.
     pub command: Option<String>,
     /// Who knows it may end the program: it stands in a file that only this user can read.
     pub secret: Arc<str>,
@@ -47,7 +47,7 @@ pub struct Site {
 
 pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
     Router::new()
-        .route("/api/hello", get(|| async { Json(json!({"praetorium": env!("CARGO_PKG_VERSION")})) }))
+        .route("/api/hello", get(hello))
         .route("/api/stop", post(stop))
         .route("/api/hand-over", post(hand_over))
         .route("/api/network", get(network).post(listen))
@@ -265,6 +265,17 @@ async fn page(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>, ur
 /// and the answer can be lost while the rest still comes.
 fn knows_the_secret(site: &Site, headers: &HeaderMap) -> bool {
     headers.get("praetorium-secret").is_some_and(|given| given.as_bytes() == site.secret.as_bytes())
+}
+
+/// Says to who looks for it on this machine where its pages are, and whether it runs in a container.
+async fn hello(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>) -> Answer {
+    let mut told = json!({"praetorium": env!("CARGO_PKG_VERSION")});
+    if ends.here() {
+        told["container"] = std::env::var_os("PRAETORIUM_CONTAINER").is_some().into();
+        let network = site.network.clone();
+        told["url"] = aside(site, move |_| Ok(network.address().into())).await?.0;
+    }
+    Ok(Json(told))
 }
 
 async fn stop(State(site): State<Site>, headers: HeaderMap, _: Bytes) -> StatusCode {

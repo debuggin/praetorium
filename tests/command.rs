@@ -19,6 +19,10 @@ fn main() {
         std::fs::write(&new, std::env::args().skip(1).collect::<Vec<_>>().join("\n")).unwrap();
         return std::fs::rename(new, file).unwrap();
     }
+    #[cfg(windows)]
+    if !unseen::is_here() {
+        return unseen::go_there();
+    }
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("command-{}", std::process::id()));
     for (program, data) in [("plain", "data"), ("it's a place", "my data")] {
         a_board_opens(&folder.join(program), data, None);
@@ -26,9 +30,13 @@ fn main() {
     if cfg!(target_os = "linux") {
         a_board_opens(&folder.join("container"), "data", Some("linux"));
     }
+    boards_of_a_container(&folder.join("beside"));
+    #[cfg(windows)]
+    a_window_of_its_own_for_a_container(&folder.join("window"));
     one_server_while_it_starts(&folder.join("starting"));
     one_server_of_many(&folder.join("many"));
-    std::fs::remove_dir_all(folder).unwrap();
+    // The browser in a window lets go of its files a little later.
+    wait("the folder can go", || std::fs::remove_dir_all(&folder).ok());
     println!("The copied command opens its board, and there is one server however many start.");
 }
 
@@ -51,6 +59,9 @@ fn program(name: impl AsRef<std::ffi::OsStr>, folder: &Path) -> Command {
     for name in ["HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_DATA_HOME"].into_iter().chain(places) {
         program.env(name, folder);
     }
+    // Out of these two PowerShell makes its ~.
+    #[cfg(windows)]
+    program.env("HOMEDRIVE", &folder.to_str().unwrap()[..2]).env("HOMEPATH", &folder.to_str().unwrap()[2..]);
     // Where Windows has no WebView2 the board opens in the browser, and nothing shows on the screen of whoever tests.
     program.env("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", folder.join("none"));
     #[cfg(windows)]
@@ -116,7 +127,7 @@ fn a_board_opens(folder: &Path, data: &str, container: Option<&str>) {
         let (status, answer) = ask(port, "GET /api/boards", &[("Host", &format!("{HERE}:{port}"))]);
         assert_eq!(status, 200, "{answer}");
         let told: serde_json::Value = serde_json::from_str(answer.split_once("\r\n\r\n").unwrap().1).unwrap();
-        format!("{}{ID}", told["command"].as_str().unwrap())
+        told["command"].as_str().unwrap().replace("{id}", ID)
     };
 
     let (server, port) = start();
@@ -133,6 +144,193 @@ fn a_board_opens(folder: &Path, data: &str, container: Option<&str>) {
     let said = program(&praetorium, folder).arg("--data").arg(&data).args(["board", "East quay"]).output().unwrap();
     let why = String::from_utf8(said.stderr).unwrap();
     assert!(!said.status.success() && why.contains(&format!("No board named East quay in {}.", data.display())), "{why}");
+}
+
+/// The program that is installed on the machine, and a server that says it is in a container on the same one.
+struct Beside {
+    folder: PathBuf,
+    installed: PathBuf,
+    /// The container's data, and that of the program outside.
+    data: PathBuf,
+    own: PathBuf,
+}
+
+impl Beside {
+    fn new(folder: &Path) -> Self {
+        let (program, data, _) = place(folder, "container");
+        let installed = folder.join(".praetorium").join(program.file_name().unwrap());
+        std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+        std::fs::rename(program, &installed).unwrap();
+        let own = folder.join(if cfg!(target_os = "macos") { "Library/Application Support/praetorium" } else { "praetorium" });
+        Self { folder: folder.into(), installed, data, own }
+    }
+
+    fn container(&self, port: u16) -> Server {
+        let mut server = program(&self.installed, &self.folder);
+        server.env("PRAETORIUM_DATA", &self.data).env("PRAETORIUM_PORT", port.to_string());
+        server.env("PRAETORIUM_CONTAINER", if cfg!(windows) { "windows" } else { "linux" });
+        let server = Server(server.stdout(Stdio::null()).spawn().unwrap());
+        wait("the container answers", || std::net::TcpStream::connect((HERE, port)).ok());
+        server
+    }
+
+    /// The program outside, whose own port is this one.
+    fn outside(&self, port: u16, words: &[&str]) -> Command {
+        let mut run = program(&self.installed, &self.folder);
+        run.env("PRAETORIUM_PORT", port.to_string()).env(SAYS, self.folder.join("opened.txt"));
+        #[cfg(not(windows))]
+        run.env("PATH", format!("{}:/usr/bin:/bin", self.folder.join("bin").display()));
+        run.args(words).stdin(Stdio::null());
+        run
+    }
+
+    fn opened(&self) -> String {
+        let file = self.folder.join("opened.txt");
+        let opened = wait("the board opens", || std::fs::read_to_string(&file).ok());
+        std::fs::remove_file(file).unwrap();
+        opened
+    }
+}
+
+fn address(port: u16) -> String {
+    format!("--app=http://{HERE}:{port}/?app=1#/board/{ID}")
+}
+
+/// The server is in a container, and the program outside only opens its boards.
+fn boards_of_a_container(folder: &Path) {
+    let all = Beside::new(folder);
+    let port = free_port();
+    let starts = |words: &[&str]| Server(all.outside(port, words).stdout(Stdio::null()).spawn().unwrap());
+    let ends = |mut one: Server| {
+        let ended = wait("the command returns", || one.0.try_wait().unwrap());
+        assert!(ended.success() && told_port(&all.own).is_none(), "it has started a server of its own");
+    };
+    let container = all.container(port);
+    ends(starts(&["board", "north QUAY"]));
+    assert_eq!(all.opened(), address(port));
+    let said = all.outside(port, &["board", "East quay"]).output().unwrap();
+    let why = String::from_utf8(said.stderr).unwrap();
+    assert!(!said.status.success() && why.contains(&format!("No board named East quay at http://{HERE}:{port}.")), "{why}");
+
+    // As after a restart of the computer, when the container comes later.
+    drop(container);
+    for name in [ID, "North quay"] {
+        let mut early = starts(&["board", name]);
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(early.0.try_wait().unwrap().is_none() && told_port(&all.own).is_none() && !folder.join("opened.txt").exists());
+        let _container = all.container(port);
+        ends(early);
+        assert_eq!(all.opened(), address(port));
+    }
+
+    // At a port that nobody could guess, by what its page copies.
+    let other = free_port();
+    let container = all.container(other);
+    let (_, answer) = ask(other, "GET /api/boards", &[("Host", &format!("{HERE}:{other}"))]);
+    let answer: serde_json::Value = serde_json::from_str(answer.split_once("\r\n\r\n").unwrap().1).unwrap();
+    opens(&answer["command"].as_str().unwrap().replace("{id}", ID), folder, other);
+    #[cfg(windows)]
+    {
+        ends(starts(&["board", ID]));
+        assert_eq!(all.opened(), address(other), "it has forgotten where the container is");
+    }
+
+    // The way back: whoever starts the program itself has its boards from then on.
+    let back = free_port();
+    std::fs::write(all.own.join("settings.toml"), "find = false\n").unwrap();
+    change(&all.own, serde_json::json!({ "board": { "id": ID, "name": "North quay" } }));
+    let server = Server(all.outside(back, &[]).stdout(Stdio::null()).spawn().unwrap());
+    wait("the program's own server starts", || told_port(&all.own));
+    assert!(starts(&["board", "North quay"]).0.wait().unwrap().success());
+    assert_eq!(all.opened(), address(back));
+    drop((server, container));
+}
+
+/// The board's own window on the pages of the container. What it remembers stays outside.
+#[cfg(windows)]
+fn a_window_of_its_own_for_a_container(folder: &Path) {
+    use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let all = Beside::new(folder);
+    let port = free_port();
+    let container = all.container(port);
+    let class = windows::core::HSTRING::from(format!("Praetorium.Board.{ID}"));
+    let find = || unsafe { FindWindowW(&class, None) }.ok();
+    let open = || {
+        let mut run = all.outside(port, &["board", "North quay"]);
+        let done = run.env_remove("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").output().unwrap();
+        assert!(done.status.success() && done.stdout.is_empty(), "{done:?}");
+        find().expect("the board has a window")
+    };
+    let stands = |window| {
+        let mut at = RECT::default();
+        unsafe { GetWindowRect(window, &mut at).unwrap() };
+        (at.left, at.top, at.right, at.bottom)
+    };
+    let close = |window| {
+        unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)).unwrap() };
+        wait("the window closes", || find().is_none().then_some(()));
+    };
+    let size = |place: PathBuf| {
+        let place: serde_json::Value = serde_json::from_slice(&std::fs::read(place).ok()?).ok()?;
+        Some((place["width"].as_i64()?, place["height"].as_i64()?))
+    };
+    let window = open();
+    // The page itself tells its server when its size changes: so it is the container's page that stands in the window.
+    let mut tall = 400;
+    wait("the container's page is there", || {
+        tall = 801 - tall;
+        unsafe { MoveWindow(window, 60, 50, 700, tall, true).unwrap() };
+        std::thread::sleep(Duration::from_secs(1));
+        (size(all.data.join(format!("screen-{ID}.json"))) == Some((700, tall.into()))).then_some(())
+    });
+    unsafe { MoveWindow(window, 60, 50, 700, 400, true).unwrap() };
+    assert_eq!(size(all.own.join(format!("window-{ID}.json"))), Some((700, 400)));
+    assert!(!all.data.join(format!("window-{ID}.json")).exists() && told_port(&all.own).is_none());
+    assert_eq!(open(), window, "there are two windows of one board");
+    close(window);
+    let window = open();
+    assert_eq!(stands(window), (60, 50, 760, 450));
+    close(window);
+    drop(container);
+}
+
+/// A desktop of its own, which nobody sees. All that the test starts opens there, and not on the screen of whoever tests.
+#[cfg(windows)]
+mod unseen {
+    use windows::Win32::Foundation::{CloseHandle, GENERIC_ALL, WAIT_OBJECT_0};
+    use windows::Win32::System::StationsAndDesktops::{CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS};
+    use windows::Win32::System::Threading::*;
+    use windows::core::{HSTRING, PWSTR};
+
+    const HERE: &str = "PRAETORIUM_TEST_UNSEEN";
+
+    pub fn is_here() -> bool {
+        std::env::var_os(HERE).is_some()
+    }
+
+    pub fn go_there() {
+        let name = HSTRING::from(format!("praetorium-command-{}", std::process::id()));
+        let mut line: Vec<u16> = format!("\"{}\"\0", std::env::current_exe().unwrap().display()).encode_utf16().collect();
+        let mut code = 1;
+        unsafe {
+            std::env::set_var(HERE, "1");
+            let desktop = CreateDesktopW(&name, None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
+            let start = STARTUPINFOW {
+                cb: size_of::<STARTUPINFOW>() as u32,
+                lpDesktop: PWSTR(name.as_ptr().cast_mut()),
+                ..Default::default()
+            };
+            let (mut child, line) = (PROCESS_INFORMATION::default(), Some(PWSTR(line.as_mut_ptr())));
+            CreateProcessW(None, line, None, None, true, PROCESS_CREATION_FLAGS(0), None, None, &start, &mut child).unwrap();
+            assert_eq!(WaitForSingleObject(child.hProcess, INFINITE), WAIT_OBJECT_0);
+            GetExitCodeProcess(child.hProcess, &mut code).unwrap();
+            CloseHandle(child.hThread).unwrap();
+            CloseHandle(child.hProcess).unwrap();
+            CloseDesktop(desktop).unwrap();
+        }
+        assert_eq!(code, 0, "see above");
+    }
 }
 
 fn opens(text: &str, folder: &Path, port: u16) {
@@ -153,7 +351,7 @@ fn opens(text: &str, folder: &Path, port: u16) {
         assert_eq!(said.contains("WebView2 Runtime isn't on this Windows"), cfg!(windows), "{said}");
         let opened = wait("the board opens", || std::fs::read_to_string(&file).ok());
         std::fs::remove_file(&file).unwrap();
-        assert_eq!(opened, format!("--app=http://{HERE}:{port}/?app=1#/board/{ID}"), "{shell}: {text}");
+        assert_eq!(opened, address(port), "{shell}: {text}");
     }
 }
 
@@ -231,7 +429,6 @@ fn one_server_while_it_starts(folder: &Path) {
     drop(hold);
     let ended = wait("the command returns", || command.0.try_wait().unwrap());
     assert!(ended.success());
-    let address = |port| format!("--app=http://{HERE}:{port}/?app=1#/board/{ID}");
     assert_eq!(wait("the board opens", || std::fs::read_to_string(&opened).ok()), address(port));
     assert_eq!(told_port(&data), Some(port.into()));
     std::fs::remove_file(&opened).unwrap();

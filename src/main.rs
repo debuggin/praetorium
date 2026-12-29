@@ -5,6 +5,8 @@ praetorium --open      opens it in the browser as well; if it runs already, only
 praetorium board NAME opens the named board in its own window
 praetorium --data FOLDER board NAME
                        the same, with the data in that folder
+praetorium --port PORT board NAME
+                       the same, from the one at that port of this machine, such as one in a container
 praetorium stop        ends it
 praetorium install     puts this program into .praetorium in your home; one that runs hands over to it
 praetorium uninstall   takes it out of there again, and leaves your data";
@@ -12,10 +14,14 @@ praetorium uninstall   takes it out of there again, and leaves your data";
 fn main() -> std::process::ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let done = match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [] => run::start(run::Open::Quiet, None),
-        ["--open"] => run::start(run::Open::Browser, None),
-        ["board", name] => run::start(run::Open::Board(name.into()), None),
-        ["--data", folder, "board", name] => run::start(run::Open::Board(name.into()), Some(folder.into())),
+        [] => run::start(run::Open::Quiet, run::Which::Usual),
+        ["--open"] => run::start(run::Open::Browser, run::Which::Usual),
+        ["board", name] => run::start(run::Open::Board(name.into()), run::Which::Usual),
+        ["--data", folder, "board", name] => run::start(run::Open::Board(name.into()), run::Which::On(folder.into())),
+        ["--port", port, "board", name] => match port.parse() {
+            Ok(port) => run::start(run::Open::Board(name.into()), run::Which::At(port)),
+            Err(_) => Err(format!("{port} is no port.")),
+        },
         #[cfg(windows)]
         ["--data", folder, praetorium::webview::WORD, base, id] => praetorium::webview::run(folder.as_ref(), base, id),
         ["stop"] => run::stop(),

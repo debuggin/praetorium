@@ -75,8 +75,9 @@ again. Opening the board a second time brings back the window you already have. 
 On Linux and macOS, and on a Windows without WebView2, the window is one of Chrome, Edge or Chromium without the browser's
 bars.
 
-If Praetorium runs [with Docker](docker.md), what you copy starts the browser itself, because the program isn't on your
-machine. On Windows that's always Edge, and the window doesn't return to its last place by itself.
+If Praetorium runs [with Docker](docker.md), a board has the same window on Windows once you've [installed the program
+there](docker.md#a-boards-own-window-on-windows) too, and what you copy opens it. Without the program, and on Linux and macOS,
+what you copy starts the browser itself, on Windows always Edge, and that window doesn't return to its last place by itself.
 
 ## Put it into another program
 
