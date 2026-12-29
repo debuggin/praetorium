@@ -23,7 +23,7 @@ const measure = (buttons: Locator) => buttons.evaluateAll((all) => all.map((butt
   return { x, y, width, height, text: word.textContent, offset: label.x + label.width / 2 - x - width / 2 }
 }))
 
-async function check(buttons: Locator) {
+async function check(buttons: Locator, next = buttons.last()) {
   const before = await measure(buttons)
   assert.ok(before.length > 1, String(buttons))
   const { width, height, y } = before[0]
@@ -31,7 +31,6 @@ async function check(buttons: Locator) {
     assert.deepEqual([one.width, one.height, one.y], [width, height, y], one.text!)
     assert.ok(Math.abs(one.offset) <= 1, JSON.stringify(one))
   }
-  const next = buttons.last()
   const was = await next.getAttribute('aria-pressed')
   await next.click()
   assert.notEqual(await next.getAttribute('aria-pressed'), was)
@@ -56,7 +55,10 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
         }
         for (const name of ['start', 'progress', 'usage'] as const) {
           await go(STILL[name])
-          if (name === 'usage') await check(page.locator('.tokens header button[aria-pressed]'))
+          if (name === 'usage') {
+            const ranges = page.locator('.tokens header button[aria-pressed]')
+            await check(ranges, ranges.first()) // The sample has fewer than thirty days.
+          }
           const keys = page.locator('.key:has(button)')
           assert.equal(await keys.count(), name === 'usage' ? 1 : 2)
           for (const key of await keys.all()) await check(key.locator('button'))
