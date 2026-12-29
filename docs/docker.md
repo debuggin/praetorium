@@ -19,7 +19,7 @@ sh deploy/run.sh "praetorium:$(printf '%s' "$commit" | cut -c1-12)"
 
 The build runs all the tests before it makes the image, so give it a while. When it's done, open `http://127.0.0.1:8790`. You
 can watch the first reading with `docker logs -f praetorium`. After a reboot, Docker starts the container again, unless you
-had stopped it.
+had stopped it. On Windows, Docker runs as soon as something has started WSL.
 
 To get a newer version, fetch it, build it, and swap the container. Your settings, boards and index are in the volume
 `praetorium-data` and stay there.
@@ -70,21 +70,20 @@ To go back to a Praetorium without Docker, stop the container with `docker stop 
 
 ## Bring your boards and settings along
 
-Your boards, settings and plugins are files in the [data folder](settings.md#the-data-folder) of the Praetorium you ran before,
-and so is `network-key`, the key your phone signed in with. With that one your phone needn't scan the code again. Run these
-commands in that folder while the container is running, and leave out what you don't have:
+If you ran Praetorium without Docker before, its [data folder](settings.md#the-data-folder) has five things worth taking along:
+`boards.toml`, `settings.toml`, the folder `plugins`, `network-key`, with which your phone needn't scan the code again, and
+`accounts.db`, which knows which agent started which. The rest of the history is read again from the conversations.
+
+Paths in `settings.toml` have to be right for the container, so look at `certificate`, `key` and every `token_file` first.
+[Change its settings](#change-its-settings) says where those files go. Then stop both, and run this in the old data folder,
+with the image you started and without the names of files you don't have:
 
 ```sh
-for file in boards.toml settings.toml network-key; do
-  docker exec -i praetorium sh -c "umask 077; cat > /data/praetorium/$file" < $file
-done
-tar -c plugins | docker exec -i praetorium sh -c 'tar -x -C /data/praetorium'
-docker restart praetorium
+docker stop praetorium
+tar -c boards.toml settings.toml plugins network-key accounts.db* |
+  docker run --rm -i --volumes-from praetorium --entrypoint sh praetorium:TAG -c 'tar -x -C /data/praetorium'
+docker start praetorium
 ```
-
-Paths in `settings.toml` have to be right for the container, so look at `certificate`, `key` and every `token_file` before you
-copy it. [Change its settings](#change-its-settings) says where those files go. The history isn't in these files: Praetorium
-reads it again from the conversations.
 
 ## How it sees your agents
 
@@ -116,6 +115,8 @@ When Praetorium can't find out which agents are active, it says so and tells you
 - **How much of your limits is used.** Only the apps can tell, and they aren't in the image. On Linux and macOS you see what
   Codex last wrote down, and nothing for the other two. On Windows, sign in to the Linux versions of the apps in WSL, and
   Praetorium asks those.
+- **The names of projects.** The container doesn't see your repositories. An agent that worked in a worktree or a subfolder of
+  one is listed under the name of that folder.
 - **How soon a killed agent disappears.** On Windows, it can stay on the page for up to 18 seconds or so.
 - **How busy the machine was.** On Windows, the graph of the last hour has a gap wherever nobody had a page open. On a Mac,
   you see which agent keeps the machine busy, but not how busy the whole machine is.
@@ -155,7 +156,15 @@ For the script on Windows, it also mounts the folder `System32`, which has the P
 WSL's connection to Windows, both read-only. Docker normally blocks that kind of connection, so the container gets
 `deploy/seccomp.json`, which is Docker's own filter with one rule added.
 
-On Linux and in WSL the [switch for other devices](other-devices.md#let-your-phone-in) works as usual. On a Mac, Docker can't
+On Linux the [switch for other devices](other-devices.md#let-your-phone-in) works as usual. On Windows it does so once Windows
+lets other devices through to WSL, which it doesn't at first. That needs `networkingMode=mirrored` in your `.wslconfig` and a rule
+in the firewall. For the rule, run this once in a PowerShell that you've started as administrator:
+
+```powershell
+New-NetFirewallHyperVRule -Name Praetorium -DisplayName Praetorium -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8790
+```
+
+On a Mac, Docker can't
 share the network like that, so the script opens the port once for the Mac itself and once for other devices.
 
 You can change what the scripts do with these variables:
