@@ -13,6 +13,9 @@ and the tokens that go with them. It uses a token to ask the tool it belongs to 
 **The three tools.** It asks Pensum, Tabula and Forma through the same interface your agents use, but only ever sends calls
 that read. In Pensum these are `read` and `find`, in Tabula `recall`, `read` and `list`, and in Forma `grep` and `searches`.
 
+**The sources of your plugins.** If you've installed a [plugin](plugins.md), Praetorium asks the server that the plugin gets its
+data from. It only sends the queries written in the plugin's `plugin.toml`, and only while somebody has the plugin open.
+
 **The system.** Which programs are running, and who started them, tells Praetorium which agent is active and which one is
 keeping the machine busy. When it can't tell who started a program, it looks at the environment variables of that program, as
 far as the system lets it. That can be any program you have running, and environment variables often hold keys, so it matters
@@ -32,9 +35,10 @@ to run the apps at all, set [`find = false`](settings.md#where-the-apps-and-tool
 ## What it never does
 
 It never writes to the files of the apps or to the three tools. It doesn't send us or anybody else anything about you, it
-doesn't count how you use it, and it doesn't check for updates. Only two things can leave your machine because of it. One is
-what your own apps ask their makers, as described above. The other is what Praetorium asks the three tools, and that only if
-you run one of them on another machine.
+doesn't count how you use it, and it doesn't check for updates. Only three things can leave your machine because of it. One is
+what your own apps ask their makers, as described above. Another is what Praetorium asks the three tools, and that only if you
+run one of them on another machine. The third is what your [plugins](plugins.md) ask, if you've installed one whose server is
+elsewhere.
 
 It listens on your own machine only, until you [let other devices in](other-devices.md#let-your-phone-in), and other websites
 can't read it through your browser.

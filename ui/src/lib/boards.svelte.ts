@@ -1,7 +1,9 @@
+import { tick } from 'svelte'
 import { added, pressed } from './auto.ts'
 import { alone, land, onward, preset, same, shape, titles, unitOf, type Held, type Shape, type Unit } from './grid.ts'
 import { glide, type Box } from './move.ts'
 import { api, data, get, turns } from './data.svelte.ts'
+import { isPlugin, plugins, read as readPart, sourceOf } from './plugins.svelte.ts'
 import { roomOn, type Screen } from './screens.ts'
 import { ownWindow, route, to } from './route.svelte.ts'
 import { visits } from './store.ts'
@@ -37,6 +39,15 @@ export function filtered(view: string, extra: Record<string, string> = {}) {
   const { way, whole, board, ...filter } = Object.fromEntries(route.now.words)
   return 'list:' + to(view, { ...filter, ...extra }).slice(2)
 }
+
+/** The widget of a plugin that an address asks for: `#/card/plugin/telemetry/metric?metric=cpu`. */
+function cardAt({ view, words }: typeof route.now) {
+  const { way, whole, board, ...own } = Object.fromEntries(words)
+  const { plugin, name } = readPart(view.slice('card/plugin/'.length))
+  return sourceOf(plugin, name, own)
+}
+/** And the address of one. */
+export const cardAddress = (source: string) => '#/card/' + source.replace(':', '/')
 
 class Boards {
   all = $state.raw<Board[]>([])
@@ -174,11 +185,32 @@ class Boards {
     this.warning = ''
     this.grip = this.keyed = null
     const shelf = [...new Set([...this.draft.shelf, ...this.cards.map((c) => c.source)])]
-      .filter((s) => !titles[s] && !cards.some((c) => c.source === s))
+      .filter((s) => !titles[s] && !cards.some((c) => c.source === s) && this.#comesBack(s))
     const draft = { ...this.draft, cards, shelf }
     glide(() => (this.draft = draft))
     this.#tell()
   }
+
+  /** Whether a card that was taken off is kept to be added again. Of a plugin only one for which something was chosen: the
+      others are offered anyway, and one whose plugin is gone is of no use. */
+  #comesBack(source: string) {
+    return !isPlugin(source) || (source.includes('?') && plugins.cards.includes(source.split('?')[0]))
+  }
+
+  /** Something was chosen in a card, and it is another one in the same place. */
+  async turnInto(source: string, next: string) {
+    const board = this.current
+    if (!board || source === next) return
+    if (this.cards.some((card) => card.source === next)) throw new Error('This board has such a card already.')
+    this.turning = true
+    try {
+      await this.save(board, { ...board, cards: this.cards.map((card) => (card.source === source ? { ...card, source: next } : card)) })
+      await tick()
+    } finally {
+      this.turning = false
+    }
+  }
+  turning = false
 
   /** Take up a card, or its corner. `box` is where it is seen at that moment, counted from its place, which it may be on its way to. */
   take(source: string, corner: boolean, box: Box) {
@@ -249,7 +281,7 @@ class Boards {
   id = $derived(/^(?:board|widget)\/(.*)/.exec(route.view)?.[1] ?? '')
   current = $derived(this.all.find((b) => b.id === this.id))
   /** The card that an address asks for by itself; empty when there is none of that name. */
-  alone = $derived(route.view.startsWith('card/') ? (alone[route.view.slice(5)] ?? '') : null)
+  alone = $derived(!route.view.startsWith('card/') ? null : route.view.startsWith('card/plugin/') ? cardAt(route.now) : (alone[route.view.slice(5)] ?? ''))
   /** Whether nothing of praetorium stands around the board, or the card: so it fills a widget. */
   bare = $derived(this.alone !== null || route.view === 'widget' || route.view.startsWith('widget/'))
   cards = $derived(this.alone !== null ? (this.alone ? [{ source: this.alone, x: 0, y: 0, w: 12, h: 12 }] : []) : this.grip?.now ?? this.draft?.cards ?? this.current?.cards ?? preset(this.shape))

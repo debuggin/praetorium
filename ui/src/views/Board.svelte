@@ -67,7 +67,7 @@
   /** What Arrange shows is the board as it is, so there nothing comes or goes, nor when it has been arranged in its outline. */
   let framed = false
   $effect(() => void (framed = !!screen))
-  const still = () => !!boards.draft || framed
+  const still = () => !!boards.draft || framed || boards.turning
   $effect(() => outlined ? undefined : rememberScreen(boards.current?.id ?? ''))
 </script>
 

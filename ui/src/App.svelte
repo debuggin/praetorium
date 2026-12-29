@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { untrack, type Component } from 'svelte'
   import { boards, followBoards, outlined } from './lib/boards.svelte.ts'
   import Arrange from './parts/Arrange.svelte'
   import PinTo from './parts/PinTo.svelte'
@@ -9,6 +9,8 @@
   import { onTop } from './lib/layers.svelte.ts'
   import { shine } from './lib/light.svelte.ts'
   import { boxOf, comes } from './lib/move.ts'
+  import { label } from './lib/pins.ts'
+  import { plugins } from './lib/plugins.svelte.ts'
   import { SPACE } from './lib/screens.ts'
   import { follow, intoView, ownWindow, route, to } from './lib/route.svelte.ts'
   import { copied, copy, heldBy, here, picks, together } from './lib/picks.svelte.ts'
@@ -39,12 +41,13 @@
   import History from './views/History.svelte'
   import Memories from './views/Memories.svelte'
   import Objects from './views/Objects.svelte'
+  import Plugin from './views/Plugin.svelte'
   import Progress from './views/Progress.svelte'
   import Start from './views/Start.svelte'
   import Tasks from './views/Tasks.svelte'
   import Usage from './views/Usage.svelte'
 
-  const views = [
+  const own: { key: string; name: string; view: Component; icon?: string }[] = [
     { key: 'start', name: 'Start', view: Start },
     { key: 'agents', name: 'Agents', view: Agents },
     { key: 'history', name: 'History', view: History },
@@ -57,8 +60,11 @@
     { key: 'usage', name: 'Usage', view: Usage },
     { key: 'board', name: 'Boards', view: Board },
   ]
+  const views = $derived([...own, ...plugins.pages.map((page) => ({ ...page, view: Plugin }))])
+  /** A page of a plugin that is not there says so itself. */
+  const lost = $derived(route.view.startsWith('plugin/') && { key: route.view, name: 'Plugin', view: Plugin })
   const board = $derived(route.view === 'board' || !!boards.id || boards.bare)
-  const now = $derived(board ? { key: route.view, name: boards.alone ? titles[boards.alone] : (boards.current?.name ?? 'Boards'), view: Board } : views.find((view) => view.key === route.view) ?? views[0])
+  const now = $derived(board ? { key: route.view, name: boards.alone ? (titles[boards.alone] ?? label(boards.alone)) : (boards.current?.name ?? 'Boards'), view: Board } : views.find((view) => view.key === route.view) || lost || own[0])
   /** The cards alone: in a widget, and in a window of the board's own, where the bar comes from the upper edge. */
   const alone = $derived(boards.bare || (board && ownWindow && (!boards.draft || outlined)))
   /** Praetorium's own window for a board has no frame, and gives the page this to close it. */
@@ -70,6 +76,10 @@
   onTop('pin', () => !!boards.pin, { hide: () => (boards.pin = '') })
   $effect(shine)
   data.follow()
+  // What is asked first waits for the news by itself. When they are heard again, praetorium may have begun anew.
+  $effect(() => {
+    if (data.heard !== 1) void plugins.read()
+  })
   followBoards()
 
   const running = $derived(data.live.filter((agent) => agent.state === 'running').length)
@@ -214,7 +224,7 @@
   {#if !phone.current && !board && !over}
     <nav aria-label="Views">
       <a class="way brand" {...intoView('start')} data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
-      {#each views as { key, name }, n (key)}
+      {#each views as { key, name, icon }, n (key)}
         <!-- Another click on the view that is open shows or hides its side bar, and the arrow says so. -->
         {const again = $derived(now.key === key && !route.way.length)}
         {const bar = $derived(again && turns())}
@@ -222,7 +232,7 @@
           data-tip="{name}{n < 10 ? `, key ${(n + 1) % 10}` : ''}{bar ? `\n${side.open ? 'Hide' : 'Show'} side bar` : ''}"
           onclick={(event) => again && (event.preventDefault(), bar && turn())}>
           {#if now.key === key}<i data-move="view"></i>{/if}
-          <Icon name={key} size={20} />
+          <Icon name={key} size={20} d={icon} />
           {#if key === 'agents' && running}<b data-tip="{running} active">{running}</b>{/if}
           {#if bar}<svg class="arrow" width="5" height="8" viewBox="0 0 5 8" aria-hidden="true"><path d={side.open ? 'M4.200 .8 1 4l3.200 3.200' : 'M.8 .8 4 4 .8 7.200'} /></svg>{/if}
         </a>

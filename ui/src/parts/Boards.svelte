@@ -1,9 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { address, boards, fresh, local, widgetOrigin, type Board } from '../lib/boards.svelte.ts'
+  import { address, boards, cardAddress, fresh, local, widgetOrigin, type Board } from '../lib/boards.svelte.ts'
   import { alone, titles } from '../lib/grid.ts'
   import { onTop } from '../lib/layers.svelte.ts'
   import { copied, copy } from '../lib/picks.svelte.ts'
+  import { label } from '../lib/pins.ts'
+  import { isPlugin, plugins } from '../lib/plugins.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
   import Icon from './Icon.svelte'
 
@@ -16,10 +18,13 @@
   let was = $state.raw<Board | null>(null)
   let name = $state('')
   let error = $state('')
+  /** Those of plugins, and with what was chosen for them those that the open board has. */
+  const cards = $derived([...new Set([...plugins.cards, ...boards.cards.map(({ source }) => source).filter(isPlugin)])])
   /** The board that is open, and each card by itself. */
   const widgets = $derived([
     { name: boards.current?.name ?? 'The six cards', hash: boards.current ? '#/widget/' + boards.id : '#/widget' },
     ...Object.entries(alone).map(([name, source]) => ({ name: titles[source], hash: '#/card/' + name })),
+    ...cards.map((source) => ({ name: label(source), hash: cardAddress(source) })),
   ].map(({ name, hash }) => ({ name, href: `${widgetOrigin}/${hash}` })))
   async function show(next: typeof mode) {
     was = boards.current ?? null
@@ -75,12 +80,14 @@
     {/if}
   {:else if mode === 'widgets'}
     <p class="quiet">For a program that shows a web page as a widget, such as Corsair iCUE. They stay the same.</p>
+    <div class="scroll">
     {#each widgets as { name, href } (href)}
       {const done = $derived(copied.text === href)}
       <button class="row widget" aria-label="Copy widget address of {name}" onclick={() => copy(href)}>
         <span class="cut">{name}</span><span class="cut quiet">{href}</span><span class={['push', { on: done }]}>{done ? 'Copied' : 'Copy'}</span>
       </button>
     {/each}
+    </div>
     <div class="bar"><button class="pill" onclick={() => show('choose')}>Back</button></div>
   {:else if mode === 'remove'}
     <p>Remove {was?.name} and its arrangement?</p>

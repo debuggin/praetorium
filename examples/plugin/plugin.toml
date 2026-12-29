@@ -1,0 +1,32 @@
+# Which interface of Praetorium it is written for.
+interface = 1
+name = "Example"
+style = "plugin.css"
+
+# What the user can set in Praetorium's settings.toml, with the usual values.
+[settings]
+rows = 50
+
+# In the menu, at #/plugin/example/calls.
+[pages.calls]
+name = "Calls about"
+icon = "M3.500 4.500h13v8.500h-7l-3.500 3v-3h-2.500zM7 8.700h6"
+
+# Under "Add card" on a board, and by itself at #/card/plugin/example/latest.
+[widgets.latest]
+name = "Calls about"
+size = [620, 380]
+page = "calls"
+
+# An example needs something that everybody has, so it asks Praetorium itself. If yours has another port, set the address in
+# settings.toml. Don't build on these answers: they are made for Praetorium's own pages and may change.
+[sources.praetorium]
+kind = "http"
+url = "http://127.0.0.1:8790"
+
+[queries.calls]
+source = "praetorium"
+every = 3
+path = "/api/calls"
+params = { q = "{{word}}", limit = "{{rows}}" }
+values = { word = { kind = "text", usual = "" }, rows = "number" }

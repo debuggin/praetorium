@@ -3,7 +3,10 @@
 mod served;
 
 use served::{Served, ask};
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::path::Path;
+use std::time::Duration;
 
 #[test]
 fn only_its_own_pages_are_answered() {
@@ -30,6 +33,16 @@ fn only_its_own_pages_are_answered() {
     let page = page.to_lowercase();
     assert!(page.contains("content-security-policy: default-src 'self'") && !page.contains("access-control-allow-origin"));
     assert_eq!(ask(port, "GET /api/tasks", &[("Host", &own)]).0, 200, "without any tool and any home it answers all the same");
+    // What is sent may come later than the head, and the line is good for the next request all the same.
+    for path in ["stop", "hand-over", "network/forget"] {
+        let mut line = TcpStream::connect((served::HERE, port)).unwrap();
+        write!(line, "POST /api/{path} HTTP/1.1\r\nHost: {own}\r\nContent-Length: 2\r\n\r\n").unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        write!(line, "{{}}GET /api/hello HTTP/1.1\r\nHost: {own}\r\nConnection: close\r\n\r\n").unwrap();
+        let mut answers = String::new();
+        line.read_to_string(&mut answers).unwrap();
+        assert!(answers.contains(r#"{"praetorium""#), "{path}: {answers}");
+    }
     drop(served);
     let _ = std::fs::remove_dir_all(folder);
 }

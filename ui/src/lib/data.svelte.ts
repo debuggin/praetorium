@@ -1,5 +1,6 @@
 import { toned } from './tones.ts'
 import { app, nameOf } from './words.ts'
+import { Live } from './live.ts'
 import { travel } from './move.ts'
 import { toldSince } from './progress.ts'
 import { visits } from './store.ts'
@@ -122,6 +123,9 @@ export function turns() {
   }
 }
 
+/** The name of this page for the program, which knows by it what is shown here. */
+const PAGE = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, '0')).join('')
+
 class Data {
   state = $state.raw<State | null>(null)
   tasks = $state.raw<Item[]>([])
@@ -157,6 +161,13 @@ class Data {
   /** Goes up when it was changed where the program listens. */
   network = $state(0)
   boards = $state(0)
+  /** Goes up when the news begins to be heard, at first and after each pause. */
+  heard = $state(0)
+  /** What plugins show now of their sources. */
+  answers = new Live(
+    ({ plugin, query, values, every }) => get(`plugin/${plugin}/${encodeURIComponent(query)}`, { values, page: PAGE, every: every || '' }),
+    (n) => void get('plugins/leave', { page: PAGE, n }).catch(() => {}),
+  )
 
   byId = $derived(new Map(this.tasks.map((item) => [item.id, item])))
   held = $derived(gather(this.tasks, (item) => (item.place ? [item.place] : [])))
@@ -213,9 +224,11 @@ class Data {
       if (document.hidden || news) return
       listening = new Promise<void>((done) => (go = done))
       this.refresh('all')
-      news = new EventSource(api('news'))
+      news = new EventSource(api('news', new URLSearchParams({ page: PAGE })))
       news.onmessage = (message) => {
         due.add(message.data)
+        // Some news was missed, and there may have been an answer among it.
+        if (message.data === 'all') this.answers.begin()
         // What comes alone is shown at once; many agents that write at the same time make one refresh in a second.
         timer ||= window.setTimeout(() => {
           timer = 0
@@ -229,8 +242,11 @@ class Data {
         if (go) go()
         else this.refresh('all')
         go = this.gone = null
+        this.heard++
+        this.answers.begin()
       }
       news.onerror = () => {
+        this.answers.end()
         this.gone ??= Date.now()
         go?.()
         go = null
@@ -240,6 +256,7 @@ class Data {
       news?.close()
       go?.()
       news = go = null
+      this.answers.end()
     }
     listen()
     document.addEventListener('visibilitychange', () => (document.hidden ? rest() : listen()))
@@ -260,6 +277,7 @@ class Data {
 
   refresh(what: string) {
     const all = what === 'all'
+    if (what.startsWith('answer ')) return this.answers.hears(Number(what.slice(7)))
     if (all || what === 'code') this.code++
     if (what === 'code') return
     if (all) this.ends++

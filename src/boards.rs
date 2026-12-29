@@ -1,4 +1,5 @@
 //! A board stores places and references. The six cards without fixed places take the shape of the window.
+use crate::plugins::is_name;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -59,6 +60,8 @@ fn source(s: &str) -> bool {
         || s.split_once(':').is_some_and(|(kind, what)| {
             let (view, query) = what.split_once('?').unwrap_or((what, ""));
             match kind {
+                // Whether it is there now does not count: the card says so itself, and comes back with the plugin.
+                "plugin" => view.split_once('/').is_some_and(|(plugin, widget)| is_name(plugin) && is_name(widget)),
                 "task" | "agent" | "memory" | "search" => !what.trim().is_empty(),
                 "list" => {
                     matches!(what, "work" | "claimed" | "next" | "finished" | "loaded")

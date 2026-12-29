@@ -17,7 +17,7 @@ place, Praetorium doesn't start, and tells you which one it is.
 | macOS | `~/Library/Application Support/praetorium` |
 
 If you'd rather have it somewhere else, set the variable `PRAETORIUM_DATA` to that folder. Besides `settings.toml`, it holds
-your boards in `boards.toml`, the key for other devices, how busy the machine was in the last hour, and an index of what your
+your boards in `boards.toml`, your [plugins](plugins.md) in the folder `plugins`, the key for other devices, how busy the machine was in the last hour, and an index of what your
 agents did.
 
 Only one Praetorium runs on such a folder. If you start another one, it tells you where the first one is and ends.
@@ -70,6 +70,11 @@ token_file = "/home/you/.pensum/read-token.txt"
 `network` is what you choose with the network button, `"loopback"` or `"all"`, and Praetorium writes it for you. The four
 settings for a domain of your own, `domain`, `lan_domain`, `certificate` and `key`, are explained under [Your own domain and
 certificate](other-devices.md#your-own-domain-and-certificate).
+
+## Plugins
+
+What you can set for a [plugin](plugins.md) stands in a table of its own, `[plugins.NAME]`, where the name is that of its
+folder. [Its settings](plugins.md#settings) shows how.
 
 ## Words to hide in pictures
 

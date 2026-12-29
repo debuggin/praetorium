@@ -10,7 +10,7 @@ Open **Boards** in the menu. There's one already, with six cards: what's waiting
 today, how busy the machine is, and which agents keep it busy. To make your own, click **Boards** at the top
 right and then **New board**.
 
-Click **Arrange** to change it. Drag a card by its handle to move it and by its corner to resize it, or use the arrow keys
+Click **Arrange** on a board of your own to change it. Drag a card by its handle to move it and by its corner to resize it, or use the arrow keys
 for both. The other cards make room. **Add card** has the cards that aren't on the board yet, and **Done** saves it. If
 you've moved something and leave without saving, Praetorium asks first.
 
@@ -21,7 +21,7 @@ press it again and they're all the same size.
 
 ![A board is arranged, and Auto fills it](images/arrange.gif)
 
-Many other things can become a card. Wherever you see the pin, on a task, a filtered list or a chart, you can pin it to a
+[Plugins](plugins.md) bring cards of their own, and those are under **Add card** too. Many other things can become a card. Wherever you see the pin, on a task, a filtered list or a chart, you can pin it to a
 board.
 
 ## Lay it out for another screen
@@ -81,7 +81,7 @@ machine. On Windows that's always Edge, and the window doesn't return to its las
 ## Put it into another program
 
 Some programs can show a web page as a widget, iCUE on Corsair's Xeneon Edge for example. Go to **Boards**, then **Widget
-addresses**, and copy the address of the board that's open, or of one of the six cards by itself:
+addresses**, and copy the address of the board that's open, or of one card by itself. These are the ones Praetorium has:
 
 | Address | What it shows |
 |---|---|
@@ -93,4 +93,4 @@ addresses**, and copy the address of the board that's open, or of one of the six
 | `#/card/utilisation` | how busy the machine is |
 | `#/card/agent-utilisation` | which agents use the most of it |
 
-These addresses stay the same even if you rename the board. A card always fills its widget, whatever the size.
+The cards of your [plugins](plugins.md) have such an address too, and it's in the same list. These addresses stay the same even if you rename the board. A card always fills its widget, whatever the size.

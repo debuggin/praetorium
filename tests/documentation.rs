@@ -50,13 +50,47 @@ fn every_link_leads_somewhere() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The page about writing plugins shows parts of their settings file, and not of praetorium's.
+const PLUGINS: &str = "writing-plugins.md";
+
+#[test]
+fn every_part_of_a_plugin_is_one_that_praetorium_reads() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let data = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("documented-{}", std::process::id()));
+    let example = std::fs::read_to_string(root.join("examples/plugin/plugin.toml")).unwrap().replace("\r\n", "\n");
+    let text = &pages()[&root.join("docs").join(PLUGINS)];
+    let all = blocks(text, "toml");
+    let shown = all[0].lines().find(|line| !example.lines().any(|own| own == *line));
+    assert_eq!(shown, None, "the first is taken from the example");
+    let folder = |n: usize| data.join("plugins").join(n.to_string());
+    for (n, block) in all.iter().enumerate() {
+        std::fs::create_dir_all(folder(n)).unwrap();
+        let head = if block.starts_with("interface") { "" } else { "interface = 1\nname = 'Part'\n" };
+        std::fs::write(folder(n).join("plugin.toml"), format!("{head}{block}")).unwrap();
+        std::fs::write(folder(n).join("plugin.js"), "").unwrap();
+    }
+    let told = praetorium::plugins::Plugins::open(&data, &BTreeMap::new()).told();
+    let told = told["all"].as_array().unwrap();
+    assert_eq!(told.len(), all.len());
+    for one in told {
+        assert!(one["wrong"].is_null(), "{}: {}", one["key"], one["wrong"]);
+    }
+    std::fs::remove_dir_all(data).unwrap();
+}
+
 #[test]
 fn every_setting_is_one_that_praetorium_reads() {
     let mut read = 0;
     for (page, text) in pages() {
+        if page.ends_with(PLUGINS) {
+            continue;
+        }
         for block in blocks(&text, "toml") {
             let settings: Result<Settings, _> = toml::from_str(block);
             assert!(settings.is_ok(), "{}: {}\n{block}", page.display(), settings.unwrap_err());
+            for (name, own) in settings.unwrap().plugins {
+                praetorium::plugins::Own::read(&name, &own).unwrap();
+            }
             read += 1;
         }
     }

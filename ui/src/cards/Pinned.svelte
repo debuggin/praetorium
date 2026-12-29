@@ -22,6 +22,7 @@
   import Loaded from './Loaded.svelte'
   import Meter from './Meter.svelte'
   import Next from './Next.svelte'
+  import PluginCard from './PluginCard.svelte'
   import Speed from './Speed.svelte'
 
   let { source }: { source: string } = $props()
@@ -60,6 +61,7 @@
       {#if pin.kind === 'graph'}<Objects pinned={pin.words} />{:else}<Code pinned={pin.words} />{/if}
     </div>
   </Card>
+{:else if pin.kind === 'plugin'}<PluginCard {source} />
 {:else if source === 'list:work'}<AtWork />
 {:else if source === 'list:claimed'}<Claimed />
 {:else if source === 'list:next'}<Next />

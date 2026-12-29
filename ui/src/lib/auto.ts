@@ -14,7 +14,9 @@ const good: Record<string, Size[]> = {
   task: [[520, 300]], agent: [[520, 300]], memory: [[520, 300]], search: list, list, chart, graph: [[900, 650]],
   'chart:cpu': [[420, 260]], 'chart:memory': [[420, 260]], 'chart:gpu': [[420, 260]], 'list:code': [[900, 650]],
 }
-const wants = (source: string) => good[source] ?? good[source.split('?')[0]] ?? good[source.split(':')[0]] ?? list
+/** Those that a plugin names for its cards, by the card without its words. */
+export const own = new Map<string, Size[]>()
+const wants = (source: string) => own.get(source.split('?')[0]) ?? good[source] ?? good[source.split('?')[0]] ?? good[source.split(':')[0]] ?? list
 
 /** How far a size is from the good one: in proportion, so that twice as large counts as half as large does, and squared, so
     that no single card pays for all others. */

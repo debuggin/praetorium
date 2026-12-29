@@ -1,6 +1,7 @@
 <script lang="ts" module>
   // Drawn for praetorium, on a grid of 20.
   const paths: Record<string, string> = {
+    plugin: 'M7 3v4M13 3v4M4.500 7h11v3a5.500 5.500 0 0 1-11 0zM10 15.500V18',
     pin: 'M9 3l8 8M10 4 6 9l-3 1 7 7 1-3 5-4M6.5 13.5 2 18',
     move: 'M10 2v16M2 10h16M7 5l3-3 3 3M7 15l3 3 3-3M5 7l-3 3 3 3M15 7l3 3-3 3',
     resize: 'M4 16 16 4M10 16l6-6M16 16h.01',
@@ -33,9 +34,9 @@
 </script>
 
 <script lang="ts">
-  let { name, size = 18 }: { name: string; size?: number } = $props()
+  let { name, size = 18, d = '' }: { name: string; size?: number; /** Its lines, when a plugin has drawn it. */ d?: string } = $props()
 </script>
 
 <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d={paths[name]} />
+  <path d={d || paths[name] || paths.plugin} />
 </svg>

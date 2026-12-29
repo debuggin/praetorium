@@ -153,6 +153,8 @@ What we do differently since then:
 - [Getting started](docs/getting-started.md) takes you from nothing to the first look, on Windows, Linux and macOS.
 - [Using Praetorium](docs/using-it.md) goes through the views by the questions they answer.
 - [Boards, second screens and widgets](docs/boards.md) shows how to put the cards you want on the screen you have.
+- [Plugins](docs/plugins.md) add pages and cards that Praetorium doesn't have, and [Write a plugin](docs/writing-plugins.md)
+  shows how to make your own.
 - [On your phone, and with a domain of your own](docs/other-devices.md) covers other devices, your domain and its certificate.
 - [Run it with Docker](docs/docker.md) covers the container, and how it sees your agents from in there.
 - [Settings](docs/settings.md) lists everything that can be set.

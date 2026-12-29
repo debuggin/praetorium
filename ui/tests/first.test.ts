@@ -67,7 +67,7 @@ test('a page that is opened while the server starts shows what was told before i
 
 for (const view of ['start', 'agents', 'history', 'tasks', 'graph', 'progress', 'objects', 'memories', 'code?pattern=price', 'usage', 'board', 'card/loaded'])
   test(`${view} asks for nothing before the stream is open, and for everything once`, async () => {
-    const all = ['state', 'tasks', 'memories', 'roots', 'claims', 'agents?live=true', 'strip?hours=2160']
+    const all = ['state', 'tasks', 'memories', 'roots', 'plugins', 'claims', 'agents?live=true', 'strip?hours=2160']
     const { page, asked } = await opened(`#/${view}`)
     try {
       await page.waitForFunction((n) => performance.getEntriesByType('resource').filter(({ name }) => name.includes('/api/')).length >= n, all.length)
@@ -107,7 +107,7 @@ test('a page that is seen again asks also for the code and the ended agents that
 })
 
 test('a page whose stream does not open shows what there is, and says that it is not live', async () => {
-  const { page } = await opened('#/board', (page) => page.route('**/api/news', (route) => route.fulfill({ status: 503 })))
+  const { page } = await opened('#/board', (page) => page.route('**/api/news?*', (route) => route.fulfill({ status: 503 })))
   try {
     await page.locator('.waiting .blocked').waitFor()
     await page.getByText(/Not live since/).waitFor()
@@ -117,7 +117,7 @@ test('a page whose stream does not open shows what there is, and says that it is
 })
 
 test('a page that is hidden before its stream is open gets its answers all the same', async () => {
-  const { page } = await opened('#/board', (page) => page.route('**/api/news', () => {}))
+  const { page } = await opened('#/board', (page) => page.route('**/api/news?*', () => {}))
   try {
     await page.locator('main .place > *').first().waitFor()
     await seen(page, true)

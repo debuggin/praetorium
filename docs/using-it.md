@@ -1,8 +1,8 @@
 # Using Praetorium
 
 Praetorium has eleven views, in the menu on the left. Most of the time you'll come with a question, so this page is sorted by
-questions and says which view answers them. The one it leaves out is **Boards**, which has [a page to itself](boards.md). The
-last part covers what works the same everywhere.
+questions and says which view answers them. The one it leaves out is **Boards**, which has [a page to itself](boards.md). If
+you have [plugins](plugins.md), their pages come after those eleven. The last part covers what works the same everywhere.
 
 ## What is everybody doing, and is anything stuck?
 

@@ -298,7 +298,7 @@ test('a board catches up after a broken stream and after the screen wakes withou
   try {
     await change(null, board)
     // One successful connection ends. The next one reaches the example server.
-    await page.route('**/api/news', (route) => route.fulfill({ contentType: 'text/event-stream', body: 'retry: 1800\n\n' }), { times: 1 })
+    await page.route('**/api/news?*', (route) => route.fulfill({ contentType: 'text/event-stream', body: 'retry: 1800\n\n' }), { times: 1 })
     await page.goto(site.url + '#/board/a4')
     const gone = page.getByText(/Not live since/)
     await gone.waitFor()

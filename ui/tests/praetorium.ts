@@ -17,8 +17,8 @@ const freePort = () =>
   })
 
 /** Starts a program and waits until it has said something. */
-function start(program: string, words: string[], says: string) {
-  const child = spawn(program, words, { windowsHide: true })
+function start(program: string, words: string[], says: string, env = {}) {
+  const child = spawn(program, words, { windowsHide: true, env: { ...process.env, ...env } })
   return new Promise<ChildProcess>((done, failed) => {
     let said = ''
     const hear = (part: Buffer) => (said += part).includes(says) && done(child)
@@ -31,7 +31,8 @@ function start(program: string, words: string[], says: string) {
 
 export type Praetorium = { url: string; browser: Browser; open: (address: string) => Promise<Page>; stop: () => Promise<void> }
 
-export async function praetorium(): Promise<Praetorium> {
+/** With `plugins` it has those of a folder, and the settings for them that are given for its port. */
+export async function praetorium(plugins?: (port: number) => string): Promise<Praetorium> {
   const folder = join(target, `browser-${process.pid}`)
   let running: ChildProcess | undefined
   let browser: Browser | null = null
@@ -43,7 +44,7 @@ export async function praetorium(): Promise<Praetorium> {
   }
   try {
     const port = await freePort()
-    running = await start(join(target, `debug/examples/harbour${end}`), [folder, String(port)], 'Ctrl+C')
+    running = await start(join(target, `debug/examples/harbour${end}`), [folder, String(port)], 'Ctrl+C', plugins && { HARBOUR_PLUGINS: plugins(port) })
     // Another Chromium by its path, as for the older one that a program has within it.
     const { PRAETORIUM_BROWSER: executablePath } = process.env
     browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: 'chrome' }), headless: true })

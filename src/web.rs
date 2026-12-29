@@ -4,12 +4,14 @@ use crate::ask;
 use crate::boards::{Boards, Change};
 use crate::network::{Ends, Network};
 use crate::office::Office;
+use crate::plugins::{No, live};
 use crate::private::Names;
 use crate::run::End;
 use crate::settings::Listen;
 use crate::spoken;
 use crate::tools::{Refusal, Tool, forma, pensum, tabula};
 use crate::when;
+use axum::body::Bytes;
 use axum::extract::connect_info::IntoMakeServiceWithConnectInfo;
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
@@ -76,6 +78,10 @@ pub fn site(site: Site) -> IntoMakeServiceWithConnectInfo<Router, Ends> {
         .route("/api/allowances", get(allowances))
         .route("/api/search/{what}", get(search))
         .route("/api/spoken/{what}", get(speaks))
+        .route("/api/plugins", get(plugins))
+        .route("/api/plugins/leave", get(leave))
+        .route("/api/plugin/{plugin}/{query}", get(query))
+        .route("/plugins/{plugin}/{*file}", get(plugin_file))
         .fallback(page)
         .layer(middleware::from_fn_with_state((site.clone(), Arc::new(Mutex::new(Names::default()))), only_who_may))
         .with_state(site)
@@ -255,11 +261,13 @@ async fn page(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>, ur
     }
 }
 
+/// Who is sent something takes it in, here as `Bytes`, also where it says nothing: whoever answers without that closes the line,
+/// and the answer can be lost while the rest still comes.
 fn knows_the_secret(site: &Site, headers: &HeaderMap) -> bool {
     headers.get("praetorium-secret").is_some_and(|given| given.as_bytes() == site.secret.as_bytes())
 }
 
-async fn stop(State(site): State<Site>, headers: HeaderMap) -> StatusCode {
+async fn stop(State(site): State<Site>, headers: HeaderMap, _: Bytes) -> StatusCode {
     if !knows_the_secret(&site, &headers) {
         return StatusCode::FORBIDDEN;
     }
@@ -268,7 +276,7 @@ async fn stop(State(site): State<Site>, headers: HeaderMap) -> StatusCode {
 }
 
 /// Ends it as well, and the installed program takes its place. The answer is the number of the process that this will be.
-async fn hand_over(State(site): State<Site>, headers: HeaderMap) -> Response {
+async fn hand_over(State(site): State<Site>, headers: HeaderMap, _: Bytes) -> Response {
     if !knows_the_secret(&site, &headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -328,7 +336,7 @@ async fn listen(State(site): State<Site>, Json(asked): Json<Set>) -> Answer {
     .await
 }
 
-async fn forget(State(site): State<Site>) -> Answer {
+async fn forget(State(site): State<Site>, _: Bytes) -> Answer {
     let network = site.network.clone();
     aside(site, move |office| {
         network.forget().map_err(|why| Wrong(StatusCode::INTERNAL_SERVER_ERROR, why))?;
@@ -339,32 +347,115 @@ async fn forget(State(site): State<Site>) -> Answer {
 }
 
 /// Tells a page what changed, for as long as it is open.
-async fn news(State(site): State<Site>, uri: Uri) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    struct Watching(Arc<Office>);
+async fn news(
+    State(site): State<Site>,
+    Query(listener): Query<Listener>,
+    uri: Uri,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    struct Watching(Arc<Office>, Listener);
     impl Drop for Watching {
         fn drop(&mut self) {
             self.0.watchers.fetch_sub(1, Ordering::Relaxed);
+            if let Some(page) = &self.1.page {
+                self.0.plugins.live.gone(page);
+            }
         }
     }
     site.office.watchers.fetch_add(1, Ordering::Relaxed);
-    let watching = Watching(site.office.clone());
+    if let Some(page) = &listener.page {
+        site.office.plugins.live.comes(page);
+    }
+    let watching = Watching(site.office.clone(), listener);
     let picture = private(&uri);
-    let heard = BroadcastStream::new(site.office.news.subscribe()).map(move |what| {
-        let _ = &watching;
+    let heard = BroadcastStream::new(site.office.news.subscribe()).filter_map(move |what| {
+        let answer = what.as_ref().ok().and_then(|what| what.strip_prefix(live::ANSWER)?.parse::<u64>().ok());
         // Only these refresh instructions go over a private stream. A missed or unknown one refreshes everything.
-        let what = match what {
-            Ok(
-                what @ ("tasks" | "memories" | "agents" | "calls" | "code" | "limits" | "load" | "network" | "boards" | "roots"),
-            ) => what,
-            Ok(what) if !picture => what,
+        let what = match &what {
+            Ok(what) => match &**what {
+                // It is of use only to a page that shows this answer.
+                what if let Some(n) = answer => {
+                    let page = watching.1.page.as_ref();
+                    return page.filter(|page| watching.0.plugins.live.shows(page, n)).map(|_| Ok(Event::default().data(what)));
+                }
+                what @ ("tasks" | "memories" | "agents" | "calls" | "code" | "limits" | "load" | "network" | "boards"
+                | "roots") => what,
+                what if !picture => what,
+                _ => "all",
+            },
             _ => "all",
         };
-        Ok(Event::default().data(what))
+        Some(Ok(Event::default().data(what)))
     });
     Sse::new(heard).keep_alive(KeepAlive::default())
 }
 
+/// A page that listens, by a name it has given itself. What it shows of plugins is asked for while it does.
+#[derive(Deserialize)]
+struct Listener {
+    page: Option<String>,
+}
+
+async fn plugins(State(site): State<Site>) -> Answer {
+    Ok(Json(site.office.plugins.told()))
+}
+
+#[derive(Deserialize)]
+struct Asked {
+    /// The values, by name, as one JSON.
+    #[serde(default)]
+    values: String,
+    /// Who wants to hear of it when the answer is another one.
+    page: Option<String>,
+    /// Seconds, when it need not be asked as often as the plugin's settings file says.
+    every: Option<u32>,
+}
+
+async fn query(State(site): State<Site>, Path((plugin, query)): Path<(String, String)>, Query(asked): Query<Asked>) -> Answer {
+    let given = if asked.values.is_empty() { Ok(Default::default()) } else { serde_json::from_str(&asked.values) };
+    let given = given.map_err(|_| No::Asked(format!("The values for {query} are not readable.")))?;
+    let plugins = &site.office.plugins;
+    let (of, found, given) = plugins.find(&plugin, &query, given)?;
+    match asked.page {
+        Some(page) => Ok(Json(live::watch(&site.office, &page, of, &query, found, given, asked.every).await?)),
+        None => {
+            let mut answer = plugins.ask(&of, found, given).await?;
+            answer["at"] = when::now().into();
+            Ok(Json(answer))
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Leaves {
+    page: String,
+    n: u64,
+}
+
+/// A page shows this answer no more.
+async fn leave(State(site): State<Site>, Query(asked): Query<Leaves>) -> Answer {
+    site.office.plugins.live.leaves(&asked.page, asked.n);
+    Ok(Json(json!({})))
+}
+
+async fn plugin_file(State(site): State<Site>, Path((plugin, file)): Path<(String, String)>) -> Response {
+    let found = tokio::task::spawn_blocking(move || site.office.plugins.file(&plugin, &file)).await;
+    match found.ok().flatten() {
+        Some((kind, bytes)) => ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")], bytes).into_response(),
+        None => (StatusCode::NOT_FOUND, "No plugin has such a file.").into_response(),
+    }
+}
+
 struct Wrong(StatusCode, String);
+
+impl From<No> for Wrong {
+    fn from(no: No) -> Self {
+        match no {
+            No::Unknown(why) => Wrong(StatusCode::NOT_FOUND, why),
+            No::Asked(why) => Wrong(StatusCode::BAD_REQUEST, why),
+            No::Source(why) => Wrong(StatusCode::BAD_GATEWAY, why),
+        }
+    }
+}
 
 impl IntoResponse for Wrong {
     fn into_response(self) -> Response {

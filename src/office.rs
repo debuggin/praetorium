@@ -7,10 +7,12 @@ use crate::limits;
 use crate::live::{Living, Watch};
 use crate::load::Load;
 use crate::mirror::Mirror;
+use crate::plugins::Plugins;
 use crate::scan::{self, Progress, Which};
 use crate::settings::Settings;
 use crate::tools::{self, Tools};
 use crate::when;
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -25,6 +27,7 @@ pub struct Office {
     pub index: Index,
     pub tools: Tools,
     pub mirror: Mirror,
+    pub plugins: Plugins,
     pub homes: RwLock<Vec<Home>>,
     pub living: RwLock<Living>,
     /// Why it isn't known which programs run.
@@ -33,8 +36,9 @@ pub struct Office {
     pub progress: Progress,
     /// What could not be read or found, for people.
     pub wrong: RwLock<Vec<String>>,
-    /// What changed: "agents", "calls", "tasks", "memories", "code", "roots", "load", "limits", "boards" or "network".
-    pub news: broadcast::Sender<&'static str>,
+    /// What changed: "agents", "calls", "tasks", "memories", "code", "roots", "load", "limits", "boards" or "network"; or
+    /// "answer" with the number of a plugin's live query.
+    pub news: broadcast::Sender<Cow<'static, str>>,
     /// How many pages are open. Without one there is little to do.
     pub watchers: AtomicUsize,
     /// When all files had been read for the first time since the start, in milliseconds after it.
@@ -85,6 +89,7 @@ impl Office {
             limits::claude_names(&index, &homes, &user, &apps).map_err(|e| e.to_string())?;
         }
         let tools = Tools::new(tools::locate(&user, &homes, &[], &settings)?);
+        let plugins = Plugins::open(&data, &settings.plugins);
         Ok(Arc::new(Self {
             user,
             data,
@@ -92,6 +97,7 @@ impl Office {
             index,
             tools,
             mirror: Mirror::default(),
+            plugins,
             homes: RwLock::new(homes),
             living: RwLock::default(),
             unseen: RwLock::default(),
@@ -116,9 +122,9 @@ impl Office {
         std::thread::spawn(move || office.follow_tools());
     }
 
-    pub fn tell(&self, what: &'static str) {
+    pub fn tell(&self, what: impl Into<Cow<'static, str>>) {
         // Nobody may be listening.
-        let _ = self.news.send(what);
+        let _ = self.news.send(what.into());
     }
 
     fn watched(&self) -> bool {

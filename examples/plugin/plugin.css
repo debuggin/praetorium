@@ -1,0 +1,10 @@
+/* A style counts for the whole page, so every name begins with that of the plugin. */
+.example-page {
+  height: 100%;
+}
+.example-number {
+  margin-bottom: 10px;
+}
+.example-list a {
+  min-height: 40px;
+}

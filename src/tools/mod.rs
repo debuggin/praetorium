@@ -80,20 +80,7 @@ pub struct Tools {
 
 impl Tools {
     pub fn new(seats: HashMap<Tool, Seat>) -> Self {
-        // No proxy: what is asked and answered stays between this program and the tool.
-        let config = ureq::Agent::config_builder()
-            .proxy(None)
-            .http_status_as_error(false)
-            .timeout_connect(Some(Duration::from_secs(3)))
-            .timeout_global(Some(Duration::from_secs(90)))
-            .max_redirects(0);
-        #[cfg(any(windows, target_os = "macos"))]
-        let config = {
-            use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-            let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-            config.tls_config(tls)
-        };
-        Self { http: config.build().into(), seats: RwLock::new(seats) }
+        Self { http: agent(Duration::from_secs(90), 3), seats: RwLock::new(seats) }
     }
 
     pub fn seat(&self, seats: HashMap<Tool, Seat>) {
@@ -142,8 +129,40 @@ impl Tools {
     }
 }
 
+/// What asks a tool, or the source of a plugin, and waits so long at most. No proxy: what is asked and answered stays between
+/// this program and the one it asks. So many lines to each are kept for the next question. That is only for one that never closes
+/// a line by itself: it could do so just when that question goes out, which would be lost.
+pub(crate) fn agent(longest: Duration, kept: usize) -> ureq::Agent {
+    let config = ureq::Agent::config_builder()
+        .proxy(None)
+        .http_status_as_error(false)
+        .timeout_connect(Some(Duration::from_secs(3)))
+        .timeout_global(Some(longest))
+        .max_idle_connections_per_host(kept)
+        .max_redirects(0);
+    #[cfg(any(windows, target_os = "macos"))]
+    let config = {
+        use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+        let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
+        config.tls_config(tls)
+    };
+    config.build().into()
+}
+
+/// An address on the user's machine as it is reached from here. In Docker on a Mac that machine has another name.
+pub(crate) fn reached(url: String) -> String {
+    if std::env::var_os("PRAETORIUM_PUBLISH").is_some() {
+        for host in ["127.0.0.1", "localhost"] {
+            if let Some(rest) = url.strip_prefix(&format!("http://{host}:")) {
+                return format!("http://host.docker.internal:{rest}");
+            }
+        }
+    }
+    url
+}
+
 /// Why nobody answered, in plain words where the usual reasons are known.
-fn reason(e: &ureq::Error) -> String {
+pub(crate) fn reason(e: &ureq::Error) -> String {
     use std::io::ErrorKind;
     match e {
         ureq::Error::Io(io) if io.kind() == ErrorKind::ConnectionRefused => "nothing listens there, so it is not running".into(),
@@ -207,13 +226,7 @@ pub fn locate(user: &Path, homes: &[Home], projects: &[PathBuf], settings: &Sett
                 seat.authorization = Some(format!("Bearer {}", token.trim()));
             }
         }
-        if std::env::var_os("PRAETORIUM_PUBLISH").is_some() {
-            for host in ["127.0.0.1", "localhost"] {
-                if let Some(rest) = seat.url.strip_prefix(&format!("http://{host}:")) {
-                    seat.url = format!("http://host.docker.internal:{rest}");
-                }
-            }
-        }
+        seat.url = reached(seat.url);
         seats.insert(tool, seat);
     }
     Ok(seats)

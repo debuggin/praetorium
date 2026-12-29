@@ -77,6 +77,7 @@ function answer(path: string, asked: URLSearchParams): unknown {
     case 'counts': return { agents: 1257, calls: 12_204, callers: 1100, started: 840, starters: 210 }
     case 'flow': return APPS.flatMap(([app, account, model], n) => [model, `${model}-mini`].flatMap((model, m) => ['pensum', 'tabula', 'forma'].map((tool, k) => ({ app, account, model, tool, count: 20 + (((n * 7 + m) * 331 + k * 157) % 1460), fresh: (n * k + m) % 30 }))))
     case 'code': return code
+    case 'plugins': return { interface: 1, wrong: null, all: [] }
     case 'network': return { listen: 'loopback', wrong: null, links: [] }
     case 'load': {
       const point = (n: number) => ({ at: NOW - (240 - n) * 15_000, cpu: 55 + 40 * some(n), memory: 61 + 6 * some(n >> 4), disks: { 'C:': 30 * some(n), 'D:': 88 * some(n + 5), 'E:': 4 * some(n + 9) }, gpu: 24 * some(n + 3), agents: [31 + 20 * some(n), 22] })

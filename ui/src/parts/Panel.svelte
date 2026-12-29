@@ -8,6 +8,7 @@
   import Code from '../things/Code.svelte'
   import Group from '../things/Group.svelte'
   import Memory from '../things/Memory.svelte'
+  import Plugin from '../things/Plugin.svelte'
   import Project from '../things/Project.svelte'
   import Task from '../things/Task.svelte'
   import { phone } from '../lib/phone.ts'
@@ -15,7 +16,7 @@
   import Icon from './Icon.svelte'
 
   let { on, style }: { /** What it lies on: what it says stays while it goes. */ on: Record<string, boolean>; style?: string } = $props()
-  const kinds = { agent: Agent, call: Call, code: Code, group: Group, memory: Memory, project: Project, task: Task }
+  const kinds = { agent: Agent, call: Call, code: Code, group: Group, memory: Memory, plugin: Plugin, project: Project, task: Task }
   const whole = $derived(route.ask('whole') === 'yes')
 </script>
 

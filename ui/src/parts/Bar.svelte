@@ -5,7 +5,7 @@
   import { popover } from '../lib/layers.svelte.ts'
   import { intoView } from '../lib/route.svelte.ts'
   import Icon from './Icon.svelte'
-  let { views, now, running, children }: { views: { key: string; name: string }[]; now: string; running: number; /** What stands below the views. */ children: Snippet } = $props()
+  let { views, now, running, children }: { views: { key: string; name: string; icon?: string }[]; now: string; running: number; /** What stands below the views. */ children: Snippet } = $props()
   const FIRST = 4
   const further = $derived(views.slice(FIRST))
   const other = $derived(further.some(({ key }) => key === now))
@@ -21,7 +21,7 @@
 </nav>
 <div class="card sheet" id="more" popover bind:this={sheet} {@attach popover('more')} ontoggle={(event) => (open = event.newState === 'open')}>
   <nav aria-label="More views">
-    {#each further as { key, name } (key)}<a class="row" {...intoView(key)} aria-current={now === key ? 'page' : undefined} onclick={() => sheet!.hidePopover()}><Icon name={key} size={20} />{name}</a>{/each}
+    {#each further as { key, name, icon } (key)}<a class="row" {...intoView(key)} aria-current={now === key ? 'page' : undefined} onclick={() => sheet!.hidePopover()}><Icon name={key} size={20} d={icon} />{name}</a>{/each}
   </nav>
   <div class="below">{@render children()}</div>
 </div>

@@ -3,6 +3,7 @@
   import { boards, local, outlined } from '../lib/boards.svelte.ts'
   import { popover } from '../lib/layers.svelte.ts'
   import { label } from '../lib/pins.ts'
+  import { plugins } from '../lib/plugins.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
   import { titles } from '../lib/grid.ts'
   import Size from './Size.svelte'
@@ -22,7 +23,7 @@
     void tick().then(() => boards.arrange())
   })
   let tray = $state<HTMLDivElement>()
-  const available = $derived([...new Set([...Object.keys(titles), ...(boards.draft?.shelf ?? [])])]
+  const available = $derived([...new Set([...Object.keys(titles), ...plugins.cards, ...(boards.draft?.shelf ?? [])])]
     .filter((source) => !boards.cards.some((card) => card.source === source)))
 </script>
 

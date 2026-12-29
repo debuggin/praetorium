@@ -10,7 +10,7 @@ import { travel } from './move.ts'
 import { tab } from './store.ts'
 import { tip } from './tip.svelte.ts'
 
-export type Kind = 'task' | 'memory' | 'agent' | 'call' | 'code' | 'project' | 'group'
+export type Kind = 'task' | 'memory' | 'agent' | 'call' | 'code' | 'project' | 'group' | 'plugin'
 type Entry = {
   /** The place. What opens over it stands at the same one. */
   key: string

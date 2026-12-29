@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.23"
 getrandom = "0.3"
 memchr = "2"
 notify = "8"
@@ -22,7 +23,7 @@ socket2 = "0.6"
 sysinfo = { version = "0.40", default-features = false, features = ["network", "system"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
-toml = "1"
+toml = { version = "1", features = ["preserve_order"] }
 toml_edit = "0.25"
 x509-parser = "0.18"
 

@@ -31,6 +31,8 @@ pub struct Settings {
     pub pensum: Option<Place>,
     pub tabula: Option<Place>,
     pub forma: Option<Place>,
+    /// What is set for each plugin, by the name of its folder. src/plugins reads it.
+    pub plugins: std::collections::BTreeMap<String, toml::Value>,
 }
 
 /// Where it listens: on loopback, or on all addresses of the machine.

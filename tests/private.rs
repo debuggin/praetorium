@@ -166,6 +166,7 @@ fn every_answer() {
         "/api/spoken/agent?q=0a1b2c3d",
         "/api/spoken/commit?q=3c4d5e6",
         "/api/spoken/names",
+        "/api/plugins",
         "/api/spoken/file?q=tickets.rs",
         "/api/spoken/functions?q=price",
     ];

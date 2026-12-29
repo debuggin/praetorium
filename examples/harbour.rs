@@ -9,6 +9,15 @@ mod harbour;
 
 use harbour::{Harbour, desk};
 
+fn copy(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let (from, to) = (entry.as_ref().unwrap().path(), to.join(entry?.file_name()));
+        if from.is_dir() { copy(&from, &to)? } else { std::fs::copy(from, to).map(drop)? }
+    }
+    Ok(())
+}
+
 fn main() {
     let Some(folder) = std::env::args().nth(1).map(std::path::PathBuf::from) else {
         eprintln!("Name an empty folder: cargo run --example harbour -- <folder>");
@@ -24,7 +33,7 @@ fn main() {
     let tools = desk(harbour.now, &harbour.project);
     let port = std::env::args().nth(2).map(|port| port.parse::<u16>().unwrap());
     let home = |name: &str| format!("'{}'", harbour.user.join(name).display());
-    let settings = format!(
+    let mut settings = format!(
         "find = false\nport = {}\nclaude = [{}, {}]\ncodex = [{}]\nantigravity = [{}]\n{}",
         port.unwrap_or(8791),
         home(".claude"),
@@ -34,6 +43,11 @@ fn main() {
         ["pensum", "tabula", "forma"].map(|tool| format!("[{tool}]\nurl = '{}/{tool}'\n", tools.url)).concat()
     );
     let data = folder.join("data");
+    // A test gives the plugins it needs, and what is set for them.
+    if let Some(given) = std::env::var_os("HARBOUR_PLUGINS").map(std::path::PathBuf::from) {
+        copy(&given.join("plugins"), &data.join("plugins")).expect("the plugins can be copied");
+        settings += &std::fs::read_to_string(given.join("settings.toml")).unwrap_or_default();
+    }
     std::fs::create_dir_all(&data)
         .and_then(|()| std::fs::write(data.join("settings.toml"), settings))
         .expect("the settings can be written");

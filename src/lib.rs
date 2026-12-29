@@ -18,6 +18,7 @@ pub mod network;
 pub mod office;
 #[cfg(windows)]
 mod panel;
+pub mod plugins;
 mod private;
 pub mod readers;
 pub mod run;

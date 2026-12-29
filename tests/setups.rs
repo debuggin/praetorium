@@ -463,15 +463,15 @@ fn a_watched_share_announces_a_new_conversation_its_folder_a_call_and_changed_co
     wait("new conversation", 11, &mut || {
         office.index.read(|c| c.query_row("SELECT count(*) FROM agent", [], |r| r.get::<_, i64>(0))).unwrap() == 1
     });
-    wait("its folder", 11, &mut || news.try_recv().ok() == Some("roots"));
+    wait("its folder", 11, &mut || news.try_recv().ok().as_deref() == Some("roots"));
     let call = json!({"type":"assistant","timestamp":iso(when::now()),"message":{"role":"assistant","content":[{"type":"tool_use","id":"ferry","name":"mcp__pensum__read","input":{}}]}});
     writeln!(file, "{call}").unwrap();
-    wait("call", 5, &mut || news.try_recv().ok() == Some("calls"));
+    wait("call", 5, &mut || news.try_recv().ok().as_deref() == Some("calls"));
     // A page that shows code was answered with the file as it was a moment before.
     let (asked, code) = (std::time::SystemTime::now(), root.join("pier.rs"));
     std::fs::File::create(&code).unwrap().set_modified(asked).unwrap();
     office.show_code(vec![code], asked);
-    wait("code that changed while it was searched", 5, &mut || news.try_recv().ok() == Some("code"));
+    wait("code that changed while it was searched", 5, &mut || news.try_recv().ok().as_deref() == Some("code"));
 }
 
 #[test]
@@ -770,6 +770,13 @@ fn asks(harbour: &Harbour, tools: &str, missing: &str) -> Tools {
 
 #[test]
 fn default_settings_find_the_three_tools_in_the_record_homes() {
+    // An agent that runs the tests names its own home, and in that stand the tools of its user.
+    if std::env::var_os("PRAETORIUM_TEST_HOMES").is_none() {
+        let mut own = harbour::child(&std::env::current_exe().unwrap());
+        own.args(["--exact", "default_settings_find_the_three_tools_in_the_record_homes", "--nocapture"]);
+        assert!(own.env("PRAETORIUM_TEST_HOMES", "1").status().unwrap().success());
+        return;
+    }
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
     let desk = desk(harbour.now, &harbour.project);
