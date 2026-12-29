@@ -116,6 +116,28 @@ test('an agent leaving while the pointer holds its row clears the question, and 
   }
 })
 
+test('an hour that was not measured from its beginning, and has a gap, is drawn without an error in the console', async () => {
+  const page = await site.browser.newPage({ viewport: { width: 2560, height: 720 }, reducedMotion: 'reduce' })
+  const said: string[] = []
+  page.on('console', (message) => message.type() === 'error' && said.push(message.text()))
+  page.on('pageerror', (error) => said.push(error.message))
+  try {
+    // As after a restart: nothing before the last forty minutes, and a stretch within them of which nothing is known.
+    await page.route('**/api/load', async (route) => {
+      const load = await (await route.fetch()).json()
+      load.hour = load.hour.slice(-80)
+      for (const point of load.hour.slice(20, 30)) Object.assign(point, { cpu: null, memory: null, gpu: null, disks: {} })
+      await route.fulfill({ json: load })
+    })
+    await page.goto(site.url + '#/board')
+    await page.locator('.load .hour rect[fill]').nth(7).waitFor()
+    assert.equal(await page.locator('.load .hour svg').count(), 4)
+    assert.deepEqual(said, [])
+  } finally {
+    await page.close()
+  }
+})
+
 test('a large queue gives the urgent few and opens the rest in Tasks', async () => {
   const page = await site.browser.newPage({ viewport: { width: 2048, height: 576 }, hasTouch: true })
   try {

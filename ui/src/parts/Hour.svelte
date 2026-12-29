@@ -51,27 +51,30 @@
 </script>
 
 <div class="hour" bind:clientWidth={width}>
-  <!-- The arrow keys go through its times as the pointer does. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <svg {width} {height} role="img" tabindex="0" aria-label="{says} over the last hour. {told}" onpointermove={move} onpointerleave={() => (over = -1)} onkeydown={key} onblur={() => (over = -1)}>
-    <defs>
-      {#each within as { name, colour }, n (name)}<Fade id="{id}-heat{n}" from={0} to={width - R} {colour} />{/each}
-      <pattern id="{id}-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="var(--line)" /></pattern>
-    </defs>
-    {#each [0, 50, 100] as tick (tick)}<path d="M0 {y(tick)}H{width - R + 9}" stroke="var(--line)" />{/each}
-    {#if times.length}
-      {#if x(times[0]) > 12}<rect y={T} width={x(times[0])} height={height - B - T} fill="url(#{id}-hatch)"><title>Not measured</title></rect>{/if}
-      {#each gaps as { from, until } (from)}<rect x={x(from)} y={T} width={x(until) - x(from)} height={height - B - T} fill="url(#{id}-hatch)"><title>Not measured</title></rect>{/each}
-      {#if area}<path d={area} fill="var(--ash)" opacity=".34" />{/if}
-      {#each within as line, n (line.name)}<path d={parts(line.points).map((all) => path(all, (point) => point.value ?? 0)).join('')} fill="none" stroke="url(#{id}-heat{n})" stroke-width={several ? 1.5 : 2} stroke-linejoin="round" />{/each}
-      {#if over >= 0}<path d="M{x(at)} {T}V{height - B}" stroke="var(--line-strong)" />{/if}
-      {#each ends as { name, value, colour } (name)}
-        <circle cx={x(at)} cy={y(value)} r="8" fill={colour} opacity=".24" /><circle cx={x(at)} cy={y(value)} r={several ? 3 : 4} fill={colour} />
-      {/each}
-    {/if}
-    {#if over >= 0 && !low}<text x="0" y={height - 4}>{told}</text>
-    {:else if !bare && !low}<text x="0" y={height - 4}>an hour ago</text><text x={width - R} y={height - 4} text-anchor="end">now</text>{/if}
-  </svg>
+  <!-- Before its place is measured there is nothing to draw in. -->
+  {#if height > T + B}
+    <!-- The arrow keys go through its times as the pointer does. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <svg {width} {height} role="img" tabindex="0" aria-label="{says} over the last hour. {told}" onpointermove={move} onpointerleave={() => (over = -1)} onkeydown={key} onblur={() => (over = -1)}>
+      <defs>
+        {#each within as { name, colour }, n (name)}<Fade id="{id}-heat{n}" from={0} to={width - R} {colour} />{/each}
+        <pattern id="{id}-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="var(--line)" /></pattern>
+      </defs>
+      {#each [0, 50, 100] as tick (tick)}<path d="M0 {y(tick)}H{width - R + 9}" stroke="var(--line)" />{/each}
+      {#if times.length}
+        {#if x(times[0]) > 12}<rect y={T} width={x(times[0])} height={height - B - T} fill="url(#{id}-hatch)"><title>Not measured</title></rect>{/if}
+        {#each gaps as { from, until } (from)}<rect x={x(from)} y={T} width={x(until) - x(from)} height={height - B - T} fill="url(#{id}-hatch)"><title>Not measured</title></rect>{/each}
+        {#if area}<path d={area} fill="var(--ash)" opacity=".34" />{/if}
+        {#each within as line, n (line.name)}<path d={parts(line.points).map((all) => path(all, (point) => point.value ?? 0)).join('')} fill="none" stroke="url(#{id}-heat{n})" stroke-width={several ? 1.5 : 2} stroke-linejoin="round" />{/each}
+        {#if over >= 0}<path d="M{x(at)} {T}V{height - B}" stroke="var(--line-strong)" />{/if}
+        {#each ends as { name, value, colour } (name)}
+          <circle cx={x(at)} cy={y(value)} r="8" fill={colour} opacity=".24" /><circle cx={x(at)} cy={y(value)} r={several ? 3 : 4} fill={colour} />
+        {/each}
+      {/if}
+      {#if over >= 0 && !low}<text x="0" y={height - 4}>{told}</text>
+      {:else if !bare && !low}<text x="0" y={height - 4}>an hour ago</text><text x={width - R} y={height - 4} text-anchor="end">now</text>{/if}
+    </svg>
+  {/if}
 </div>
 
 <style>
