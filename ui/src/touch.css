@@ -71,6 +71,10 @@
     padding-right: 52px !important;
   }
   /* Where they stand in several lines, each has its 44. */
+  #app .choice-strip .choices {
+    min-height: 44px;
+    align-items: center;
+  }
   #app :is(.bar, .states, .walk) {
     row-gap: 8px;
   }
@@ -132,8 +136,7 @@
     min-width: 0;
     max-width: calc(100% + 12px);
     margin-inline: -6px;
-    padding: 4px 6px;
-    overflow-x: auto;
+    padding-inline: 6px;
     scrollbar-width: none;
   }
   #app .picture > .facts.facts {
