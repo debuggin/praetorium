@@ -87,9 +87,9 @@ looking at. From there you can click on to the next thing. The back button of yo
 you back the same way, and if something is open on top of the page, they close that first. Go to another view and come back,
 and it's just as you left it, filters included. Every place has its own address that you can keep.
 
-**Search.** `Ctrl+K` opens the search from anywhere. Outside a field, `/` works too. Type a few words, or paste a piece of a chat, and Praetorium
-lists the tasks, memories, commits, files, functions and agents it mentions, as they are now. Nothing opens until you choose
-it, and what you typed is still there the next time you open the search.
+**Search.** `Ctrl+K` opens the search from anywhere, and so does `/` when you aren't typing in a field. Type a few words, or
+paste a piece of a chat, and Praetorium lists the tasks, memories, commits, files, functions and agents it mentions, as they
+are now. Nothing opens until you choose it, and what you typed is still there the next time you open the search.
 
 ![A line from a chat is pasted into the search, and the tasks and the memory it names are listed](images/paste-search.gif)
 

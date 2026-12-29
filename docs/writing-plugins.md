@@ -395,15 +395,16 @@ a list bring their own space at the sides. Give anything else 10 pixels left and
 
 On a board, the text of a card gets larger with the card. `number` and `small` keep their size.
 
-Use `class="field"` on a native `input` or `select`. Give it a label or an `aria-label`.
-For a text filter, use a placeholder such as “Filter calls by text”. On a select, give the
-unfiltered option an empty value or mark it with `data-all`. Put an optional count in a
-trailing `span` inside the option. Praetorium supplies the arrow, keyboard focus, spacing
-and colours. Touch screens keep the system picker.
+A text field and a drop-down list are a plain `input` and `select` with the class `field`. Give each a label or an
+`aria-label`, and a text field also a placeholder that says what it does, such as "Filter calls by text". In a `select`, the
+choice that shows everything has an empty value or the attribute `data-all`, and it looks quieter while it's chosen. If a choice
+has a number, put that into a `span` at its end. The arrow, the colours and the spacing come from Praetorium. On a touch screen,
+the system shows its own list.
 
-Set `interface = 3` in `plugin.toml` to use `praetorium-filters`, `choices` or `choice-strip`.
-For several groups on a line, put them in a `praetorium-filters` element. Use the same size of pill throughout and wrap
-each label in a `span`. Praetorium measures the spans across all the groups, even when you change the labels.
+If people choose one thing of several, such as a level or a length of time, put the buttons into an element with the class
+`choices`, and they're all as wide as the longest label. When you have several such groups on a line, put them into a
+`praetorium-filters` element, and the buttons of all groups get the same width, also when a label changes. Use the same size of
+pill for all of them, and wrap each label in a `span`. This needs `interface = 3` in `plugin.toml`.
 
 ```html
 <praetorium-filters>
@@ -419,9 +420,9 @@ each label in a `span`. Praetorium measures the spans across all the groups, eve
 </praetorium-filters>
 ```
 
-Each group moves to the next line as a whole. If even one group is wider than the page, it scrolls sideways.
-For a single group you can also use `choices` on its own inside a `choice-strip` to get the same scrolling.
-Keep actions such as Copy and buttons that remove a filter outside the groups.
+When there's too little room, whole groups move to the next line. A group that is wider than the page on its own scrolls
+sideways. If you have just one group, put it into an element with the class `choice-strip` instead, and it scrolls the same way.
+Buttons that do something else, such as copying or removing a filter, don't belong in a group.
 
 If an element has the attribute `data-tip`, its text appears as a tooltip. [`look.css`](../ui/src/look.css) has all the rest,
 but only what's on this page is meant to stay as it is.
