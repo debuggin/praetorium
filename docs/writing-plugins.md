@@ -1,8 +1,8 @@
 # Write a plugin
 
 A plugin is a folder with two files: `plugin.toml` says what the plugin brings and which questions it asks, and `plugin.js`
-draws it. You don't have to build anything, and you don't need a framework. This page first takes the example that comes with
-Praetorium apart, and then goes through everything a plugin can use.
+draws it. You don't have to build anything, and you don't need a framework. This page first takes apart the example that comes
+with Praetorium, and then goes through everything a plugin can use.
 
 ## Start from the example
 
@@ -11,8 +11,11 @@ folder](settings.md#the-data-folder) and restart Praetorium. There's now a page 
 word, and it lists the calls your agents made that have the word in them, with new ones on top as they come. There's a card of
 the same name for your boards.
 
-Praetorium reads `plugin.toml` when it starts, so restart it after you've changed that file. For everything else, reloading the
-page is enough. The folder in `plugins` can also be a link to the place where you work on it.
+The example asks Praetorium itself, at its usual port 8790. If yours has another one, set the address in `settings.toml`, as
+[Plugins](plugins.md#settings) shows with this very example.
+
+Praetorium reads `plugin.toml` when it starts, so restart it after you've changed that file. For everything else, reloading
+the page is enough. The folder in `plugins` can also be a link to the place where you work on it.
 
 ### What it brings
 
@@ -44,15 +47,15 @@ params = { q = "{{word}}", limit = "{{rows}}" }
 values = { word = { kind = "text", usual = "" }, rows = "number" }
 ```
 
-It has one page, one widget, and one query, which gets its answers from one source. The part after the dot, such as `calls`
-in `[pages.calls]`, is the name you use in the script, and it's also in addresses and in people's boards. So choose it well and
-keep it.
+It has one page, one widget, and one query, which gets its answers from one source. The part after the dot, such as `calls` in
+`[pages.calls]`, is the name you use in the script, and it's also in addresses and in people's boards. So choose it well and
+keep it. All such names are made of letters, digits, `-` and `_`.
 
 ### How it's drawn
 
-`plugin.js` exports a function for each page and each widget, under the same name. Praetorium calls it with an empty element to
-draw into, and with an object that has everything else, which we call `praetorium`. A complete script for the widget can be as
-short as this:
+`plugin.js` exports a function for each page and each widget, under the same name. Praetorium calls it with an empty element
+to draw into, and with an object that has everything else, which we call `praetorium`. A complete script for the widget can be
+as short as this:
 
 ```js
 export const widgets = {
@@ -79,12 +82,13 @@ Every `plugin.toml` starts with these:
 
 | Key | What it is |
 |---|---|
-| `interface` | the earliest version your plugin needs. Version `2` added pages beside a board's cards and `praetorium.touch`. Version `3` adds grouped filter buttons. The rest was there in `1` |
+| `interface` | the lowest version of the plugin interface that has everything your plugin needs. This page describes version `3`. Version `2` added pages beside a board's cards and `praetorium.touch`, version `3` added groups of filter buttons, and the rest was there in `1` |
 | `name` | what the plugin is called |
 | `style` | a CSS file in the folder, if you have one |
 
 Praetorium refuses a plugin that asks for a higher `interface` than it knows, and tells people that they need a newer
-Praetorium. If you misspell a key, the plugin's page says which one and where.
+Praetorium. If something in the file is wrong, such as a misspelt key, the whole plugin stays off, cards included. Its page
+says what's wrong and where, and so does the terminal in which you started Praetorium.
 
 ### Pages, widgets and details
 
@@ -97,10 +101,11 @@ You can have as many of each as you like.
 | `[details.NAME]` | something that opens at the side, as a task or an agent does | `name` |
 
 `icon` is the `d` of one SVG path on a grid of 20 by 20. It's drawn as a line, not filled. Without one, you get a plug. `size`
-is the width and height in pixels, header included, at which the widget looks best, and **Auto** goes by it when it arranges a
-board. When somebody adds the widget or drags it smaller, it gets whatever room there is, so it has to work at other sizes too.
-`page` puts a link to one of your pages into the widget's header. The link takes the widget's words along, so use the same
-[words](#words-in-the-address) for the same things in both.
+is the width and height in pixels, header included, at which the widget looks best. **Auto**, the button that arranges a board
+by itself, goes by it. When somebody adds the widget or drags it smaller, it gets whatever room there is, so it has to work at
+other sizes too. If you draw on a canvas, use a `ResizeObserver` to notice a new size. `page` puts a link to one of your pages
+into the widget's header. The link takes the widget's words along, so use the same [words](#words-in-the-address) for the same
+things in both.
 
 ### A page beside a board's cards
 
@@ -143,7 +148,8 @@ top = []
 
 They write their own values into Praetorium's `settings.toml`, as [Plugins](plugins.md#settings) shows, and your script gets
 the result as `praetorium.settings`. A value has to be of the same type as yours, and only names you've listed are accepted.
-Whole and decimal numbers count as one type. An empty list takes any list, even one of tables.
+Otherwise the plugin stays off and says why. Whole and decimal numbers count as one type, so be ready for `6.5` where you
+wrote `50`. An empty list takes any list, even one of tables.
 
 ### Sources and queries
 
@@ -153,25 +159,29 @@ anyway. So Praetorium asks for you. A source is a server, and a query is one que
 | Key of a source | What it is |
 |---|---|
 | `kind` | `"http"` or `"greptimedb"` |
-| `url` | where it usually is; people can set another address |
+| `url` | its usual address; people can set another one |
 
 | Key of a query | What it is |
 |---|---|
 | `source` | the name of the source |
-| `every` | how many seconds to wait before asking again while somebody looks; 5 if you leave it out |
+| `every` | how many seconds to wait before asking again while somebody looks, also after a failure; 5 if you leave it out |
 | `values` | the values the query takes, and what kind each is |
 
 The script can only name a query and give it values. It can't change the question, and neither can anybody with a phone.
 
-Each value has a kind. Write `word = "text"`, or `word = { kind = "text", usual = "" }` if the script may leave it out.
+A long `every` spares the source, but it also means that people wait that long after the source was away. So keep it short
+even for a list that rarely changes, unless the query is expensive.
 
-| Kind | What the script gives | What it becomes in SQL |
-|---|---|---|
-| `text` | a string | `'it''s'` |
-| `texts` | a list of strings | `('a', 'b')`, for use after `IN` |
-| `number` | a number | `12.5` |
-| `name` | the name of a table or a column | `"cpu_usage"` |
-| `span` | a length of time in whole seconds | `INTERVAL '60 seconds'` |
+Each value has a kind. Write `word = "text"`, or `word = { kind = "text", usual = "" }` if the script may leave it out.
+`usual` is then the default.
+
+| Kind | What the script gives | What it becomes in SQL | What it becomes over HTTP |
+|---|---|---|---|
+| `text` | a string | `'it''s'` | the string |
+| `texts` | a list of strings | `('a', 'b')`, for use after `IN` | a list in `json`, the same parameter several times in `params` |
+| `number` | a number | `12.5` | the number |
+| `name` | the name of a table or a column | `"cpu_usage"` | the string |
+| `span` | a length of time in whole seconds | `INTERVAL '60 seconds'` | the number of seconds |
 
 ### A source of the kind `http`
 
@@ -191,7 +201,10 @@ values = { word = "text" }
 ```
 
 A place for a value is always a whole string, so `"{{word}}"` works and `"about {{word}}"` doesn't. If you need the longer
-text, put it together in the script. Your script gets the answer as `answer.json`.
+text, put it together in the script. You can use `params` and `json` in the same query, and write fixed values into both.
+
+Your script gets the answer as `answer.json`. If the server answers with an error such as 404, the query has failed, and the
+message has the number and the beginning of what the server said. Your script doesn't get that answer as JSON.
 
 ### A source of the kind `greptimedb`
 
@@ -222,8 +235,8 @@ Always say how far back a query looks and how many rows it wants, because somebo
 than yours. An answer over 32 MB is refused, and so is one that takes longer than 30 seconds.
 
 Your script gets `answer.rows`, a list of objects with the names of the columns as keys, and `answer.columns`, a list of
-`{ name, type }`. JavaScript can't hold whole numbers beyond 2^53 exactly, and a time in nanoseconds is one of those. Praetorium
-gives you such a number as a string. Use `BigInt`, or turn it into milliseconds in the SQL.
+`{ name, type }`. JavaScript can't hold whole numbers beyond 2^53 exactly, and a time in nanoseconds is one of those.
+Praetorium gives you such a number as a string. Use `BigInt`, or turn it into milliseconds in the SQL.
 
 ## The script
 
@@ -232,10 +245,11 @@ exports up to four objects, `pages`, `widgets`, `details` and [`boards`](#a-page
 the names from `plugin.toml`. All of them work the same way, and they may be `async`.
 
 A page gets an element that fills the view. A widget's element is inside a card that already has the name at the top. It's as
-high as the rest of the card, and the card scrolls if there's too much in it. A detail's element is below its title at the side.
+high as the rest of the card, and the card scrolls if there's too much in it. A detail's element is below its title at the
+side.
 
-If the function returns a function, Praetorium calls that when the page, card or detail goes away. If you also want to know when
-something changes around you, return an object instead:
+If the function returns a function, Praetorium calls that when the page, card or detail goes away. If you also want to know
+when something changes around you, return an object instead:
 
 ```js
 export const pages = {
@@ -257,34 +271,41 @@ page's function is only called once while the page is open, so without `change` 
 | `praetorium.live(query, values, show, wrong, { every })` | calls `show(answer)` now and whenever the answer changes; gives back a function that stops it |
 | `praetorium.ask(query, values)` | asks once, and gives a promise of the answer |
 
-Praetorium asks a live query once for everybody who's looking at the same one with the same values, and doesn't ask at all while
-nobody is looking. If the source can't be reached, it says so in your plugin's place and goes on asking. If you'd rather show
-that yourself, pass a function as `wrong`, and it gets the message. With `every` you can ask less often than `plugin.toml` says,
-for example for a query over a whole month. After a failure it also takes that long until the next try.
+Praetorium asks a live query once for everybody who's looking at the same one with the same values, and doesn't ask at all
+while nobody is looking. If the source can't be reached, it says so in your plugin's place and goes on asking. If you'd rather
+show that yourself, pass a function as `wrong`, and it gets the message. With `every` you can ask less often than
+`plugin.toml` says, for example for a query over a whole month.
 
-`ask` doesn't try again. If the source can't be reached, the promise is rejected, and unless you catch that, the message stands
-in your plugin's place.
+`ask` doesn't try again. If the source can't be reached, the promise is rejected, and unless you catch that, the message
+stands in your plugin's place, even after the source is back. So use `live` in a detail too, unless one answer is all you'll
+ever need.
 
-`answer.at` says since when the answer has been what it is, in milliseconds since 1970. Praetorium only knows that for as long
-as somebody has been looking, so it's never earlier than the first look.
+`answer.at` says when the answer last changed, in milliseconds since 1970. Praetorium only knows that for as long as somebody
+has been looking, so it's never earlier than the first look.
 
 If one of the values changes, stop the live query and start another one. The example does this when you type.
 
 ### Words in the address
 
-A page's filters belong in its address, so that people can go back to them, and can bookmark them. `praetorium.words` has them as
-an object of strings, and `praetorium.set({ service: 'shop' })` changes one and leaves the others. An empty string takes a word
-out. Each `set` is a step that the back button undoes. For somebody typing into a field that would be a step for every letter, so
-use `praetorium.set({ word }, { step: false })` there. You can't use `way`, `whole` and `board`, because Praetorium needs them.
+A page's filters belong in its address, so that people can go back to them, and can bookmark them. We call these the words of
+the page: in `#/plugin/example/calls?word=ferry` there's one, it's called `word`, and it's `ferry`. `praetorium.words` has
+them as an object of strings, and `praetorium.set({ service: 'shop' })` changes one and leaves the others. An empty string
+removes a word. Each `set` is a step that the back button undoes. For somebody typing into a field that would be a step for
+every letter, so use `praetorium.set({ word }, { step: false })` there. You can't use `way`, `whole` and `board`, because
+Praetorium needs them.
 
 A widget has words as well, and they're kept with the board. That's how one widget can show different things on different
 cards. When `praetorium.words` doesn't have what the widget needs yet, draw something to choose from and call `set` with the
-choice. The card then starts anew: its function is called again, with the word in place, and `change` isn't called.
-`praetorium.sets` is `false` where that isn't possible, such as on a phone.
+choice. The card then starts again: its function is called once more, with the word in place, and `change` isn't called. While
+a board is being arranged, its cards don't answer, so people have to click **Done** before they can choose, and so do you when
+you try it. When a card is open at its own address, `set` changes that address.
+
+Only the machine Praetorium runs on can change a board. On every other device `praetorium.sets` is `false` in a widget on a
+board, so say there that nothing has been chosen yet.
 
 A board can't have two cards that are exactly the same, so the same widget with the same words can only be there once. `set`
-gives you a promise, and when the board already has such a card, or can't be saved, that promise is rejected with a message for
-people. If you don't catch it, the message stands in the card.
+gives you a promise, and when the board already has such a card, or can't be saved, that promise is rejected with a message
+for people. If you don't catch it, the message stands in the card.
 
 People can also choose on your page. `praetorium.pin('latest', { word })` asks them which board the widget should go to. Only
 offer it when `praetorium.pins` is `true`.
@@ -302,9 +323,13 @@ thing is what's in the row, text or elements. A thing is written like this:
 | `call:` and its number | a call to one of the three tools |
 | `praetorium.own('trace', id)` | your own detail `trace`; the id can be any text |
 
-Your detail finds the id in `praetorium.id`. It has no words, and can't set any. If you want to make the link yourself, `praetorium.href(thing)` gives you the
-address, and `praetorium.open(thing)` opens it from the script. `praetorium.page('calls', { word: 'ferry' })` gives you the
-address of one of your pages, for the `href` of a link. If that page is the one people are looking at on a board, the link stays there.
+Your detail finds the id in `praetorium.id`. It has no words, and can't set any. Its title is the id until you call
+`praetorium.title(text)`, so do that before you ask for anything, in case the answer doesn't come.
+
+If you want to make the link yourself, `praetorium.href(thing)` gives you the address, and `praetorium.open(thing)` opens it
+from the script. `praetorium.page('calls', { word: 'ferry' })` gives you the address of one of your pages, for the `href` of a
+link. If that page is the one people are looking at on a board, the link stays there. A link looks like the text around it. Give
+it the class `pill` and it looks like a button.
 
 ### Everything else
 
@@ -319,19 +344,19 @@ address of one of your pages, for the `href` of a link. If that page is the one 
 | `praetorium.keep(name, element)` | remembers how far an element was scrolled, for when people come back |
 | `praetorium.keep(name, { save, load })` | the same for anything else, such as what was unfolded |
 
-When names are being hidden, the answers you get have the stand-ins in them already. So you don't have to do anything, but don't
-expect a name from such an answer to work as a value.
+When names are being hidden, the answers you get have the stand-ins in them already. So you don't have to do anything, but
+don't expect a name from such an answer to work as a value.
 
 `load` is called at once with what `save` returned when the place was left, or with `undefined` the first time.
 
 ## Make it look right
 
-Your plugin is part of the page, so Praetorium's styles apply to it, and it should look as if it had always been there. Use the
-colours by their names, and light and dark work by themselves:
+Your plugin is part of the page, so Praetorium's styles apply to it, and it should look as if it had always been there. Use
+the colours by their names, and light and dark work by themselves:
 
 | Colour | What it's for |
 |---|---|
-| `--ember` | what is live, or needs somebody |
+| `--ember` | what is live, or needs somebody's attention |
 | `--warm`, `--ash` | what is cooling down, and what is over |
 | `--steel` | what is blocked |
 | `--red` | what failed, and nothing else |
@@ -341,8 +366,8 @@ colours by their names, and light and dark work by themselves:
 | `--tone-1` to `--tone-6` | the parts of one chart |
 
 If you show states, call them what Praetorium calls them, so that people meet one word for one thing. A task is **Ready**,
-**Assigned**, **Blocked**, **Finished** or **Closed**, and an agent is **Active**, **Idle** or **Ended**. Assigned and Active
-have the ember, Blocked has the steel, and what is finished, closed or ended has the ash.
+**Assigned**, **Blocked**, **Finished** or **Closed**, and an agent is **Active**, **Idle** or **Ended**. Use `--ember` for
+Assigned and Active, `--steel` for Blocked, `--warm` for Idle, and `--ash` for what is finished, closed or ended.
 
 In a style you write `color: var(--ink-2)`. A canvas needs the value itself, which
 `getComputedStyle(element).getPropertyValue('--ember')` gives you. Read it again in `change`.
@@ -358,14 +383,17 @@ These classes are there for you:
 | `choices` | a group of buttons as wide as the longest label, with each label centred |
 | `row who` | a line in a list that can be clicked; `praetorium.link` has it already |
 | `rows scroll` | a list that scrolls |
-| `number` | the one big number of a card, always 56 pixels high |
+| `number` | the single big number on a card, always 56 pixels high |
 | `small`, `quiet`, `code` | smaller, quieter, and in the font for code |
 | `cut` | text that's cut off at the end of its line, with a tooltip that has all of it |
-| `lines` | the same after two lines, or after as many as you set with `--n` |
+| `lines` | text that's cut off after two lines, or after `--n` lines if you set that, with the same tooltip |
 | `push` | moves something to the right end of its row |
 
-A `pill` looks chosen when it has the class `on` or `aria-pressed="true"`. A `row who` puts what's in it on one line. If you need
-several, use `row` with a class of your own that says how it's laid out.
+A `pill` looks chosen when it has the class `on` or `aria-pressed="true"`. A `row who` puts what's in it on one line, and on a
+phone it wraps. If you want it laid out differently, use `row` with a class of your own. In a `bench`, a `bar` and the rows of
+a list bring their own space at the sides. Give anything else 10 pixels left and right, and it lines up with them.
+
+On a board, the text of a card gets larger with the card. `number` and `small` keep their size.
 
 Use `class="field"` on a native `input` or `select`. Give it a label or an `aria-label`.
 For a text filter, use a placeholder such as “Filter calls by text”. On a select, give the
@@ -398,19 +426,21 @@ Keep actions such as Copy and buttons that remove a filter outside the groups.
 If an element has the attribute `data-tip`, its text appears as a tooltip. [`look.css`](../ui/src/look.css) has all the rest,
 but only what's on this page is meant to stay as it is.
 
-Your own style applies to the whole of Praetorium, not just to your plugin. So start every class with your plugin's name, as in
-`example-list`, and don't style plain elements such as `button`.
+Your own style applies to the whole of Praetorium, not just to your plugin. So start every class with your plugin's name, as
+in `example-list`, and don't style plain elements such as `button`.
 
-Then look at your plugin in dark and in light, in a narrow window, and on a board. The window of a phone is 390 pixels wide, and
-a finger needs something 44 pixels high to hit. On a touch screen Praetorium gives both `field` and `pill` that height.
+Then look at your plugin in dark and in light, in a narrow window, and on a board. Boards have [a light and dark setting of
+their own](boards.md#give-it-a-window-of-its-own), and a card at its own address is always dark. The window of a phone is 390
+pixels wide, and a finger needs something 44 pixels high to hit. On a touch screen, Praetorium gives `field` and `pill` that
+height by themselves.
 
 ## When it doesn't work
 
-If something goes wrong in your script, the page or card it happened in shows the message and usually the line, and the browser's
-console has the rest. Praetorium can't always tell which card it was, for example after a timer of your own, and then all of
-your plugin's cards show it. If the message is about a query, it comes from Praetorium or from the source itself. When a syntax error doesn't say
-where it is, `node --check plugin.js` does.
+If something goes wrong in your script, the page or card it happened in shows the message and usually the line, and the
+browser's console has the rest. Praetorium can't always tell which card it was, for example after a timer of your own, and
+then all of your plugin's cards show it. If the message is about a query, it comes from Praetorium or from the source itself.
+When a syntax error doesn't say where it is, `node --check plugin.js` does.
 
-Before you give your plugin to others, write down what it needs, which settings it has, and what its folder has to be called. Its
-`plugin.toml`, its scripts, styles, pictures, fonts and JSON files are all Praetorium uses. Other files can be in the folder too,
-and Praetorium never gives them out.
+Before you give your plugin to others, write down what it needs, which settings it has, and what its folder has to be called.
+Praetorium uses its `plugin.toml`, and it gives the page these kinds of files: `.js`, `.mjs`, `.css`, `.json`, `.svg`, `.png`,
+`.jpg`, `.jpeg`, `.webp` and `.woff2`. Other files can be in the folder too, but no page gets them.
