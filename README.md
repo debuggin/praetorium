@@ -90,7 +90,8 @@ You don't need all three. Without one of the tools, or without one of the apps, 
 view is empty, and says in one line what is missing and where to add it.
 
 **Boards.** Put the cards you want on a [board](docs/boards.md), for a second screen or for a widget in another program. On
-Windows a board has a window of its own for a touch screen, and when you touch it, your mouse pointer stays where it is.
+Windows a board has a window of its own for a touch screen, and when you touch it, your mouse pointer stays where it is. Swipe
+sideways, and you get from the cards to whole pages that your plugins bring.
 
 **Whatever else you need.** A [plugin](docs/plugins.md) adds pages and cards that Praetorium doesn't have.
 [Telemetry](https://github.com/debuggin/praetorium-telemetry) is one of them: it shows the metrics, traces and logs that your

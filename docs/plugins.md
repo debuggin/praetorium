@@ -42,7 +42,8 @@ docker restart praetorium
 
 The pages of a plugin are at the end of the menu, and on a phone under **More**. Its cards are under **Add card** when you
 [arrange a board](boards.md#make-a-board), next to the ones Praetorium has. They also have an address of their own, for a
-program that shows web pages as widgets. You'll find it under **Boards**, then **Widget addresses**.
+program that shows web pages as widgets. You'll find it under **Boards**, then **Widget addresses**. Some plugins also have a
+page that you can [put beside the cards of a board](boards.md#put-pages-beside-the-cards) and swipe to.
 
 Some cards ask you something first, such as which number to show. Click **Done** before you choose, because the cards don't
 answer while you're arranging. What you choose is kept with the board, and from then on **Add card** offers the same card again,
