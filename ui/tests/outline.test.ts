@@ -82,8 +82,6 @@ for (const one of known)
         await there.close()
         // The choice is kept with the board.
         await page.reload()
-        // For Today a reload is a new visit, which the other window has not had.
-        await page.evaluate(() => sessionStorage.clear())
         await page.getByRole('button', { name: 'Arrange', exact: true }).click()
         await page.getByRole('button', { name: `Lay out for ${screen.name}`, exact: true }).getByText(`${screen.width} × ${screen.height}`).waitFor()
       }
@@ -183,7 +181,6 @@ for (const [scale, sizes] of [[125, [[2048, 576], [576, 2048]]], [150, [[1707, 4
         await there.close()
         await page.reload()
         await page.getByRole('button', { name: 'Arrange', exact: true }).click()
-        await page.evaluate(() => sessionStorage.clear())
       }
       await page.getByRole('button', { name: /^Lay out for/ }).click()
       assert.equal(await page.getByRole('button', { name: `${scale}%`, exact: true }).getAttribute('aria-pressed'), 'true')

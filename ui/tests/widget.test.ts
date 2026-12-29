@@ -78,8 +78,15 @@ for (const [name, { title, has }] of Object.entries(cards))
           return own.top >= room.top - 1 && own.top < room.bottom - 20
         })
         assert.ok(seen, `${size.join(' by ')}: ${has} is seen`)
-        // The machine alone has nothing in it that opens.
-        if (name === 'utilisation') continue
+        if (name === 'today') {
+          const [below, over] = await frame.locator('.content').evaluate((content) => {
+            const chart = content.querySelector('.chart svg[role=img]')!.getBoundingClientRect()
+            return [content.getBoundingClientRect().bottom - chart.bottom, content.scrollHeight - content.clientHeight]
+          })
+          assert.ok(below > -1 && below < 8 && over === 0, `${size.join(' by ')}: the graph ends ${below} above the lower edge of the card`)
+        }
+        // The day and the machine alone have nothing in them that opens.
+        if (name === 'today' || name === 'utilisation') continue
         const row = frame.locator('.tile .hold a.row').first()
         await row.tap()
         await frame.locator('.panel .inner').waitFor()

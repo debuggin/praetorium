@@ -48,7 +48,6 @@ test('the board answers from the harbour records, including the difference betwe
         ['completed', 'closed'].includes(item.state) && item.states.at(-1)![0] >= midnight).length
     })
     assert.deepEqual(await page.locator('.day .number').allTextContents(), [String(finished), '0'])
-    assert.equal(await page.locator('.day .task').count(), finished)
     const load = await page.evaluate(async () => (await fetch('/api/load')).json())
     const { cpu, memory, disks, gpu } = load.whole
     const percent = (n: number) => Math.round(n) + '%'
