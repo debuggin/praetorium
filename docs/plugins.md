@@ -17,7 +17,8 @@ queries that are written in the plugin's file `plugin.toml`, where you can read 
 ## Install one
 
 A plugin is a folder. Put it into the folder `plugins` in Praetorium's [data folder](settings.md#the-data-folder), which you
-create the first time, and restart Praetorium. The plugin's `plugin.toml` then lies here:
+create the first time, and restart Praetorium: `praetorium stop`, then start it again. The plugin's `plugin.toml` then lies
+here:
 
 | System | Where |
 |---|---|
@@ -27,13 +28,14 @@ create the first time, and restart Praetorium. The plugin's `plugin.toml` then l
 
 The name of the folder is the plugin's name in addresses and settings, so keep the one its author gives it. It may have
 letters, digits, `-` and `_`. If you'd like to try one straight away, Praetorium's own source has an example in the folder
-`examples/plugin`. Copy it to `plugins/example`.
+`examples/plugin`. Copy it to `plugins/example`. A larger one is
+[Telemetry](https://github.com/debuggin/praetorium-telemetry), which shows the metrics, traces and logs in a GreptimeDB.
 
 If you run Praetorium [with Docker](docker.md), the folder is in the container's volume. This puts a plugin there from the
 folder `example`:
 
 ```sh
-docker exec praetorium mkdir -p /data/praetorium/plugins
+docker exec praetorium sh -c 'mkdir -p /data/praetorium/plugins'
 docker cp example praetorium:/data/praetorium/plugins/
 docker restart praetorium
 ```
@@ -51,7 +53,8 @@ boards.
 
 A plugin that shows data gets it from somewhere, and its author can only guess where that is on your machine. If the guess is
 wrong, or you want something else different, write it into Praetorium's [`settings.toml`](settings.md) and restart. The
-plugin's readme should tell you which settings it has, and they're listed under `[settings]` in its `plugin.toml`. For the example, it looks like this:
+plugin's readme should tell you which settings it has, and they're listed under `[settings]` in its `plugin.toml`. For the
+example, it looks like this:
 
 ```toml
 [plugins.example.sources.praetorium]
