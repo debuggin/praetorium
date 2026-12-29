@@ -58,7 +58,7 @@
 {#if screen}
   {const stands = $derived(upright(screen))}
   <div class="ways" role="group" aria-label="How it stands">
-    {#each [['Across', false], ['Upright', true]] as const as [name, way] (name)}
+    {#each [['Landscape', false], ['Portrait', true]] as const as [name, way] (name)}
       <button class="pill" aria-pressed={stands === way} onclick={() => stands !== way && boards.lay(turn(screen))}>{name}</button>
     {/each}
   </div>
