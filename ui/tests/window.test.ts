@@ -208,3 +208,25 @@ test("the window's word brings the bar", () => open(own, async (page) => {
 test('nothing stretches or goes back a page under a finger', () => open(own, async (page) => {
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehavior), 'none')
 }))
+
+test('what a tap opens has the space of the cards round it, and a stroke opens nothing', () => open(own, async (page) => {
+  const still = await tiles(page)
+  const row = page.locator('.crew .entry').first()
+  const { x, y } = (await row.boundingBox())!
+  for (const by of [[0, 20], [20, 0], [0, 160], [160, 0]] as [number, number][]) {
+    await stroke(page, 'touch', [x + 60, y + 20], by)
+    await page.waitForTimeout(100)
+    assert.equal(await page.locator('.panel').count(), 0, `${by}`)
+  }
+  await row.tap()
+  const panel = page.locator('.panel')
+  await panel.waitFor()
+  const space = () => panel.evaluate((one) => {
+    const { left, top, right, bottom } = one.getBoundingClientRect()
+    return [left, top, innerWidth - right, innerHeight - bottom]
+  })
+  assert.deepEqual((await space()).slice(1), [12, 12, 12])
+  assert.deepEqual(await tiles(page), still)
+  await page.getByRole('button', { name: 'Over the whole width' }).tap()
+  assert.deepEqual(await space(), [12, 12, 12, 12])
+}))

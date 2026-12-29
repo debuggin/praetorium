@@ -171,7 +171,7 @@
   {/if}
 {/snippet}
 
-<div class={['shell', { table: board && !alone, phone: phone.current && !alone && !over, screen: board || over, alone, over }]}>
+<div class={['shell', { table: board && !alone, phone: phone.current && !alone && !over, screen: board || over, alone, bare: boards.bare, over }]}>
   {#if !phone.current && !board && !over}
     <nav aria-label="Views">
       <a class="way brand" {...intoView('start')} data-tip="Praetorium"><Mark name="praetorium" size={26} /></a>
@@ -410,9 +410,10 @@
   .over :global(:is(.copy, .pin)) { min-width: 44px; height: 44px }
   .over :global(.task > :is(svg, i)) { align-self: center; margin-top: 0 }
   .alone .main { position: relative; padding: 0; gap: 0 }
-  /* What is opened lies over the cards, so that they stand still. */
+  /* What is opened lies over the cards, so that they stand still, with the space round it that they have: none in a widget. */
   .alone main { position: relative }
-  .alone main :global(.panel) { position: absolute; z-index: 3; inset: 0 0 0 auto; width: clamp(400px, 36vw, 640px); max-width: 100% }
+  .alone main :global(.panel) { position: absolute; z-index: 3; --round: 12px; inset: var(--round) var(--round) var(--round) auto; width: clamp(400px, 36vw, 640px); max-width: calc(100% - 2 * var(--round)) }
+  .bare main :global(.panel) { --round: 0px }
   .alone main :global(.panel.whole) { width: 100% }
   @media (max-width: 1000px) { .alone main :global(.panel) { width: 100% } }
   /* Only for the moment in which there is something to say. */
