@@ -48,7 +48,9 @@
 <section class="card tokens" data-move="card tokens">
   <header class="bar">
     <h2>Tokens</h2>
-    {#each [1, 7, DAYS] as range (range)}<button class="pill tight" aria-pressed={at < 0 && chosen.range === range} onclick={() => show(range)}>{range === 1 ? 'Today' : `${range} days`}</button>{/each}
+    <div class="choices" role="group" aria-label="Time">
+      {#each [1, 7, DAYS] as range (range)}<button class="pill tight" aria-pressed={at < 0 && chosen.range === range} onclick={() => show(range)}>{range === 1 ? 'Today' : `${range} days`}</button>{/each}
+    </div>
     <label class={['pill tight days', { on: at < 0 && ![1, 7, DAYS].includes(chosen.range) }]}>
       <input inputmode="numeric" aria-label="Number of days, from 1 to {chosen.most}" value={chosen.range} onfocus={(event) => event.currentTarget.select()} onblur={(event) => take(event.currentTarget)} onkeydown={(event) => event.key === 'Enter' && take(event.currentTarget, true)} />{chosen.range === 1 ? 'day' : 'days'}
     </label>

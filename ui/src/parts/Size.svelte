@@ -52,12 +52,14 @@
   </div>
   <div class="more" role="group" aria-label={system}>
     <span class="what">{system}</span>
-    {#each scales as by (by)}<button class="pill" disabled={!scaled} aria-pressed={scaled && scale === by} onclick={() => enlarge(by)}>{by * 100}%</button>{/each}
+    <div class="choices">
+      {#each scales as by (by)}<button class="pill" disabled={!scaled} aria-pressed={scaled && scale === by} onclick={() => enlarge(by)}>{by * 100}%</button>{/each}
+    </div>
   </div>
 </div>
 {#if screen}
   {const stands = $derived(upright(screen))}
-  <div class="ways" role="group" aria-label="How it stands">
+  <div class="choices" role="group" aria-label="How it stands">
     {#each [['Landscape', false], ['Portrait', true]] as const as [name, way] (name)}
       <button class="pill" aria-pressed={stands === way} onclick={() => stands !== way && boards.lay(turn(screen))}>{name}</button>
     {/each}
@@ -84,7 +86,4 @@
   .field { width: 84px; height: 44px; appearance: textfield }
   .field::-webkit-inner-spin-button { display: none }
   .more .pill { padding-inline: 12px }
-  .ways { display: flex; flex: none }
-  .ways .pill:first-child { border-radius: 99px 0 0 99px }
-  .ways .pill:last-child { border-radius: 0 99px 99px 0; margin-left: -1px }
 </style>

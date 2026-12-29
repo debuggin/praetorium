@@ -267,6 +267,57 @@ button:not(.pill, .part, .open, .copy, .command, .loom, .menu *, .states *, .key
   padding: 0 11px;
   font-size: 12.5px;
 }
+/* At max-content, each 1fr is as wide as the widest choice. Only whole groups wrap.
+   A strip lets a group wider than the screen slide as one. */
+.choices {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: max-content;
+  flex: none;
+  gap: 4px;
+}
+.choices > button {
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+}
+/* Keep the word itself central when a symbol or number stands beside it. */
+.choices > button.marked {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.choices > .marked > .name {
+  grid-column: 2;
+}
+.choice-strip {
+  max-width: 100%;
+  overflow-x: auto;
+}
+praetorium-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  max-width: 100%;
+}
+praetorium-filters > .choices {
+  max-width: 100%;
+  overflow-x: auto;
+}
+praetorium-filters > .choices > button {
+  display: grid;
+  grid-template-columns: var(--widest, max-content);
+  justify-items: center;
+}
+praetorium-filters > .choices > button > span {
+  width: max-content;
+}
+@media (pointer: coarse) {
+  praetorium-filters > .choices > button.pill {
+    height: 44px;
+  }
+}
 .field {
   height: 32px;
   min-width: 0;

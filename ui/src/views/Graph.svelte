@@ -204,9 +204,11 @@
         <p class="quiet"><Num of={nodes.length} /> {kind === 'memory' ? 'linked memories' : nodes.length === 1 ? 'item' : 'items'} shown, {many(lines.length - roots.links.length, 'link')}{#if roots.links.length}{` + ${many(roots.links.length, 'epic link')}`}{/if}</p>
         <Copy all={named} n={nodes.length} says="{kind === 'memory' ? 'linked memories' : 'items'} in the graph{picked && only ? `, all that hangs on ${picked}` : ''}" />
         {#if by === 'order'}<div class="bar walk">
-          <div class="bar" role="group" aria-label="Root epic">
-            <button class="pill tight" aria-pressed={!rootLast} onclick={() => placeRoot(false)}><span aria-hidden="true">{phone.current ? '↑' : '←'}</span>{phone.current ? 'Root at top' : 'Root on left'}</button>
-            <button class="pill tight" aria-pressed={rootLast} onclick={() => placeRoot(true)}>{phone.current ? 'Root at bottom' : 'Root on right'}<span aria-hidden="true">{phone.current ? '↓' : '→'}</span></button>
+          <div class="choice-strip" role="group" aria-label="Root epic">
+            <div class="choices">
+              <button class="pill tight marked" aria-pressed={!rootLast} onclick={() => placeRoot(false)}><span aria-hidden="true">{phone.current ? '↑' : '←'}</span><span class="name">{phone.current ? 'Root at top' : 'Root on left'}</span></button>
+              <button class="pill tight marked" aria-pressed={rootLast} onclick={() => placeRoot(true)}><span class="name">{phone.current ? 'Root at bottom' : 'Root on right'}</span><span aria-hidden="true">{phone.current ? '↓' : '→'}</span></button>
+            </div>
           </div>
           {#if chain.length > 1}<button class="pill tight" aria-pressed={onChain} onclick={follow}>Longest chain left, {chain.length} steps</button>{/if}
           {#if onChain}

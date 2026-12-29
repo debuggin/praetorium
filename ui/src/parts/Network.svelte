@@ -53,7 +53,9 @@
       {#if link}
         <p class="code link">{link.url}</p>
         {#if told!.links.length > 1}
-          <div class="addresses" role="group" aria-label="Address of this machine">{#each told!.links as { address } (address)}<button class="pill tight" aria-pressed={address === link.address} onclick={() => (chosen = address)}>{address}</button>{/each}</div>
+          <div class="addresses choice-strip" role="group" aria-label="Address of this machine">
+            <div class="choices">{#each told!.links as { address } (address)}<button class="pill tight" aria-pressed={address === link.address} onclick={() => (chosen = address)}>{address}</button>{/each}</div>
+          </div>
         {/if}
         <button class="pill tight" disabled={busy} onclick={() => change('network/forget', {})}>Forget all devices</button>
       {/if}
@@ -113,11 +115,10 @@
     user-select: all;
   }
   .addresses {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px;
     margin: 6px 0;
+  }
+  .choices {
+    margin: auto;
   }
   .rest > .pill {
     margin: 4px 8px 12px;
