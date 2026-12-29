@@ -1,8 +1,10 @@
 # Boards, second screens and widgets
 
-A board is a page of cards that you put together yourself, for a screen you look at but don't work on. It has no menu, it
-keeps itself up to date, and the cards stay where you put them. You make and arrange boards on the machine Praetorium runs
+A board is a page of cards that you put together yourself, for a screen you look at but don't work on. It keeps itself
+up to date, and the cards stay where you put them. You make and arrange boards on the machine Praetorium runs
 on. Your phone or tablet can show them, but not change them.
+
+In a browser, leave a board by choosing another page in the menu on the left. On an upright phone the menu is at the bottom.
 
 ## Make a board
 
