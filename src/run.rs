@@ -66,15 +66,19 @@ impl Open {
     }
 }
 
-pub fn start(mut open: Open) -> Result<(), String> {
-    let (user, data) = places()?;
+/// With `folder` it looks there and nowhere else for the data, and so for the one that runs on it.
+pub fn start(mut open: Open, folder: Option<PathBuf>) -> Result<(), String> {
+    let (user, usual) = places()?;
+    let data = folder.unwrap_or(usual);
     if let Open::Board(name) = &open {
-        let board = crate::boards::Boards::read(&data)?
-            .boards
-            .into_iter()
-            .find(|b| b.name.trim().to_lowercase() == name.trim().to_lowercase())
-            .ok_or_else(|| format!("No board named {name}. Open Boards to make one."))?;
-        open = Open::Board(board.id);
+        let boards = crate::boards::Boards::read(&data)?.boards;
+        // The id is what the page copies: it stays when the board gets another name.
+        let board = boards
+            .iter()
+            .find(|b| b.id == *name)
+            .or_else(|| boards.iter().find(|b| b.name.trim().to_lowercase() == name.trim().to_lowercase()))
+            .ok_or_else(|| format!("No board named {name} in {}. Open Boards to make one.", data.display()))?;
+        open = Open::Board(board.id.clone());
     }
     if let Some(running) = running(&data) {
         let url = running.address();
@@ -128,7 +132,8 @@ async fn listen(office: Arc<Office>, open: Open, only: Option<Vec<u32>>) -> Resu
     }
     office.start(only);
     open.show(&office.data, &url);
-    let site = web::site(Site { office, network, secret: secret.into(), stop: stop.clone() });
+    let command = crate::window::command(&office.data, &url);
+    let site = web::site(Site { office, network, command, secret: secret.into(), stop: stop.clone() });
     let served = tokio::select! {
         served = async { axum::serve(door, site).await } => served.map_err(|e| e.to_string()),
         _ = tokio::signal::ctrl_c() => Ok(()),

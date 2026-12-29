@@ -3,14 +3,17 @@ use praetorium::run;
 const USAGE: &str = "praetorium             starts it and says its address
 praetorium --open      opens it in the browser as well; if it runs already, only opens it
 praetorium board NAME opens the named board in its own window
+praetorium --data FOLDER board NAME
+                       the same, with the data in that folder
 praetorium stop        ends it";
 
 fn main() -> std::process::ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let done = match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [] => run::start(run::Open::Quiet),
-        ["--open"] => run::start(run::Open::Browser),
-        ["board", name] => run::start(run::Open::Board(name.into())),
+        [] => run::start(run::Open::Quiet, None),
+        ["--open"] => run::start(run::Open::Browser, None),
+        ["board", name] => run::start(run::Open::Board(name.into()), None),
+        ["--data", folder, "board", name] => run::start(run::Open::Board(name.into()), Some(folder.into())),
         ["stop"] => run::stop(),
         ["docker-https"] if std::env::var_os("PRAETORIUM_CONTAINER").is_some() => docker_https(),
         _ => Err(USAGE.to_string()),

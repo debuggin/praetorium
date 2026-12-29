@@ -34,6 +34,8 @@ struct Pages;
 pub struct Site {
     pub office: Arc<Office>,
     pub network: Arc<Network>,
+    /// What opens a board from a command line, up to the board's id.
+    pub command: Option<String>,
     /// Who knows it may end the program: it stands in a file that only this user can read.
     pub secret: Arc<str>,
     pub stop: Arc<Notify>,
@@ -257,8 +259,17 @@ async fn stop(State(site): State<Site>, headers: HeaderMap) -> StatusCode {
     StatusCode::OK
 }
 
-async fn boards(State(site): State<Site>) -> Answer {
-    aside(site, |office| Boards::read(&office.data).map(|all| json!(all)).map_err(|why| Wrong(StatusCode::CONFLICT, why))).await
+async fn boards(State(site): State<Site>, ConnectInfo(ends): ConnectInfo<Ends>) -> Answer {
+    // Only of use on this machine, and it names folders of it.
+    let command = site.command.clone().filter(|_| ends.here());
+    aside(site, move |office| {
+        let mut told = json!(Boards::read(&office.data).map_err(|why| Wrong(StatusCode::CONFLICT, why))?);
+        if let Some(command) = command {
+            told["command"] = command.into();
+        }
+        Ok(told)
+    })
+    .await
 }
 
 async fn screen(State(site): State<Site>, Json(screen): Json<crate::window::Screen>) -> Answer {

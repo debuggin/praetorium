@@ -44,6 +44,11 @@ rcgen = "0.14"
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Storage_FileSystem"] }
 
+# It is also the browser that its own commands start, so it needs a main of its own.
+[[test]]
+name = "command"
+harness = false
+
 [profile.dev]
 trim-paths = "object"
 

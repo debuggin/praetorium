@@ -8,7 +8,7 @@ import { visits } from './store.ts'
 
 export type Card = { source: string; x: number; y: number; w: number; h: number }
 export type Board = { id: string; name: string; main: boolean; cards: Card[] | null; shelf: string[]; screen?: Screen | null }
-type File = { boards: Board[] }
+type File = { boards: Board[]; command?: string }
 export const local = document.documentElement.hasAttribute('data-local') || ['127.0.0.1', '[::1]', 'localhost'].includes(location.hostname)
 export const widgetOrigin = document.documentElement.dataset.origin ?? location.origin
 /** While a board is arranged for a screen, it lies in a frame of praetorium that has the size of that screen (parts/Outline).
@@ -230,6 +230,8 @@ class Boards {
     this.warning = `These ${this.cards.length} cards cannot all be read ${screen ? 'on ' + screen.name : 'in this window'}. Take some off or choose a larger size.`
     this.#tell()
   }
+  /** What opens a board from a command line, up to its id. Only this machine is told. */
+  command = $state('')
   ready = $state(false)
   error = $state('')
   saving = $state(false)
@@ -248,6 +250,7 @@ class Boards {
       const file = await get<File>('boards')
       if (n !== this.#read) return
       this.all = file.boards
+      this.command = file.command ?? ''
       this.ready = true
       this.error = ''
     } catch (error) {

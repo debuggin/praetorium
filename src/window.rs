@@ -70,6 +70,67 @@ pub fn open(data: &Path, base: &str, id: &str) {
     super::run::browse(&format!("{base}/#/board/{id}"));
 }
 
+/// What opens a board from anywhere on this machine, up to the board's id, which comes behind it. It names the data folder,
+/// since that leads to the server that runs on it, whatever its port. None when a path cannot be written as text.
+pub fn command(data: &Path, url: &str) -> Option<String> {
+    if let Ok(system) = std::env::var("PRAETORIUM_CONTAINER") {
+        return Some(from_outside(&system, url));
+    }
+    // Without a separator at the end, which would hide the quote behind it on Windows.
+    let data: PathBuf = std::path::absolute(data).ok()?.components().collect();
+    Some(line(std::env::current_exe().ok()?.to_str()?, data.to_str()?))
+}
+
+fn line(program: &str, data: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || "_-.:".contains(c) || std::path::is_separator(c);
+    if program.chars().chain(data.chars()).all(plain) {
+        return format!("{program} --data {data} board ");
+    }
+    if cfg!(windows) {
+        // PowerShell takes a quoted first word for a text, and cmd and the Run box need the quotes. All three start this.
+        let quoted = |word: &str| {
+            let word: String =
+                word.chars().flat_map(|c| std::iter::repeat_n(c, if "'‘’‚‛".contains(c) { 2 } else { 1 })).collect();
+            format!("'{word}'")
+        };
+        format!("powershell -NoProfile -c \"& {} --data {} board\" ", quoted(program), quoted(data))
+    } else {
+        let quoted = |word: &str| format!("'{}'", word.replace('\'', r"'\''"));
+        format!("{} --data {} board ", quoted(program), quoted(data))
+    }
+}
+
+/// From a container the program cannot be started outside, but the machine's own browser can.
+fn from_outside(system: &str, url: &str) -> String {
+    let browser = match system {
+        "windows" => "cmd /c start msedge --app=",
+        "macos" => {
+            r#"sh -c 'for b in "Google Chrome" "Microsoft Edge" Chromium; do open -na "$b" --args --app="$0" && exit; done; open "$0"' "#
+        }
+        _ => {
+            r#"sh -c 'for b in google-chrome chromium chromium-browser microsoft-edge; do command -v $b >/dev/null && exec $b --app="$0"; done; exec xdg-open "$0"' "#
+        }
+    };
+    format!("{browser}{url}/#/board/")
+}
+
+#[test]
+fn a_command_is_quoted_only_where_it_must_be() {
+    let [plain, blank, data] = if cfg!(windows) {
+        [r"C:\Tools\praetorium.exe", r"C:\It's a tool\praetorium.exe", r"D:\My data"]
+    } else {
+        ["/opt/praetorium", "/opt/it's a tool/praetorium", "/srv/my data"]
+    };
+    assert_eq!(line(plain, plain), format!("{plain} --data {plain} board "));
+    let quoted = if cfg!(windows) {
+        r#"powershell -NoProfile -c "& 'C:\It''s a tool\praetorium.exe' --data 'D:\My data' board" "#
+    } else {
+        r"'/opt/it'\''s a tool/praetorium' --data '/srv/my data' board "
+    };
+    assert_eq!(line(blank, data), quoted);
+    assert_eq!(from_outside("windows", "http://127.0.0.1:8790"), "cmd /c start msedge --app=http://127.0.0.1:8790/#/board/");
+}
+
 #[test]
 fn the_app_address_and_its_last_screen() {
     let url = "http://127.0.0.1:9012/?app=1#/board/ab";

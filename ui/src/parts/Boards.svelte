@@ -50,9 +50,16 @@
   {#if mode === 'choose'}
     <div class="scroll">
       {#each boards.all as board (board.id)}
-        <a class="row" href={base + address(board.id)} aria-current={board.id === boards.id ? 'page' : undefined} onclick={() => box.close()}>
-          <Icon name="board" /><span class="cut">{board.name}</span>
-        </a>
+        {const command = $derived(boards.command + board.id)}
+        {const done = $derived(copied.text === command)}
+        <div class="board">
+          <a class="row" href={base + address(board.id)} aria-current={board.id === boards.id ? 'page' : undefined} onclick={() => box.close()}>
+            <Icon name="board" /><span class="cut">{board.name}</span>
+          </a>
+          {#if local && boards.command}
+            <button class={['pill', { done }]} aria-label="Copy command line of {board.name}" onclick={() => copy(command)}>{done ? 'Copied' : 'Copy command'}</button>
+          {/if}
+        </div>
       {:else}
         <p class="quiet">No saved boards.</p>
       {/each}
@@ -104,6 +111,9 @@
   dialog::backdrop { background: color-mix(in srgb, var(--ground) 72%, transparent) }
   .scroll { max-height: 44dvh }
   .row { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; border-radius: var(--radius-in); padding: 0 12px }
+  .board { display: flex; align-items: center; gap: 6px }
+  .board .row { flex: 1; min-width: 0 }
+  .board .done { color: var(--ember) }
   .widget { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding-block: 6px }
   .widget .quiet { grid-area: 2 / 1; font-size: 12.5px }
   .widget .push { grid-area: 1 / 2 / 3 / 3; align-self: center }
