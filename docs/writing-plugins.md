@@ -79,7 +79,7 @@ Every `plugin.toml` starts with these:
 
 | Key | What it is |
 |---|---|
-| `interface` | the version of what this page describes, which is `2`. Pages beside a board's cards and `praetorium.touch` came with it, and the rest was there in `1` |
+| `interface` | the earliest version your plugin needs. Version `2` added pages beside a board's cards and `praetorium.touch`. Version `3` adds grouped filter buttons. The rest was there in `1` |
 | `name` | what the plugin is called |
 | `style` | a CSS file in the folder, if you have one |
 
@@ -363,6 +363,7 @@ These classes are there for you:
 A `pill` looks chosen when it has the class `on` or `aria-pressed="true"`. A `row who` puts what's in it on one line. If you need
 several, use `row` with a class of your own that says how it's laid out.
 
+Set `interface = 3` in `plugin.toml` to use `praetorium-filters`, `choices` or `choice-strip`.
 For several groups on a line, put them in a `praetorium-filters` element. Use the same size of pill throughout and wrap
 each label in a `span`. Praetorium measures the spans across all the groups, even when you change the labels.
 
