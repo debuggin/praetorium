@@ -30,7 +30,7 @@ async function tasks(page: Page) {
     const items = [
       one('p-0nce1', 'completed', long, [[now - 3 * HOUR, 'completed']]),
       one('p-tw1ce', 'completed', long, [[now - 4 * HOUR, 'completed'], [now - 3 * HOUR, 'open'], [now - 2 * HOUR, 'completed']]),
-      one('p-n3wd0', 'completed', now - 5 * HOUR, [[now - HOUR, 'completed']]),
+      one('p-n3wd0', 'completed', now - 5 * HOUR, [[now - HOUR, 'completed']], 'bug'),
       one('p-dr0pp', 'closed', long, [[now - HOUR, 'closed']]),
       one('p-aga1n', 'open', long, [[now - 4 * HOUR, 'completed'], [now - 3 * HOUR, 'open']]),
       one('p-bef0r', 'completed', long, [[now - 40 * HOUR, 'completed']]),
@@ -114,11 +114,11 @@ test('the numbers are reached by the keyboard, and the filter is switched off wh
     await page.keyboard.press('Enter')
     await page.waitForURL(/today=opened/)
     const part = (name: RegExp) => page.locator('aside').getByRole('button', { name })
-    assert.equal(await part(/^opened\s*4$/).getAttribute('aria-pressed'), 'true')
-    await part(/^finished\s*3$/).click()
+    assert.equal(await part(/^Opened\s*4$/).getAttribute('aria-pressed'), 'true')
+    await part(/^Finished\s*3$/).click()
     await page.waitForURL(/today=finished/)
     assert.deepEqual(await list(page), wanted.finished)
-    await part(/^finished\s*3$/).click()
+    await part(/^Off\s*10$/).click()
     await page.waitForURL((url) => !url.hash.includes('today'))
     assert.equal(await page.locator('.column .task').count(), 9)
     // As a card it goes on showing the same tasks.
@@ -131,3 +131,51 @@ test('the numbers are reached by the keyboard, and the filter is switched off wh
     await context.close()
   }
 })
+
+for (const { name, at, width, height } of places.slice(0, 2))
+  test(`${name}: the day and the kind are chosen each on its own, and each can be let go`, async () => {
+    const context = await site.browser.newContext({ hasTouch: true, reducedMotion: 'reduce', timezoneId, viewport: { width, height } })
+    const page = await context.newPage()
+    page.setDefaultTimeout(8000)
+    try {
+      await tasks(page)
+      await page.goto(site.url + at)
+      await page.getByRole('link', { name: '3 finished today, in Tasks', exact: true }).tap()
+      const part = (name: string) => page.locator('aside .part').filter({ has: page.getByText(name, { exact: true }) })
+      /** What is marked in the two groups, how many each entry has, and how many tasks are seen. */
+      const state = () => page.evaluate(() => {
+        const [, kinds, days] = document.querySelectorAll('aside .line')
+        const marked = (group: Element) => [...group.querySelectorAll('[aria-pressed=true] .lines')].map((one) => one.textContent)
+        const counts = [kinds, days].map((group) => [...group.querySelectorAll('.push')].map((one) => one.textContent).join(' '))
+        return [...marked(kinds), ...marked(days), ...counts, document.querySelectorAll('.column .task').length]
+      })
+      const shows = async (...wanted: (string | number)[]) => {
+        for (let n = 0; n < 40 && String(await state()) !== String(wanted); n++) await page.waitForTimeout(50)
+        assert.deepEqual(await state(), wanted)
+      }
+      // Of the ten made up here one is an epic, which the columns leave out, and one a bug.
+      const [finished, ever] = ['3 2 1 0', '10 8 1 1']
+      const [every, bugs] = ['10 3 4', '1 1 1']
+      await page.locator('.column .task').first().waitFor()
+      await shows('All kinds', 'Finished', finished, every, 3)
+      await part('Bug').tap()
+      await shows('Bug', 'Finished', finished, bugs, 1)
+      await part('Finished').tap()
+      await shows('Bug', 'Finished', finished, bugs, 1)
+      await part('All kinds').tap()
+      await shows('All kinds', 'Finished', finished, every, 3)
+      await part('Off').tap()
+      await shows('All kinds', 'Off', ever, every, 9)
+      await part('Bug').tap()
+      await shows('Bug', 'Off', ever, bugs, 1)
+      await part('Opened').tap()
+      await shows('Bug', 'Opened', '4 3 1 0', bugs, 1)
+      // Each choice was a step.
+      await page.goBack()
+      await shows('Bug', 'Off', ever, bugs, 1)
+      await page.goBack()
+      await shows('All kinds', 'Off', ever, every, 9)
+    } finally {
+      await context.close()
+    }
+  })

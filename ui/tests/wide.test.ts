@@ -55,6 +55,12 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
           const groups = both.map(({ page }) => page.locator('aside h2', { hasText: /^Today$/ }))
           if (!(await groups[0].count()) && await groups[1].count())
             await groups[1].evaluate((name) => [name, name.nextElementSibling as HTMLElement].forEach((one) => (one.style.display = 'none')))
+          // The kinds, and what was done today, began in lower case.
+          await both[0].page.locator('aside .part .lines', { hasText: /^(epic|bug|task|research|finished|opened)$/ })
+            .evaluateAll((names) => { for (const name of names) name.textContent = name.textContent![0].toUpperCase() + name.textContent!.slice(1) })
+          // Each choice there has an entry for all now.
+          const all = both.map(({ page }) => page.locator('aside .part', { hasText: /^\s*(All kinds|Off)/ }))
+          if (!(await all[0].count())) await all[1].evaluateAll((entries) => entries.forEach((one) => ((one as HTMLElement).style.display = 'none')))
           // The card of the agents that load the machine had another name.
           await both[0].page.locator('h2').evaluateAll((all) => { for (const one of all) if (one.textContent === 'Who loads this machine') one.textContent = 'Agent utilisation' })
           const [was, is] = await Promise.all(both.map(({ page }) => page.screenshot()))

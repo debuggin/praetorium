@@ -9,7 +9,7 @@
   import { todays } from '../lib/progress.ts'
   import { write } from '../lib/reference.ts'
   import { keep, kept, route } from '../lib/route.svelte.ts'
-  import { count, many, priorities } from '../lib/words.ts'
+  import { capital, count, many, priorities } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
   import Choice from '../parts/Choice.svelte'
   import Copy from '../parts/Copy.svelte'
@@ -20,7 +20,7 @@
   import Mass from '../parts/Mass.svelte'
   import Nothing from '../parts/Nothing.svelte'
   import Num from '../parts/Num.svelte'
-  import Side, { type Group } from '../parts/Side.svelte'
+  import Side, { type Group, type Part } from '../parts/Side.svelte'
   import States from '../parts/States.svelte'
   import TaskRow from '../parts/TaskRow.svelte'
 
@@ -75,8 +75,14 @@
   const lists = Object.fromEntries(['claimed', 'open', 'waiting', 'completed'].map((key) => [key, steady(() => columns.find((column) => column.key === key)?.all ?? [], (item) => item.id, () => asked)]))
   const groups = $derived.by((): Group[] => {
     const shapes = [{ key: 'board', name: 'Board', on: as === 'board', pick: () => route.set({ as: '' }) }, { key: 'tree', name: 'Tree of epics', on: as === 'tree', pick: () => route.set({ as: 'tree' }) }]
-    const kinds = [...Map.groupBy(items, (item) => item.kind)].map(([kind, all]) => ({ key: kind, name: kind, count: all.length, on: route.ask('kind') === kind, pick: () => route.set({ kind: route.ask('kind') === kind ? '' : kind }) }))
-    const days = ['finished', 'opened'].map((what) => ({ key: what, name: what, count: todays(data.tasks, what, clock.now).filter(inChosen).length, on: today === what, pick: () => route.set({ today: today === what ? '' : what }) }))
+    // Two choices that leave each other alone. Each has an entry for none, so that one is always marked, and each entry
+    // tells how many there are with it and with what the other choice is.
+    const kind = route.ask('kind')
+    const whole: [string, Item[]][] = [['', items], ...['finished', 'opened'].map((what): [string, Item[]] => [what, todays(data.tasks, what, clock.now).filter(inChosen)])]
+    const all = whole.find(([what]) => what === today)?.[1] ?? []
+    const counted = (items: Item[], kind: string) => (kind ? items.filter((item) => item.kind === kind).length : items.length)
+    const kinds: Part[] = ['', ...new Set(items.map((item) => item.kind))].map((one) => ({ key: one, name: one ? capital(one) : 'All kinds', count: counted(all, one), on: kind === one, pick: () => route.set({ kind: one }) }))
+    const days: Part[] = whole.map(([what, items]) => ({ key: what, name: what ? capital(what) : 'Off', count: counted(items, kind), on: today === what, pick: () => route.set({ today: what }) }))
     return [{ parts: shapes }, { name: 'Kinds', parts: kinds }, { name: 'Today', parts: days }]
   })
 

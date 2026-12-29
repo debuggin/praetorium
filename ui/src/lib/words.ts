@@ -17,6 +17,9 @@ export function when(at: number | null, now = Date.now()) {
   return new Date(at).toDateString() === new Date(now).toDateString() ? timeOf(at) : `${dayOf(at)}, ${timeOf(at)}`
 }
 
+/** A word as it begins an entry of a list. */
+export const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
+
 /** A text on one line. */
 export const line = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
 /** What was asked, without the marks of JSON; it may be cut off in the middle. */
