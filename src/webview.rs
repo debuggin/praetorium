@@ -283,8 +283,7 @@ struct Board {
     before: Cell<HWND>,
     /// The mouse is over the window.
     inside: Cell<bool>,
-    /// It is on its way, by the mouse or by us, and where it is counts only at the end.
-    moving: Cell<bool>,
+    moving: Cell<Moving>,
     place: RefCell<Option<Place>>,
     /// The screens for which it stands where it stands.
     screens: RefCell<Vec<Screen>>,
@@ -294,6 +293,14 @@ struct Board {
     /// The finger that Windows keeps from the window.
     kept: Cell<Option<POINT>>,
     held: Cell<Option<Held>>,
+}
+
+/// Who decides the size as the window crosses to another scale. Only the final place is remembered.
+#[derive(Clone, Copy, PartialEq)]
+enum Moving {
+    Still,
+    Windows,
+    Board,
 }
 
 /// A finger has hold of the window.
@@ -384,7 +391,7 @@ impl Board {
                 may: Cell::new(false),
                 before: Cell::default(),
                 inside: Cell::new(false),
-                moving: Cell::new(false),
+                moving: Cell::new(Moving::Still),
                 place: RefCell::default(),
                 screens: RefCell::new(screens()),
                 panels: Panels::default(),
@@ -664,9 +671,9 @@ impl Board {
         unsafe { GetMonitorInfoW(monitor, &mut info).ok()? };
         let RECT { left, top, right, bottom } = info.rcWork;
         let place = Place { left, top, width: right - left, height: bottom - top, maximised: false, screen: Some(screen) };
-        self.moving.set(true);
+        self.moving.set(Moving::Board);
         let gone = self.go(&place);
-        self.moving.set(false);
+        self.moving.set(Moving::Still);
         self.remember();
         self.say_screens();
         gone
@@ -688,7 +695,7 @@ impl Board {
         let edges = ["left", "top", "right", "bottom"].map(|edge| edges.is_empty() || edges.contains(edge));
         let mut from = RECT::default();
         unsafe { GetWindowRect(self.window, &mut from)? };
-        self.moving.set(true);
+        self.moving.set(Moving::Board);
         if unsafe { IsZoomed(self.window) }.as_bool() {
             // It stays under the finger as it is, and is an ordinary window from here on.
             from = self.info().rcWork;
@@ -708,7 +715,7 @@ impl Board {
 
     fn let_go(&self) {
         if self.held.take().is_some() {
-            self.moving.set(false);
+            self.moving.set(Moving::Still);
             self.remember();
             self.tell("praetoriumlet", "[]");
         }
@@ -747,7 +754,7 @@ impl Board {
         let place = self.place.borrow().clone();
         let there = place.as_ref().and_then(|place| place.on(&self.screens.borrow()));
         let away = place.is_some() && there.is_none();
-        self.moving.set(true);
+        self.moving.set(Moving::Board);
         let stood = match there.or(place) {
             // Where it is while its screen is away, Windows and one's hand may have chosen.
             _ if away && unsafe { IsWindowVisible(self.window) }.as_bool() => Ok(()),
@@ -758,7 +765,7 @@ impl Board {
             }
         };
         let stood = stood.and_then(|()| self.come_back());
-        self.moving.set(false);
+        self.moving.set(Moving::Still);
         if !away {
             self.remember();
         }
@@ -774,10 +781,7 @@ impl Board {
             if IsZoomed(self.window).as_bool() || IsIconic(self.window).as_bool() {
                 let _ = ShowWindow(self.window, SW_SHOWNOACTIVATE);
             }
-            // Twice: on the way to a screen of another scale Windows changes the size.
-            for _ in 0..2 {
-                SetWindowPos(self.window, None, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE)?;
-            }
+            SetWindowPos(self.window, None, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE)?;
             let _ = ShowWindow(self.window, if maximised { SW_SHOWMAXIMIZED } else { SW_SHOWNOACTIVATE });
         }
         Ok(())
@@ -1036,11 +1040,11 @@ impl Board {
                     let _ = self.fit();
                     None
                 }
-                // A finger decides its size itself.
-                WM_DPICHANGED if self.held.get().is_some() => DONE,
+                // A remembered place, the work area and a finger already give the size in pixels.
+                WM_DPICHANGED if self.moving.get() == Moving::Board => DONE,
                 // Its screen has another scale now, and it covers as much of that as before.
                 WM_DPICHANGED
-                    if !self.moving.get()
+                    if self.moving.get() == Moving::Still
                         && self.stands().is_some_and(|now| {
                             now.screen.is_some() && self.place.borrow().as_ref().is_some_and(|place| place.screen == now.screen)
                         }) =>
@@ -1053,11 +1057,11 @@ impl Board {
                     DONE
                 }
                 WM_ENTERSIZEMOVE => {
-                    self.moving.set(true);
+                    self.moving.set(Moving::Windows);
                     None
                 }
                 WM_EXITSIZEMOVE => {
-                    self.moving.set(false);
+                    self.moving.set(Moving::Still);
                     self.remember();
                     self.tell("praetoriumlet", "[]");
                     None
@@ -1068,7 +1072,7 @@ impl Board {
                     }
                     // It may only have come over or under another one.
                     let still = SWP_NOMOVE | SWP_NOSIZE;
-                    if !self.moving.get() && (*(l.0 as *const WINDOWPOS)).flags & still != still {
+                    if self.moving.get() == Moving::Still && (*(l.0 as *const WINDOWPOS)).flags & still != still {
                         self.remember();
                     }
                     None
@@ -1406,12 +1410,31 @@ mod tests {
             }
         }
 
+        /// Windows moves and sizes the window synchronously. The page draws at the new scale later.
+        fn laid_out(&self) {
+            let mut area = RECT::default();
+            let dpi = unsafe {
+                GetClientRect(self.board.window, &mut area).unwrap();
+                GetDpiForWindow(self.board.window)
+            };
+            let ready = format!(
+                "devicePixelRatio === {dpi}/96 && innerWidth === Math.ceil({}/devicePixelRatio) && innerHeight === Math.ceil({}/devicePixelRatio)",
+                area.right, area.bottom
+            );
+            while self.ask(&ready) != "true" {}
+        }
+
+        /// Locations on the page are in CSS pixels. Windows delivers physical pixels.
+        fn pixels(&self, x: i32, y: i32) -> POINT {
+            let dpi = unsafe { GetDpiForWindow(self.board.window) };
+            let pixel = |n: i32| (n as f64 * dpi as f64 / 96.).round() as i32;
+            POINT { x: pixel(x), y: pixel(y) }
+        }
+
         fn touch(&self, message: u32, finger: u32, x: i32, y: i32) {
-            let mut corner = POINT { x, y };
-            unsafe {
-                let _ = ClientToScreen(self.board.window, &mut corner);
-            }
-            self.touch_glass(message, finger, corner);
+            let mut at = self.pixels(x, y);
+            assert!(unsafe { ClientToScreen(self.board.window, &mut at) }.as_bool());
+            self.touch_glass(message, finger, at);
         }
 
         /// A finger at a place on the screen, wherever the window is by then.
@@ -1486,7 +1509,6 @@ mod tests {
                 let other = threads.spawn(move || {
                     let key = |message, key: u16, l: isize| {
                         unsafe { PostMessageW(Some(about().hwndFocus), message, WPARAM(key as usize), LPARAM(l)).unwrap() };
-                        std::thread::sleep(Duration::from_millis(300));
                     };
                     let state = || {
                         let mut at = RECT::default();
@@ -1566,7 +1588,13 @@ mod tests {
     fn on_the_other_desktop() {
         let data = std::env::temp_dir().join(format!("praetorium-window-{}", std::process::id()));
         std::fs::create_dir_all(&data).unwrap();
-        std::fs::write(data.join("screen-ab.json"), r#"{"id":"ab","left":40,"top":30,"width":800,"height":600}"#).unwrap();
+        let dpi = unsafe {
+            let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            GetDpiForSystem() as i32
+        };
+        let (width, height) = (800 * dpi / 96, 600 * dpi / 96);
+        let initial = serde_json::json!({"id":"ab","left":40,"top":30,"width":width,"height":height});
+        std::fs::write(data.join("screen-ab.json"), initial.to_string()).unwrap();
         let (port, told) = page(0);
         let base = format!("http://127.0.0.1:{port}");
         let inside = |window| {
@@ -1577,7 +1605,8 @@ mod tests {
         let hand = Hand { board: show(&data, &base, "ab").unwrap(), told, heard: RefCell::default(), frame: Cell::new(0) };
         let window = hand.board.window;
         hand.hears("here function");
-        assert_eq!(inside(window), (800, 600), "the page fills the window, without a frame");
+        assert_eq!(inside(window), (width, height), "the page fills the window, without a frame");
+        hand.laid_out();
 
         let quiet = |what: &str| unsafe {
             assert!(GetFocus().is_invalid() && GetActiveWindow() != window, "{what} took the keyboard");
@@ -1648,14 +1677,16 @@ mod tests {
         // Nothing is in front on this desktop, so whether Windows then gives the keyboard is seen on the user's only.
         assert!(hand.board.may.get(), "a tapped field asks for no keyboard");
 
-        hand.tell(WM_MOUSEMOVE, 0, 100, 120);
-        hand.tell(WM_LBUTTONDOWN, 1, 100, 120);
-        hand.tell(WM_LBUTTONUP, 0, 100, 120);
+        let mut at = hand.pixels(100, 120);
+        hand.tell(WM_MOUSEMOVE, 0, at.x, at.y);
+        hand.tell(WM_LBUTTONDOWN, 1, at.x, at.y);
+        hand.tell(WM_LBUTTONUP, 0, at.x, at.y);
         hand.hears("click mouse 100 120");
-        hand.tell(WM_MOUSEWHEEL, (-120i32 as u32 as usize) << 16, 140, 150);
+        assert!(unsafe { ClientToScreen(window, &mut at) }.as_bool());
+        hand.tell(WM_MOUSEWHEEL, (-120i32 as u32 as usize) << 16, at.x, at.y);
         hand.hears("wheel 100");
         let before = hand.ask("devicePixelRatio");
-        hand.tell(WM_MOUSEWHEEL, (120 << 16) | 8 /* MK_CONTROL */, 140, 150);
+        hand.tell(WM_MOUSEWHEEL, (120 << 16) | 8 /* MK_CONTROL */, at.x, at.y);
         hand.wait(300);
         assert_eq!(hand.ask("devicePixelRatio"), before);
         let mut address = BOOL::from(true);
@@ -1672,6 +1703,18 @@ mod tests {
             assert!(style.contains(WS_THICKFRAME | WS_MAXIMIZEBOX | WS_SYSMENU));
         }
         const MENU: u32 = GUI_INMENUMODE.0 | GUI_SYSTEMMENUMODE.0;
+        // Windows' Move loop follows the mouse too, even on this desktop. Keep mouse moves out of this thread's key test.
+        unsafe extern "system" fn keys_only(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+            unsafe {
+                if code >= 0 && w.0 == PM_REMOVE.0 as usize {
+                    let message = &mut *(l.0 as *mut MSG);
+                    if message.message == WM_MOUSEMOVE {
+                        message.message = WM_NULL;
+                    }
+                }
+                CallNextHookEx(None, code, w, l)
+            }
+        }
         // With the keyboard here, Alt+Space, M and an arrow move it.
         hand.board.may.set(true);
         let held = |keys: &[VIRTUAL_KEY]| {
@@ -1684,18 +1727,26 @@ mod tests {
         }
         hand.wait(300);
         held(&[VK_MENU, VK_LMENU]);
+        let hook = unsafe { SetWindowsHookExW(WH_GETMESSAGE, Some(keys_only), None, GetCurrentThreadId()).unwrap() };
         hand.meanwhile(|key, state| {
+            let until = |mode| loop {
+                let (flags, at) = state();
+                if flags == mode {
+                    break at;
+                }
+                std::thread::yield_now();
+            };
             let before = state().1;
             key(WM_SYSKEYDOWN, VK_SPACE.0, 0x2039_0001);
-            assert_eq!(state().0, MENU, "Alt+Space brings no menu");
+            until(MENU);
             key(WM_KEYDOWN, VK_M.0, 0x32_0001);
-            assert_eq!(state().0, GUI_INMOVESIZE.0, "M doesn't begin to move it");
+            until(GUI_INMOVESIZE.0);
             key(WM_KEYDOWN, VK_RIGHT.0, 0x14D_0001);
             key(WM_KEYDOWN, VK_RETURN.0, 0x1C_0001);
-            assert_eq!(state().0, 0);
-            let after = state().1;
+            let after = until(0);
             assert!(after.left > before.left && after.right - after.left == before.right - before.left, "{before:?} {after:?}");
         });
+        unsafe { UnhookWindowsHookEx(hook).unwrap() };
         // The page's word lets the mouse take it along, but only while its button is down.
         held(&[]);
         hand.ask("praetoriumMove()");
@@ -1717,7 +1768,7 @@ mod tests {
 
         // A finger that is held still takes the window along, exactly, or an edge of it, and the page hears nothing of the way.
         unsafe { MoveWindow(window, 100, 90, 700, 500, true).unwrap() };
-        hand.wait(100);
+        hand.laid_out();
         hand.ask(
             "window.on = []; addEventListener('pointermove', () => on.push('move')); \
              for (const kind of ['praetoriumkept', 'praetoriumlet']) addEventListener(kind, (e) => on.push(kind, ...e.detail))",
@@ -1741,7 +1792,8 @@ mod tests {
         assert_eq!(place(), [221, 131, 921, 631]);
         let left = Place::read(&data, "ab").unwrap();
         assert_eq!((left.left, left.top, left.width, left.height), (221, 131, 700, 500), "the place is not remembered");
-        hand.hears("pointerup touch 63 77");
+        let css = |px: i32| (px as f64 * 96. / dpi as f64).round() as i32;
+        hand.hears(&format!("pointerup touch {} {}", css(63), css(77)));
         assert_eq!(hand.ask("on.splice(0).join()"), "\"praetoriumlet\"");
         hand.touch_glass(WM_POINTERDOWN, 1, POINT { x: 260, y: 400 });
         hand.ask("praetoriumHold('left bottom')");
@@ -1782,11 +1834,19 @@ mod tests {
         let said = hand.ask("const at = screens.filter((s) => s.here); `${at.length} ${at[0].key} ${at[0].width} ${at[0].height} ${!!at[0].name}`");
         let said: String = serde_json::from_str(&said).unwrap();
         assert_eq!(said, format!("1 {} {} {} true", here.name, here.right - here.left, here.bottom - here.top));
-        hand.ask("praetoriumSend('nowhere'); praetoriumSend(at[0].key)");
-        hand.wait(300);
-        let RECT { left, top, right, bottom } = hand.board.info().rcWork;
-        assert_eq!(place(), [left, top, right, bottom], "it doesn't fill the screen");
-        assert_eq!(Place::read(&data, "ab").unwrap().screen, Some(here));
+        hand.ask("praetoriumSend('nowhere')");
+        // Visit every scale, ending where we started.
+        let mut all = screens();
+        all.sort_by_key(|screen| *screen == here);
+        for screen in all {
+            let key = serde_json::to_string(&screen.name).unwrap();
+            hand.ask(&format!("screens = 0; praetoriumSend({key})"));
+            while hand.ask("screens === 0") == "true" {}
+            let RECT { left, top, right, bottom } = hand.board.info().rcWork;
+            assert_eq!(place(), [left, top, right, bottom], "it doesn't fill the screen");
+            assert_eq!(Place::read(&data, "ab").unwrap().screen, Some(screen));
+            hand.laid_out();
+        }
 
         // Its screen is another one than it was. Here the screen stays, and what is remembered of it changes.
         let remember = |screen: Screen| {
@@ -1827,9 +1887,17 @@ mod tests {
 
         // The same board once more, while its window stands outside all screens.
         unsafe { MoveWindow(window, -30000, 80, 700, 500, true).unwrap() };
+        let [x, y, right, bottom] = place();
+        let work = hand.board.info().rcWork;
+        let width = (right - x).min(work.right - work.left);
+        let height = (bottom - y).min(work.bottom - work.top);
         start(&data, &base, "ab").unwrap();
-        hand.wait(200);
+        while place() == [x, y, right, bottom] {
+            hand.pump();
+        }
         assert!(!unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) }.is_invalid(), "it stays outside");
+        assert_eq!(place(), [work.left, work.top, work.left + width, work.top + height]);
+        hand.laid_out();
 
         unsafe { MoveWindow(window, 90, 80, 700, 500, true).unwrap() };
         let on = screen(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) });
@@ -1843,6 +1911,7 @@ mod tests {
         let whole = (whole.rcWork.right - whole.rcWork.left, whole.rcWork.bottom - whole.rcWork.top);
         assert_eq!(inside(window), whole);
         assert_eq!(Place::read(&data, "ab"), Some(Place { maximised: true, ..place }));
+        hand.laid_out();
         hand.touch(WM_POINTERDOWN, 1, 320, 165);
         hand.touch(WM_POINTERUP, 1, 320, 165);
         let since = Instant::now();
