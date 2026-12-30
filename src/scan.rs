@@ -340,14 +340,36 @@ pub fn root_of(folder: &Path) -> Option<PathBuf> {
     for above in folder.ancestors().filter(|p| p.is_absolute()) {
         let git = above.join(".git");
         if git.is_dir() {
-            return Some(above.to_path_buf());
+            return Some(repository_path(above));
         }
         if let Ok(link) = std::fs::read_to_string(&git) {
             let main = link.trim().strip_prefix("gitdir:").map(|to| above.join(to.trim()));
             // <main>/.git/worktrees/<name>
             let main = main.as_deref().and_then(|to| to.ancestors().find(|p| p.file_name().is_some_and(|n| n == ".git")));
-            return Some(main.and_then(Path::parent).unwrap_or(above).to_path_buf());
+            return Some(repository_path(main.and_then(Path::parent).unwrap_or(above)));
         }
     }
     None
+}
+
+/// A Windows working folder or gitdir can use short names. Give the project its full name, as the host script does.
+fn repository_path(root: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::{OsStrExt, OsStringExt};
+        use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
+        let path: Vec<_> = root.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: path ends in NUL. The first call asks for the buffer size, including the terminator.
+        unsafe {
+            let size = GetLongPathNameW(path.as_ptr(), std::ptr::null_mut(), 0);
+            if size != 0 {
+                let mut long = vec![0; size as usize];
+                let n = GetLongPathNameW(path.as_ptr(), long.as_mut_ptr(), size);
+                if n > 0 && n < size {
+                    return std::ffi::OsString::from_wide(&long[..n as usize]).into();
+                }
+            }
+        }
+    }
+    root.to_path_buf()
 }

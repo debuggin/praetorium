@@ -405,6 +405,10 @@ mod tests {
             std::fs::read(home.join("roots")).unwrap()
         };
         let expected = folders.map(|folder| crate::scan::root_of(&folder).unwrap_or_default());
+        let projects = crate::scan::Projects::default();
+        for folder in [&repo, &tree] {
+            assert_eq!(projects.of(folder.to_str().unwrap()), "Quai d'été [1] $(exit)");
+        }
         std::fs::remove_dir_all(home).unwrap();
         let roots = std::str::from_utf8(&answer).unwrap().split_terminator('\0').map(PathBuf::from).collect::<Vec<_>>();
         assert_eq!(roots.len(), expected.len());
