@@ -541,7 +541,7 @@
       flex-wrap: wrap;
       gap: 4px;
     }
-    .arranging :global(.path) { flex: 1 }
+    .arranging :global(.path), .arranging .note { flex: 1 }
     .arranging .push { display: none }
     .place.chosen {
       right: 0;
