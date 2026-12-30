@@ -14,8 +14,7 @@ repository() {
     if [[ -d $dir/.git ]]; then
       printf '%s' "${dir:-/}"
       return
-    elif [[ -f $dir/.git && -r $dir/.git ]]; then
-      IFS= read -r link < "$dir/.git"
+    elif [[ -f $dir/.git ]] && link=$(iconv -f UTF-8 -t UTF-8 < "$dir/.git" 2>/dev/null); then
       if [[ $link =~ ^gitdir:[[:space:]]*(.+)$ ]]; then
         link=${BASH_REMATCH[1]}/
         [[ $link == /* ]] || link=$dir/$link

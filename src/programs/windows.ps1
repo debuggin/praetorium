@@ -11,7 +11,8 @@ function Repository([string]$folder) {
       $git = [IO.Path]::Combine($dir.FullName, '.git')
       if ([IO.Directory]::Exists($git)) { return $dir.FullName }
       if ([IO.File]::Exists($git)) {
-        $link = [IO.File]::ReadAllText($git).Trim()
+        try { $link = [IO.File]::ReadAllText($git, [Text.UTF8Encoding]::new($false, $true)).Trim() }
+        catch { continue }
         if ($link -cmatch '^gitdir:\s*(.+)$') {
           $to = [IO.Path]::Combine($dir.FullName, $Matches[1])
           for ($p = [IO.DirectoryInfo]::new($to); $p; $p = $p.Parent) {

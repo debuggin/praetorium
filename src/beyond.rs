@@ -331,7 +331,11 @@ mod tests {
         std::fs::create_dir_all(repo.join(".git/worktrees/copy")).unwrap();
         std::fs::create_dir_all(&sub).unwrap();
         std::fs::write(tree.join(".git"), format!("gitdir: {}/.git/worktrees/copy\n", repo.display())).unwrap();
-        let folders = [sub, repo.join("gone"), PathBuf::from("plain")];
+        // A link that read_to_string cannot read leaves the parent repository in charge.
+        let broken = repo.join("broken");
+        std::fs::create_dir(&broken).unwrap();
+        std::fs::write(broken.join(".git"), b"gitdir: ../caf\xe9/.git/worktrees/copy\n").unwrap();
+        let folders = [sub, broken, repo.join("gone"), PathBuf::from("plain")];
         let mut input = Vec::new();
         for folder in &folders {
             input.extend_from_slice(folder.to_str().unwrap().as_bytes());
