@@ -98,8 +98,8 @@
   let at = new Map<string, number>()
   let ready = false
   /** The form of the graph that is laid out, and of the one that is being laid out. */
-  let stands = ''
-  let form = ''
+  let form = { content: '', dimensions: '' }
+  let stands = form
   worker.onmessage = (message: MessageEvent<{ n: number; laid: Laid }>) => {
     if (message.data.n !== asked || !waiting) return
     const [old, same] = [standing(), drawn.kind === waiting.kind]
@@ -186,10 +186,10 @@
   }
   let asking = ''
   let inside = false
-  let changed = $state.raw<{ graph: typeof drawn; form: string } | null>(null)
+  let changed = $state.raw<{ graph: typeof drawn; form: typeof form } | null>(null)
   let news = $state(0)
   const height = $derived(kind === 'order' && !upright ? size.h : undefined)
-  function layOut(graph: typeof drawn, own: string) {
+  function layOut(graph: typeof drawn, own: typeof form) {
     changed = null
     form = own
     waiting = graph
@@ -200,18 +200,23 @@
   $effect(() => {
     const graph = { nodes, lines, kind }
     if (height === 0) return
-    const own = `${kind}${upright ? across() : height ?? ''} ${nodes.map((node) => `${node.id}:${node.w}${upright ? `:${node.h}` : ''}`).join()} ${lines.map((line) => `${line.from}>${line.to}`).join()}`
+    // A different amount of room calls for a layout, but only different nodes or links are news.
+    const own = {
+      content: `${kind} ${nodes.map(node => node.id).join()} ${lines.map(line => `${line.from}>${line.to}`).join()}`,
+      dimensions: `${upright ? across() : height ?? ''} ${nodes.map(node => upright ? `${node.w}:${node.h}` : node.w).join()}`,
+    }
     const wanted = by
     untrack(() => {
       const same = wanted === asking
       asking = wanted
-      if (own === form) {
+      const sameContent = own.content === form.content
+      if (sameContent && own.dimensions === form.dimensions) {
         // The same graph with other states or words: they change where they stand.
-        if (stands === own) drawn = graph
+        if (stands === form) drawn = graph
         else waiting = graph
         changed = null
         news++
-      } else if (same && inside && laid) changed = { graph, form: own }
+      } else if (!sameContent && same && inside && laid) changed = { graph, form: own }
       else layOut(graph, own)
     })
   })

@@ -17,6 +17,23 @@ const open = items.filter(({ state }) => !['completed', 'closed'].includes(state
 const followers = (id: string) => open.filter((item) => item.needs.includes(id))
 const hub = open.toSorted((a, b) => followers(b.id).length - followers(a.id).length)[0]
 
+test('less room for the graph under the pointer is not news', async () => {
+  const { page, go, close } = await still(browser, dist, { viewport: { width: 1280, height: 660 } }, 'dark')
+  try {
+    await go(STILL.graph)
+    const graph = page.getByRole('application')
+    const before = (await graph.boundingBox())!
+    await graph.hover({ position: { x: 60, y: 70 } })
+    await page.evaluate(id => location.hash += '&way=task:' + id, hub.id)
+    await page.getByLabel('The chosen task').waitFor()
+    await page.waitForFunction(h => document.querySelector('[role=application]')!.getBoundingClientRect().height < h, before.height)
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    assert.equal(await page.locator('.graph .fresh').innerText(), '')
+  } finally {
+    await close()
+  }
+})
+
 for (const [width, height] of [[1920, 950], [390, 844]]) {
   test(`${width} by ${height}: changing the root keeps the chosen task and remembers the choice`, async () => {
     const phone = width === 390
