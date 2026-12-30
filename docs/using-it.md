@@ -51,10 +51,12 @@ be started now, and a **Blocked** one can't, because another task has to be fini
 **Closed** ones turned out not to be needed. **Today** at the side narrows them to what was finished or opened today, and a
 tap on one of the two numbers in a board's Today card takes you to the same list.
 
-<a href="images/tasks-dark.webp"><picture>
-  <source media="(prefers-color-scheme: light)" srcset="images/tasks-light.webp">
-  <img src="images/tasks-dark.webp" alt="All tasks of a project in five columns: Assigned, Ready, Blocked, Finished and Closed">
-</picture></a>
+<a href="images/tasks-dark.webp">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="images/tasks-light.webp">
+    <img src="images/tasks-dark.webp" alt="All tasks of a project in five columns: Assigned, Ready, Blocked, Finished and Closed">
+  </picture>
+</a>
 
 ## Are we getting anywhere?
 
