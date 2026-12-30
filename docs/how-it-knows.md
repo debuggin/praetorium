@@ -24,6 +24,10 @@ what happens to them: Praetorium takes the ids of the conversation from Claude C
 a Mac, it can't see all that by itself, so a small script tells it, and ends again each time. A container on Linux looks for
 itself. [Run it with Docker](docker.md#how-it-sees-your-agents) says how that works, and what it allows.
 
+Antigravity can close a conversation's file and call the model idle while a command or a subagent is still working.
+Praetorium checks whether Antigravity says the whole turn is over. While it is open, Praetorium follows the program
+that held the file, the commands that name the conversation and the subagents working for it.
+
 **The apps themselves.** Two things only the apps can tell, so Praetorium runs their command lines to ask. When it meets an
 account for the first time, it asks the app for its version and who is signed in, with `claude auth status --json`,
 `codex app-server` or, from Antigravity 1.6.4 on, `agy login --status`, and remembers the answer. And while **Usage** is open,

@@ -119,16 +119,18 @@ pub fn summaries(home: &Path, copies: &Path) -> std::result::Result<Option<Vec<A
         let at = |name: &str| names.iter().position(|known| known == name);
         let columns =
             ["conversation_id", "title", "preview", "workspace_uris", "status", "agent_name", "parent_conversation_id"].map(at);
-        let (changed, killed) = (at("last_modified_time"), at("killed"));
+        let (changed, killed, busy) = (at("last_modified_time"), at("killed"), at("not_fully_idle"));
         let rows = all.query_map([], |row| {
             let text = |column: Option<usize>| -> Option<String> {
                 column.and_then(|c| row.get::<_, Option<String>>(c).ok().flatten()).filter(|text| !text.is_empty())
             };
             let [id, title, preview, folders, status, name, parent] = columns.map(text);
             let folders: Vec<String> = folders.and_then(|list| serde_json::from_str(&list).ok()).unwrap_or_default();
-            let killed = killed.is_some_and(|c| row.get::<_, i64>(c).unwrap_or(0) != 0);
+            let set = |column: Option<usize>| column.is_some_and(|c| row.get::<_, i64>(c).unwrap_or(0) != 0);
             let turn = match status.as_deref().map(|s| s.trim_start_matches("CASCADE_RUN_STATUS_")) {
-                _ if killed => Some(Turn::Killed),
+                _ if set(killed) => Some(Turn::Killed),
+                // While a command or subagent works the model itself can be idle.
+                Some("IDLE") if set(busy) => Some(Turn::Open),
                 Some("IDLE") => Some(Turn::Done),
                 Some("RUNNING" | "BUSY" | "CANCELING") => Some(Turn::Open),
                 _ => None,

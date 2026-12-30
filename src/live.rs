@@ -37,7 +37,8 @@ const LOOKED_AT: usize = 40;
 const DAYS: i64 = 3;
 
 /// The marks by which an app tells the programs it starts which conversation started them.
-const MARKS: [&str; 3] = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "ANTIGRAVITY_CONVERSATION_ID"];
+const ANTIGRAVITY: &str = "ANTIGRAVITY_CONVERSATION_ID";
+const MARKS: [&str; 3] = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", ANTIGRAVITY];
 
 pub struct Watch {
     system: System,
@@ -45,6 +46,8 @@ pub struct Watch {
     /// What the environment of each program said, so that it is read once.
     marks: HashMap<(u32, u64), HashMap<String, String>>,
     held: Held,
+    /// Antigravity closes even a working conversation's database between writes. Its program lives on.
+    antigravity: HashMap<String, (Side, u32, u64)>,
     /// Whether it runs in a container that has none of the machine's programs beside it.
     shut_in: bool,
     /// Why it isn't known which programs run, or what they have open.
@@ -102,6 +105,7 @@ impl Watch {
             only: only.map(|pids| pids.iter().copied().map(Pid::from_u32).collect()),
             marks: HashMap::new(),
             held: Held::default(),
+            antigravity: HashMap::new(),
             shut_in,
             contained: machine && contained(),
             unseen,
@@ -357,11 +361,11 @@ impl Watch {
                 Told { state: State::Running, why: "The agent it belongs to runs, and it has not answered yet".into() },
             );
         }
-        // Codex and Antigravity do not say whether they run, but they hold the files of open conversations.
+        // The program that has a conversation open identifies itself by holding the file.
         let mut files: Vec<PathBuf> = Vec::new();
         let mut owner: HashMap<PathBuf, &Recent> = HashMap::new();
         for agent in &recent {
-            let file = PathBuf::from(&agent.file);
+            let Some(file) = agent.file.as_ref().map(PathBuf::from) else { continue };
             let held = match (lock(agent), file.parent().and_then(Path::parent)) {
                 (Some(lock), _) => vec![lock],
                 (None, Some(home)) if agent.app == App::Antigravity => {
@@ -394,6 +398,7 @@ impl Watch {
             living.insert(agent.id.clone(), Told { state, why: why.into() });
             runs.push(((side, pid), agent.id.clone()));
         }
+        self.follow_antigravity(&recent, &runs, &mut living);
         let missing: Vec<&Recent> =
             recent.iter().filter(|a| a.turn.as_deref() == Some("open") && !living.contains_key(&a.id)).collect();
         if self.contained && !self.shut_in {
@@ -410,6 +415,50 @@ impl Watch {
         self.is_missed = is_missed;
         self.note_starters(index, &runs)?;
         Ok(living)
+    }
+
+    /// An open turn alone can be left behind by a crash. Follow the very same program until the turn
+    /// ends or the program exits. A working child also identifies the parent waiting for it.
+    fn follow_antigravity(&mut self, recent: &[Recent], runs: &[((Side, u32), String)], living: &mut Living) {
+        let mut work: HashMap<_, _> = recent
+            .iter()
+            .filter(|a| a.app == App::Antigravity && a.turn.as_deref() == Some("open"))
+            .map(|a| (a.id.as_str(), a.parent.as_deref()))
+            .collect();
+        let mut owners = std::mem::take(&mut self.antigravity);
+        if work.is_empty() {
+            return;
+        }
+        owners.retain(|id, (side, pid, started)| {
+            work.contains_key(id.as_str()) && self.about(*side, *pid).is_some_and(|(at, _)| at == *started)
+        });
+        for ((side, pid), id) in runs {
+            if work.contains_key(id.as_str())
+                && let Some((at, _)) = self.about(*side, *pid)
+            {
+                owners.insert(id.clone(), (*side, *pid, at));
+            }
+        }
+        // We can have started in the middle of a command, after the database was closed.
+        if !self.shut_in {
+            let programs: Vec<_> =
+                self.system.processes().iter().filter(|(_, p)| p.thread_kind().is_none()).map(|(pid, _)| pid.as_u32()).collect();
+            self.learn(&programs);
+        }
+        let here = self.marks.iter().filter_map(|(&(pid, at), marks)| (self.about(HERE, pid)?.0 == at).then_some(marks));
+        let beyond = self.beyond.iter().filter_map(|b| b.seen.as_ref().ok()).flat_map(|s| s.marks.values());
+        let commands = here.chain(beyond).filter_map(|marks| marks.get(ANTIGRAVITY));
+        let mut active: Vec<_> = owners.keys().chain(commands).map(String::as_str).collect();
+        while let Some(id) = active.pop() {
+            if let Some(parent) = work.remove(id) {
+                living.entry(id.to_string()).or_insert_with(|| Told {
+                    state: State::Running,
+                    why: "Antigravity is still working on this turn or on a subagent's turn".into(),
+                });
+                active.extend(parent);
+            }
+        }
+        self.antigravity = owners;
     }
 
     /// Each agent whose program was started from the command line of another one.
@@ -444,7 +493,7 @@ impl Watch {
 /// The file on which an app keeps a lock for as long as it has the conversation open, and which it takes away with the end.
 /// None where it has no such file, as with a Codex from before the summer of 2026.
 fn lock(agent: &Recent) -> Option<PathBuf> {
-    let file = Path::new(&agent.file);
+    let file = Path::new(agent.file.as_ref()?);
     if agent.app == App::Antigravity {
         // Whoever has a database open in this way holds a lock on the memory that all its readers share.
         return file.extension().is_some_and(|end| end == "db").then(|| file.with_extension("db-shm"));
@@ -536,21 +585,26 @@ struct Recent {
     id: String,
     app: App,
     turn: Option<String>,
-    file: String,
+    file: Option<String>,
     started: Option<i64>,
+    parent: Option<String>,
 }
 
-/// The conversations of the apps that do not say what runs, the last written first.
+/// Recent conversations and every unfinished turn of Antigravity, even when it has no date yet.
 fn recent(index: &Index) -> rusqlite::Result<Vec<Recent>> {
     let mut found = Vec::new();
     for app in [App::Codex, App::Antigravity] {
         found.extend(index.read(|c| {
             let mut all = c.prepare_cached(
-                "SELECT id, turn, file, started FROM agent WHERE app = ?1 AND file IS NOT NULL AND updated > ?2 ORDER BY updated DESC LIMIT ?3",
+                // Antigravity can leave last_modified_time at year 1 until well into a turn.
+                "SELECT * FROM (SELECT id, turn, file, started, parent FROM agent
+                 WHERE app = ?1 AND file IS NOT NULL AND updated > ?2 ORDER BY updated DESC LIMIT ?3)
+                 UNION SELECT id, turn, file, started, parent FROM agent
+                 WHERE app = ?1 AND app = 'antigravity' AND turn = 'open'",
             )?;
             let since = when::now() - DAYS * 86_400_000;
             all.query_map(rusqlite::params![app.key(), since, LOOKED_AT as i64], |r| {
-                Ok(Recent { id: r.get(0)?, app, turn: r.get(1)?, file: r.get(2)?, started: r.get(3)? })
+                Ok(Recent { id: r.get(0)?, app, turn: r.get(1)?, file: r.get(2)?, started: r.get(3)?, parent: r.get(4)? })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()
         })?);

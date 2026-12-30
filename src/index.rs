@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 13;
+const VERSION: i64 = 14;
 
 const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL, updated INTEGER) WITHOUT ROWID;
@@ -22,6 +22,7 @@ CREATE INDEX agent_about ON agent(id, account, project);
 CREATE INDEX agent_updated ON agent(updated);
 CREATE INDEX agent_parent ON agent(parent);
 CREATE INDEX agent_file ON agent(file);
+CREATE INDEX agent_work ON agent(app) WHERE turn = 'open';
 CREATE TABLE call(
     n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, agent TEXT NOT NULL, app TEXT NOT NULL, model TEXT, tool TEXT NOT NULL,
     name TEXT NOT NULL, at INTEGER NOT NULL, took INTEGER, state INTEGER NOT NULL, args TEXT NOT NULL, answer TEXT, line INTEGER);

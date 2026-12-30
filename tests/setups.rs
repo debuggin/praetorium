@@ -652,13 +652,76 @@ fn ten_thousand_agents_are_paged() {
     assert_eq!(page["ended"][99]["id"], "1");
 }
 
-/// Not a test: another program that `a_running_an_idle_and_an_ended_agent` starts, which holds a file open.
+/// Another program that holds a file open until told to close it, then lives until its input ends.
 #[test]
 #[ignore = "started by another test"]
 fn holds_a_file_open() {
-    let _file = std::env::var_os("HELD").map(|file| std::fs::File::open(file).unwrap());
+    let file = std::env::var_os("HELD").map(|file| std::fs::File::open(file).unwrap());
     println!("holding");
-    let _ = std::io::stdin().read_line(&mut String::new());
+    if std::io::stdin().read_line(&mut String::new()).unwrap() != 0 {
+        drop(file);
+        println!("closed");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+}
+
+#[test]
+fn antigravity_lets_go_of_the_database_while_a_command_runs() {
+    use std::io::{BufRead, Write};
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
+    let home = harbour.user.join(".gemini/antigravity-cli");
+    let db = rusqlite::Connection::open(home.join("conversation_summaries.db")).unwrap();
+    db.execute_batch(
+        "ALTER TABLE conversation_summaries ADD COLUMN not_fully_idle INTEGER;
+        UPDATE conversation_summaries SET status='CASCADE_RUN_STATUS_IDLE', not_fully_idle=1, killed=0;
+        UPDATE conversation_summaries SET last_modified_time='0001-01-01 00:00:00+00:00',
+        status='CASCADE_RUN_STATUS_RUNNING' WHERE parent_conversation_id IS NOT NULL",
+    )
+    .unwrap();
+    let lock = home.join(format!("conversations/{TERN}.db-shm"));
+    std::fs::write(&lock, []).unwrap();
+    let mut program = child(&std::env::current_exe().unwrap())
+        .args(["--exact", "holds_a_file_open", "--ignored", "--nocapture"])
+        .env("HELD", &lock)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = std::io::BufReader::new(program.stdout.take().unwrap()).lines();
+    while !said.next().unwrap().unwrap().contains("holding") {}
+    let mut watch = Watch::new(Some(&[program.id()])).unwrap();
+    let states = |watch: &mut Watch| {
+        let seen = look(&folder, &harbour, Some(watch));
+        [GULL, TERN].map(|id| seen.agent(id)["agent"]["state"].clone())
+    };
+    assert_eq!(states(&mut watch), ["running", "running"]);
+    db.execute_batch("UPDATE conversation_summaries SET status='CASCADE_RUN_STATUS_IDLE'").unwrap();
+    writeln!(program.stdin.as_mut().unwrap()).unwrap();
+    assert_eq!(said.next().unwrap().unwrap(), "closed");
+    std::fs::remove_file(lock).unwrap();
+    assert_eq!(states(&mut watch), ["running", "running"]);
+    // An interrupted agent can leave an open turn in its summary.
+    drop(program.stdin.take());
+    program.wait().unwrap();
+    assert_eq!(states(&mut watch), ["ended", "ended"]);
+
+    // A fresh watcher has seen no holder. The command Antigravity started names its conversation.
+    let mut command = child(&std::env::current_exe().unwrap())
+        .args(["--exact", "holds_a_file_open", "--ignored", "--nocapture"])
+        .env("ANTIGRAVITY_CONVERSATION_ID", TERN)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = std::io::BufReader::new(command.stdout.take().unwrap()).lines();
+    while !said.next().unwrap().unwrap().contains("holding") {}
+    let mut watch = Watch::new(Some(&[command.id()])).unwrap();
+    assert_eq!(states(&mut watch), ["running", "running"]);
+    db.execute_batch("UPDATE conversation_summaries SET not_fully_idle=0").unwrap();
+    assert_eq!(states(&mut watch), ["ended", "ended"]);
+    drop(command.stdin.take());
+    command.wait().unwrap();
 }
 
 #[test]
