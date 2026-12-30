@@ -11,6 +11,10 @@ them whenever you like.
 Praetorium is one program with everything in it. To build it you need Git, Rust 1.101 or newer and Node 22.18 or newer, which
 brings npm. You only need Node for building.
 
+Rust has to be that new for the sake of your privacy. A Rust program normally contains the paths of the source files it was
+built from, and with them the name of your home folder. From 1.101 on, Cargo can leave them out, and Praetorium's build has
+it do so. If you [run it with Docker](docker.md), you don't need Rust at all, because the build there brings its own.
+
 Rust also needs a C compiler. On Windows, install Rust with the MSVC toolchain, which is its default, and then Visual Studio
 Build Tools with the workload *Desktop development with C++*, including a Windows SDK. On Debian and Ubuntu you need the
 package `build-essential`, and on macOS `xcode-select --install` gets you a compiler.

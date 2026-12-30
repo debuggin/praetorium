@@ -21,6 +21,15 @@ The build runs all the tests before it makes the image, so give it a while. When
 can watch the first reading with `docker logs -f praetorium`. After a reboot, Docker starts the container again, unless you
 had stopped it. On Windows, Docker runs as soon as something has started WSL.
 
+On Windows, it matters where you start `run.sh`. From Git Bash, it finds your Windows home by itself, and Praetorium shows
+the agents that run on Windows. From WSL, it only takes the home folder there, so you see nothing but the conversations of
+agents that run in WSL. If yours run on Windows, name your Windows home as WSL sees it, both now and whenever you swap the
+container:
+
+```sh
+PRAETORIUM_HOME=/mnt/c/Users/YOU sh deploy/run.sh "praetorium:$(printf '%s' "$commit" | cut -c1-12)"
+```
+
 To get a newer version, fetch it, build it, and swap the container. Your settings, boards and index are in the volume
 `praetorium-data` and stay there.
 
@@ -143,9 +152,15 @@ docker restart praetorium
 ```
 
 Most people need this for one of two things. The first is a tool that refuses to answer. The container shares the network of
-the machine on Linux and in WSL, so it usually finds the three tools by itself, but it doesn't see every file in which an app
-keeps a token. If a tool refuses, put a file with the token into the volume in the same way, and name the tool's `url` and
-that `token_file` in the settings, for example `/data/praetorium/pensum-token.txt`.
+the machine on Linux and in WSL, so it usually finds the three tools by itself. It only gets their tokens from the settings
+of Codex, though, and not from `~/.claude.json` or `~/.gemini/config/mcp_config.json`, where Claude Code and Antigravity
+keep them. If a tool refuses, put a file with the token into the volume in the same way, and name the tool's `url` and that
+`token_file` in the settings, for example `/data/praetorium/pensum-token.txt`. Where a tool has a token that can only read,
+as Pensum and Tabula do, take that one.
+
+If a tool runs on Windows itself, as Forma does when your code is there, a container in WSL can't normally reach it, because
+WSL has a `127.0.0.1` of its own. On Windows 11 22H2 or newer, the two are the same with `networkingMode=mirrored` under
+`[wsl2]` in the file `.wslconfig` in your Windows home, once WSL has been restarted.
 
 The second is [your own domain](other-devices.md#your-own-domain-and-certificate), which works with Docker on Linux and in
 WSL, but not on a Mac. For `certificate` and `key`, write the paths they have on your machine, not in the container. Keep
