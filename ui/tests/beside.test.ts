@@ -84,7 +84,7 @@ before(async () => {
   source = createServer(async (asks, answer) => {
     const at = new URL(asks.url!, 'http://here').searchParams.get('at')!
     asked.push(at)
-    if (at === 'water') await holdWater
+    if (at === 'water' && holdWater) await holdWater
     answer.end(JSON.stringify({ level }))
   }).listen(0, '127.0.0.1')
   await new Promise((done) => source.once('listening', done))
@@ -171,25 +171,22 @@ const water = (page: Page) => page.locator(`[data-page="${WATER}"]`)
 const bar = (page: Page) => page.locator('.drawer').evaluate((one) => Math.round(one.getBoundingClientRect().bottom))
 const bring = async (page: Page) => (await page.evaluate(() => dispatchEvent(new Event('praetoriumbar'))), await page.waitForTimeout(150))
 
-test('the water level arrives even when the news comes before its number', () => on([WATER], async (page, finger, id) => {
-  const source = Promise.withResolvers<void>()
+test('the water level arrives even when the news comes before its number', () => on([WATER], async (page, { session }, id) => {
+  const release = Promise.withResolvers<void>()
   const first = Promise.withResolvers<Route>()
-  holdWater = source.promise
-  try {
-    await page.route((url) => url.pathname === '/api/plugin/pier/level' && url.searchParams.get('values') === '{"at":"water"}', first.resolve, { times: 1 })
-    await dots(page).nth(1).tap()
+  const afterNews = async () => {
     const route = await first.promise
     const response = await route.fetch()
-    const number = await response.json()
-    assert.deepEqual(number, { n: number.n }, 'the source has not answered yet')
+    const registration = await response.json()
+    assert.deepEqual(registration, { n: registration.n }, 'the source has not answered yet')
 
     // Let the source answer, but keep the number from the page until it has acted on even later news.
     const news = Promise.withResolvers<void>()
-    await finger.session.send('Network.enable')
-    finger.session.on('Network.eventSourceMessageReceived', ({ data }) => {
-      if (data === `answer ${number.n}`) news.resolve()
+    await session.send('Network.enable')
+    session.on('Network.eventSourceMessageReceived', ({ data }) => {
+      if (data === `answer ${registration.n}`) news.resolve()
     })
-    source.resolve()
+    release.resolve()
     await news.promise
     const { boards } = await (await page.request.get(`${site.url}api/boards`)).json()
     const was = boards.find((one: { id: string }) => one.id === id)
@@ -197,9 +194,14 @@ test('the water level arrives even when the news comes before its number', () =>
     assert.ok(changed.ok(), await changed.text())
     await page.getByRole('button', { name: 'Wind', exact: true }).waitFor()
     await route.fulfill({ response })
-    await water(page).getByText('water 3').waitFor()
+  }
+  holdWater = release.promise
+  try {
+    await page.route((url) => url.pathname === '/api/plugin/pier/level' && url.searchParams.get('values') === '{"at":"water"}', first.resolve, { times: 1 })
+    await dots(page).nth(1).tap()
+    await Promise.all([afterNews(), water(page).getByText('water 3').waitFor()])
   } finally {
-    source.resolve()
+    release.resolve()
     holdWater = undefined
   }
 }))
