@@ -122,7 +122,10 @@ export async function still(browser: Browser, dist: string, options: BrowserCont
     await page.goto('about:blank')
     await page.goto(from + address)
     await page.locator('main .place > *').first().waitFor({ state: 'attached' })
-    await page.waitForTimeout(700)
+    // Graph and Objects draw the first picture only after the layout worker answers.
+    if (address.startsWith('#/graph?') || address.startsWith('#/objects?from=')) {
+      await page.locator('.graph:not(:has(.wait)) canvas[role=application]').waitFor()
+    } else await page.waitForTimeout(700)
   }
   return { page: page as Page, wrong, go, close: () => context.close() }
 }
