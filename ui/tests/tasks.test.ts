@@ -47,3 +47,23 @@ test('a heading repeated in the text leaves both passages readable', async () =>
     await close()
   }
 })
+
+test('an agent names both tasks and only counts two or more left over', async () => {
+  const { page, go, wrong, close } = await still(browser, dist, {}, 'dark')
+  try {
+    const claimed = items.filter((item) => item.state === 'claimed')
+    const tasks = ['Paint', 'Sweep', 'Mend', 'Light', 'Open'].map((title, n) => ({
+      ...claimed[n], title, holder: claimed[n < 2 ? 0 : 1].holder,
+    }))
+    await page.route('**/api/tasks*', (route) => route.fulfill({ json: { ready: true, projects: ['harbour'], items: tasks, held_by_all: {}, unread: 0 } }))
+    await go(STILL.agents)
+    const names = tasks.map((item) => `${item.id} ${item.title}`)
+    const row = (n: number) => page.locator('.agent .lines.small').filter({ hasText: names[n] })
+    assert.equal(await row(0).innerText(), names.slice(0, 2).join(', '))
+    assert.equal(await row(2).innerText(), `${names[2]}, and 2 more`)
+    assert.equal(await row(2).getAttribute('data-tip'), names.slice(2).join('\n'))
+    assert.deepEqual(wrong, [])
+  } finally {
+    await close()
+  }
+})

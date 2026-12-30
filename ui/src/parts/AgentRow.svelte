@@ -22,7 +22,9 @@
     <span class="two">
       <span class="lines name">{titleOf(agent)}</span>
       {#if has.length}
-        <span class="lines small" data-tip={has.map((item) => `${item.id} ${item.title}`).join('\n')}><span class="id">{has[0].id}</span> {has[0].title}{has.length > 1 ? `, and ${has.length - 1} more` : ''}</span>
+        <span class="lines small" data-tip={has.map((item) => `${item.id} ${item.title}`).join('\n')}>
+          <span class="id">{has[0].id}</span> {has[0].title}{#if has.length === 2}, <span class="id">{has[1].id}</span> {has[1].title}{:else if has.length > 2}, and {has.length - 1} more{/if}
+        </span>
       {:else}<span class="lines small quiet">{agent.state === 'running' && data.has.tasks && !data.tasksAway ? 'Nothing assigned. ' : ''}{about}</span>{/if}
     </span>
     <span class="two doing">
