@@ -60,7 +60,7 @@ test('on a phone both warnings fit, and what they say opens over the whole width
     await page.route('**/api/memories', (route) => route.fulfill({ json: away({ all: [], links: {} }) }))
     await page.goto(site.url + '#/agents')
     const summary = page.locator('details.note summary')
-    await summary.filter({ hasText: 'pensum, tabula unavailable' }).tap()
+    await summary.filter({ hasText: /(pensum, tabula|tabula, pensum) unavailable/ }).tap()
     const inside = async (what: typeof summary) => {
       const box = (await what.boundingBox())!
       assert.ok(box.x >= 0 && box.x + box.width <= 360, JSON.stringify(box))
