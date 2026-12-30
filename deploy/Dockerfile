@@ -47,6 +47,7 @@ ENV HOME=/records PRAETORIUM_DATA=/data/praetorium PRAETORIUM_CONTAINER=linux
 USER 1000:1000
 WORKDIR /data
 STOPSIGNAL SIGINT
+HEALTHCHECK --interval=5s --start-period=30s CMD ["praetorium", "docker-health"]
 ENTRYPOINT ["/usr/local/bin/praetorium"]
 ARG PRAETORIUM_COMMIT
 LABEL org.opencontainers.image.title="praetorium" org.opencontainers.image.revision="${PRAETORIUM_COMMIT}"

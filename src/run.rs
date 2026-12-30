@@ -57,8 +57,20 @@ fn told(data: &Path) -> Option<Running> {
 /// The one that runs, if one does. What a crashed one left behind answers to nobody.
 fn running(data: &Path) -> Option<Running> {
     let running = told(data)?;
-    let mut answer = http().get(format!("http://{}/api/hello", running.local())).call().ok()?;
+    let mut at = running.local();
+    // Inside the bridge we reach the forwarded listener directly, with the Host the browser would send.
+    if std::env::var_os("PRAETORIUM_PUBLISH").is_some() {
+        at.set_port(network::docker_loopback(running.port)?);
+    }
+    let mut answer = http().get(format!("http://{at}/api/hello")).header("Host", running.local().to_string()).call().ok()?;
     answer.body_mut().read_to_string().ok()?.contains("\"praetorium\"").then_some(running)
+}
+
+pub fn health() -> Result<(), String> {
+    let (_, data) = places()?;
+    running(&data).ok_or("Praetorium does not answer.")?;
+    println!("ok");
+    Ok(())
 }
 
 /// The locks on a data folder that let one server run on it. The system holds them for a program and lets them go when it

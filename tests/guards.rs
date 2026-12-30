@@ -48,6 +48,28 @@ fn only_its_own_pages_are_answered() {
 }
 
 #[test]
+fn docker_health_checks_the_server_on_its_chosen_port() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("health-{}", std::process::id()));
+    let check = || {
+        std::process::Command::new(env!("CARGO_BIN_EXE_praetorium"))
+            .arg("docker-health")
+            .env("PRAETORIUM_CONTAINER", "linux")
+            .env("PRAETORIUM_DATA", &folder)
+            .env("PRAETORIUM_PORT", "0")
+            .output()
+            .unwrap()
+    };
+    let server = Served::new(&folder, 0);
+    assert!(!check().status.success());
+    let running = serde_json::json!({"port": server.port, "secret": "known"});
+    std::fs::write(folder.join("running.json"), running.to_string()).unwrap();
+    assert!(check().status.success());
+    drop(server);
+    assert!(!check().status.success(), "the file alone does not mean that pages are served");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
 fn version_matches_the_package() {
     let said = std::process::Command::new(env!("CARGO_BIN_EXE_praetorium")).arg("--version").output().unwrap();
     assert!(said.status.success());

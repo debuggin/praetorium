@@ -169,5 +169,13 @@ for dir in "$ROOT"/.claude* "$ROOT"/.config/claude "$ROOT"/.codex* "$ROOT"/.gemi
   set -- "$@" --mount "type=bind,src=$dir,dst=/records/${dir#"$ROOT"/},readonly"
 done
 docker run "$@" -e "PRAETORIUM_CONTAINER=$system" "$IMAGE"
+while :; do
+  status=$(docker inspect --format '{{if eq .State.Status "running"}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$NAME")
+  case $status in
+    healthy) break ;;
+    starting) sleep 5 ;;
+    *) echo "$NAME is $status. See docker logs $NAME" >&2; exit 1 ;;
+  esac
+done
 if [ -z "$folders" ]; then echo "Open http://127.0.0.1:$PORT"; fi
 echo "Follow the log with docker logs -f $NAME"

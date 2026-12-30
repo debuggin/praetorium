@@ -139,7 +139,6 @@ jobs:
       - name: Build the image and ask it for the page
         run: |
           PRAETORIUM_REMOTE="$PWD" sh deploy/build.sh "$GITHUB_SHA"
-          docker run --detach --name praetorium-test --network host -e PRAETORIUM_PORT=18790 "praetorium:${GITHUB_SHA:0:12}"
-          trap 'docker rm -f praetorium-test' EXIT
-          docker exec praetorium-test sh -c 'until test -s "$PRAETORIUM_DATA/running.json"; do sleep 1; done'
+          trap 'docker rm -f praetorium-test; docker volume rm praetorium-test-data' EXIT
+          PRAETORIUM_NAME=praetorium-test PRAETORIUM_PORT=18790 sh deploy/run.sh "praetorium:${GITHUB_SHA:0:12}" praetorium-test-data
           curl --fail --silent --show-error http://127.0.0.1:18790/ | grep '<title>Praetorium</title>'

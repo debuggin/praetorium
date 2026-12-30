@@ -15,6 +15,7 @@ function [ {
 }
 docker() {
   case $1 in
+    inspect) echo "${health:-healthy}" ;;
     wait) echo 0 ;;
     logs) echo /certs ;;
     run) if [[ $3 == --network ]]; then echo settings; else printf '%s\n' "$@"; fi ;;
@@ -41,3 +42,8 @@ for fs in 9p virtiofs; do
 done
 
 [[ $(launch virtiofs fuse) == *'src=/certs,'* ]]
+if error=$(health=unhealthy launch virtiofs ext4 2>&1); then
+  echo "Reported an unhealthy container as ready" >&2
+  exit 1
+fi
+[[ $error == *'is unhealthy.'* && $error != *'Open http'* ]]

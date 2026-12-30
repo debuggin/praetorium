@@ -95,7 +95,7 @@ pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4
         .map_err(|e| e.to_string())?;
     let mut port_number = port.unwrap_or(settings::PORT);
     let mut here = if gateway.is_some() {
-        let local = port_number.checked_add(1).ok_or("No port left for Docker loopback")?;
+        let local = docker_loopback(port_number).ok_or("No port left for Docker loopback")?;
         Some(TcpListener::bind((all, local)).await.map_err(|e| e.to_string())?)
     } else if port.is_none() || port_number == 0 || !all.is_unspecified() {
         let listener = local_port(port_number, port.is_none()).map_err(|e| format!("port {port_number}: {e}"))?;
@@ -153,6 +153,11 @@ pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4
         network.became(listen, opened);
     }
     Ok((door, Arc::new(network)))
+}
+
+/// On a bridge, run.sh forwards the host's loopback port to this separate listener.
+pub(crate) fn docker_loopback(port: u16) -> Option<u16> {
+    port.checked_add(1)
 }
 
 fn key_file(data: &Path) -> PathBuf {

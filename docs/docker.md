@@ -21,6 +21,9 @@ The build runs all the tests before it makes the image, so give it a while. When
 can watch the first reading with `docker logs -f praetorium`. After a reboot, Docker starts the container again, unless you
 had stopped it. On Windows, Docker runs as soon as something has started WSL.
 
+`run.sh` waits for Docker to report `healthy`, which means Praetorium answers on its local port even while it reads the
+records. A failed check does not restart the container.
+
 On Windows, it matters where you start `run.sh`. From Git Bash, it finds your Windows home by itself, and Praetorium shows
 the agents that run on Windows. From WSL, it only takes the home folder there, so you see nothing but the conversations of
 agents that run in WSL. If yours run on Windows, name your Windows home as WSL sees it, both now and whenever you swap the

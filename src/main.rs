@@ -33,6 +33,7 @@ fn main() -> std::process::ExitCode {
             Ok(())
         }
         ["docker-https"] if std::env::var_os("PRAETORIUM_CONTAINER").is_some() => docker_https(),
+        ["docker-health"] if std::env::var_os("PRAETORIUM_CONTAINER").is_some() => run::health(),
         _ => Err(USAGE.to_string()),
     };
     match done {
