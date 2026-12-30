@@ -372,7 +372,8 @@ fn an_answer_names_old_and_new_agents_even_after_reopening_the_index() {
     let office = open();
     put(&office, "four", "copy");
     assert!(unknown(&office.index).unwrap().is_empty());
-    assert_eq!(office.roots(), [repo]);
+    // The temporary folder can have a short name on Windows; the answer has the long one.
+    assert_eq!(office.roots(), [repository_path(&repo)]);
     let sql = "SELECT count(*) FROM agent WHERE project='Harbour'";
     assert_eq!(office.index.read(|c| c.query_row(sql, [], |r| r.get::<_, i64>(0))).unwrap(), 3);
     drop(office);
