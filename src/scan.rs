@@ -295,10 +295,20 @@ fn summaries(
         return Ok(false);
     }
     let Some(agents) = antigravity::summaries(&home.path, copies)? else { return Ok(false) };
+    // An undated summary can precede our first reading of its conversation.
+    let conversations = home.path.join("conversations");
+    let undated: HashMap<_, _> = agents
+        .iter()
+        .filter(|a| a.updated.is_none())
+        .filter_map(|a| {
+            let path = conversations.join(format!("{}.db", a.id));
+            (path.parent() == Some(&conversations) && path.is_file()).then_some((&a.id, path))
+        })
+        .collect();
     let put = index.write(|c| {
         for agent in &agents {
             let project = agent.cwd.as_deref().map(|cwd| projects.of(cwd));
-            index::put_summary(c, &home.account, project.as_deref(), agent)?;
+            index::put_summary(c, &home.account, project.as_deref(), agent, undated.get(&agent.id).map(PathBuf::as_path))?;
         }
         c.execute("DELETE FROM apps.antigravity WHERE (SELECT turn FROM agent WHERE agent.id=antigravity.id) <> 'open'", [])?;
         index::put_mark(c, &name, &Mark { stamp, ..Default::default() })

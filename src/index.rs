@@ -604,15 +604,24 @@ pub fn put_mark(c: &Connection, file: &str, mark: &Mark) -> Result<()> {
 
 /// Antigravity can keep the same conversation in two homes. Take the whole newer summary
 /// together, leaving the conversation file's model, start time and full prompt alone.
-pub(crate) fn put_summary(c: &Connection, account: &str, project: Option<&str>, agent: &Agent) -> Result<()> {
+pub(crate) fn put_summary(
+    c: &Connection,
+    account: &str,
+    project: Option<&str>,
+    agent: &Agent,
+    file: Option<&Path>,
+) -> Result<()> {
     c.prepare_cached(
-        "INSERT INTO agent(id,app,account,sub,parent,name,role,cwd,project,prompt,updated,turn)
-         VALUES(?1,'antigravity',?2,?3,?4,?5,?6,?7,coalesce((SELECT project FROM repository WHERE cwd=?7),?8),?9,?10,?11)
+        "INSERT INTO agent(id,app,account,sub,parent,name,role,cwd,project,prompt,updated,turn,file)
+         VALUES(?1,'antigravity',?2,?3,?4,?5,?6,?7,coalesce((SELECT project FROM repository WHERE cwd=?7),?8),?9,?10,?11,?12)
          ON CONFLICT(id) DO UPDATE SET
          account=excluded.account, sub=excluded.sub, parent=excluded.parent, name=excluded.name, role=excluded.role,
          cwd=excluded.cwd, project=excluded.project, updated=excluded.updated, turn=excluded.turn,
+         file=coalesce(excluded.file,file),
          prompt=CASE WHEN file IS NULL THEN excluded.prompt ELSE coalesce(prompt,excluded.prompt) END
-         WHERE updated IS NULL OR excluded.updated >= updated",
+         -- Year 1 gives no ordering. Follow the home of the conversation over a summary alone.
+         WHERE coalesce(excluded.updated >= updated,
+                        account=excluded.account OR excluded.file IS NOT NULL OR (file IS NULL AND updated IS NULL))",
     )?
     .execute(params![
         agent.id,
@@ -626,6 +635,7 @@ pub(crate) fn put_summary(c: &Connection, account: &str, project: Option<&str>, 
         agent.prompt,
         agent.updated,
         agent.turn.map(Turn::key),
+        file.map(Path::to_string_lossy),
     ])?;
     Ok(())
 }

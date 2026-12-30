@@ -581,6 +581,52 @@ fn antigravity_prefers_the_first_prompt_to_the_preview_in_either_order() {
 }
 
 #[test]
+fn antigravity_can_open_a_turn_before_its_summary_has_a_date() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
+    let gemini = harbour.user.join(".gemini");
+    let conversation = gemini.join(format!("antigravity-cli/conversations/{TERN}.db"));
+    let summary = gemini.join("antigravity-cli/conversation_summaries.db");
+    let other = gemini.join("antigravity/conversation_summaries.db");
+    std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+    std::fs::copy(&summary, &other).unwrap();
+    rusqlite::Connection::open(&other)
+        .unwrap()
+        .execute_batch("UPDATE conversation_summaries SET status='IDLE', killed=0, last_modified_time='2025-01-01 00:00:00'")
+        .unwrap();
+    rusqlite::Connection::open(&summary)
+        .unwrap()
+        .execute_batch(
+            "UPDATE conversation_summaries SET status='RUNNING', killed=0, last_modified_time='0001-01-01 00:00:00+00:00'",
+        )
+        .unwrap();
+    let homes = homes::find(&harbour.user, &[], &Settings::default());
+    for files in [
+        vec![&conversation, &summary],
+        vec![&conversation, &other, &summary],
+        vec![&conversation, &summary, &other],
+        vec![&other, &summary, &conversation],
+        vec![&summary, &other, &conversation],
+    ] {
+        let data = Folder::new();
+        let index = Index::open(&data.0).unwrap();
+        for (n, &file) in files.iter().enumerate() {
+            let which = Which::These(std::slice::from_ref(file));
+            let found = scan::pass(&index, &homes, &data.0.join("copies"), &Progress::default(), which).unwrap();
+            assert!(found.wrong.is_empty(), "{:?}", found.wrong);
+            if n == 0 && file == &conversation {
+                let first = ask::agent(&index, &Living::default(), TERN).unwrap();
+                assert!(first["agent"]["started"].is_number());
+                assert!(first["agent"]["updated"].is_null());
+            }
+        }
+        let agent = ask::agent(&index, &Living::default(), TERN).unwrap();
+        assert_eq!(agent["agent"]["turn"], "open", "{files:?}");
+        assert_eq!(agent["agent"]["account"], "antigravity-cli");
+    }
+}
+
+#[test]
 fn antigravity_uses_the_newest_summary_in_either_order() {
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
