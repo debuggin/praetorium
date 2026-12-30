@@ -110,7 +110,7 @@ const EDGE = { viewport: { width: 2560, height: 720 } }
 type Finger = { flick: (from: [number, number], by: [number, number], steps: number) => Promise<void>; down: (x: number, y: number) => Promise<void>; to: (x: number, y: number) => Promise<void>; up: () => Promise<void>; session: CDPSession }
 
 let boards = 0
-async function on(pages: string[], look: (page: Page, finger: Finger, id: string) => Promise<void>, options: BrowserContextOptions = EDGE, address = (id: string) => `?app=1#/board/${id}`) {
+async function on(pages: string[], look: (page: Page, finger: Finger, id: string) => Promise<void>, { boardFirst, ...options }: BrowserContextOptions & { boardFirst?: boolean } = EDGE, address = (id: string) => `?app=1#/board/${id}`) {
   const id = `f${++boards}`
   const context = await site.browser.newContext({ hasTouch: true, reducedMotion: 'reduce', ...options })
   const page = await context.newPage()
@@ -120,6 +120,11 @@ async function on(pages: string[], look: (page: Page, finger: Finger, id: string
   try {
     const answer = await page.request.post(`${site.url}api/boards/change`, { data: { board: { id, name: `Pier ${id}`, cards, pages } } })
     assert.ok(answer.ok(), await answer.text())
+    // A board can have places for its plugins before it knows which plugins there are.
+    if (boardFirst) await page.route('**/api/plugins', async (route) => {
+      await page.locator('[data-page] .plugin').first().waitFor({ state: 'attached' })
+      await route.continue()
+    })
     await page.goto(site.url + address(id))
     await page.locator('.crew .entry').first().waitFor()
     const session = await context.newCDPSession(page)
@@ -207,6 +212,7 @@ test('the water level arrives even when the news comes before its number', () =>
 }))
 
 test('a finger takes the whole page along to the next one, and the other way back to the cards', () => on([WATER, WIND], async (page, finger, id) => {
+  await page.getByText('card 3').waitFor()
   assert.deepEqual(await dots(page).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label'))), ['Cards', 'Water', 'Wind'])
   assert.equal(await current(page), 0)
   await stroke(page, finger, [2000, 400], [-1200, 60], async () => {
@@ -230,7 +236,7 @@ test('a finger takes the whole page along to the next one, and the other way bac
   assert.equal(await current(page), 0)
   assert.match(page.url(), new RegExp(`#/board/${id}$`))
   await stroke(page, finger, [400, 700], [1200, 0], async () => assert.equal(await moved(page), 0, 'nor before the first'))
-}))
+}, { ...EDGE, boardFirst: true }))
 
 test('let go early it glides back; a quick stroke goes on', () => on([WATER], async (page, finger) => {
   await stroke(page, finger, [2000, 400], [-600, 0], async () => assert.equal(await moved(page), -600))
