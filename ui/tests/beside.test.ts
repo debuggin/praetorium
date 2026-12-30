@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { after, before, test } from 'node:test'
 import type { BrowserContextOptions, CDPSession, Page, Route } from 'playwright-core'
-import { praetorium, type Praetorium } from './praetorium.ts'
+import { praetorium, scroll, type Praetorium } from './praetorium.ts'
 
 let site: Praetorium
 let source: Server
@@ -342,14 +342,13 @@ test('the first direction decides: the bar, a list and a page never move togethe
   const high = water(page).locator('.high')
   const { x, y } = (await high.boundingBox())!
   const scrolled = () => high.evaluate((one) => one.scrollTop)
-  // The list can glide after the finger lifts. Listen before the stroke so even an immediate stop is recorded.
-  await high.evaluate((one) => one.addEventListener('scrollend', () => one.classList.add('scrolled'), { once: true }))
-  await finger.down(x + 700, y + 180)
-  await finger.to(x + 690, y + 60)
-  await finger.to(x + 100, y + 50)
-  assert.equal(await moved(page), -2560)
-  await finger.up()
-  await water(page).locator('.high.scrolled').waitFor()
+  await scroll(page, high, async () => {
+    await finger.down(x + 700, y + 180)
+    await finger.to(x + 690, y + 60)
+    await finger.to(x + 100, y + 50)
+    assert.equal(await moved(page), -2560)
+    await finger.up()
+  })
   const was = await scrolled()
   assert.ok(was > 50, `the list went ${was}`)
   // The same list, sideways.
@@ -363,9 +362,10 @@ test('what goes sideways itself keeps its swipe', () => on([WATER], async (page,
   await water(page).getByText('water 3').waitFor()
   const wide = water(page).locator('.wide')
   const { x, y } = (await wide.boundingBox())!
-  await stroke(page, finger, [x + 500, y + 30], [-300, 5])
+  await scroll(page, wide, () => stroke(page, finger, [x + 500, y + 30], [-300, 5]))
   assert.ok((await wide.evaluate((one) => one.scrollLeft)) > 200)
-  await stroke(page, finger, [x + 20, y + 30], [1200, 5])
+  await scroll(page, wide, () => stroke(page, finger, [x + 20, y + 30], [1200, 5]))
+  assert.equal(await wide.evaluate((one) => one.scrollLeft), 0)
   await stroke(page, finger, [x + 20, y + 30], [1200, 5], async () => assert.equal(await moved(page), -2560, 'also where it is at its end'))
   const own = (await water(page).locator('.own').boundingBox())!
   await stroke(page, finger, [own.x + 20, own.y + 30], [1200, 5], async () => assert.equal(await moved(page), -2560))
@@ -590,7 +590,7 @@ for (const [name, options, address] of [
     // On a phone the cards scroll below each other, and go on doing so.
     if (width < 400) {
       const room = page.locator('.room.scrolls')
-      await stroke(page, finger, [x + width / 2, y + height * 0.8], [20, -300])
+      await scroll(page, room, () => stroke(page, finger, [x + width / 2, y + height * 0.8], [20, -300]))
       assert.ok((await room.evaluate((one) => one.scrollTop)) > 100)
       assert.equal(await current(page), 0)
     }

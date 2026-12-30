@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { chromium, type Frame, type Locator, type Page } from 'playwright-core'
-import { praetorium, type Praetorium } from './praetorium.ts'
+import { praetorium, scroll, type Praetorium } from './praetorium.ts'
 
 let site: Praetorium
 let around: Server
@@ -78,7 +78,7 @@ for (const [width, height] of [[2560, 720], [1280, 720], [840, 720]])
       // A list within a card.
       const list = frame.locator('.crew .content')
       await list.evaluate((one) => one.append(Object.assign(document.createElement('div'), { style: 'height: 900px' })))
-      await drag(page, list, 0, -160)
+      await scroll(frame, list, () => drag(page, list, 0, -160))
       assert.ok((await list.evaluate((one) => one.scrollTop)) > 60, 'the list goes with the finger')
       await list.evaluate((one) => ((one.scrollTop = 0), one.lastElementChild!.remove()))
 

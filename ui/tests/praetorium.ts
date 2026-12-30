@@ -3,10 +3,21 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
-import { chromium, type Browser, type Page } from 'playwright-core'
+import { chromium, type Browser, type Frame, type Locator, type Page } from 'playwright-core'
 
 const target = resolve(import.meta.dirname, '../../target')
 const end = process.platform === 'win32' ? '.exe' : ''
+
+/** The last scroll can come after the finger lifts. Listen before the stroke so an immediate stop counts too. */
+export async function scroll(view: Page | Frame, list: Locator, stroke: () => Promise<unknown>) {
+  const motion = await list.evaluateHandle((one) => {
+    const motion = { ended: false }
+    one.addEventListener('scrollend', () => (motion.ended = true), { once: true })
+    return motion
+  })
+  await stroke()
+  await view.waitForFunction((motion) => motion.ended, motion)
+}
 
 const freePort = () =>
   new Promise<number>((done) => {

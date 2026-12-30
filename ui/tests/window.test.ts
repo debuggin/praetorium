@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import type { Page } from 'playwright-core'
-import { praetorium, type Praetorium } from './praetorium.ts'
+import { praetorium, scroll, type Praetorium } from './praetorium.ts'
 
 let site: Praetorium
 before(async () => (site = await praetorium()))
@@ -135,12 +135,11 @@ for (const how of ['touch', 'mouse'])
 test('scrolling a card and tapping its first row bring no bar', () => open(own, async (page) => {
   const list = page.locator('.tile .stand', { has: page.getByRole('heading', { name: 'Tasks', exact: true }) }).first()
   const content = list.locator('.content')
-  await content.evaluate((one) => (one.scrollTop = 60))
+  await scroll(page, content, () => content.evaluate((one) => (one.scrollTop = 60)))
   const box = (await content.boundingBox())!
   const before = await content.evaluate((one) => one.scrollTop)
   assert.ok(before > 0, 'it can be scrolled')
-  await stroke(page, 'touch', [box.x + 100, box.y + 10], [0, 150])
-  await page.waitForTimeout(300)
+  await scroll(page, content, () => stroke(page, 'touch', [box.x + 100, box.y + 10], [0, 150]))
   assert.ok((await content.evaluate((one) => one.scrollTop)) < before)
   assert.equal(await bar(page), 0)
   await page.locator('.crew .entry').first().tap()
