@@ -5,7 +5,7 @@ export type Answer = { /** Since when it is so. */ at: number; columns?: Column[
 export type Raw = { at: number; columns?: Column[]; rows?: unknown[][]; json?: unknown }
 type Told = { n: number; answer?: Raw; wrong?: string }
 export type Listener = { show: (answer: Answer) => void; wrong: (message: string) => void }
-type One = { plugin: string; query: string; values: string; every: number; n: number; asks: number; last: Answer | string | null; all: Set<Listener> }
+type One = { plugin: string; query: string; values: string; every: number; n: number; early?: Set<number>; asks: number; last: Answer | string | null; all: Set<Listener> }
 
 /** Each row as an object, by the names of the columns. */
 export function named({ rows, ...answer }: Raw): Answer {
@@ -35,7 +35,7 @@ export class Live {
     if (!one) {
       one = { plugin, query, values: text, every, n: 0, asks: 0, last: null, all: new Set() }
       this.#all.set(key, one)
-      if (this.#on) void this.#ask(one)
+      if (this.#on) this.#join(one)
     }
     const own = one
     own.all.add(listener)
@@ -51,6 +51,11 @@ export class Live {
     if (typeof last === 'string') wrong(last)
     else if (last) show(last)
   }
+  /** The news can overtake the reply that gives this query its number. On reconnect even an old query can get a new number. */
+  #join(one: One) {
+    one.early = new Set()
+    void this.#ask(one)
+  }
   async #ask(one: One) {
     const turn = ++one.asks
     const told: Told = await this.#fetch(one).catch((e: Error) => ({ n: 0, wrong: e.message }))
@@ -58,6 +63,9 @@ export class Live {
     if (!one.all.size) return void (told.n && this.#leave(told.n))
     if (turn !== one.asks) return
     one.n = told.n || one.n
+    const changed = one.early?.has(told.n)
+    one.early = undefined
+    if (changed && this.#on) return void this.#ask(one)
     // The source takes its time, and the news will tell.
     if (!told.answer && told.wrong === undefined) return
     one.last = told.answer ? named(told.answer) : (told.wrong ?? '')
@@ -66,13 +74,16 @@ export class Live {
   /** The news is heard, from now on or again: what was asked before is no longer known there. */
   begin() {
     this.#on = true
-    for (const one of this.#all.values()) void this.#ask(one)
+    for (const one of this.#all.values()) this.#join(one)
   }
   end() {
     this.#on = false
   }
   /** There is another answer under this number. */
   hears(n: number) {
-    for (const one of this.#all.values()) if (one.n === n) void this.#ask(one)
+    for (const one of this.#all.values()) {
+      if (one.early) one.early.add(n)
+      else if (one.n === n) void this.#ask(one)
+    }
   }
 }
