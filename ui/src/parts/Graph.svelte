@@ -421,16 +421,21 @@
     return wraps.get(key)!
   }
 
-  /** How much of a box's words is seen, by its size alone: all of them at full size, and less and less evenly as it gets
-      smaller, without a size at which they go. */
+  /** The box, its joints and the names on its links. */
   const nearness = (k: number) => 1 - (1 - Math.min(1, k)) ** 2
-  /** And of the titles beside the boxes: none at full size, and nearly all far out, where they are what one reads. */
-  const farness = (k: number) => (1 - Math.min(1, k) ** 2) ** 4
+  /** From a full-size title down to half a CSS pixel. Let the words inside lose a tenth of their strength
+      (about one wheel step) before the title beside them starts to appear. */
+  function titleFade(px: number) {
+    const t = Math.max(0, Math.min(1, (12.5 - px) / (12.5 - 0.5)))
+    const fade = t * t * (3 - 2 * t)
+    return { inside: 1 - fade, beside: Math.max(0, (fade - 0.1) / 0.9) }
+  }
   type Said = { n: number; node: Dot; x: number; y: number; strong: number; ink: string }
   /** The words of a box as they fit in it, each line with its place. */
   type Fit = { of: string; sub: string; lines: [text: string, x: number, y: number][] }
   const fitted = new WeakMap<Dot, Fit>()
-  const TEXT = $derived(upright ? LETTERS : '500 12.5px "Hanken Grotesk Variable"')
+  const textSize = $derived(upright ? 14 : 12.5)
+  const TEXT = $derived(`500 ${textSize}px "Hanken Grotesk Variable"`)
   const SUB = $derived(`${upright ? 14 : 11}px "Commit Mono"`)
   function fit(c: CanvasRenderingContext2D, all: Said[]) {
     // With other fonts, as when they have come, the words fit in otherwise.
@@ -549,6 +554,7 @@
     }
     const { k } = eye
     const near = nearness(k)
+    const title = titleFade(textSize * k)
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.clearRect(0, 0, canvas.width, canvas.height)
     c.setTransform(dense * k, 0, 0, dense * k, -eye.x * dense * k, -eye.y * dense * k)
@@ -649,7 +655,7 @@
       c.stroke()
       c.globalAlpha = all * near
       if (near) glyph(c, shape, tint, nx + 15, ny + (node.sub === undefined ? node.h / 2 : 15), icon)
-      const said = { n, node, x: nx, y: ny, strong: all * near, ink: shape === 'dot' || shape === 'bar' ? 'ink-2' : 'ink' }
+      const said = { n, node, x: nx, y: ny, strong: all * title.inside, ink: shape === 'dot' || shape === 'bar' ? 'ink-2' : 'ink' }
       // Boxes that travel pass over each other, and each covers the words of the one below.
       if (spots) say(c, colour, [said], k * dense)
       else words.push(said)
@@ -679,7 +685,7 @@
       c.fillStyle = colour('ember')
       c.fill(hot)
     }
-    c.globalAlpha = round ? 1 : farness(k)
+    c.globalAlpha = round ? 1 : title.beside
     if (c.globalAlpha) titles(c, colour, x, y)
     c.globalAlpha = near
     c.textAlign = 'center'
@@ -841,7 +847,12 @@
       if (kind === 'order' && !room(Math.min(100, c.measureText(title).width), HALF + 1)) continue
       // Whole where there is room for that, on two lines or three or wider ones; else cut, on two lines or on one.
       const forms = [wrapped(c, title, 200), wrapped(c, title, 200, 3), wrapped(c, title, 300), wrapped(c, title, 300, 3)].filter((form) => form.whole)
-      for (const form of [...forms, wrapped(c, title, 200), wrapped(c, title, 200, 1)]) {
+      forms.push(wrapped(c, title, 200), wrapped(c, title, 200, 1))
+      // Far out on a phone even the last line can be wider than the whole graph. Leave room for one
+      // title centred below its box, with three points to spare on each side.
+      const width = Math.floor(2 * mx - 6)
+      if (!round && !titles.length && width < 200) forms.push(wrapped(c, title, width, 1))
+      for (const form of forms) {
         const [w, h] = [form.width, form.lines.length * HALF + 1]
         const spot = room(w, h)
         if (!spot) continue

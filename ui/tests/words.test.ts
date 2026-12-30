@@ -1,5 +1,5 @@
-// The words of a box in a graph belong to it at every size: they get smaller with it and fade without a jump, and there is
-// no zoom at which a box stands empty. All that is painted is noted, frame by frame, from very near to very far.
+// A box keeps its words as they shrink. The title beside it waits until they have begun to fade.
+// All that is painted is noted, frame by frame, from very near to very far.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { chromium, type Browser } from 'playwright-core'
@@ -58,9 +58,11 @@ for (const [name, address, phone] of [
   ['what belongs to what', STILL['graph of epics']],
   ['objects', STILL.objects],
   ['on a phone', STILL.graph, true],
+  ['epics on a phone', STILL['graph of epics'], true],
+  ['memories on a phone', STILL['graph of memories'], true],
   ['objects on a phone', STILL.objects, true],
 ] as const)
-  test(`${name}: no box is empty at any zoom, and nothing jumps`, async () => {
+  test(`${name}: the words inside fade first, and nothing jumps`, async () => {
     const { page, wrong, go, close } = await still(browser, dist, phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1600, height: 900 } }, 'dark')
     try {
       await page.addInitScript(note)
@@ -82,15 +84,21 @@ for (const [name, address, phone] of [
       const seen = frames.filter(({ boxes }) => boxes)
       const sizes = seen.map(({ k }) => k)
       assert.ok(Math.max(...sizes) > 1.2 && Math.min(...sizes) < 0.06, `from ${Math.max(...sizes)} to ${Math.min(...sizes)}`)
-      assert.deepEqual(seen.filter(({ bare }) => bare), [])
+      const font = phone ? 14 : 12.5
+      assert.deepEqual(seen.filter(({ bare, k }) => bare && k * font > 0.5), [])
+      assert.deepEqual(seen.filter(({ inside, beside }) => !inside && !beside), [])
+      // At one wheel step (deltaY 120) from full size only the inside has faded. At two they overlap.
+      assert.ok(seen.some(({ k, inside, beside }) => k > 0.82 && k < 0.86 && inside < 1 && !beside))
+      assert.ok(seen.some(({ k, inside, beside }) => k > 0.66 && k < 0.7 && inside > 0 && beside > 0))
+      assert.ok(seen.some(({ inside, beside }) => !inside && beside === 1))
       const down = seen.toSorted((a, b) => b.k - a.k)
       for (const [n, one] of down.entries()) {
         if (!n) continue
         const before = down[n - 1]
         assert.ok(one.inside <= before.inside + 1e-6 && before.inside - one.inside < 0.05, `in the box, ${before.k} to ${one.k}: ${before.inside} to ${one.inside}`)
-        assert.ok(one.inside < 0.99 || one.beside < 0.1, `twice at ${one.k}: ${one.inside} and ${one.beside}`)
+        assert.ok(one.inside < 0.91 || !one.beside, `too soon at ${one.k}: ${one.inside} and ${one.beside}`)
         // How many there is room for differs, how strong they are does not jump.
-        if (one.beside && before.beside) assert.ok(Math.abs(one.beside - before.beside) < 0.08, `beside, ${before.k} to ${one.k}: ${before.beside} to ${one.beside}`)
+        if (one.beside && before.beside) assert.ok(one.beside >= before.beside && one.beside - before.beside < 0.08, `beside, ${before.k} to ${one.k}: ${before.beside} to ${one.beside}`)
       }
       assert.deepEqual(wrong, [])
     } finally {
