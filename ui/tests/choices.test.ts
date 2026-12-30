@@ -102,6 +102,11 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844], [360, 800]
         await check(page.locator('#size .more button'))
         await page.locator('#size .row', { hasText: 'Full HD' }).click()
         await check(page.locator('[aria-label="How it stands"] button'))
+        for (const name of ['Lay out for Full HD monitor', 'Landscape', 'Portrait', 'Auto', 'Add card', 'Cancel', 'Done']) {
+          const button = page.getByRole('button', { name, exact: true })
+          const box = (await button.boundingBox())!
+          assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 44, name + ' ' + JSON.stringify(box))
+        }
         // A plugin can have several groups. They share the widest label even across a line break.
         await page.evaluate(() => {
           const line = document.createElement('praetorium-filters')

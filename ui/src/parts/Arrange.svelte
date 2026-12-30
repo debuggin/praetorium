@@ -38,16 +38,20 @@
 {#if boards.draft && !outlined}
   <span class="hint cut quiet">Drag or use arrow keys to move and resize</span>
   <Size />
-  <button class="pill" data-tip={hint} disabled={!boards.cards.length}
-    onpointerenter={look} onfocus={look} onclick={() => { boards.auto(); look() }}>Auto</button>
-  <button class="pill" popovertarget="tray">Add card</button>
+  <div class="actions">
+    <button class="pill" data-tip={hint} disabled={!boards.cards.length}
+      onpointerenter={look} onfocus={look} onclick={() => { boards.auto(); look() }}>Auto</button>
+    <button class="pill" popovertarget="tray">Add card</button>
+    {#if pages.length || others.length}<button class="pill" popovertarget="pages">Pages</button>{/if}
+    <button class="pill" disabled={boards.saving} onclick={() => boards.cancel()}>Cancel</button>
+    <button class="pill on" disabled={boards.saving} onclick={() => boards.done()}>Done</button>
+  </div>
   <div class="menu card" id="tray" popover bind:this={tray} {@attach popover('tray')}>
     {#each available as source (source)}
       <button class="row" onclick={() => { boards.add(source); tray?.hidePopover() }}>{label(source)}</button>
     {:else}<p class="quiet">Every card is on the board. Pin more from a list or a detail.</p>{/each}
   </div>
   {#if pages.length || others.length}
-    <button class="pill" popovertarget="pages">Pages</button>
     <div class="menu card" id="pages" popover {@attach popover('pages')} role="group" aria-label="Pages of the board">
       <p class="quiet">One swipes to them from the cards, in this order.</p>
       {#each pages as source, n (source)}
@@ -64,14 +68,13 @@
       {/each}
     </div>
   {/if}
-  <button class="pill" disabled={boards.saving} onclick={() => boards.cancel()}>Cancel</button>
-  <button class="pill on" disabled={boards.saving} onclick={() => boards.done()}>Done</button>
 {:else if local}
   <button class="pill" onclick={begin}>Arrange</button>
 {/if}
 
 <style>
   .pill { height: 44px; flex: none }
+  .actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: inherit; flex: none; max-width: 100% }
   /* Where the bar is short, the hint gives way before all else. */
   .hint { flex: 0 1000 auto; margin-right: 10px }
   .on { color: var(--ember) }
@@ -89,6 +92,7 @@
   .up { rotate: 90deg }
   .down { rotate: -90deg }
   @media(max-width: 1000px) {
+    .actions { flex-grow: 1 }
     .hint { display: none }
     .pill { padding-inline: 10px }
   }

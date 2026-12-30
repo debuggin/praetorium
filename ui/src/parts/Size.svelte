@@ -70,6 +70,7 @@
   .pill { height: 44px; min-width: 0 }
   .pill :global(svg), .pill .quiet { flex: none }
   @media (max-width: 1000px) {
+    [popovertarget="size"] { flex: 1 0 44px }
     .pill { padding-inline: 10px }
     .pill .quiet { display: none }
   }

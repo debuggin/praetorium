@@ -192,7 +192,7 @@
 {#snippet parts()}<button class="tool" popovertarget="side" aria-label="Parts of {now.name}"><Icon name="side" size={20} /></button>{/snippet}
 
 {#snippet top()}
-  <div class="line" inert={outlined}>
+  <div class={['line', { arranging: boards.draft && !outlined }]} inert={outlined}>
     {#if ownWindow && !phone.current}<a class="way" {...intoView('start')} aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
     <Path view={now.name} />
     {#if !phone.current && !alone}{@render note()}{/if}
@@ -536,6 +536,13 @@
     }
   }
   @media (max-width: 1000px) {
+    .screen .line.arranging {
+      height: auto;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .arranging :global(.path) { flex: 1 }
+    .arranging .push { display: none }
     .place.chosen {
       right: 0;
       visibility: hidden;
