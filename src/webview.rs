@@ -1314,7 +1314,8 @@ mod tests {
             };
             let mut child = PROCESS_INFORMATION::default();
             let line = Some(PWSTR(line.as_mut_ptr()));
-            CreateProcessW(None, line, None, None, true, PROCESS_CREATION_FLAGS(0), None, None, &start, &mut child).unwrap();
+            // An inherited pipe from a concurrent PowerShell query would keep its reader waiting until this child exits.
+            CreateProcessW(None, line, None, None, false, PROCESS_CREATION_FLAGS(0), None, None, &start, &mut child).unwrap();
             assert_eq!(WaitForSingleObject(child.hProcess, 60_000), WAIT_OBJECT_0, "it doesn't end");
             GetExitCodeProcess(child.hProcess, &mut code).unwrap();
             CloseHandle(child.hThread).unwrap();

@@ -33,9 +33,9 @@ pub(crate) struct Repositories {
 }
 
 impl Repositories {
-    pub fn ready(&self, watched: bool) -> bool {
+    pub fn ready(&self, watched: bool, now: Instant) -> bool {
         Arc::strong_count(&self.failed) == 1
-            && self.failed.lock().unwrap().as_ref().is_none_or(|(at, _)| watched && at.elapsed() >= EVERY)
+            && self.failed.lock().unwrap().as_ref().is_none_or(|(at, _)| watched && now.duration_since(*at) >= EVERY)
     }
 
     pub fn ask(&self, lookup: impl FnOnce() -> Result<(), String> + Send + 'static) -> std::thread::JoinHandle<()> {
@@ -366,21 +366,20 @@ mod tests {
             let why = "always fails".to_string();
             Err(why)
         };
-        assert!(queries.ready(false));
+        assert!(queries.ready(false, Instant::now()));
         for _ in 0..2 {
             queries.ask(fail).join().unwrap();
-            assert!(!queries.ready(true));
-            {
-                let mut failed = queries.failed.lock().unwrap();
-                let (at, why) = failed.as_mut().unwrap();
-                assert_eq!(why, "always fails");
-                *at -= EVERY;
-            }
-            assert!(!queries.ready(false));
-            assert!(queries.ready(true));
+            // Measured from the start of the query, however long its answer took.
+            let (at, why) = queries.failed.lock().unwrap().clone().unwrap();
+            assert_eq!(why, "always fails");
+            let next = at + EVERY;
+            assert!(!queries.ready(true, next - Duration::from_nanos(1)));
+            assert!(!queries.ready(false, next));
+            assert!(queries.ready(true, next));
+            assert!(queries.ready(true, next + EVERY));
         }
         queries.ask(|| Ok(())).join().unwrap();
-        assert!(queries.ready(false), "a new folder can be asked for at once after success");
+        assert!(queries.ready(false, Instant::now()), "a new folder can be asked for at once after success");
     }
 
     #[test]

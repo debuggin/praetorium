@@ -160,7 +160,7 @@ impl Office {
         let (mut all, mut recent, mut living) = (Instant::now(), Instant::now(), Instant::now());
         loop {
             // A Mac answers on its own schedule. Keep following the records while it does.
-            if ask_projects && projects.ready(self.watched()) {
+            if ask_projects && projects.ready(self.watched(), Instant::now()) {
                 self.ask_projects(windows, &projects);
             }
             // While somebody looks, what the system tells is read at once; else it is gathered.
