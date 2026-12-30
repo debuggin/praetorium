@@ -239,12 +239,16 @@ fn all_addresses_are_really_open() {
         }
         assert!(reached(HERE) && !reached(OUTSIDE));
     }
-    let _taken = TcpListener::bind((OUTSIDE, network.port)).unwrap();
+    let taken = TcpListener::bind((OUTSIDE, network.port)).unwrap();
     network.set(Listen::All);
-    assert!(network.wrong().is_some() && reached(HERE), "when that fails, Loopback is open again");
+    assert!(network.wrong().is_some_and(|why| why.contains("IPv4")) && reached(HERE), "when IPv4 fails, Loopback is open again");
+    drop(taken);
+    assert!(!reached(OUTSIDE), "a failed switch left no IPv4 wildcard behind");
+    network.set(Listen::All);
+    assert!(reached(HERE) && reached(OUTSIDE));
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn both_loopbacks_keep_local_access_and_either_can_run_alone() {
     use std::net::Ipv6Addr;

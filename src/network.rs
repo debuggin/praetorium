@@ -349,29 +349,62 @@ fn local_port(port: u16, fallback: bool) -> io::Result<TcpListener> {
 }
 
 fn socket(address: SocketAddr) -> io::Result<TcpSocket> {
-    if address.is_ipv6() {
+    let socket = if address.is_ipv6() {
         let socket = TcpSocket::new_v6()?;
         socket2::SockRef::from(&socket).set_only_v6(true)?;
-        Ok(socket)
+        socket
     } else {
-        TcpSocket::new_v4()
-    }
+        TcpSocket::new_v4()?
+    };
+    // The connections already accepted on this port survive a switch.
+    #[cfg(not(windows))]
+    socket.set_reuseaddr(true)?;
+    Ok(socket)
 }
 
 fn bind(address: SocketAddr) -> io::Result<TcpListener> {
+    reserve(address)?.listen(1024)
+}
+
+fn reserve(address: SocketAddr) -> io::Result<TcpSocket> {
     let listener = socket(address)?;
-    #[cfg(not(windows))]
-    listener.set_reuseaddr(true)?;
+    // On macOS and Windows an existing exact listener can keep taking connections beside a wildcard.
+    if address.ip().is_unspecified() {
+        check_addresses(address)?;
+    }
     listener.bind(address)?;
-    // Windows lets a loopback listener take precedence over an existing wildcard. Check that
+    // Windows and macOS let a loopback listener take precedence over an existing wildcard. Check that
     // bind too, without ever listening on the network, before accepting local connections.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if address.ip().is_loopback() {
         let port = listener.local_addr()?.port();
         let any = if address.is_ipv6() { (Ipv6Addr::UNSPECIFIED, port).into() } else { (Ipv4Addr::UNSPECIFIED, port).into() };
         socket(any)?.bind(any)?;
     }
-    listener.listen(1024)
+    Ok(listener)
+}
+
+fn check_addresses(any: SocketAddr) -> io::Result<()> {
+    let networks = sysinfo::Networks::new_with_refreshed_list().map_err(io::Error::other)?;
+    let addresses = networks.values().flat_map(|network| network.ip_networks()).map(|ip| ip.addr);
+    // On Windows sysinfo omits the loopback interface.
+    for ip in addresses.chain([IpAddr::V4(HERE), IpAddr::V6(Ipv6Addr::LOCALHOST)]) {
+        if ip.is_ipv4() != any.is_ipv4() || ip.is_unspecified() {
+            continue;
+        }
+        // sysinfo drops the interface scope needed to bind link-local IPv6 addresses.
+        if matches!(ip, IpAddr::V6(v6) if v6.is_unicast_link_local()) {
+            continue;
+        }
+        let local = SocketAddr::new(ip, any.port());
+        match socket(local)?.bind(local) {
+            Ok(()) => (),
+            // An address can disappear between reading the interfaces and binding.
+            Err(e) if e.kind() == io::ErrorKind::AddrNotAvailable => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 async fn next(listener: &mut Option<TcpListener>) -> (TcpStream, SocketAddr) {
@@ -615,7 +648,7 @@ pub(crate) fn drawn(text: &str) -> Option<Value> {
 mod tests {
     use super::*;
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[tokio::test]
     async fn loopback_cannot_take_a_wildcard_port() {
         // Bind without listening so the test never opens this machine to other devices.
@@ -630,6 +663,20 @@ mod tests {
         let second = open(&data, Some(port), &Settings::default(), Ipv4Addr::UNSPECIFIED).await;
         assert!(second.is_err_and(|why| why.contains(&format!("port {port}"))));
         assert_ne!(local_port(port, true).unwrap().local_addr().unwrap().port(), port);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn wildcard_cannot_share_a_port_with_another_listener() {
+        // Only bind the sockets. A listener on the wildcard would bring up the firewall.
+        for local in [IpAddr::V4(HERE), IpAddr::V6(Ipv6Addr::LOCALHOST)] {
+            let taken = reserve((local, 0).into()).unwrap();
+            let any = if local.is_ipv4() { IpAddr::V4(Ipv4Addr::UNSPECIFIED) } else { IpAddr::V6(Ipv6Addr::UNSPECIFIED) };
+            let address = (any, taken.local_addr().unwrap().port()).into();
+            assert!(reserve(address).is_err_and(|e| e.kind() == io::ErrorKind::AddrInUse), "{address} overlooks {local}");
+            drop(taken);
+            let _free = reserve(address).unwrap();
+        }
     }
 
     const REAL: [u8; 6] = [0x00, 0x00, 0x5e, 1, 2, 3];
