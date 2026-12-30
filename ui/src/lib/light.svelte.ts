@@ -61,7 +61,11 @@ export function shine() {
   const root = document.documentElement
   root.dataset.theme = light.theme
   const value = light.brightness ?? 100
-  root.style.setProperty('--ink', value === 100 ? '' : value === 0 ? 'var(--ink-2)' : `color-mix(in oklab, var(--bright) ${value}%, var(--ink-2))`)
+  const mix = (bright: string, dim: string) =>
+    value === 100 ? '' : value === 0 ? `var(${dim})` : `color-mix(in oklab, var(${bright}) ${value}%, var(${dim}))`
+  root.style.setProperty('--ink', mix('--bright', '--bright-2'))
+  root.style.setProperty('--ink-2', mix('--bright-2', '--dim-2'))
+  root.style.setProperty('--ink-3', mix('--bright-3', '--dim-3'))
 }
 // Before anything is drawn, or what opens would begin in the other colours.
 shine()

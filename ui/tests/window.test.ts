@@ -61,7 +61,7 @@ const bar = (page: Page) => page.locator('.drawer').evaluate((one) => Math.round
 
 for (const how of ['touch', 'mouse'])
   for (const [width, height] of [[2560, 720], [720, 2560], [1920, 1080], [390, 844]])
-    test(`text brightness by ${how} at ${width} by ${height} changes only the strongest tone, even during the stroke`, () => open(own, async (page) => {
+    test(`text brightness by ${how} at ${width} by ${height} changes all three tones during the stroke`, () => open(own, async (page) => {
       await page.emulateMedia({ colorScheme: 'dark' })
       await page.locator('html[data-theme=dark]').waitFor()
       const tones = () => page.locator('.crew .entry .name').first().evaluate((name) => {
@@ -87,10 +87,13 @@ for (const how of ['touch', 'mouse'])
           return colour
         })
         assert.ok(Math.abs(Number(await slider.inputValue()) - 50) <= 1)
-        assert.deepEqual(await tones(), [middle, ...bright.slice(1)])
+        const now = await tones()
+        assert.equal(now[0], middle)
+        assert.ok(now.every((tone, i) => tone !== bright[i]))
       })
-      const dim = ['rgb(180, 178, 175)', ...bright.slice(1)]
-      assert.deepEqual(await tones(), dim)
+      const dim = await tones()
+      assert.equal(dim[0], 'rgb(180, 178, 175)')
+      assert.ok(dim.every((tone, i) => tone !== bright[i]))
       await stroke(page, how, [box.x + 6, y], [box.width - 12, 0])
       assert.deepEqual(await tones(), bright)
     }, { width, height }))

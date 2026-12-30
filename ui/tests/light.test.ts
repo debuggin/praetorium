@@ -49,6 +49,39 @@ const own = '?app=1#/board/f1'
 const slider = (page: Page) => page.locator('#light input[type=range]')
 const ink = (page: Page) => page.evaluate(() => getComputedStyle(document.body).color)
 
+test('all three tones dim evenly, ending equally far apart in OKLab', () => browser(async (_, open) => {
+  const page = await open(own)
+  await bar(page)
+  await button(page).tap()
+  const steps = await slider(page).evaluate(async (input: HTMLInputElement) => {
+    const sample = document.createElement('span')
+    input.after(sample)
+    const steps = []
+    for (let value = 100; value >= 0; value--) {
+      input.valueAsNumber = value
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await Promise.resolve()
+      steps.push(['--ink', '--ink-2', '--ink-3'].map(tone => {
+        sample.style.color = `oklab(from var(${tone}) l a b)`
+        return parseFloat(getComputedStyle(sample).color.slice('oklab('.length))
+      }))
+    }
+    return steps
+  })
+  const [main, second, quiet] = steps.at(-1)!
+  assert.ok(main > second && second > quiet, JSON.stringify([main, second, quiet]))
+  assert.ok(Math.abs((main - second) - (second - quiet)) < 0.00001)
+  for (const [i, [a, b, c]] of steps.entries()) {
+    assert.ok(a > b && b > c)
+    if (!i) continue
+    const [x, y, z] = steps[i - 1]
+    assert.ok(x - a > y - b && y - b > z - c && z > c)
+    // Each step is the same fraction of the way, to the precision of CSS colour serialisation.
+    for (const [j, lightness] of steps[i].entries())
+      assert.ok(Math.abs(lightness - (steps[0][j] + (steps[100][j] - steps[0][j]) * i / 100)) < 0.00001)
+  }
+}))
+
 test('brightness belongs to one board, survives a reload and only shows in the dark', () => browser(async (context, open) => {
   const on = await open(own)
   const bright = await ink(on)

@@ -370,8 +370,9 @@ If you show states, call them what Praetorium calls them, so that people meet on
 **Assigned**, **Blocked**, **Finished** or **Closed**, and an agent is **Active**, **Idle** or **Ended**. Use `--ember` for
 Assigned and Active, `--steel` for Blocked, `--warm` for Idle, and `--ash` for what is finished, closed or ended.
 
-In a style you write `color: var(--ink-2)`. A canvas needs the value itself, which
-`getComputedStyle(element).getPropertyValue('--ember')` gives you. Read it again in `change`.
+On a dark board **Text brightness** dims all three text colours, `--ink` most and `--ink-3` least.
+In a style, `color: var(--ink-2)` follows the slider automatically. For a canvas, read the colour with
+`getComputedStyle(element).getPropertyValue('--ink-2')` and read it again in `change`.
 
 These classes are there for you:
 

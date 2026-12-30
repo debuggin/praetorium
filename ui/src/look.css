@@ -12,9 +12,15 @@
   --shade: #000000;
   --line-strong: #46464c;
   --bright: #f1efec;
+  --bright-2: #b4b2af;
+  --bright-3: #8d8b89;
+  /* At the dim end, keep the quietest text above 4.5:1 even on --raised.
+     The strongest takes the old second tone and the new second sits halfway between. */
+  --dim-3: #878583;
+  --dim-2: color-mix(in oklab, var(--bright-2), var(--dim-3));
   --ink: var(--bright);
-  --ink-2: #b4b2af;
-  --ink-3: #8d8b89;
+  --ink-2: var(--bright-2);
+  --ink-3: var(--bright-3);
   --ember: #ff7a2f;
   --warm: #b5673e;
   --ash: #6d6c6b;

@@ -60,6 +60,7 @@ export const boards = {
     const change = () => {
       element.querySelector('.words').textContent = JSON.stringify(praetorium.words)
       element.dataset.ink = getComputedStyle(element).getPropertyValue('--ink').trim()
+      element.dataset.quiet = getComputedStyle(element).getPropertyValue('--ink-3').trim()
     }
     change()
     window.drawn = (window.drawn ?? 0) + 1
@@ -116,10 +117,12 @@ test('a plugin on a board hears when the text brightness changes', () => on([WAT
   const water = page.locator('.drawn:has(.words)')
   await water.waitFor()
   assert.equal(await water.getAttribute('data-ink'), '#f1efec')
+  assert.equal(await water.getAttribute('data-quiet'), '#8d8b89')
   await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
   await page.locator('[popovertarget=light]').tap()
   await page.getByRole('slider', { name: 'Text brightness' }).press('Home')
   assert.equal(await water.getAttribute('data-ink'), '#b4b2af')
+  assert.equal(await water.getAttribute('data-quiet'), '#878583')
   assert.equal(await water.evaluate(el => getComputedStyle(el).color), 'rgb(180, 178, 175)')
   await page.goto(site.url + `?app=1#/board/${id}`)
   await page.locator('.crew .entry').first().waitFor()
