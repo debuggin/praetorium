@@ -101,27 +101,38 @@ for (const way of ['mouse', 'finger', 'key'] as const)
 for (const [presses, says] of [[1, 'by content'], [2, 'all alike']] as const) test(`all go to their places in one movement, each straight: ${says}`, async () => {
   const { page, context } = await arranging({ cards: crowd }, { width: 2560, height: 720 })
   try {
-    if (presses === 2) await page.getByRole('button', { name: 'Auto', exact: true }).click()
+    const auto = page.getByRole('button', { name: 'Auto', exact: true })
+    if (presses === 2) await auto.click()
     await rest(page)
-    await page.evaluate(() => {
-      const own = window as unknown as { frames: Record<string, number[]>[] }
-      own.frames = []
-      const look = () => {
-        own.frames.push(Object.fromEntries([...document.querySelectorAll<HTMLElement>('.tile')].map((tile) => {
-          const { x, y, width, height } = tile.querySelector('.sheet')!.getBoundingClientRect()
-          return [tile.dataset.glide!, [x, y, width, height]]
-        })))
-        requestAnimationFrame(look)
+    // Press and pause in the same turn. Even if the browser misses every picture, the movement itself is there.
+    const frames = await auto.evaluate((button: HTMLElement) => {
+      const sheets = [...document.querySelectorAll<HTMLElement>('.tile > .sheet')]
+      const look = () => Object.fromEntries(sheets.map((sheet) => {
+        const { x, y, width, height } = sheet.getBoundingClientRect()
+        return [sheet.parentElement!.dataset.glide!, [x, y, width, height]]
+      }))
+      const frames = [look()]
+      button.click()
+      const moves = sheets.flatMap((sheet) => sheet.getAnimations())
+      for (const move of moves) move.pause()
+      for (const part of [0, 1 / 8, 1 / 4, 1 / 2, 3 / 4]) {
+        for (const move of moves) move.currentTime = part * move.effect!.getComputedTiming().endTime
+        frames.push(look())
       }
-      look()
+      for (const move of moves) move.finish()
+      frames.push(look())
+      return frames
     })
-    await page.getByRole('button', { name: 'Auto', exact: true }).click()
     await full(page)
-    const frames = await page.evaluate(() => (window as unknown as { frames: Record<string, number[]>[] }).frames)
     for (const name of sources) {
-      const left = frames.map((frame) => Math.hypot(...frame[name].map((value, n) => value - frames.at(-1)![name][n])))
+      const distance = (from: number[], to: number[]) => Math.hypot(...from.map((value, n) => value - to[n]))
+      const left = frames.map((frame) => distance(frame[name], frames.at(-1)![name]))
+      assert.ok(distance(frames[0][name], frames[1][name]) < 0.6, `${name} starts where it stood`)
       assert.ok(left.some((far) => far > 1 && far < left[0] - 1), `${name} does not jump`)
-      left.forEach((far, n) => assert.ok(!n || far <= left[n - 1] + 0.6, `${name} turns round`))
+      left.forEach((far, n) => {
+        assert.ok(!n || far <= left[n - 1] + 0.6, `${name} turns round`)
+        assert.ok(distance(frames[0][name], frames[n][name]) + far <= left[0] + 0.6, `${name} goes straight`)
+      })
     }
   } finally {
     await context.close()
