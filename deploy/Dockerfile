@@ -20,6 +20,7 @@ COPY tests/ tests/
 COPY README.md LICENSE NOTICE ./
 COPY docs/ docs/
 COPY deploy/ deploy/
+RUN bash tests/docker.sh
 COPY before/ before/
 # Keep test databases out of the cache. A new container can reuse the same pid and hence the same test folder.
 # Clean Praetorium itself each time so Cargo never takes an executable from a newer commit in the cache.

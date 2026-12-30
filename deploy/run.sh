@@ -97,8 +97,9 @@ while IFS= read -r dir; do
   [ -n "$dir" ] || continue
   [ "$os" = Linux ] || { echo "HTTPS files need a Linux Docker host." >&2; exit 2; }
   [ -d "$dir" ] || continue
-  case $(stat -f -c %T -- "$dir") in
-    v9fs|9p|drvfs|'') echo "Keep the certificate and key on the Linux filesystem." >&2; exit 2 ;;
+  # stat calls virtiofs "fuse". Ask for the mount type so other FUSE folders still work.
+  case $(findmnt -n -o FSTYPE -T "$dir") in
+    v9fs|9p|drvfs|virtiofs|'') echo "Keep the certificate and key on the Linux filesystem." >&2; exit 2 ;;
   esac
   set -- "$@" --mount "type=bind,src=$dir,dst=/run/praetorium-https$dir,readonly,bind-recursive=disabled"
 done <<EOF
@@ -127,8 +128,10 @@ if [ "$system" = windows ]; then
     set -- "$@" --mount "type=bind,src=$place/Windows/System32,dst=/windows/System32,readonly"
     break
   done < /proc/mounts
-  # The folder and not one socket: after a restart of WSL there is another.
-  if [ -d /run/WSL ]; then set -- "$@" -v /run/WSL:/run/WSL:ro; fi
+  # WSL replaces its sockets and the links that map virtiofs tags to Windows paths on restart.
+  for dir in /run/WSL /run/wsl/virtiofs; do
+    if [ -d "$dir" ]; then set -- "$@" -v "$dir:$dir:ro"; fi
+  done
   FILTER=${PRAETORIUM_FILTER:-$(dirname "$0")/seccomp.json}
   if [ -f "$FILTER" ]; then set -- "$@" --security-opt "seccomp=$FILTER"; fi
   set -- "$@" -e PRAETORIUM_APPS=/apps

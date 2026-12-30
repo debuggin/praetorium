@@ -35,7 +35,8 @@ sh deploy/run.sh "praetorium:$(printf '%s' "$commit" | cut -c1-12)"
 If your boards have [windows of their own on Windows](#a-boards-own-window-on-windows), update the program there as well, then
 close each window and open its board again. An open window goes on with the pages it has.
 
-If you add an account to one of the apps, swap the container too, because its folders are only mounted when it starts.
+If you add an account to one of the apps or switch WSL from 9p to virtiofs, swap the container too. Docker sets the list of
+folders to mount when it creates the container.
 
 To get rid of it, run this. It removes the container, and on a Mac also the launchd entry and its files. Your settings,
 boards and index stay until you delete the volume with `docker volume rm praetorium-data`.
@@ -148,8 +149,8 @@ that `token_file` in the settings, for example `/data/praetorium/pensum-token.tx
 
 The second is [your own domain](other-devices.md#your-own-domain-and-certificate), which works with Docker on Linux and in
 WSL, but not on a Mac. For `certificate` and `key`, write the paths they have on your machine, not in the container. Keep
-both files in a folder of their own, in WSL on the Linux side, and swap the container afterwards, because that folder has to
-be mounted.
+both files in a folder of their own on the Linux side and swap the container afterwards. The script uses `findmnt` to check
+the filesystem before it mounts the folder read-only.
 
 ## Where things are mounted
 
@@ -158,9 +159,10 @@ Linux versions of the apps, `~/.claude`, `~/.codex` and `~/.gemini`, and those o
 container can write to these, because the apps have to renew their sign-in there. The apps themselves come from
 `~/.local/bin`, read-only. The container runs as your own user.
 
-For the script on Windows, it also mounts the folder `System32`, which has the PowerShell in it, and `/run/WSL`, which has
-WSL's connection to Windows, both read-only. Docker normally blocks that kind of connection, so the container gets
-`deploy/seccomp.json`, which is Docker's own filter with one rule added.
+To start PowerShell on Windows, the script mounts `System32` and `/run/WSL` read-only. When present, it also mounts
+`/run/wsl/virtiofs` read-only. The links there tell WSL which Windows paths the virtiofs mounts refer to.
+Docker normally blocks the connection to Windows through `/run/WSL`, so the container gets `deploy/seccomp.json`, which is
+Docker's own filter with one rule added.
 
 On Linux the [switch for other devices](other-devices.md#let-your-phone-in) works as usual. On Windows it does so once Windows
 lets other devices through to WSL, which it doesn't at first. That needs `networkingMode=mirrored` in your `.wslconfig` and a rule
