@@ -98,11 +98,7 @@ pub async fn open(data: &Path, port: Option<u16>, settings: &Settings, all: Ipv4
         let local = port_number.checked_add(1).ok_or("No port left for Docker loopback")?;
         Some(TcpListener::bind((all, local)).await.map_err(|e| e.to_string())?)
     } else if port.is_none() || port_number == 0 || !all.is_unspecified() {
-        let listener = match TcpListener::bind((HERE, port_number)).await {
-            Ok(listener) => listener,
-            Err(_) if port.is_none() => TcpListener::bind((HERE, 0)).await.map_err(|e| e.to_string())?,
-            Err(e) => return Err(e.to_string()),
-        };
+        let listener = local_port(port_number, port.is_none()).map_err(|e| format!("port {port_number}: {e}"))?;
         port_number = listener.local_addr().map_err(|e| e.to_string())?.port();
         Some(listener)
     } else {
@@ -340,18 +336,37 @@ fn switch(slot: &mut Option<TcpListener>, target: SocketAddr) -> io::Result<()> 
     }
 }
 
-fn bind(address: SocketAddr) -> io::Result<TcpListener> {
-    let socket = if address.is_ipv6() {
+fn local_port(port: u16, fallback: bool) -> io::Result<TcpListener> {
+    match bind((HERE, port).into()) {
+        Err(_) if fallback => bind((HERE, 0).into()),
+        result => result,
+    }
+}
+
+fn socket(address: SocketAddr) -> io::Result<TcpSocket> {
+    if address.is_ipv6() {
         let socket = TcpSocket::new_v6()?;
         socket2::SockRef::from(&socket).set_only_v6(true)?;
-        socket
+        Ok(socket)
     } else {
-        TcpSocket::new_v4()?
-    };
+        TcpSocket::new_v4()
+    }
+}
+
+fn bind(address: SocketAddr) -> io::Result<TcpListener> {
+    let listener = socket(address)?;
     #[cfg(not(windows))]
-    socket.set_reuseaddr(true)?;
-    socket.bind(address)?;
-    socket.listen(1024)
+    listener.set_reuseaddr(true)?;
+    listener.bind(address)?;
+    // Windows lets a loopback listener take precedence over an existing wildcard. Check that
+    // bind too, without ever listening on the network, before accepting local connections.
+    #[cfg(windows)]
+    if address.ip().is_loopback() {
+        let port = listener.local_addr()?.port();
+        let any = if address.is_ipv6() { (Ipv6Addr::UNSPECIFIED, port).into() } else { (Ipv4Addr::UNSPECIFIED, port).into() };
+        socket(any)?.bind(any)?;
+    }
+    listener.listen(1024)
 }
 
 async fn next(listener: &mut Option<TcpListener>) -> (TcpStream, SocketAddr) {
@@ -594,6 +609,23 @@ pub(crate) fn drawn(text: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn loopback_cannot_take_a_wildcard_port() {
+        // Bind without listening so the test never opens this machine to other devices.
+        let all = TcpSocket::new_v4().unwrap();
+        all.bind((Ipv4Addr::UNSPECIFIED, 0).into()).unwrap();
+        let port = all.local_addr().unwrap().port();
+        let six = TcpSocket::new_v6().unwrap();
+        socket2::SockRef::from(&six).set_only_v6(true).unwrap();
+        six.bind((Ipv6Addr::UNSPECIFIED, port).into()).unwrap();
+
+        let data = std::env::temp_dir().join(format!("port-test-{}", std::process::id()));
+        let second = open(&data, Some(port), &Settings::default(), Ipv4Addr::UNSPECIFIED).await;
+        assert!(second.is_err_and(|why| why.contains(&format!("port {port}"))));
+        assert_ne!(local_port(port, true).unwrap().local_addr().unwrap().port(), port);
+    }
 
     const REAL: [u8; 6] = [0x00, 0x00, 0x5e, 1, 2, 3];
     const SWITCH: [u8; 6] = [0x00, 0x15, 0x5d, 1, 2, 3];
