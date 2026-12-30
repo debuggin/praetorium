@@ -191,17 +191,14 @@
 
 {#snippet parts()}<button class="tool" popovertarget="side" aria-label="Parts of {now.name}"><Icon name="side" size={20} /></button>{/snippet}
 
-{#snippet top()}
-  <div class={['line', { arranging: boards.draft && !outlined }]} inert={outlined}>
-    {#if ownWindow && !phone.current}<a class="way" {...intoView('start')} aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
-    <Path view={now.name} />
-    {#if !phone.current && !alone}{@render note()}{/if}
-    <span class="push"></span>
-    {#if boards.current}<Arrange />{/if}
-    {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light named />{/if}{/if}
-    {#if alone}<Screens />{/if}
-    {#if alone && close}<button class="pill" onclick={() => close()}>Close</button>{/if}
-  </div>
+{#snippet heading()}
+  {#if ownWindow && !phone.current}<a class="way" {...intoView('start')} aria-label="Start"><Mark name="praetorium" size={26} /></a>{/if}
+  <Path view={now.name} />
+{/snippet}
+
+{#snippet controls()}
+  {#if boards.current}<Arrange />{/if}
+  {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light named />{/if}{/if}
 {/snippet}
 
 {#snippet note()}
@@ -257,9 +254,22 @@
   {/if}
   <div class="main">
     {#if alone}
-      {#if !boards.bare && !outlined}<Drawer>{@render top()}</Drawer>{/if}
+      {#if !boards.bare && !outlined}
+        <Drawer>
+          <div class="line pulled">
+            <div class="heading">{@render heading()}</div>
+            <div class="choices">{@render controls()}<Screens /></div>
+            {#if close}<button class="close" aria-label="Close" data-tip="Close" onclick={() => close()}><Icon name="close" size={24} /></button>{/if}
+          </div>
+        </Drawer>
+      {/if}
     {:else if board}
-      {@render top()}
+      <div class={['line', { arranging: boards.draft && !outlined }]} inert={outlined}>
+        {@render heading()}
+        {#if !phone.current}{@render note()}{/if}
+        <span class="push"></span>
+        {@render controls()}
+      </div>
       {#if phone.current}{@render note()}{/if}
     {:else if phone.current && !over}
       <div class="line">
@@ -445,7 +455,7 @@
     transition-delay: var(--travel);
   }
   .screen .main { padding: 4px 14px 14px; gap: 4px }
-  .screen .line { height: 44px; gap: 6px }
+  .screen .line { height: var(--tap); gap: 6px }
   .screen .line .way, .screen :global(.open), .screen :global(.tools button) { width: 44px; height: 44px }
   .screen :global(.path h1), .screen :global(.path button) { font-size: 18px }
   .screen :global(.path button) { min-height: 44px }
@@ -453,9 +463,27 @@
   .screen:not(.phone) :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
   .screen .line { flex: none }
   /* A board is used by finger, whatever else the machine has. */
-  .screen :global(#light .row) { height: 44px }
+  .screen :global(#light .row), .screen .line :global(.pill:not(.tight)) { height: var(--tap) }
   .screen .note { min-width: 0; margin-left: 12px; white-space: normal }
-  .screen .line > .pill { flex: none; height: 44px }
+  /* Equal sides keep the controls in the middle even with a long name or no Close. */
+  .screen .pulled { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); height: auto }
+  .heading { display: flex; align-items: center; gap: inherit }
+  .close {
+    display: grid;
+    place-items: center;
+    justify-self: end;
+    width: var(--tap);
+    height: var(--tap);
+    border-radius: var(--radius-in);
+    color: var(--red);
+    border: 1px solid color-mix(in srgb, currentColor 30%, var(--line));
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+  .close:hover { background: color-mix(in srgb, currentColor 16%, transparent) }
+  @media (max-width: 640px) {
+    .screen .pulled { grid-template-columns: minmax(0, 1fr) auto; row-gap: 14px }
+    .pulled .choices { grid-area: 2 / 1 / 3 / -1; justify-self: center }
+  }
   /* A board has the space round its cards itself, the same on all sides. */
   .table { --page-right: env(safe-area-inset-right, 0px) }
   .table .main.main { padding: max(4px, env(safe-area-inset-top)) env(safe-area-inset-right) 0 env(safe-area-inset-left) }

@@ -73,7 +73,7 @@
 {/if}
 
 <style>
-  .pill { height: 44px; flex: none }
+  .pill { flex: none }
   .actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: inherit; flex: none; max-width: 100% }
   /* Where the bar is short, the hint gives way before all else. */
   .hint { flex: 0 1000 auto; margin-right: 10px }
@@ -94,6 +94,6 @@
   @media(max-width: 1000px) {
     .actions { flex-grow: 1 }
     .hint { display: none }
-    .pill { padding-inline: 10px }
+    .actions .pill { padding-inline: 10px }
   }
 </style>

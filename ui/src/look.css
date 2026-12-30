@@ -313,18 +313,17 @@ praetorium-filters > .choices > button {
 praetorium-filters > .choices > button > span {
   width: max-content;
 }
-@media (pointer: coarse) {
-  praetorium-filters > .choices > button.pill {
-    height: 44px;
-  }
-}
-/* Fields and the buttons on their line share a height. A finger needs a larger target. */
+/* Fields and the buttons on their line share a height. Boards always take the touch size. */
 :root {
+  --tap: 44px;
   --field-height: 32px;
 }
 @media (pointer: coarse) {
   :root {
-    --field-height: 44px;
+    --field-height: var(--tap);
+  }
+  praetorium-filters > .choices > button.pill {
+    height: var(--field-height);
   }
 }
 .bar:has(> .field, > label > .field) :is(.pill, .copy, .pin),

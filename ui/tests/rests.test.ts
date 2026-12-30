@@ -45,7 +45,7 @@ test('the bar goes ten seconds after it came, was touched or was let go', async 
       const page = await open()
       await page.waitForTimeout(6000)
       await page.evaluate(() => ((window as unknown as Seen).used = performance.now()))
-      await page.touchscreen.tap(1280, 26)
+      await page.touchscreen.tap(640, 26)
       await page.waitForTimeout(6000)
       await stays(page, 'it was touched in between')
       ten(await rests(page))
@@ -54,7 +54,7 @@ test('the bar goes ten seconds after it came, was touched or was let go', async 
     async () => {
       const held = await open()
       const session = await held.context().newCDPSession(held)
-      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 1280, y: 30 }] })
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 640, y: 30 }] })
       await held.waitForTimeout(11_500)
       await stays(held, 'a finger holds it')
       await held.evaluate(() => ((window as unknown as Seen).used = performance.now()))

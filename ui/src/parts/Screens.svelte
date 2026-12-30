@@ -38,7 +38,6 @@
 {/if}
 
 <style>
-  .pill { height: 44px; flex: none }
   #screens { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto; width: min(400px, 94vw) }
   .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--radius-in) }
 </style>

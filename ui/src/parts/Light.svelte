@@ -32,9 +32,6 @@
   .open:hover {
     color: var(--ink);
   }
-  .pill {
-    height: 44px;
-  }
   .menu {
     width: 176px;
   }

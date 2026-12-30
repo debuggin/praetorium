@@ -48,7 +48,7 @@
   }
 </script>
 
-<button class="pill" aria-label="Boards" onclick={() => show('choose')}><Icon name="board" />Boards</button>
+<button class="pill" aria-label="Boards" onclick={() => show('choose')}><Icon name="board" size={16} />Boards</button>
 <dialog class="card" aria-label="Boards" bind:this={box} onclose={() => (open = false)}>
   <header><h1>Boards</h1><button class="pill push" aria-label="Close boards" onclick={() => box.close()}><Icon name="close" /></button></header>
   {#if mode === 'choose'}
@@ -120,7 +120,7 @@
   .widget .push { grid-area: 1 / 2 / 3 / 3; align-self: center }
   .widget .on { color: var(--ember) }
   .widget:hover { background: var(--raised) }
-  .pill { height: 44px; flex: none }
+  .pill { flex: none }
   input { width: 100%; margin-top: 8px }
   .bar { margin-block: 18px 10px; flex-wrap: wrap }
   p[role=alert] { color: var(--red) }
