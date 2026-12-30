@@ -31,6 +31,7 @@ const has = (file: string, text: string) => git('show', `${commit}:./src/lib/${f
 /** Older pages had other words for the states of tasks and agents, and the closed tasks in the column of the finished ones. */
 const reworded = !has('heat.ts', "word: 'Assigned'")
 const separate = !git('show', `${commit}:./src/look.css`).toString().includes('.choices {')
+const oldSide = !git('show', `${commit}:./src/look.css`).toString().includes('--side-width:')
 const oldFields = !has('heat.ts', "icon: 'hourglass'")
 if (reworded || !has('progress.ts', 'function parted'))
   for (const item of items) Object.assign(item, JSON.parse(JSON.stringify(item).replaceAll('"closed"', '"completed"')))
@@ -80,6 +81,17 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
   for (const theme of ['dark', 'light'] as const)
     test(`${width} by ${height}, ${theme}: as before`, async () => {
       const both = await Promise.all(dists.map((dist) => still(browser, dist, { viewport: { width, height } }, theme)))
+      // The docked width and single-line names have their own tests. Compare the rest at the former layout.
+      if (oldSide) await both[1].page.addInitScript(() => {
+        document.addEventListener('readystatechange', () => {
+          const style = document.createElement('style')
+          style.textContent = `
+            :root { --side-width: 232px }
+            #app aside.scroll .part > .lines { display: -webkit-box; white-space: normal; text-overflow: clip }
+          `
+          document.head.append(style)
+        }, { once: true })
+      })
       // Field and legend geometry has its own tests. Give both pages the same layout
       // before the graphs fit themselves and compare all surrounding pixels.
       if (oldFields) for (const { page } of both) await page.addInitScript(() => {

@@ -497,7 +497,7 @@
   .table .line { padding-inline: 14px }
   /* A board has a screen that is used by finger, whatever else the machine has. */
   .over :global(:is(.row, .field, .part, .copy, .pill, .states button)) { min-height: 44px }
-  .over :global(:is(.row, .part, .pill, .states, .field)) { font-size: 16px }
+  .over :global(:is(.row, aside.scroll, .part, .pill, .states, .field)) { font-size: 16px }
   .over :global(:is(.copy, .pin)) { min-width: 44px; height: 44px }
   .over :global(.task > :is(svg, i)) { align-self: center; margin-top: 0 }
   .alone, .shell.over { --page-right: 0px }

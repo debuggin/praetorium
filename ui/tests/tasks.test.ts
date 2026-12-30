@@ -67,3 +67,52 @@ test('an agent names both tasks and only counts two or more left over', async ()
     await close()
   }
 })
+
+test('docked touch rows adjoin and take a tap right up to either edge', async () => {
+  const { page, go, wrong, close } = await still(browser, dist, { viewport: { width: 2560, height: 720 }, hasTouch: true }, 'dark')
+  try {
+    await page.route('**/api/boards*', (route) => route.fulfill({ json: { boards: [] } }))
+    await go('#/tasks?project=all&board=card/next')
+    const rows = page.locator('aside.scroll .line').first().locator('.part')
+    const [a, b] = await rows.evaluateAll((all) => all.map((row) => row.getBoundingClientRect().toJSON()))
+    assert.equal(a.height, 38)
+    assert.equal(a.bottom, b.top)
+    await page.touchscreen.tap(b.x + 30, b.top + 1)
+    assert.equal(await rows.last().getAttribute('aria-pressed'), 'true')
+    await page.touchscreen.tap(a.x + 130, a.bottom - 1)
+    assert.equal(await rows.first().getAttribute('aria-pressed'), 'true')
+    assert.deepEqual(wrong, [])
+  } finally {
+    await close()
+  }
+})
+
+test('the docked list keeps long names on one line with the count and shows them whole on hover and focus', async () => {
+  const { page, go, wrong, close } = await still(browser, dist, {}, 'dark')
+  try {
+    await go(STILL['tasks, board'])
+    const side = page.locator('aside.scroll')
+    const button = side.locator('.part').filter({ has: page.locator('.push') }).first()
+    const label = button.locator('.lines')
+    const long = 'Evening crossings to the island when the usual pier is closed for repairs'
+    const height = await button.evaluate((row) => row.clientHeight)
+    await label.evaluate((name, text) => { name.textContent = text }, long)
+    assert.equal(await button.evaluate((row) => row.clientHeight), height)
+    assert.ok(await side.evaluate((list) => list.offsetWidth > 232 && list.clientWidth === list.scrollWidth))
+    assert.ok(await label.evaluate((name) => name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis'))
+    assert.ok(await button.locator('.push').evaluate((count) => count.scrollWidth === count.clientWidth))
+    const tip = page.getByRole('tooltip')
+    await label.hover()
+    assert.equal(await tip.innerText({ timeout: 3000 }), long)
+    await page.mouse.move(0, 0)
+    await tip.waitFor({ state: 'hidden' })
+    await side.locator('.part').nth(1).focus()
+    await page.keyboard.press('Tab')
+    assert.equal(await tip.innerText({ timeout: 3000 }), long)
+    await side.evaluate((list) => { list.style.width = '350px' })
+    assert.equal(await side.evaluate((list) => list.offsetWidth), 350)
+    assert.deepEqual(wrong, [])
+  } finally {
+    await close()
+  }
+})

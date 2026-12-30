@@ -69,7 +69,8 @@
 
 <style>
   aside {
-    flex: 0 0 232px;
+    flex: none;
+    width: var(--side-width);
     padding: 2px 12px 16px 2px;
   }
   .over {
@@ -112,6 +113,18 @@
     background: var(--raised);
     color: var(--ink);
   }
+  :global(#app) aside:not(.over) .part {
+    min-height: var(--side-row);
+  }
+  aside:not(.over) .part > .lines {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  aside:not(.over) .part > :global(svg),
+  aside:not(.over) .part > .push {
+    flex: none;
+  }
   .part[aria-pressed='true'] {
     background: var(--raised);
     color: var(--ink);
@@ -132,7 +145,7 @@
   }
   @media (max-width: 1000px) {
     aside:not(.over) {
-      flex-basis: 170px;
+      width: 170px;
     }
   }
 </style>

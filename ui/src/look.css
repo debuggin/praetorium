@@ -317,10 +317,18 @@ praetorium-filters > .choices > button > span {
 :root {
   --tap: 44px;
   --field-height: 32px;
+  /* Docked lists, including plugins. Leave room beside the name for the mark, gutter and scrollbar. */
+  --side-width: calc(14em + 90px);
+  --side-row: 30px;
+  --side-tap: 38px;
+}
+.screen {
+  --side-row: var(--side-tap);
 }
 @media (pointer: coarse) {
   :root {
     --field-height: var(--tap);
+    --side-row: var(--side-tap);
   }
   praetorium-filters > .choices > button.pill {
     height: var(--field-height);

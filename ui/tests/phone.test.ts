@@ -68,8 +68,10 @@ const faults = (page: Page) =>
         const hit = document.elementFromPoint(px, py)
         return !!hit && (target.contains(hit) || !!hit.closest('label')?.contains(target))
       }
+      // Docked rows are 38 high. The phone's popover still has full-size targets.
+      const edge = target.matches('aside.scroll button.part') ? 18 : 21
       if (!hits(0, 0)) found.add(`${name(target.parentElement!)} > ${name(target)} cannot be reached`)
-      else if (![[0, -21], [0, 21], [-21, 0], [21, 0]].every(([dx, dy]) => hits(dx, dy))) found.add(`${name(target.parentElement!)} > ${name(target)} is too small, ${Math.round(box.width)} by ${Math.round(box.height)}`)
+      else if (![[0, -edge], [0, edge], [-21, 0], [21, 0]].every(([dx, dy]) => hits(dx, dy))) found.add(`${name(target.parentElement!)} > ${name(target)} is too small, ${Math.round(box.width)} by ${Math.round(box.height)}`)
     }
     const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     while (texts.nextNode()) {
