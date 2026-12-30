@@ -148,7 +148,7 @@ impl Office {
         let system = std::env::var("PRAETORIUM_CONTAINER");
         let windows = system.as_deref() == Ok("windows");
         let ask_projects = only.is_none() && (windows || system.as_deref() == Ok("macos"));
-        let mut asking = None;
+        let projects = crate::beyond::Repositories::default();
         let mut share = windows.then(Share::default);
         self.round(&mut watch, &mut eyes, share.as_mut());
         let elapsed = since.elapsed();
@@ -160,8 +160,8 @@ impl Office {
         let (mut all, mut recent, mut living) = (Instant::now(), Instant::now(), Instant::now());
         loop {
             // A Mac answers on its own schedule. Keep following the records while it does.
-            if ask_projects && asking.as_ref().is_none_or(std::thread::JoinHandle::is_finished) {
-                asking = self.ask_projects(windows);
+            if ask_projects && projects.ready(self.watched()) {
+                self.ask_projects(windows, &projects);
             }
             // While somebody looks, what the system tells is read at once; else it is gathered.
             let files = eyes.wait(|| {
@@ -222,23 +222,22 @@ impl Office {
         }
     }
 
-    fn ask_projects(self: &Arc<Self>, windows: bool) -> Option<std::thread::JoinHandle<()>> {
-        let folders = scan::unknown(&self.index).inspect_err(|e| println!("Cannot read the working folders: {e}")).ok()?;
+    fn ask_projects(self: &Arc<Self>, windows: bool, projects: &crate::beyond::Repositories) {
+        let folders = match scan::unknown(&self.index) {
+            Ok(folders) => folders,
+            Err(e) => return println!("Cannot read the working folders: {e}"),
+        };
         if folders.is_empty() {
-            return None;
+            return;
         }
         let office = self.clone();
-        Some(std::thread::spawn(move || {
-            let result = crate::beyond::repositories(&folders, windows)
-                .and_then(|roots| scan::repositories(&office.index, &folders, &roots).map_err(|e| e.to_string()));
-            match result {
-                Ok(()) => {
-                    office.tell("agents");
-                    office.tell("calls");
-                }
-                Err(e) => println!("The repositories are not known: {e}"),
-            }
-        }))
+        projects.ask(move || {
+            let roots = crate::beyond::repositories(&folders, windows)?;
+            scan::repositories(&office.index, &folders, &roots).map_err(|e| e.to_string())?;
+            office.tell("agents");
+            office.tell("calls");
+            Ok(())
+        });
     }
 
     fn find_homes(self: &Arc<Self>, watch: &mut Watch, eyes: &mut Eyes) -> Vec<Home> {

@@ -26,6 +26,34 @@ const EVERY: Duration = Duration::from_secs(15);
 /// An answer that takes longer does not come any more.
 const LONGEST: Duration = Duration::from_secs(60);
 
+/// One request at a time. A failure leaves the folders unknown, so pace the next attempt like a look at programs.
+#[derive(Default)]
+pub(crate) struct Repositories {
+    failed: Arc<Mutex<Option<(Instant, String)>>>,
+}
+
+impl Repositories {
+    pub fn ready(&self, watched: bool) -> bool {
+        Arc::strong_count(&self.failed) == 1
+            && self.failed.lock().unwrap().as_ref().is_none_or(|(at, _)| watched && at.elapsed() >= EVERY)
+    }
+
+    pub fn ask(&self, lookup: impl FnOnce() -> Result<(), String> + Send + 'static) -> std::thread::JoinHandle<()> {
+        let failed = self.failed.clone();
+        std::thread::spawn(move || {
+            let at = Instant::now();
+            let error = lookup().err();
+            let mut last = failed.lock().unwrap();
+            if let Some(why) = &error
+                && last.as_ref().is_none_or(|(_, old)| old != why)
+            {
+                println!("The repositories are not known: {why}");
+            }
+            *last = error.map(|why| (at, why));
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Seen {
     pub looked: Instant,
@@ -321,6 +349,33 @@ fn read(said: &[u8], looked: Instant) -> Result<Seen, serde_json::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_repository_queries_wait_for_a_viewer_and_the_next_look() {
+        let queries = Repositories::default();
+        let fail = || {
+            #[cfg(windows)]
+            let why = run(Path::new("powershell.exe"), "[Console]::Error.WriteLine('always fails'); exit 1", vec![]).unwrap_err();
+            #[cfg(unix)]
+            let why = "always fails".to_string();
+            Err(why)
+        };
+        assert!(queries.ready(false));
+        for _ in 0..2 {
+            queries.ask(fail).join().unwrap();
+            assert!(!queries.ready(true));
+            {
+                let mut failed = queries.failed.lock().unwrap();
+                let (at, why) = failed.as_mut().unwrap();
+                assert_eq!(why, "always fails");
+                *at -= EVERY;
+            }
+            assert!(!queries.ready(false));
+            assert!(queries.ready(true));
+        }
+        queries.ask(|| Ok(())).join().unwrap();
+        assert!(queries.ready(false), "a new folder can be asked for at once after success");
+    }
 
     #[test]
     fn the_host_names_the_repository_of_each_working_folder() {
