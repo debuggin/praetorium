@@ -102,6 +102,15 @@ what you copy starts the browser itself, on Windows always Edge, and that window
 
 ## Set up a second touch screen in Windows 11
 
+| Windows setting | What we use for a board |
+|---|---|
+| [Touch panel](#if-a-tap-lands-on-the-wrong-screen) | Assigned to the screen showing the board |
+| [Swipe from the left edge](#keep-widgets-and-notifications-out-of-the-way) | Off |
+| [Swipe from the right edge](#keep-widgets-and-notifications-out-of-the-way) | Off |
+| [Taskbar](#keep-the-taskbar-off-the-board) | Main screen only |
+| [Widgets button](#keep-the-taskbar-off-the-board) | Off |
+| [Display layout](#keep-the-mouse-pointer-on-the-main-screen) | Screens meet at one corner |
+
 If you've just plugged in a touch screen such as the Corsair Xeneon Edge, try tapping a task on the board. In
 [Praetorium's own window](#give-it-a-window-of-its-own) the mouse pointer stays where you left it. Swipe down from the
 top to bring the bar into view.
@@ -160,6 +169,24 @@ Set-ItemProperty $touch -Name Right_Edgy_Enabled -Type DWord -Value 1
 
 After a PowerShell change, read the switches again, then sign out of Windows and back in to apply the change.
 You don't need to restart the PC.
+
+### Keep the taskbar off the board
+
+1. Open **Settings > Personalization > Taskbar**.
+2. Under **Taskbar behaviors**, clear **Show my taskbar on all displays** so the taskbar doesn't cover the board.
+3. Under **Taskbar items**, turn off **Widgets**.
+
+You can also limit the taskbar to the main screen in PowerShell. Run this command, then sign out of Windows and back in.
+
+```powershell
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' -Name MMTaskbarEnabled -Type DWord -Value 0
+```
+
+### Keep the mouse pointer on the main screen
+
+1. Open **Settings > System > Display** and select **Identify** to see each screen's number.
+2. Drag the numbered box for the touch screen diagonally until it meets the main screen's box at just one corner.
+3. Select **Apply**. This keeps the mouse pointer from wandering onto the board.
 
 ## Put it into another program
 
