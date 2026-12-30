@@ -17,7 +17,8 @@
   const lacks = $derived(plugins.lacks(plugin, kind, name))
   /** Each is said once, however many queries it stops. */
   const says = $derived(lacks ? [lacks] : [...new Set(wrongs.values())])
-  let place: ReturnType<typeof begin> | undefined
+  // Visibility also has to be followed when the list of plugins arrives after the board.
+  let place = $state.raw<ReturnType<typeof begin>>()
   const seen = $derived(page ? boards.sees(page.n) : kind !== 'widgets' || boards.sees(0))
 
   $effect(() => {
