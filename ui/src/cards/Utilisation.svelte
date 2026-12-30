@@ -91,11 +91,12 @@
   }
   .reading {
     display: grid;
-    grid-template-columns: minmax(84px, 29%) minmax(0, 1fr);
+    grid-template-columns: minmax(min-content, max(84px, 29%)) minmax(0, 1fr);
     align-items: center;
     gap: 12px;
   }
   .reading p { font-size: max(14px, 0.85em); color: var(--ink-2) }
+  .reading p:not(.disks) { overflow-wrap: normal }
   .reading p:not(.disks) > span { display: block; color: var(--ink); font-size: clamp(22px, 5.5cqi, 34px); line-height: 1.15 }
   /* Every disk has as much room as the one with the longest name, and its number as much as the longest number needs. So
      names and numbers stand below each other, and nothing moves when a number changes. */

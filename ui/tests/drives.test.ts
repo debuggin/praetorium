@@ -12,6 +12,19 @@ const places = [['waiting', 0, 0, 3, 5], ['crew', 3, 0, 3, 12], ['queue', 6, 0, 
 const saved = { id: 'd5', name: 'Saved before', cards: places.map(([source, x, y, w, h]) => ({ source, x, y, w, h })) }
 const AGENTS = 9
 
+test('Processors fits on one line on the 720 by 2560 board', async (t) => {
+  const page = await site.browser.newPage({ viewport: { width: 720, height: 2560 }, hasTouch: true, colorScheme: 'dark' })
+  t.after(() => page.close())
+  await page.goto(site.url + '?app=1&private=1#/board')
+  const label = await page.locator('.meters p', { hasText: 'Processors' }).evaluate(async (p) => {
+    await document.fonts.ready
+    const word = document.createRange()
+    word.selectNodeContents(p.firstChild!)
+    return { lines: word.getClientRects().length, fits: word.getBoundingClientRect().right <= p.getBoundingClientRect().right }
+  })
+  assert.deepEqual(label, { lines: 1, fits: true })
+})
+
 for (const [width, height] of [[2560, 720], [1920, 1080], [1080, 1920], [390, 844]]) for (const hasTouch of [false, true])
   test(`with 1, 5 and 10 drives every one is told within its card, at ${width} by ${height}${hasTouch ? ' by finger' : ''}`, async () => {
     const context = await site.browser.newContext({ viewport: { width, height }, hasTouch, reducedMotion: 'reduce' })
