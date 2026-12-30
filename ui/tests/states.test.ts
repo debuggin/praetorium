@@ -34,6 +34,8 @@ async function on(size: { width: number; height: number }, address: string, look
     await page.goto(site.url + address)
     await look(page)
   } finally {
+    // A refresh can still be reading the tasks response, which belongs to this context.
+    await page.unrouteAll({ behavior: 'wait' })
     await context.close()
   }
 }
@@ -45,7 +47,7 @@ const pills = (page: Page) => page.locator('.states button').evaluateAll((all) =
 const columns = (page: Page) => page.locator('.board .column').evaluateAll((all) => Object.fromEntries(all.map((one) => [one.querySelector('h2 .cut')!.textContent, one.querySelectorAll('.task').length])))
 const without = (...names: (keyof typeof COUNTS)[]) => Object.fromEntries(Object.entries(COUNTS).filter(([name]) => !names.includes(name as keyof typeof COUNTS)))
 async function shows(page: Page, wanted: object) {
-  for (let n = 0; n < 60 && JSON.stringify(await columns(page)) !== JSON.stringify(wanted); n++) await page.waitForTimeout(50)
+  await page.waitForFunction((count) => document.querySelectorAll('.board .column').length === count, Object.keys(wanted).length)
   assert.deepEqual(await columns(page), wanted)
 }
 
@@ -103,7 +105,7 @@ for (const [name, size] of Object.entries({ 'a wide page': WIDE, 'a second scree
 
 test('what a task is blocked by and what it blocks have these words in its details', () =>
   on(WIDE, `${TASKS}&way=task:p-8wq2r`, async (page) => {
-    await page.unroute('**/api/tasks*')
+    await page.unrouteAll({ behavior: 'wait' })
     await page.reload()
     const headings = page.locator('.panel h2')
     await headings.filter({ hasText: /^Blocked by/ }).or(headings.filter({ hasText: /^Blocks/ })).first().waitFor()
