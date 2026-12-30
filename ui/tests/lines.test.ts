@@ -46,12 +46,17 @@ for (const [width, height, phone] of [[2560, 1300], [1600, 900], [1000, 900], [3
       for (const [name, address] of Object.entries(STILL)) {
         await go(address)
         const all = await page.evaluate((long) => {
+          // Measure even the rows below the fold. With content-visibility: auto, reading each
+          // offscreen range forces a separate layout. Lay them all out together.
+          document.head.appendChild(document.createElement('style')).textContent = '#app .row, #app .branch { content-visibility: visible }'
           const texts = [...document.querySelectorAll<HTMLElement>('.lines')].filter((one) => getComputedStyle(one).webkitLineClamp !== 'none' && one.checkVisibility())
           for (const one of texts) one.textContent = long
-          for (const row of new Set(texts.map((one) => one.parentElement!))) {
-            // What stands beside it may need more lines than the text has.
-            if (getComputedStyle(row).display.includes('grid') || getComputedStyle(row).display.includes('flex')) row.style.minHeight = '400px'
-          }
+          // What stands beside it may need more lines than the text has. Read all styles before changing any.
+          const rows = [...new Set(texts.map((one) => one.parentElement!))].filter((row) => {
+            const { display } = getComputedStyle(row)
+            return display.includes('grid') || display.includes('flex')
+          })
+          for (const row of rows) row.style.minHeight = '400px'
           return texts.map((one) => {
             const range = document.createRange()
             range.selectNodeContents(one)
