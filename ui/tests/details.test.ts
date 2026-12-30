@@ -64,7 +64,7 @@ const midway = (page: Page, selector: string) => page.waitForFunction((selector)
   if (!slide) return
   slide.pause()
   const turn = { inert: false }
-  one.addEventListener('outrostart', () => (turn.inert = one.isConnected && one.inert), { once: true })
+  one.addEventListener('outrostart', () => (turn.inert = one.isConnected && one.matches(selector) && one.inert), { once: true })
   return turn
 }, selector)
 
@@ -166,7 +166,7 @@ test('the way in can be turned round in the middle', () => open(own, async (page
   const panel = await midway(page, '.panel')
   await watch(page)
   await row.tap()
-  await page.waitForFunction((panel) => panel.inert, panel)
+  await page.waitForFunction((panel) => panel!.inert, panel)
   await page.waitForFunction(() => { const { seen } = window as unknown as { seen: number[] }; return seen.at(-1)! - Math.min(...seen) > 100 })
   const all = await seen(page)
   const turn = all.indexOf(Math.min(...all))
@@ -182,7 +182,7 @@ test('one can go back while the list still comes, and the board stands as before
   await page.locator('.way-back .pill').waitFor({ state: 'attached' })
   const list = await midway(page, '.place.over')
   await page.goBack()
-  await page.waitForFunction((list) => list.inert, list)
+  await page.waitForFunction((list) => list!.inert, list)
   await slower(page, 1)
   await still(page)
   await page.waitForFunction(() => document.querySelectorAll('.place').length === 1)
