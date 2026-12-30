@@ -53,6 +53,7 @@ for (const [width, height] of [[1920, 1080], [390, 844], [360, 800]])
       const phone = width < 1920
       const { page, go, wrong, close } = await still(browser, dist, { viewport: { width, height }, colorScheme: theme, hasTouch: phone, isMobile: phone }, theme, 'http://127.0.0.1/')
       try {
+        await page.route('**/api/boards', route => route.fulfill({ json: { boards: [{ id: 'aa', name: 'Harbour', cards: null, shelf: [] }] } }))
         for (const name of ['tasks, board', 'agents', 'history', 'graph', 'objects, list', 'progress', 'memories', 'code', 'usage'] as const) {
           await go(STILL[name])
           if (phone && (name === 'graph' || name === 'objects, list')) await page.locator('[popovertarget=side]').tap()
@@ -75,7 +76,6 @@ for (const [width, height] of [[1920, 1080], [390, 844], [360, 800]])
             await check(page, 'search', phone)
           }
         }
-        await page.route('**/api/boards', route => route.fulfill({ json: { boards: [{ id: 'aa', name: 'Harbour', cards: null, shelf: [] }] } }))
         await go('#/board/aa')
         await page.getByRole('button', { name: 'Boards', exact: true }).click()
         await page.getByRole('button', { name: 'New board' }).click()
