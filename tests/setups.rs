@@ -49,10 +49,8 @@ fn look(folder: &Folder, harbour: &Harbour, watch: Option<&mut Watch>) -> Seen {
     let homes = homes::find(&harbour.user, &[], &Settings::default());
     let found = scan::pass(&index, &homes, &data.join("copies"), &Progress::default(), Which::All).unwrap();
     assert!(found.wrong.is_empty(), "{:?}", found.wrong);
-    let living = watch.map_or_else(Living::new, |watch| {
-        watch.look();
-        watch.living(&index, &homes).unwrap()
-    });
+    let mut none = Watch::new(Some(&[])).unwrap();
+    let living = watch.unwrap_or(&mut none).living(&index, &homes).unwrap();
     Seen { index, homes, living }
 }
 
@@ -237,7 +235,9 @@ fn what_was_read_in_two_parts_is_the_same_as_in_one() {
         "SELECT * FROM told ORDER BY child, agent",
         "SELECT id, agent, app, model, tool, name, at, took, state, args, answer, line FROM call ORDER BY id",
         "SELECT * FROM words ORDER BY args, answer",
-        "SELECT * FROM agent ORDER BY id",
+        // As for calls, the order of insertion can differ between the two indexes.
+        "SELECT id, app, account, sub, parent, name, role, model, cwd, project, prompt, latest, started, updated,
+                turn, file, last_line, turned, scripted, name_source FROM agent ORDER BY id",
         "SELECT * FROM file ORDER BY path",
         "SELECT * FROM used ORDER BY at, agent, model, label",
         "SELECT * FROM counted ORDER BY id",
@@ -253,7 +253,7 @@ fn only_an_outstanding_request_asks_the_user() {
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
     let mut seen = look(&folder, &harbour, None);
     for id in [MAIN, REFUNDS] {
-        seen.living.insert(id.into(), Told { state: State::Running, why: "At work".into() });
+        seen.living.agents.insert(id.into(), Told { state: State::Running, why: "At work".into() });
     }
     let append = |id: &str, line: Value| {
         use std::io::Write;
@@ -352,13 +352,13 @@ fn a_share_finds_new_folders_and_follows_appends_without_walking_again() {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, "").unwrap();
     }
-    let next = share.poll(&seen.index, &seen.homes, &Living::new(), true).unwrap();
+    let next = share.poll(&seen.index, &seen.homes, &Living::default(), true).unwrap();
     assert!(next.contains(&path) && next.contains(&sub) && next.contains(&day));
     assert_eq!(read(&next).files, 3);
     let line = json!({"type":"assistant","timestamp":iso(when::now()),"message":{"role":"assistant","id":"msg_tide","content":[{"type":"tool_use","id":"tide","name":"mcp__pensum__read","input":{}}]}});
     std::fs::write(&path, format!("{line}\n")).unwrap();
-    assert!(read(&share.poll(&seen.index, &seen.homes, &Living::new(), false).unwrap()).calls);
-    assert!(share.poll(&seen.index, &seen.homes, &Living::new(), false).unwrap().contains(&path));
+    assert!(read(&share.poll(&seen.index, &seen.homes, &Living::default(), false).unwrap()).calls);
+    assert!(share.poll(&seen.index, &seen.homes, &Living::default(), false).unwrap().contains(&path));
 }
 
 /// An agent in a long step writes nothing for an hour, and then goes on. On a share that tells of no change its record is
@@ -381,13 +381,13 @@ fn a_share_follows_whoever_works_however_long_the_silence() {
         })
         .unwrap();
     let told = Told { state: State::Unknown, why: String::new() };
-    let living = Living::from([(MAIN.to_string(), told)]);
+    let living = Living { agents: [(MAIN.to_string(), told)].into(), ..Living::default() };
     let turns = seen.index.marks().unwrap().len().div_ceil(4) + 1;
     let mut looked = |living: &Living| {
         let all: Vec<_> = (0..turns).map(|_| share.poll(&seen.index, &seen.homes, living, false).unwrap()).collect();
         [&main, &below].map(|file| all.iter().filter(|files| files.contains(&PathBuf::from(file))).count())
     };
-    assert!(looked(&Living::new())[0] < turns, "a record of nobody at work waits for its turn");
+    assert!(looked(&Living::default())[0] < turns, "a record of nobody at work waits for its turn");
     assert_eq!(looked(&living), [turns, turns]);
 }
 
@@ -574,7 +574,7 @@ fn antigravity_prefers_the_first_prompt_to_the_preview_in_either_order() {
             let found = scan::pass(&index, &homes, &data.0.join("copies"), &Progress::default(), which).unwrap();
             assert!(found.wrong.is_empty(), "{:?}", found.wrong);
             full |= file == &conversation;
-            let agent = ask::agent(&index, &Living::new(), TERN).unwrap();
+            let agent = ask::agent(&index, &Living::default(), TERN).unwrap();
             assert_eq!(agent["agent"]["prompt"], if full { "Keep the gulls off the roof" } else { "And the terns" });
         }
     }
@@ -600,10 +600,33 @@ fn ended_agents_exclude_claude_sessions_that_never_had_a_message() {
 }
 
 #[test]
+fn deleting_the_last_agent_does_not_pass_its_check_to_a_new_one() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[]);
+    let files = harbour.user.join(".claude/projects/harbour");
+    std::fs::create_dir_all(&files).unwrap();
+    let old = files.join(format!("{MAIN}.jsonl"));
+    let line = json!({"type":"user","timestamp":iso(harbour.now),"message":{"role":"user","content":"New voyage"}});
+    std::fs::write(&old, format!("{line}\n")).unwrap();
+    let mut seen = look(&folder, &harbour, None);
+    assert_eq!(seen.agents()["total"], 1);
+    let scan = || scan::pass(&seen.index, &seen.homes, &folder.0.join("copies"), &Progress::default(), Which::All).unwrap();
+    std::fs::remove_file(old).unwrap();
+    scan();
+    assert_eq!(seen.agents()["total"], 0);
+    std::fs::write(files.join(format!("{NIGHT}.jsonl")), format!("{line}\n")).unwrap();
+    scan();
+    assert_eq!(seen.agent(NIGHT)["agent"]["state"], "unknown");
+    assert_eq!(seen.agents()["total"], 0);
+    seen.living = Watch::new(Some(&[])).unwrap().living(&seen.index, &seen.homes).unwrap();
+    assert_eq!(seen.agents()["ended"][0]["id"], NIGHT);
+}
+
+#[test]
 fn ended_agents_follow_removed_and_moved_records() {
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &[Part::Claude]);
-    let seen = look(&folder, &harbour, None);
+    let mut seen = look(&folder, &harbour, None);
     let files = harbour.user.join(".claude/projects/harbour");
     let from = files.join(format!("{MAIN}.jsonl"));
     let to = files.with_file_name("pier").join(from.file_name().unwrap());
@@ -629,6 +652,7 @@ fn ended_agents_follow_removed_and_moved_records() {
     std::fs::remove_file(&held).unwrap();
     let files = praetorium::eyes::Share::default().first(&seen.index, &seen.homes).unwrap();
     scan(Which::These(&files));
+    seen.living = Watch::new(Some(&[])).unwrap().living(&seen.index, &seen.homes).unwrap();
     let fresh = look(&Folder::new(), &harbour, None).agents();
     assert_eq!(seen.agent(NIGHT)["agent"]["parent"], parent);
     assert_eq!(seen.agents()["total"], fresh["total"]);
@@ -708,9 +732,10 @@ fn accounts_with_the_same_folder_and_parent_filter_separately() {
     drop(index);
     let index = Index::open(&folder.0).unwrap();
     scan::pass(&index, &homes, &folder.0, &Progress::default(), Which::All).unwrap();
+    let living = Watch::new(Some(&[])).unwrap().living(&index, &homes).unwrap();
     for home in &homes {
         let asked = AgentsAsked { account: home.account.clone(), ..Default::default() };
-        assert_eq!(ask::agents(&index, &Living::new(), &asked).unwrap()["total"], 1);
+        assert_eq!(ask::agents(&index, &living, &asked).unwrap()["total"], 1);
     }
 }
 
@@ -763,7 +788,7 @@ fn older_summaries_and_a_damaged_conversation_do_not_hide_other_work() {
     let found = scan::pass(&index, &homes, &data.join("copies"), &Progress::default(), Which::All).unwrap();
     assert_eq!(found.wrong.len(), 1);
     assert!(found.wrong[0].contains("broken.db"));
-    let seen = Seen { index, homes, living: Living::new() };
+    let seen = Seen { index, homes, living: Living::default() };
     assert_eq!(seen.agent(GULL)["agent"]["project"], "港 boats");
     assert_eq!(seen.total("codex"), 3);
 }
@@ -783,7 +808,8 @@ fn ten_thousand_agents_are_paged() {
         })
         .unwrap();
     let last = AgentsAsked { offset: 9900, ..Default::default() };
-    let page = ask::agents(&seen.index, &seen.living, &last).unwrap();
+    let living = Watch::new(Some(&[])).unwrap().living(&seen.index, &seen.homes).unwrap();
+    let page = ask::agents(&seen.index, &living, &last).unwrap();
     assert_eq!(page["total"], 10000);
     assert_eq!(page["ended"][99]["id"], "1");
 }
@@ -858,6 +884,39 @@ fn antigravity_lets_go_of_the_database_while_a_command_runs() {
     assert_eq!(states(&mut watch), ["ended", "ended"]);
     drop(command.stdin.take());
     command.wait().unwrap();
+}
+
+#[test]
+fn new_agents_have_not_ended_before_the_first_look_at_them() {
+    let folder = Folder::new();
+    let mut watch = Watch::new(Some(&[std::process::id()])).unwrap();
+    let empty = Harbour::make(&folder.0, when::now(), &[]);
+    let mut seen = look(&folder, &empty, Some(&mut watch));
+    let harbour = Harbour::make(&folder.0, when::now(), &ALL);
+    harbour.runs(".claude", MAIN, "Tickets", std::process::id(), "busy");
+    let homes = homes::find(&harbour.user, &[], &Settings::default());
+    let found = scan::pass(&seen.index, &homes, &folder.0.join("copies"), &Progress::default(), Which::All).unwrap();
+    assert!(found.wrong.is_empty());
+
+    let list = seen.agents();
+    assert_eq!(list["total"], 0);
+    assert_eq!(list["live"], json!([]));
+    assert_eq!(list["ended"], json!([]));
+    let ranked = AgentsAsked { most: "links".into(), ..Default::default() };
+    let all = ask::agents(&seen.index, &seen.living, &ranked).unwrap();
+    assert!(all["ended"].as_array().unwrap().iter().all(|a| a["state"] == "unknown" && a["ended"] == 0));
+    for id in [GULL, MAIN, REFUNDS] {
+        assert_eq!(seen.agent(id)["agent"]["state"], "unknown");
+        assert_eq!(ask::find_agents(&seen.index, &seen.living, id).unwrap()[0].state, State::Unknown);
+        let claims = ask::claims(&seen.index, &seen.living, &[("a-task".into(), Some(id.into()))]).unwrap();
+        assert_eq!(claims[0]["state"], "unknown");
+    }
+
+    seen.living = watch.living(&seen.index, &homes).unwrap();
+    assert_eq!(seen.agent(MAIN)["agent"]["state"], "running");
+    assert_eq!(seen.agent(REFUNDS)["agent"]["turn"], "open");
+    assert_eq!(seen.agent(REFUNDS)["agent"]["state"], "ended");
+    assert_eq!(seen.agent(GULL)["agent"]["state"], "ended");
 }
 
 #[test]
@@ -966,7 +1025,7 @@ fn no_home_is_changed_by_reading_it() {
     let seen = look(&folder, &harbour, None);
     // The step that stands only in the log was read all the same.
     let mut living = seen.living.clone();
-    living.insert(GULL.into(), Told { state: State::Running, why: String::new() });
+    living.agents.insert(GULL.into(), Told { state: State::Running, why: String::new() });
     assert_eq!(ask::agent(&seen.index, &living, GULL).unwrap()["agent"]["doing"][0]["text"], "count-gulls --roof");
     let after = all_of(&harbour.user);
     assert_eq!(before.keys().collect::<Vec<_>>(), after.keys().collect::<Vec<_>>(), "no file came or went");

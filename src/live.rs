@@ -30,7 +30,17 @@ pub struct Told {
     pub why: String,
 }
 
-pub type Living = HashMap<String, Told>;
+/// An absence is evidence only for agents already indexed when the system was asked.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Living {
+    pub agents: HashMap<String, Told>,
+    pub through: i64,
+}
+
+// Updates keep the row number. New agents get a higher one even after a deletion.
+fn last_agent(index: &Index) -> rusqlite::Result<i64> {
+    index.read(|c| c.query_row("SELECT coalesce(max(rowid), 0) FROM agent", [], |r| r.get(0)))
+}
 
 /// So many of the files written last are asked who holds them open, and those of so many days.
 const LOOKED_AT: usize = 40;
@@ -152,9 +162,9 @@ impl Watch {
     }
 
     /// Takes in what the system beyond has answered, and asks it again when it is time. Says whether an answer came.
-    pub fn ask(&mut self, watched: bool) -> bool {
+    pub fn ask(&mut self, watched: bool, index: &Index) -> bool {
         let Some(beyond) = &mut self.beyond else { return false };
-        if !beyond.look(watched, self.is_missed) {
+        if !beyond.look(watched, self.is_missed, last_agent(index).unwrap_or(beyond.through)) {
             return false;
         }
         let why = beyond.seen.as_ref().err().cloned();
@@ -314,7 +324,12 @@ impl Watch {
     /// All agents that live, by their ids. Keep who started them while their programs can still tell us.
     pub fn living(&mut self, index: &Index, homes: &[Home]) -> Result<Living, String> {
         self.renamed = false;
-        let mut living = Living::new();
+        let through = match &self.beyond {
+            Some(beyond) => beyond.through,
+            None => last_agent(index).map_err(|e| e.to_string())?,
+        };
+        self.look();
+        let mut living = HashMap::new();
         let mut runs: Vec<((Side, u32), String)> = Vec::new();
         // When the system beyond was asked last. Who began later is not known to it.
         let asked = self.beyond.as_ref().and_then(|beyond| Some(beyond.seen.as_ref().ok()?.at));
@@ -422,12 +437,12 @@ impl Watch {
         self.agents = runs.iter().cloned().collect();
         self.is_missed = is_missed;
         self.note_starters(index, &runs)?;
-        Ok(living)
+        Ok(Living { agents: living, through })
     }
 
     /// An open turn alone can be left behind by a crash. Follow the very same program until the turn
     /// ends or the program exits. A working child also identifies the parent waiting for it.
-    fn follow_antigravity(&mut self, recent: &[Recent], runs: &[((Side, u32), String)], living: &mut Living) {
+    fn follow_antigravity(&mut self, recent: &[Recent], runs: &[((Side, u32), String)], living: &mut HashMap<String, Told>) {
         let mut work: HashMap<_, _> = recent
             .iter()
             .filter(|a| a.app == App::Antigravity && a.turn.as_deref() == Some("open"))

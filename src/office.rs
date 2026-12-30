@@ -37,7 +37,7 @@ pub struct Office {
     /// What could not be read or found, for people.
     pub wrong: RwLock<Vec<String>>,
     /// What changed: "agents", "calls", "tasks", "memories", "code", "roots", "load", "limits", "boards" or "network"; or
-    /// "answer" with the number of a plugin's live query.
+    /// "checked" for newly checked agents, or "answer" with the number of a plugin's live query.
     pub news: broadcast::Sender<Cow<'static, str>>,
     /// How many pages are open. Without one there is little to do.
     pub watchers: AtomicUsize,
@@ -203,7 +203,7 @@ impl Office {
                 !files.is_empty() && self.read(&homes, Which::These(&files))
             };
             // Those of a system beyond are asked for only while somebody looks.
-            let is_answered = watch.ask(self.watched());
+            let is_answered = watch.ask(self.watched(), &self.index);
             let due = if is_answered {
                 0
             } else if windows {
@@ -215,7 +215,6 @@ impl Office {
             };
             if living.elapsed() >= Duration::from_secs(due) {
                 living = Instant::now();
-                watch.look();
                 self.see_living(&mut watch, &homes);
             }
             self.see_code();
@@ -254,7 +253,7 @@ impl Office {
     /// One look at everything: which homes there are, who lives, and what was added to the files.
     fn round(self: &Arc<Self>, watch: &mut Watch, eyes: &mut Eyes, share: Option<&mut Share>) {
         // The first answer of a system beyond is worth its few seconds: reading all records can take minutes after it.
-        while !watch.ask(self.watched()) && watch.waits() {
+        while !watch.ask(self.watched(), &self.index) && watch.waits() {
             std::thread::sleep(Duration::from_millis(100));
         }
         watch.look();
@@ -421,8 +420,15 @@ impl Office {
         let was = std::mem::replace(&mut *self.unseen.write().unwrap(), watch.unseen.clone());
         match watch.living(&self.index, homes) {
             Ok(living) => {
-                let is_new = watch.renamed || was != watch.unseen || *self.living.read().unwrap() != living;
-                *self.living.write().unwrap() = living;
+                let mut known = self.living.write().unwrap();
+                let checked = known.through != living.through;
+                let is_new = watch.renamed || was != watch.unseen || *known != living;
+                *known = living;
+                drop(known);
+                // The first check can find nobody running. The ended list and claims still changed.
+                if checked {
+                    self.tell("checked");
+                }
                 if is_new {
                     self.tell("agents");
                 }

@@ -69,7 +69,9 @@ pub struct Seen {
 
 pub struct Beyond {
     way: Way,
-    asked: Option<Instant>,
+    asked: Option<(Instant, i64)>,
+    /// Last agent row already indexed when the successful question was sent.
+    pub through: i64,
     has_answered: bool,
     /// The last answer, or why there is none.
     pub seen: Result<Arc<Seen>, String>,
@@ -115,6 +117,7 @@ impl Beyond {
         Self {
             way,
             asked: None,
+            through: 0,
             has_answered: false,
             seen: Err("The computer is being asked which programs run.".into()),
             coming: Arc::default(),
@@ -133,11 +136,16 @@ impl Beyond {
 
     /// Takes in an answer that has come, and says whether one has. Asks for the next one when somebody looks and it is time,
     /// or when the records name somebody who began after the last one.
-    pub fn look(&mut self, watched: bool, is_new: bool) -> bool {
+    pub fn look(&mut self, watched: bool, is_new: bool, last: i64) -> bool {
+        // Check this before taking the answer. A reply arriving between the two must still belong to the old question.
+        let rests = Arc::strong_count(&self.coming) == 1;
         let came = self.coming.lock().unwrap().take();
         let is_here = came.is_some();
         self.has_answered |= is_here;
         if let Some(answer) = came {
+            if answer.is_ok() {
+                self.through = self.asked.unwrap().1;
+            }
             // The page has the first line; what stands below it is for the log.
             let short = answer.as_ref().err().and_then(|why| why.lines().next()).map(str::to_string);
             if let Err(why) = &answer
@@ -147,11 +155,9 @@ impl Beyond {
             }
             self.seen = answer.map(Arc::new).map_err(|_| short.unwrap_or_default());
         }
-        // Whoever is still being asked holds the place of the answer too.
-        let rests = Arc::strong_count(&self.coming) == 1;
-        let due = self.asked.is_none_or(|at| watched && (is_new || at.elapsed() >= EVERY));
+        let due = self.asked.is_none_or(|(at, row)| watched && (last > row || (is_new && !is_here) || at.elapsed() >= EVERY));
         if rests && due {
-            self.asked = Some(Instant::now());
+            self.asked = Some((Instant::now(), last));
             let (way, coming) = (self.way.clone(), self.coming.clone());
             std::thread::spawn(move || {
                 let answer = way.ask();
@@ -527,23 +533,35 @@ function Get-CimInstance($Query) {
     }
 
     #[test]
+    fn an_answer_covers_only_the_rows_already_there_when_asked() {
+        let mut beyond = Beyond::by(Way::Folder(PathBuf::new()));
+        let now = Instant::now();
+        beyond.asked = Some((now, 7));
+        let answer = read(br#"{"at":1,"programs":[],"open":[],"machine":{}}"#, now).unwrap();
+        *beyond.coming.lock().unwrap() = Some(Ok(answer));
+        assert!(beyond.look(false, false, 8));
+        assert_eq!(beyond.through, 7);
+    }
+
+    #[test]
     fn a_look_is_asked_for_only_while_somebody_looks() {
         let folder = std::env::temp_dir().join(format!("praetorium-asked-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut beyond = Beyond::by(Way::Folder(folder.join("gone")));
-        assert!(!beyond.look(false, false), "the first is asked for at once");
+        assert!(!beyond.look(false, false, 1), "the first is asked for at once");
         let begin = Instant::now();
-        while !beyond.look(false, true) {
+        while !beyond.look(false, true, 1) {
             assert!(begin.elapsed() < Duration::from_secs(10));
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(beyond.seen.as_ref().unwrap_err().contains("deploy/run.sh"));
+        assert_eq!(beyond.through, 0, "a failed check cannot establish an absence");
         let asked = beyond.asked;
-        beyond.look(false, true);
+        beyond.look(false, true, 2);
         assert_eq!(beyond.asked, asked, "nobody looks");
-        beyond.look(true, false);
+        beyond.look(true, false, 1);
         assert_eq!(beyond.asked, asked, "it was a moment ago");
-        beyond.look(true, true);
+        beyond.look(true, false, 2);
         assert_ne!(beyond.asked, asked, "somebody new is in the records");
         std::fs::remove_dir_all(&folder).unwrap();
     }

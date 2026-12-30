@@ -83,6 +83,8 @@ fn every_answer() {
     let served = Served::new(&root, 0);
     let office = &served.office;
     scan::pass(&office.index, &office.homes.read().unwrap(), &root.join("copies"), &office.progress, Which::All).unwrap();
+    let mut watch = praetorium::live::Watch::new(Some(&[])).unwrap();
+    *office.living.write().unwrap() = watch.living(&office.index, &office.homes.read().unwrap()).unwrap();
     office.mirror.sync_tasks(&office.tools, &office.index, true, &|| {});
     office.mirror.sync_memories(&office.tools, &office.index, &|| {});
     office.mirror.tasks.write().unwrap().items[0].item.title = PERSONAL.into();

@@ -286,7 +286,7 @@ class Data {
     if (what.startsWith('answer ')) return this.answers.hears(Number(what.slice(7)))
     if (all || what === 'code') this.code++
     if (what === 'code') return
-    if (all) this.ends++
+    if (all || what === 'checked') this.ends++
     if (all || what === 'load') this.load++
     if (what === 'load') return
     if (all || what === 'limits') this.limits++
@@ -296,7 +296,8 @@ class Data {
     if (what === 'boards') return
     if (all || what === 'roots') this.#ask<string[]>('roots', (roots) => (this.roots = roots))
     if (what === 'roots') return
-    if (all || what === 'tasks' || what === 'calls') this.#ask<Claim[]>('claims', (claims) => travel(() => (this.claims = claims)))
+    if (all || what === 'tasks' || what === 'calls' || what === 'checked') this.#ask<Claim[]>('claims', (claims) => travel(() => (this.claims = claims)))
+    if (what === 'checked') return
     this.#ask<State>('state', (state) => (this.state = state))
     if (all || what === 'tasks') {
       this.#ask<{ ready: boolean; away: string | null; since: number | null; projects: string[]; held_by_all: Record<string, string[]>; items: Item[]; unread: number }>('tasks', (tasks) => travel(() => {

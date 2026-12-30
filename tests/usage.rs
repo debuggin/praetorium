@@ -543,8 +543,7 @@ fn an_app_that_is_asked_for_its_limits_is_no_agent() {
         let sessions = harbour.user.join(".claude/sessions");
         std::fs::create_dir_all(&sessions).unwrap();
         std::fs::write(sessions.join("1.json"), about.to_string()).unwrap();
-        watch.look();
-        watch.living(&index, &homes).unwrap().contains_key(id)
+        watch.living(&index, &homes).unwrap().agents.contains_key(id)
     };
     assert!(!lives(&folder.0.join(praetorium::limits::FOLDER)));
     assert!(index.read(|c| c.query_row("SELECT count(*) = 0 FROM agent WHERE id = ?1", [id], |r| r.get::<_, bool>(0))).unwrap());
@@ -584,7 +583,6 @@ fn a_program_counts_to_the_agent_that_started_it() {
     let mut watch = Watch::new(Some(&[std::process::id(), build.id()])).unwrap();
     let mut load = None;
     for _ in 0..4 {
-        watch.look();
         watch.living(&index, &homes).unwrap();
         load = watch.measure(&index, Duration::ZERO).cloned().or(load);
         std::thread::sleep(Duration::from_millis(700));

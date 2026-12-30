@@ -132,7 +132,7 @@ impl Share {
             let mut works = c.prepare_cached(
                 "SELECT file FROM agent WHERE file IS NOT NULL AND (id = ?1 OR id > ?1 || '/' AND id < ?1 || '0' AND turn = 'open')",
             )?;
-            for id in living.keys() {
+            for id in living.agents.keys() {
                 for file in works.query_map([id], |r| r.get::<_, String>(0))? {
                     files.push(file?.into());
                 }

@@ -41,14 +41,15 @@ pub struct Shown {
 }
 
 const COLUMNS: &str = "a.id, a.app, a.account, a.sub, a.name, a.role, a.model, a.project, a.cwd, a.started, a.updated, a.turn,
-    (SELECT count(*) FROM call c WHERE c.agent = a.id), a.file, (SELECT f.doing FROM file f WHERE f.path = a.file), a.last_line, a.turned, a.scripted";
+    (SELECT count(*) FROM call c WHERE c.agent = a.id), a.file, (SELECT f.doing FROM file f WHERE f.path = a.file), a.last_line, a.turned, a.scripted, a.rowid";
 
 fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
     let id: String = r.get(0)?;
     let sub: bool = r.get(3)?;
     let turn: Option<String> = r.get(11)?;
-    let (state, why) = match living.get(&id) {
+    let (state, why) = match living.agents.get(&id) {
         Some(told) => (told.state, told.why.clone()),
+        None if r.get::<_, i64>(18)? > living.through => (State::Unknown, "Its program has not been checked yet".into()),
         None if turn.as_deref() == Some("killed") => (State::Ended, "It was stopped".into()),
         None if sub && turn.as_deref() == Some("done") => (State::Ended, "It handed in its answer".into()),
         None if turn.as_deref() == Some("open") => (State::Ended, "Its program is gone; the last turn was not finished".into()),
@@ -67,8 +68,8 @@ fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
         cwd: r.get(8)?,
         turned: r.get(16)?,
         scripted: r.get(17)?,
-        prompt: r.get(18)?,
-        latest: r.get(19)?,
+        prompt: r.get(19)?,
+        latest: r.get(20)?,
         turn,
         last_line: r.get(15)?,
         started: r.get(9)?,
@@ -154,8 +155,8 @@ pub fn joined(answer: &mut Value, accounts: &[Account]) {
 pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Value> {
     let page = page(asked.limit, 100);
     let parents = index.parents()?;
-    let mut wanted: HashSet<&str> = living.keys().map(String::as_str).collect();
-    for id in living.keys() {
+    let mut wanted: HashSet<&str> = living.agents.keys().map(String::as_str).collect();
+    for id in living.agents.keys() {
         let mut at = id.as_str();
         while let Some(up) = parents.get(at) {
             if !wanted.insert(up) {
@@ -172,7 +173,7 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         all.query_map([ids], |r| shown(r, living))?.collect()
     })?;
     let mut filter = String::from("a.id NOT IN (SELECT value FROM json_each(?))");
-    let alive: Vec<&String> = if asked.most.is_empty() { living.keys().collect() } else { Vec::new() };
+    let alive: Vec<&String> = if asked.most.is_empty() { living.agents.keys().collect() } else { Vec::new() };
     let mut values: Vec<Sql> = vec![serde_json::to_string(&alive).unwrap_or_default().into()];
     for (column, value) in [("a.app", &asked.app), ("a.account", &asked.account), ("a.project", &asked.project)] {
         if !value.is_empty() {
@@ -186,17 +187,24 @@ pub fn agents(index: &Index, living: &Living, asked: &AgentsAsked) -> Result<Val
         values.push(like(word).into());
     }
     let (all, mut any) = (filter.clone(), values.clone());
+    if asked.most.is_empty() {
+        filter.push_str(" AND a.rowid <= ?");
+        values.push(living.through.into());
+    }
     for (sign, at) in [(">=", asked.since), ("<", asked.until)] {
         if let Some(at) = at {
             filter.push_str(&format!(" AND a.started {sign} ?"));
             values.push(at.into());
         }
     }
+    let pending: HashSet<String> = index.read(|c| {
+        c.prepare_cached("SELECT id FROM agent WHERE rowid > ?")?.query_map([living.through], |r| r.get(0))?.collect()
+    })?;
     let mut below: HashMap<&str, (usize, usize)> = HashMap::new();
     for (child, parent) in parents.iter() {
         let count = below.entry(parent).or_default();
         count.0 += 1;
-        count.1 += usize::from(!living.contains_key(child));
+        count.1 += usize::from(!living.agents.contains_key(child) && !pending.contains(child));
     }
     let (calls, kin) = ("(SELECT count(*) FROM call c WHERE c.agent = a.id)", "coalesce(k.value, 0)");
     let (order, only) = match asked.most.as_str() {
@@ -458,21 +466,22 @@ pub fn call_at(index: &Index, agent: &str, line: i64) -> Result<Value> {
 /// Who holds each claimed item, when that agent last gave a sign, and which call last named the item.
 pub fn claims(index: &Index, living: &Living, claimed: &[(String, Option<String>)]) -> Result<Value> {
     index.read(|c| {
-        let mut agent = c.prepare_cached("SELECT updated FROM agent WHERE id = ?1")?;
+        let mut agent = c.prepare_cached("SELECT updated, rowid FROM agent WHERE id = ?1")?;
         let mut named = c.prepare_cached(
             "SELECT c.at, c.n FROM words w JOIN call c ON c.n = w.rowid WHERE words MATCH ?1 ORDER BY c.at DESC LIMIT 1",
         )?;
         let mut all = Vec::new();
         for (id, holder) in claimed {
-            let seen: Option<Option<i64>> = match holder {
-                Some(holder) => agent.query_row([holder], |r| r.get(0)).optional()?,
+            let seen: Option<(Option<i64>, i64)> = match holder {
+                Some(holder) => agent.query_row([holder], |r| Ok((r.get(0)?, r.get(1)?))).optional()?,
                 None => None,
             };
-            let state = holder.as_ref().and_then(|id| living.get(id)).map(|told| told.state);
-            let state = state.unwrap_or(if seen.is_some() { State::Ended } else { State::Unknown });
+            let state = holder.as_ref().and_then(|id| living.agents.get(id)).map(|told| told.state);
+            let state =
+                state.unwrap_or(if seen.is_some_and(|(_, row)| row <= living.through) { State::Ended } else { State::Unknown });
             let call: Option<(i64, i64)> =
                 named.query_row([format!("args : \"{id}\"")], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
-            all.push(json!({"id": id, "holder": holder, "state": state, "seen": seen.flatten(),
+            all.push(json!({"id": id, "holder": holder, "state": state, "seen": seen.and_then(|(at, _)| at),
                 "named": call.map(|(at, _)| at), "call": call.map(|(_, n)| n)}));
         }
         Ok(Value::Array(all))

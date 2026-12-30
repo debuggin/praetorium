@@ -10,12 +10,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 15;
+const VERSION: i64 = 16;
 
 const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL, updated INTEGER) WITHOUT ROWID;
+-- A new agent must never inherit a deleted agent's place in a check of running programs.
 CREATE TABLE agent(
-    id TEXT PRIMARY KEY, app TEXT NOT NULL, account TEXT NOT NULL, sub INTEGER NOT NULL DEFAULT 0, parent TEXT, name TEXT, role TEXT,
+    rowid INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE, app TEXT NOT NULL, account TEXT NOT NULL, sub INTEGER NOT NULL DEFAULT 0, parent TEXT, name TEXT, role TEXT,
     model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT, last_line TEXT, turned INTEGER, scripted INTEGER NOT NULL DEFAULT 0,
     name_source INTEGER NOT NULL DEFAULT 0);
 -- What calls are counted by, without the long prompts beside it.
@@ -603,7 +605,7 @@ pub fn put_agent(
     agent: &Agent,
 ) -> Result<()> {
     c.prepare_cached(
-        "INSERT INTO agent VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,coalesce((SELECT project FROM repository WHERE cwd=?9),?10),
+        "INSERT INTO agent VALUES(NULL,?1,?2,?3,?4,?5,?6,?7,?8,?9,coalesce((SELECT project FROM repository WHERE cwd=?9),?10),
          ?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) ON CONFLICT(id) DO UPDATE SET
          parent=coalesce(excluded.parent,parent), role=coalesce(excluded.role,role),
          name=CASE WHEN excluded.name_source >= name_source THEN coalesce(excluded.name,name) ELSE name END,
