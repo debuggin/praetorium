@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { after, before, test } from 'node:test'
-import type { BrowserContextOptions, CDPSession, Page } from 'playwright-core'
+import type { BrowserContextOptions, CDPSession, Page, Route } from 'playwright-core'
 import { praetorium, type Praetorium } from './praetorium.ts'
 
 let site: Praetorium
@@ -15,6 +15,7 @@ let source: Server
 let folder: string
 let level = 3
 let asked: string[] = []
+let holdWater: Promise<void> | undefined
 
 const PIER = `
 interface = 2
@@ -80,8 +81,10 @@ export const details = { mark: (element) => void (element.textContent = 'The mar
 `
 
 before(async () => {
-  source = createServer((asks, answer) => {
-    asked.push(new URL(asks.url!, 'http://here').searchParams.get('at')!)
+  source = createServer(async (asks, answer) => {
+    const at = new URL(asks.url!, 'http://here').searchParams.get('at')!
+    asked.push(at)
+    if (at === 'water') await holdWater
     answer.end(JSON.stringify({ level }))
   }).listen(0, '127.0.0.1')
   await new Promise((done) => source.once('listening', done))
@@ -167,6 +170,39 @@ const current = (page: Page) => dots(page).evaluateAll((all) => all.findIndex((o
 const water = (page: Page) => page.locator(`[data-page="${WATER}"]`)
 const bar = (page: Page) => page.locator('.drawer').evaluate((one) => Math.round(one.getBoundingClientRect().bottom))
 const bring = async (page: Page) => (await page.evaluate(() => dispatchEvent(new Event('praetoriumbar'))), await page.waitForTimeout(150))
+
+test('the water level arrives even when the news comes before its number', () => on([WATER], async (page, finger, id) => {
+  const source = Promise.withResolvers<void>()
+  const first = Promise.withResolvers<Route>()
+  holdWater = source.promise
+  try {
+    await page.route((url) => url.pathname === '/api/plugin/pier/level' && url.searchParams.get('values') === '{"at":"water"}', first.resolve, { times: 1 })
+    await dots(page).nth(1).tap()
+    const route = await first.promise
+    const response = await route.fetch()
+    const number = await response.json()
+    assert.deepEqual(number, { n: number.n }, 'the source has not answered yet')
+
+    // Let the source answer, but keep the number from the page until it has acted on even later news.
+    const news = Promise.withResolvers<void>()
+    await finger.session.send('Network.enable')
+    finger.session.on('Network.eventSourceMessageReceived', ({ data }) => {
+      if (data === `answer ${number.n}`) news.resolve()
+    })
+    source.resolve()
+    await news.promise
+    const { boards } = await (await page.request.get(`${site.url}api/boards`)).json()
+    const was = boards.find((one: { id: string }) => one.id === id)
+    const changed = await page.request.post(`${site.url}api/boards/change`, { data: { was, board: { ...was, pages: [WATER, WIND] } } })
+    assert.ok(changed.ok(), await changed.text())
+    await page.getByRole('button', { name: 'Wind', exact: true }).waitFor()
+    await route.fulfill({ response })
+    await water(page).getByText('water 3').waitFor()
+  } finally {
+    source.resolve()
+    holdWater = undefined
+  }
+}))
 
 test('a finger takes the whole page along to the next one, and the other way back to the cards', () => on([WATER, WIND], async (page, finger, id) => {
   assert.deepEqual(await dots(page).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label'))), ['Cards', 'Water', 'Wind'])
