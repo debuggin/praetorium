@@ -186,6 +186,9 @@ What we do differently since then:
 
 ## Build and test
 
+On macOS, give the network tests a second loopback address with `sudo ifconfig lo0 alias 127.0.0.2 up`.
+It stands in for another device. Remove it afterwards with `sudo ifconfig lo0 -alias 127.0.0.2`.
+
 `cargo test` tests the program, and `npm run check && npm test` in the folder `ui` tests the code of the pages. Another set
 of tests clicks through the pages in a real browser. It needs Google Chrome, and you have to build Praetorium and its example
 first:

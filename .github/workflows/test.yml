@@ -45,6 +45,9 @@ jobs:
           npm test
           npm run build
       - run: cargo build --locked --all-targets
+      - name: Give the network tests a second loopback address
+        if: runner.os == 'macOS'
+        run: sudo ifconfig lo0 alias 127.0.0.2 up
       - run: cargo test --locked
       - run: cargo test --locked --test setups -- --ignored --exact ten_thousand_agents_are_paged
       - name: Install Chromium where the runner has no Chrome

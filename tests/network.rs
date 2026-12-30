@@ -24,6 +24,7 @@ impl Drop for Folder {
 }
 
 fn key(told: &Value) -> String {
+    assert_eq!(told["listen"], "all", "{}", told["wrong"]);
     told["links"][0]["url"].as_str().unwrap().split_once("/?key=").unwrap().1.to_string()
 }
 
@@ -150,7 +151,6 @@ fn it_switches_at_once_and_open_pages_stay() {
     assert!(TcpStream::connect((OUTSIDE, port)).is_err(), "at first it listens on Loopback alone");
 
     let told = served.set(Listen::All);
-    assert_eq!(told["listen"], "all");
     let first = key(&told);
     page.until("data: network\n\n");
     let cookie = format!("praetorium-{port}={first}");
@@ -213,7 +213,7 @@ fn without_the_other_addresses_it_runs_on_loopback() {
 }
 
 /// On Windows the firewall would ask on the screen; there the same is shown on one other address, above.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
 fn all_addresses_are_really_open() {
     let folder = Folder::new("all");
