@@ -246,7 +246,7 @@ test('the mouse takes the window along by an empty place of the bar, and a finge
   assert.equal(await page.title(), `${title}+++`, 'once for each stroke')
   assert.ok((await bar(page)) > 0, 'the bar stays')
   const arrange = (await page.getByRole('button', { name: 'Arrange', exact: true }).boundingBox())!
-  await stroke(page, 'mouse', [arrange.x + 10, arrange.y + 10], [80, 0])
+  await stroke(page, 'mouse', [arrange.x + 10, arrange.y + 10], [arrange.width, 0])
   await stroke(page, 'touch', at, [0, -40])
   await page.waitForTimeout(100)
   assert.equal(await page.title(), `${title}+++`)
