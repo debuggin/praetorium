@@ -1,6 +1,8 @@
 # Praetorium
 
-[![Tests on main](https://github.com/debuggin/praetorium/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/test.yml)
+[![Linux tests on main](https://github.com/debuggin/praetorium/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/linux.yml)
+[![Windows tests on main](https://github.com/debuggin/praetorium/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/windows.yml)
+[![macOS tests on main](https://github.com/debuggin/praetorium/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/macos.yml)
 [![Apache 2.0 licence](https://img.shields.io/github/license/debuggin/praetorium)](LICENSE)
 
 Praetorium shows you what your AI agents are doing. It is one page in your browser on which you see every agent of Claude

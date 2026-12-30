@@ -1,0 +1,17 @@
+name: Linux
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+    with:
+      machines: >-
+        [{"os": "ubuntu-24.04", "platform": "linux-x64"},
+        {"os": "ubuntu-24.04-arm", "platform": "linux-arm64"}]

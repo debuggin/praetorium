@@ -1,14 +1,15 @@
 name: Tests
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
   workflow_call:
     inputs:
-      tag:
+      machines:
+        description: JSON list of the machines to test on
         type: string
         required: true
+      tag:
+        description: Version tag that the package must have
+        type: string
 
 permissions:
   contents: read
@@ -16,15 +17,10 @@ permissions:
 jobs:
   build:
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
-    strategy: &platforms
+    strategy: &machines
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-2025, platform: windows-x64 }
-          - { os: ubuntu-24.04, platform: linux-x64 }
-          - { os: ubuntu-24.04-arm, platform: linux-arm64 }
-          - { os: macos-26, platform: macos-arm64 }
-          - { os: macos-26-intel, platform: macos-x64 }
+        include: ${{ fromJSON(inputs.machines) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -86,7 +82,7 @@ jobs:
 
   install:
     needs: build
-    strategy: *platforms
+    strategy: *machines
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
@@ -128,7 +124,7 @@ jobs:
           if (Test-Path $program) { throw 'Praetorium is still installed' }
 
   docker:
-    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    if: contains(inputs.machines, '"linux-x64"') && (github.event_name == 'push' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
