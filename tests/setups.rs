@@ -391,6 +391,37 @@ fn a_share_follows_whoever_works_however_long_the_silence() {
     assert_eq!(looked(&living), [turns, turns]);
 }
 
+#[cfg(windows)]
+#[test]
+fn a_rollback_cannot_serve_an_index_windows_wont_let_it_replace() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+    let folder = Folder::new();
+    let file = folder.0.join("index.db");
+    let index = Index::open(&folder.0).unwrap();
+    let version = |c: &rusqlite::Connection| c.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0));
+    let expected = index.read(version).unwrap();
+    index
+        .write(|c| {
+            c.execute_batch("ALTER TABLE file ADD COLUMN newer INTEGER")?;
+            c.pragma_update(None, "user_version", expected + 1)
+        })
+        .unwrap();
+    drop(index);
+
+    let held = std::fs::File::options().read(true).share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE).open(&file).unwrap();
+    let open = || Office::open(folder.0.join("home"), folder.0.clone());
+    let why = open().err().expect("served an incompatible index");
+    assert!(why.contains("index.db") && why.contains("replace"), "{why}");
+    drop(held);
+
+    let office = open().unwrap();
+    assert!(office.progress.first.load(Ordering::Relaxed));
+    assert_eq!(office.index.read(version).unwrap(), expected);
+    office.index.write(|c| praetorium::index::put_mark(c, "new", &Default::default())).unwrap();
+}
+
 #[test]
 fn only_a_new_or_rebuilt_index_announces_the_first_reading() {
     use std::time::{Duration, Instant};

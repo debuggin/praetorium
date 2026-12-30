@@ -286,7 +286,7 @@ fn open_accounts(writer: &Connection, file: &Path, version: i64) -> Result<()> {
 }
 
 impl Index {
-    pub fn open(folder: &Path) -> Result<Self> {
+    pub fn open(folder: &Path) -> Result<Self, Box<dyn std::error::Error>> {
         let file = folder.join("index.db");
         let version = |c: &Connection| c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0));
         let mut writer = Connection::open(&file)?;
@@ -296,14 +296,21 @@ impl Index {
                 open_accounts(&writer, &file, v)?;
             }
             drop(writer);
-            for end in ["", "-wal", "-shm"] {
-                let _ = std::fs::remove_file(folder.join(format!("index.db{end}")));
+            // Leave the old version in place until its side files are gone too.
+            for end in ["-shm", "-wal", ""] {
+                if let Err(e) = std::fs::remove_file(folder.join(format!("index.db{end}")))
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    return Err(format!("Cannot replace index.db{end} to rebuild the index. {e}").into());
+                }
             }
             writer = Connection::open(&file)?;
         }
         writer.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
-        if version(&writer)? == 0 {
-            writer.execute_batch(&format!("BEGIN; {TABLES} PRAGMA user_version={VERSION}; COMMIT;"))?;
+        match version(&writer)? {
+            0 => writer.execute_batch(&format!("BEGIN; {TABLES} PRAGMA user_version={VERSION}; COMMIT;"))?,
+            VERSION => {}
+            other => return Err(format!("Cannot use index version {other}. This version of Praetorium needs {VERSION}.").into()),
         }
         // An existing index can learn the repositories without reading the records again.
         writer.execute_batch(
