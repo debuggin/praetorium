@@ -5,7 +5,7 @@
   import { reach } from '../lib/chain.ts'
   import { projects } from '../lib/chosen.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
-  import { AT_ONCE, burnDown, course, parted } from '../lib/progress.ts'
+  import { burnDown, course, parted } from '../lib/progress.ts'
   import { keep, route } from '../lib/route.svelte.ts'
   import { capital, count, dayOf, many, when } from '../lib/words.ts'
   import Again from '../parts/Again.svelte'
@@ -126,8 +126,7 @@
       <section class="card wide heat"><h2>When agents ask the tools, in all projects, the last 90 days <Pin source="chart:heat" /></h2><Heat marks={data.marks} /></section>
       <p class="wide small quiet note">
         Items are counted, large and small alike, because pensum has no estimates. Epics are left out: they end by themselves.
-        {#if data.since}Pensum tells what became of its items since {when(data.since)}. What was finished before that is not known: of that time it has only what was still left.{/if}
-        More than {AT_ONCE} items made within one minute are an import: they count as there, but not as opened.
+        {#if data.since}Pensum records changes of state from {when(data.since)}. Earlier items count towards the starting backlog.{/if}
       </p>
     {/if}
   </div>

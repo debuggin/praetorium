@@ -1,53 +1,98 @@
 <script lang="ts">
-  // Today beside a usual day, hour by hour: above the grey line it goes faster than usual, below it slower.
-  import { hourOfDay, type Hours } from '../lib/progress.ts'
+  import type { ComponentProps } from 'svelte'
+  import { hourOfDay, type Pace } from '../lib/progress.ts'
   import { route } from '../lib/route.svelte.ts'
+  import { many } from '../lib/words.ts'
   import Key from './Key.svelte'
-  let { hours, days, now, height: given, least = 90 }: { hours: Hours; days: number; now: number; height?: number; least?: number } = $props()
-  let width = $state(400)
-  let room = $state(150)
-  let chart = $state<HTMLElement>()
-  /** The legend takes one line, or more where it is narrow. */
-  let above = $state(30)
-  $effect(() => {
-    void width, room
-    const key = chart?.previousElementSibling as HTMLElement
-    if (chart) above = key.offsetHeight && Math.max(30, chart.offsetTop - key.offsetTop)
+
+  let { speed, now }: { speed: Pace; now: number } = $props()
+  const series = $derived([
+    { name: 'finished', colour: 'ember', hours: speed.done },
+    { name: 'opened', colour: 'steel', hours: speed.opened },
+  ])
+  const key = $derived.by(() => {
+    const entries: ComponentProps<typeof Key>['of'] = series.map(({ name, colour }) => [name, colour, 'line', 'today-' + name])
+    if (speed.days) for (const { name, colour } of series)
+      entries.push(['usual ' + name, 'usual-' + colour, 'dashed', 'usual-' + name])
+    return entries
   })
-  const height = $derived(given ?? Math.max(least, room - above))
-  const [L, R, T, B] = [26, 10, 10, 20]
-  const most = $derived(Math.max(4, hours.now, hours.mean[24]))
-  const x = (hour: number) => L + (hour / 24) * (width - L - R)
-  const y = (n: number) => T + (1 - n / most) * (height - T - B)
-  const own = $derived([...hours.today.map((n, hour) => [hour, n]), [hourOfDay(now), hours.now]])
-  const line = (points: number[][]) => points.map(([hour, n], k) => `${k ? 'L' : 'M'}${x(hour).toFixed(1)} ${y(n).toFixed(1)}`).join('')
-  const end = $derived(own.at(-1)!)
+  let width = $state(400)
+  let height = $state(150)
+  // Hiding a line leaves the others in place. The largest label has room for every digit, also on touch.
+  const most = $derived(Math.ceil(Math.max(1, ...series.flatMap(({ hours }) => [hours.now, hours.mean[24]]))))
+  const left = $derived(8 + String(most).length * 9)
+  const x = (hour: number) => left + (hour / 24) * (width - left - 10)
+  const y = (n: number) => 10 + (1 - n / most) * (height - 30)
+  const line = (values: number[]) => values.map((n, hour) => `${hour ? 'L' : 'M'}${x(hour).toFixed(1)} ${y(n).toFixed(1)}`).join('')
+  const end = $derived(x(hourOfDay(now)))
+  const hidden = $derived(route.hides())
 </script>
 
-<div class="today" bind:clientHeight={room}>
-<Key of={[['today', 'ember', 'line', 'today'], [days ? `mean of the last ${days === 1 ? 'day' : `${days} days`}` : 'no day before it', 'ash', 'line', 'usual']]} />
-<div bind:this={chart} bind:clientWidth={width}>
-  <svg {width} {height} role="img" aria-label="Finished today by the hour, beside the days before">
-    {#each [0, Math.round(most)] as tick (tick)}<path d="M{L} {y(tick)}H{width}" stroke="var(--line)" /><text x={L - 8} y={y(tick) + 4} text-anchor="end">{tick}</text>{/each}
-    {#each [0, 6, 12, 18] as hour (hour)}<text x={x(hour)} y={height - 3}>{hour}:00</text>{/each}
-    {#if days && !route.hides().has('usual')}<path d={line(hours.mean.map((n, hour) => [hour, n]))} stroke="var(--ash)" />{/if}
-    {#if !route.hides().has('today')}<path d={line(own)} stroke="var(--ember)" stroke-width="2" />
-    <circle cx={x(end[0])} cy={y(end[1])} r="8" fill="var(--ember)" opacity=".24" /><circle cx={x(end[0])} cy={y(end[1])} r="4" fill="var(--ember)" />{/if}
-  </svg>
-</div>
+<div class="today">
+  <Key of={key} />
+  <div class="plot" bind:clientWidth={width} bind:clientHeight={height}>
+    <svg {width} {height} role="img" aria-label="Finished and opened today by the hour{speed.days ? `, compared with the last ${many(speed.days, 'full day')}` : ''}">
+      {#each [0, most] as tick (tick)}
+        <path d="M{left} {y(tick)}H{width}" stroke="var(--line)" />
+        <text x={left - 8} y={y(tick) + 4} text-anchor="end">{tick}</text>
+      {/each}
+      {#each [0, 6, 12, 18] as hour (hour)}<text x={x(hour)} y={height - 3}>{hour}:00</text>{/each}
+      {#each series as { name, colour, hours } (name)}
+        {#if speed.days && !hidden.has('usual-' + name)}
+          <path d={line(hours.mean)} stroke="var(--usual-{colour})" stroke-dasharray="4 2" />
+        {/if}
+      {/each}
+      {#each series as { name, colour, hours } (name)}
+        {#if !hidden.has('today-' + name)}
+          <path d="{line(hours.today)}L{end} {y(hours.now)}" stroke="var(--{colour})" stroke-width="2" />
+          <circle cx={end} cy={y(hours.now)} r="8" fill="var(--{colour})" opacity=".24" />
+          <circle cx={end} cy={y(hours.now)} r="4" fill="var(--{colour})" />
+        {/if}
+      {/each}
+    </svg>
+  </div>
 </div>
 
 <style>
   .today {
+    --usual-ember: color-mix(in srgb, var(--ember) 55%, var(--card));
+    --usual-steel: color-mix(in srgb, var(--steel) 55%, var(--card));
+    display: flex;
+    flex-direction: column;
     height: 100%;
-    overflow: hidden;
+    container: today / size;
+  }
+  .plot {
+    flex: 1;
+    min-height: 40px;
   }
   svg {
     display: block;
   }
   path {
     fill: none;
-    stroke-width: 1.5;
     stroke-linejoin: round;
+  }
+  path:not([stroke-width]) { stroke-width: 1.5 }
+  @container today (max-height: 100px) {
+    .today :global(.key) { margin-bottom: 0 }
+  }
+  @container today (max-width: 440px) {
+    .today :global(.key) {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  @container today (max-width: 440px) and (max-height: 160px) {
+    .today :global(.key) {
+      grid-template-columns: repeat(4, 1fr);
+      column-gap: 4px;
+    }
+    .today :global(.key button) {
+      flex-direction: column;
+      gap: 0;
+      line-height: 1.15;
+      text-align: center;
+    }
   }
 </style>

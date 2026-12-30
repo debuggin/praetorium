@@ -21,7 +21,7 @@ A *praetorium* was the commander's tent in a Roman camp, where the reports came 
 <a href="docs/images/start-dark.webp">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/images/start-light.webp">
-    <img src="docs/images/start-dark.webp" alt="The start page: the active agents and for how long each has been idle, today beside a usual day, and what starts next">
+    <img src="docs/images/start-dark.webp" alt="Start shows the active agents, how many tasks have been finished and opened today compared with a usual day, and what starts next">
   </picture>
 </a>
 

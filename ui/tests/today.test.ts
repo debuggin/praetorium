@@ -19,6 +19,85 @@ const timezoneId = `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}`
 const HOUR = 3_600_000
 const counts = { finished: 3, opened: 4 }
 
+for (const [width, height] of [[2560, 720], [720, 2560], [1440, 624], [390, 844]])
+  for (const colorScheme of ['dark', 'light'] as const)
+    test(`today at ${width} by ${height} in ${colorScheme}: both totals at the same time, with and without a usual day`, async () => {
+      const page = await site.browser.newPage({ hasTouch: true, reducedMotion: 'reduce', viewport: { width, height }, colorScheme, timezoneId: 'UTC' })
+      page.setDefaultTimeout(8000)
+      const now = Date.UTC(2026, 3, 7, 12, 30)
+      const board = width < 640 ? '#/board/70da7' : '?app=1#/board/70da7'
+      try {
+        await page.clock.setFixedTime(now)
+        for (const past of [true, false]) {
+          // A hash change keeps the previous store in memory.
+          await page.goto('about:blank')
+          const n = past ? 134 : 1
+          await page.route('**/api/tasks*', async route => {
+            const data = await (await route.fetch()).json()
+            const like = data.items.find((item: { id: string }) => item.id === 'p-b0ard')
+            const items = Array.from({ length: n + 1 }, (_, i) => ({
+              ...like, id: 'p-' + i, created: now - 4 * HOUR, state: i < n ? 'completed' : 'open',
+              states: i < n ? [[now - HOUR, 'completed']] : [],
+            }))
+            const first = now - (past ? 54 : 6) * HOUR
+            items.push({ ...like, created: first, state: 'completed', states: [[first, 'claimed'], [first + HOUR, 'completed']] })
+            await route.fulfill({ json: { ...data, items } })
+          })
+          await page.goto(site.url + board)
+          const chart = page.locator('.today')
+          const plot = chart.getByRole('img')
+          await plot.waitFor()
+          await page.evaluate(() => document.fonts.ready)
+          const names = ['Finished', 'Opened']
+          if (past) names.push('Usual finished', 'Usual opened')
+          assert.deepEqual(await chart.locator('.key button').allTextContents(), names)
+          assert.ok(await plot.evaluate(svg => {
+            const room = svg.closest('.content')!.getBoundingClientRect()
+            const box = svg.getBoundingClientRect()
+            return box.bottom <= room.bottom + 1 && [...svg.querySelectorAll('text')].every(t => t.getBoundingClientRect().left >= box.left)
+          }), 'the full graph and all the digits of the scale are visible')
+          const numbers = await page.locator('.day .number').evaluateAll(all => all.map(el => [Number(el.textContent), getComputedStyle(el).color]))
+          const totals = past ? [n, n + 1] : [n + 1, n + 2]
+          assert.deepEqual(numbers.map(row => row[0]), totals)
+          // Read the drawn scale from the two horizontal rules and the midnight and noon ticks.
+          const drawn = () => plot.evaluate(svg => {
+            const [zero, top] = [...svg.querySelectorAll('path')].map(p => p.getBBox().y)
+            const ticks = [...svg.querySelectorAll('text')]
+            const [start, noon] = [ticks[2], ticks[4]].map(t => t.x.baseVal[0].value)
+            return [...svg.querySelectorAll('path')].slice(2).filter(p => !p.hasAttribute('stroke-dasharray')).map(p => {
+              const { x, y } = p.getPointAtLength(p.getTotalLength())
+              return { hour: 12 * (x - start) / (noon - start), value: (zero - y) * Number(ticks[1].textContent) / (zero - top), colour: getComputedStyle(p).stroke }
+            })
+          })
+          assert.notEqual(numbers[0][1], numbers[1][1])
+          for (const name of names) {
+            const key = chart.getByRole('button', { name, exact: true })
+            await key.tap()
+            assert.equal(await key.getAttribute('aria-pressed'), 'false')
+            assert.equal(await plot.locator('path').count(), 2 + names.length - 1)
+            await key.tap()
+            assert.equal(await plot.locator('path').count(), 2 + names.length)
+          }
+          for (const address of [board, '#/start']) {
+            if (address !== board) {
+              await page.goto(site.url + address)
+              await page.locator('.start .today').waitFor()
+            }
+            const lines = await drawn()
+            assert.equal(lines.length, 2)
+            for (const [i, { hour, value, colour }] of lines.entries()) {
+              assert.ok(Math.abs(hour - 12.5) < 0.001)
+              assert.ok(Math.abs(value - totals[i]) < 0.001)
+              assert.equal(colour, numbers[i][1])
+            }
+          }
+          await page.unroute('**/api/tasks*')
+        }
+      } finally {
+        await page.close()
+      }
+    })
+
 /** Beside what the harbour has: tasks that are easily counted wrong. */
 async function tasks(page: Page) {
   const now = Date.now()

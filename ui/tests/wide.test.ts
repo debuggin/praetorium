@@ -33,6 +33,7 @@ const reworded = !has('heat.ts', "word: 'Assigned'")
 const separate = !git('show', `${commit}:./src/look.css`).toString().includes('.choices {')
 const oldSide = !git('show', `${commit}:./src/look.css`).toString().includes('--side-width:')
 const oldFields = !has('heat.ts', "icon: 'hourglass'")
+const oldPace = has('progress.ts', 'AT_ONCE')
 if (reworded || !has('progress.ts', 'function parted'))
   for (const item of items) Object.assign(item, JSON.parse(JSON.stringify(item).replaceAll('"closed"', '"completed"')))
 
@@ -136,6 +137,14 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
       try {
         for (const [name, address] of Object.entries(STILL)) {
           await Promise.all(both.map(({ go }) => go(address)))
+          // Before Opened had a line, Start showed only Finished. Compare the card's frame and
+          // everything around it across that change. today.test.ts checks the numbers and curves.
+          if (oldPace && name === 'start') for (const { page } of both)
+            await page.addStyleTag({ content: '.stand:has(.today) > .big, .today { visibility: hidden }' })
+          if (oldPace && name === 'progress') {
+            const note = '.page > .note'
+            await both[0].page.locator(note).evaluate((el, text) => el.textContent = text, await both[1].page.locator(note).textContent())
+          }
           // Older search boxes drew Ctrl K in one pill. Keep its space and compare the rest of the header.
           if (await both[0].page.locator('.command > kbd').count() && await both[1].page.locator('.command .keys').count())
             await Promise.all(both.map(({ page }) => page.addStyleTag({ content: '.command kbd { visibility: hidden }' })))

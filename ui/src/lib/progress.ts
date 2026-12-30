@@ -14,8 +14,6 @@ export type Period = {
   whole: boolean
 }
 
-/** So many items made in one minute were not written one by one: a store was filled from another one. */
-export const AT_ONCE = 30
 const over = (state: string) => state === 'completed' || state === 'closed'
 /** How much of the work is finished and how much is left. What was closed as not needed is neither. */
 export function parted(work: { state: string }[]) {
@@ -49,22 +47,17 @@ export function further(at: number, step: Step, by = 1) {
 }
 
 export const byHour = (periods: Period[]) => periods.length > 1 && periods[1].at === further(periods[0].at, 'hour')
-/** Without those that came many in one minute. */
-function believed<T extends { at: number }>(all: T[]) {
-  const minute = ({ at }: T) => Math.floor(at / 60_000)
-  const minutes = Map.groupBy(all, minute)
-  return all.filter((one) => minutes.get(minute(one))!.length <= AT_ONCE)
-}
-const openings = <T extends Counted>(work: T[]) => believed(work.flatMap((item) => (item.created ? { item, at: item.created } : [])))
 /** When an item ended, and when it was opened again. */
 const turns = ({ states }: Counted) => states.filter(([, state], n) => over(state) !== over(states[n - 1]?.[1] ?? ''))
 
-/** When each task was finished: once, at the last time, and only while it still is. What was closed as not needed was not. */
-const endings = <T extends Counted>(work: T[], as = 'completed') =>
-  believed(work.flatMap((item) => {
-    const last = item.state === as && item.states.findLast(([, state]) => state === as)
-    return last ? { item, at: last[0] } : []
-  }))
+/** Imported tasks keep their old creation dates. Before the store's first state change they are
+    backlog. An ending counts once, at its last occurrence and only while the task is still in that state. */
+function events<T extends Counted>(work: T[], what: 'opened' | 'completed' | 'closed', since: number | null) {
+  return work.flatMap(item => {
+    const at = what === 'opened' ? item.created : item.state === what ? item.states.findLast(([, state]) => state === what)?.[0] : null
+    return at != null && (since === null || at >= since) ? { item, at } : []
+  })
+}
 const inDay = (now: number) => {
   const today = startOf(now, 'day')
   return ({ at }: { at: number }) => at >= today && at <= now
@@ -72,7 +65,8 @@ const inDay = (now: number) => {
 /** The tasks that `pace` counts today, the last one first. */
 export function todays<T extends Counted>(items: T[], what: string, now = Date.now()): T[] {
   const work = items.filter((item) => item.kind !== 'epic')
-  const all = what === 'finished' ? endings(work) : what === 'opened' ? openings(work) : []
+  if (what !== 'finished' && what !== 'opened') return []
+  const all = events(work, what === 'finished' ? 'completed' : 'opened', toldSince(items))
   return all.filter(inDay(now)).sort((a, b) => b.at - a.at).map(({ item }) => item)
 }
 
@@ -105,7 +99,7 @@ export function pace(items: Counted[], since: number | null, now = Date.now(), d
       mean: Array.from({ length: 25 }, (_, hour) => share(by(past, hour))),
     }
   }
-  return { days: before.length, done: hours(endings(work)), opened: hours(openings(work)) }
+  return { days: before.length, done: hours(events(work, 'completed', since)), opened: hours(events(work, 'opened', since)) }
 }
 
 /** Period by period from when it is known what became of the items. */
@@ -136,9 +130,9 @@ export function course(items: Counted[], step: Step, since: number | null, now =
       count(at, 'left', over(state) ? -1 : 1)
     }
   }
-  for (const { at } of endings(work)) if (at >= start) of(at)!.done++
-  for (const { at } of endings(work, 'closed')) if (at >= start) of(at)!.dropped++
-  for (const { at } of openings(work)) if (at >= start) of(at)!.opened++
+  for (const { at } of events(work, 'completed', since)) if (at >= start) of(at)!.done++
+  for (const { at } of events(work, 'closed', since)) if (at >= start) of(at)!.dropped++
+  for (const { at } of events(work, 'opened', since)) if (at >= start) of(at)!.opened++
   let [left, all] = [0, 0]
   for (const period of periods) (period.left = left += period.left), (period.all = all += period.all)
   return periods

@@ -12,6 +12,10 @@ Open **Boards** in the menu. There's one already, with six cards: what's waiting
 busy the machine is, and which agents keep it busy. To make your own, click **Boards** at the top right and then **New
 board**.
 
+On **Today**, the two solid lines show how many tasks you've finished and opened since midnight. Each line matches the
+colour of its number. Tap a number to see the tasks it counts. The dashed lines show how the two counts usually grow
+over a whole day. Tap a name in the legend to hide that line or bring it back.
+
 Click **Arrange** on a board of your own to change it. Drag a card by its handle to move it and by its corner to resize it, or
 use the arrow keys for both. The other cards make room. **Add card** has the cards that aren't on the board yet, and **Done**
 saves it. If you've moved something and leave without saving, Praetorium asks first. All of this works with a finger too.

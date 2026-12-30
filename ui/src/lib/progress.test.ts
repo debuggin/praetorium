@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AT_ONCE, burnDown, byHour, course, hourOfDay, pace, parted, startOf, todays, toldSince } from './progress.ts'
+import { burnDown, byHour, course, hourOfDay, pace, parted, startOf, todays, toldSince } from './progress.ts'
 import { lastDays, unknownDays } from './usage.ts'
 
 const at = (day: number, hour = 12) => new Date(2026, 0, day, hour).getTime()
@@ -31,10 +31,27 @@ test('of the time before the first change of a state nothing is told, and no mea
   assert.deepEqual(course([task(at(1))], 'day', null, at(3)).map((period) => [period.left, period.whole]), [[1, false]])
 })
 
-test('many that came in one minute are left, but were not opened by anybody', () => {
-  const many = Array.from({ length: AT_ONCE + 1 }, () => task(at(2)))
-  const periods = of([...many, task(at(1), [at(1), 'claimed']), task(at(2, 14))], at(2, 20))
-  assert.deepEqual(periods.map(({ left, opened }) => [left, opened]), [[1, 1], [AT_ONCE + 3, 1]])
+test('a landing of 40 tasks in one minute counts in full, as does opening them together', () => {
+  const now = at(2, 20)
+  const batch = Array.from({ length: 40 }, () => task(at(2, 9), [at(2, 10), 'claimed'], [at(2, 18), 'completed']))
+  const items = [task(at(1), [at(1), 'claimed']), ...batch]
+  const { done, opened } = pace(items, toldSince(items), now)
+  assert.deepEqual([done.now, opened.now], [40, 40])
+  assert.deepEqual(todays(items, 'finished', now), batch)
+  assert.deepEqual(todays(items, 'opened', now), batch)
+  assert.deepEqual(of(items, now).map(p => [p.opened, p.done, p.left]), [[1, 0, 1], [40, 40, 1]])
+})
+
+test('a store filled with earlier work starts with a backlog, even on the same day', () => {
+  const now = at(2, 20)
+  const moved = [task(at(2, 7)), task(at(2, 8), [at(2, 10), 'claimed'], [at(2, 18), 'completed'])]
+  const fresh = task(at(2, 10))
+  const items = [...moved, fresh]
+  const { done, opened } = pace(items, toldSince(items), now)
+  assert.deepEqual([done.now, opened.now], [1, 1])
+  assert.deepEqual(todays(items, 'opened', now), [fresh])
+  assert.deepEqual(todays(items, 'finished', now), [moved[1]])
+  assert.deepEqual(of(items, now).map(p => [p.opened, p.done, p.left, p.all]), [[1, 1, 2, 3]])
 })
 
 test('a few days are drawn by the hour, more by the day', () => {
@@ -85,7 +102,7 @@ test('today is measured by the same hour of the days before it', () => {
 test('a task counts as finished once, at its last ending and while it still is, and the tasks of a number are as many as it says', () => {
   const twice = task(at(1), [at(2, 9), 'completed'], [at(3, 8), 'open'], [at(3, 9), 'completed'])
   const again = task(at(3, 7), [at(3, 8), 'completed'], [at(3, 9), 'open'])
-  const items = [twice, again, task(at(3), [at(3, 13), 'completed']), task(at(1), [at(3, 14), 'closed']), { ...twice, kind: 'epic' }, { ...task(at(1)), state: 'completed' }, ...Array.from({ length: AT_ONCE + 1 }, () => task(at(3, 10)))]
+  const items = [twice, again, task(at(3), [at(3, 13), 'completed']), task(at(1), [at(3, 14), 'closed']), { ...twice, kind: 'epic' }, { ...task(at(1)), state: 'completed' }]
   const { done, opened } = pace(items, at(1, 0), at(3, 20))
   assert.deepEqual([done.now, done.mean[24], opened.now], [2, 0, 2])
   assert.deepEqual(todays(items, 'finished', at(3, 20)), [items[2], twice])

@@ -12,8 +12,8 @@ does know is one click away: what the agent is doing right now, what it was aske
 last asked the three tools. At the very bottom is the path of the file with the whole conversation, in case you want to read
 all of it.
 
-Below that you see whether today is faster or slower than usual, what starts next and what blocks it, what was finished, and
-which assigned tasks nobody has touched for a while.
+Below that you see [how today compares with a usual day](#are-we-getting-anywhere), what starts next and what blocks it,
+what was finished, and which assigned tasks nobody has touched for a while.
 
 **Agents** lists all of them, including the ones that have ended. While an agent is alive, you'll find it below the one that
 started it, even if the two are from different apps. For one that has ended, click it to see who started it.
@@ -60,9 +60,21 @@ tap on one of the two numbers in a board's Today card takes you to the same list
 
 ## Are we getting anywhere?
 
+**Today beside a usual day** on Start and **Today** on a board show the running totals of tasks finished and opened,
+hour by hour. Both solid lines run from midnight to now, on the same scale. The dashed lines give the average totals at
+each hour through to midnight, using up to seven whole days before today. They appear once there's a full day to go by.
+Click a name in the legend to hide or show just that line.
+
 **Progress** shows what was finished and what was opened each day, how much is left, and how long that will take at the
 current pace, if there's a pace to go by. Choose a project at the top and you also get its epics, and a click on one of them
 gives you the same numbers for that epic alone.
+
+Tasks brought over from another store keep their original dates. Praetorium uses the first change of state that Pensum
+recorded as the start of its history. Tasks created earlier form the starting backlog. Until there's a change of state,
+Praetorium goes by creation dates alone.
+
+Every task in a batch counts, even if they all finish in the same minute. A task finished twice counts once, at its last
+finish, and only while it's still finished. Epics are left out.
 
 ## What do we know about this?
 
