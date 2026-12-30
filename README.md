@@ -4,6 +4,8 @@
 [![Linux x64 tests on main](https://github.com/debuggin/praetorium/actions/workflows/linux-x64.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/linux-x64.yml)
 [![Linux arm64 tests on main](https://github.com/debuggin/praetorium/actions/workflows/linux-arm64.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/linux-arm64.yml)
 [![macOS Intel tests on main](https://github.com/debuggin/praetorium/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/macos.yml)
+[![Release and its tests](https://github.com/debuggin/praetorium/actions/workflows/release.yml/badge.svg?event=push)](https://github.com/debuggin/praetorium/actions/workflows/release.yml)
+[![Latest version](https://img.shields.io/github/v/release/debuggin/praetorium)](https://github.com/debuggin/praetorium/releases/latest)
 [![Apache 2.0 licence](https://img.shields.io/github/license/debuggin/praetorium)](LICENSE)
 
 Praetorium shows you what your AI agents are doing. It is one page in your browser on which you see every agent of Claude
@@ -28,6 +30,25 @@ A *praetorium* was the commander's tent in a Roman camp, where the reports came 
 
 ## Start it
 
+### Install from a release
+
+Choose the file for your machine on the [latest release](https://github.com/debuggin/praetorium/releases/latest).
+You can check the download by comparing its SHA-256 hash with the line for that file in `SHA256SUMS`.
+Extract the file, open a terminal in the extracted folder and run the command in the last column.
+
+| Your machine | The file ends in | Install |
+| --- | --- | --- |
+| Windows x64 | `-windows-x64.zip` | `./praetorium.exe install` in PowerShell |
+| Linux x64 | `-linux-x64.tar.gz` | `./praetorium install` |
+| Linux ARM64 | `-linux-arm64.tar.gz` | `./praetorium install` |
+| Mac with an Intel chip | `-macos-x64.tar.gz` | `./praetorium install` |
+
+On a Mac with Apple silicon, [build Praetorium from source](#build-from-source); we don't test it there.
+
+To update, do the same with the new release.
+
+### Build from source
+
 You need Git, Rust 1.101 or newer, Node 22.18 or newer, and the C compiler that Rust uses on your system. On Windows that
 compiler comes with the workload *Desktop development with C++* of Visual Studio Build Tools. If Cargo says that `trim-paths`
 is required, your Rust is too old: `rustup update stable && rustup default stable`.
@@ -37,20 +58,22 @@ git clone https://github.com/debuggin/praetorium.git && cd praetorium
 cd ui && npm ci && npm run build && cd ..
 cargo build --release
 target/release/praetorium install
-~/.praetorium/praetorium --open
 ```
 
-`install` puts the program into the folder `.praetorium` in your home, and it runs from there. You can build, move or delete
-the folder you cloned without it noticing.
+### Run the installed program
+
+`install` puts the program into the folder `.praetorium` in your home, and it runs from there. You can move or delete
+the folder you cloned or extracted. Run `~/.praetorium/praetorium --version` to see which version you have.
+To start Praetorium and open the page, run
+
+```sh
+~/.praetorium/praetorium --open
+```
 
 Praetorium finds the apps and the three tools by itself, so there is usually nothing to set up. The first start reads all
 your agents' conversations once, which takes anything from seconds to a few minutes. After that it reads only what is new.
 
-On a Mac with Apple silicon, build Praetorium from source in the same way, as [Getting started](docs/getting-started.md#build-it)
-explains; we don't test it there.
-
-It is built and tested on Windows and Linux. It should also run on macOS, but we haven't tried it there. If you'd rather have
-it in a container, see [Run it with Docker](docs/docker.md), and [Getting started](docs/getting-started.md) goes through all
+For a container, see [Run it with Docker](docs/docker.md). [Getting started](docs/getting-started.md) goes through all
 of this more slowly.
 
 ## What it shows
