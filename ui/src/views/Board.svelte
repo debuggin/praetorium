@@ -16,7 +16,8 @@
   import PluginPlace from '../parts/PluginPlace.svelte'
   import { read } from '../lib/plugins.svelte.ts'
   import { visits } from '../lib/store.ts'
-  import { isPhone, touch } from '../lib/phone.ts'
+  import { isPhone, phone, touch } from '../lib/phone.ts'
+  import { ownWindow } from '../lib/route.svelte.ts'
   import { drawnAt, isWidget, narrowHeight, seenOn, SPACE, within } from '../lib/screens.ts'
   const kinds: Partial<Record<string, typeof Crew>> = { waiting: Waiting, crew: Crew, queue: Queue, day: Day, load: Utilisation }
   const needsLoad = $derived(boards.cards.some(({ source }) => ['load', 'list:loaded', 'chart:cpu', 'chart:memory', 'chart:gpu', 'chart:disks'].includes(source)))
@@ -30,6 +31,9 @@
   // A board that was laid out for a screen looks everywhere as Arrange shows it: it has the size it has on that screen, and
   // only the whole is drawn larger or smaller. So neither the window nor the browser's zoom changes a line in it.
   const meant = $derived(outlined || boards.draft ? null : boards.current?.screen)
+  // Turning a phone sideways still leaves too little room for four columns.
+  const stack = $derived(phone.current && !ownWindow && !boards.bare && !fixed && !meant && !outlined)
+  const scrolls = $derived(boards.alone === null && (width <= 680 || stack))
   const own = $derived(meant && within(meant, touch))
   /** With the space round the cards. Only where another program frames the board it has none. */
   const whole = $derived(!own || !meant ? null : !isWidget(meant) ? seenOn(meant, touch) : boards.bare ? own : (own.map((points) => points + 2 * SPACE) as [number, number]))
@@ -84,7 +88,7 @@
 
 {#snippet cards()}
 <div class={['around', { spaced: !boards.bare }]} style:--space="{SPACE}px" bind:this={around} bind:clientWidth={across} bind:clientHeight={down}>
-<div bind:this={room} class={['room', { scrolls: width <= 680 && boards.alone === null,  drawn: own, large: meant && !isPhone(meant.width, meant.height) }]} style:width={own && `${own[0]}px`} style:height={own && `${own[1]}px`} style:scale={own && scale}>
+<div bind:this={room} class={['room', { scrolls, drawn: own, large: meant && !isPhone(meant.width, meant.height) }]} style:width={own && `${own[0]}px`} style:height={own && `${own[1]}px`} style:scale={own && scale}>
   {#if boards.error}
     <p role="alert">{boards.error}</p>
   {:else if boards.id && !boards.current}
@@ -229,16 +233,14 @@
         "load    load loaded loaded" 1.1fr / 4fr 3fr 1fr 4fr;
     }
   }
-  @container room (max-width: 680px) {
-    .cards:not(.alone) { min-height: var(--narrow) }
-    .cards {
-      grid-template:
-        "waiting" 1fr
-        "crew"    1.5fr
-        "queue"   1.5fr
-        "day"     1fr
-        "load"    1.6fr
-        "loaded"  1.2fr / 1fr;
-    }
+  .scrolls .cards { min-height: var(--narrow) }
+  .scrolls .cards:not(.fixed) {
+    grid-template:
+      "waiting" 1fr
+      "crew"    1.5fr
+      "queue"   1.5fr
+      "day"     1fr
+      "load"    1.6fr
+      "loaded"  1.2fr / 1fr;
   }
 </style>
