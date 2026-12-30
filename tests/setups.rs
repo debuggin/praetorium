@@ -253,7 +253,7 @@ fn only_an_outstanding_request_asks_the_user() {
     let harbour = Harbour::make(&folder.0, when::now(), &ALL);
     let mut seen = look(&folder, &harbour, None);
     for id in [MAIN, REFUNDS] {
-        seen.living.agents.insert(id.into(), Told { state: State::Running, why: "At work".into() });
+        seen.living.agents.insert(id.into(), Told::Known { state: State::Running, why: "At work".into() });
     }
     let append = |id: &str, line: Value| {
         use std::io::Write;
@@ -380,7 +380,7 @@ fn a_share_follows_whoever_works_however_long_the_silence() {
             Ok((file(MAIN)?, file(&sub)?))
         })
         .unwrap();
-    let told = Told { state: State::Unknown, why: String::new() };
+    let told = Told::Known { state: State::Unknown, why: String::new() };
     let living = Living { agents: [(MAIN.to_string(), told)].into(), ..Living::default() };
     let turns = seen.index.marks().unwrap().len().div_ceil(4) + 1;
     let mut looked = |living: &Living| {
@@ -866,6 +866,46 @@ fn holds_a_file_open() {
 }
 
 #[test]
+fn a_held_antigravity_conversation_shows_its_current_turn_between_program_checks() {
+    use std::io::BufRead;
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
+    let home = harbour.user.join(".gemini/antigravity-cli");
+    let db = rusqlite::Connection::open(home.join("conversation_summaries.db")).unwrap();
+    db.execute_batch("UPDATE conversation_summaries SET status='IDLE', killed=0").unwrap();
+    let lock = home.join(format!("conversations/{TERN}.db-shm"));
+    std::fs::write(&lock, []).unwrap();
+    let mut program = child(&std::env::current_exe().unwrap())
+        .args(["--exact", "holds_a_file_open", "--ignored", "--nocapture"])
+        .env("HELD", &lock)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = std::io::BufReader::new(program.stdout.take().unwrap()).lines();
+    while !said.next().unwrap().unwrap().contains("holding") {}
+    let mut watch = Watch::new(Some(&[program.id()])).unwrap();
+    let mut seen = look(&folder, &harbour, Some(&mut watch));
+    assert_eq!(seen.agent(TERN)["agent"]["state"], "idle");
+    for (status, turn, state) in [("RUNNING", "open", "running"), ("IDLE", "done", "idle")] {
+        db.execute("UPDATE conversation_summaries SET status=?1", [status]).unwrap();
+        let found = scan::pass(&seen.index, &seen.homes, &folder.0.join("copies"), &Progress::default(), Which::All).unwrap();
+        assert!(found.wrong.is_empty(), "{:?}", found.wrong);
+        let agent = seen.agent(TERN)["agent"].take();
+        assert_eq!(agent["turn"], turn);
+        assert_eq!(agent["state"], state);
+        let list = seen.agents();
+        let row = list["live"].as_array().unwrap().iter().find(|a| a["id"] == TERN).unwrap();
+        assert_eq!(row["state"], state);
+        let claims = ask::claims(&seen.index, &seen.living, &[("a-task".into(), Some(TERN.into()))]).unwrap();
+        assert_eq!(claims[0]["state"], state);
+        seen.living = watch.living(&seen.index, &seen.homes).unwrap();
+    }
+    drop(program.stdin.take());
+    program.wait().unwrap();
+}
+
+#[test]
 fn an_open_antigravity_turn_with_no_known_holder() {
     use std::io::BufRead;
     let folder = Folder::new();
@@ -1111,7 +1151,7 @@ fn no_home_is_changed_by_reading_it() {
     let seen = look(&folder, &harbour, None);
     // The step that stands only in the log was read all the same.
     let mut living = seen.living.clone();
-    living.agents.insert(GULL.into(), Told { state: State::Running, why: String::new() });
+    living.agents.insert(GULL.into(), Told::Known { state: State::Running, why: String::new() });
     assert_eq!(ask::agent(&seen.index, &living, GULL).unwrap()["agent"]["doing"][0]["text"], "count-gulls --roof");
     let after = all_of(&harbour.user);
     assert_eq!(before.keys().collect::<Vec<_>>(), after.keys().collect::<Vec<_>>(), "no file came or went");

@@ -48,12 +48,12 @@ fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
     let sub: bool = r.get(3)?;
     let turn: Option<String> = r.get(11)?;
     let (state, why) = match living.agents.get(&id) {
-        Some(told) => (told.state, told.why.clone()),
-        None if r.get::<_, i64>(18)? > living.through => (State::Unknown, "Its program has not been checked yet".into()),
-        None if turn.as_deref() == Some("killed") => (State::Ended, "It was stopped".into()),
-        None if sub && turn.as_deref() == Some("done") => (State::Ended, "It handed in its answer".into()),
-        None if turn.as_deref() == Some("open") => (State::Ended, "Its program is gone; the last turn was not finished".into()),
-        None => (State::Ended, "Its program is gone".into()),
+        Some(told) => told.state(turn.as_deref()),
+        None if r.get::<_, i64>(18)? > living.through => (State::Unknown, "Its program has not been checked yet"),
+        None if turn.as_deref() == Some("killed") => (State::Ended, "It was stopped"),
+        None if sub && turn.as_deref() == Some("done") => (State::Ended, "It handed in its answer"),
+        None if turn.as_deref() == Some("open") => (State::Ended, "Its program is gone; the last turn was not finished"),
+        None => (State::Ended, "Its program is gone"),
     };
     Ok(Shown {
         id,
@@ -75,7 +75,7 @@ fn shown(r: &rusqlite::Row, living: &Living) -> Result<Shown> {
         started: r.get(9)?,
         updated: r.get(10)?,
         state,
-        why,
+        why: why.into(),
         calls: r.get(12)?,
         children: 0,
         ended: 0,
@@ -466,22 +466,22 @@ pub fn call_at(index: &Index, agent: &str, line: i64) -> Result<Value> {
 /// Who holds each claimed item, when that agent last gave a sign, and which call last named the item.
 pub fn claims(index: &Index, living: &Living, claimed: &[(String, Option<String>)]) -> Result<Value> {
     index.read(|c| {
-        let mut agent = c.prepare_cached("SELECT updated, rowid FROM agent WHERE id = ?1")?;
+        let mut agent = c.prepare_cached("SELECT updated, rowid, turn FROM agent WHERE id = ?1")?;
         let mut named = c.prepare_cached(
             "SELECT c.at, c.n FROM words w JOIN call c ON c.n = w.rowid WHERE words MATCH ?1 ORDER BY c.at DESC LIMIT 1",
         )?;
         let mut all = Vec::new();
         for (id, holder) in claimed {
-            let seen: Option<(Option<i64>, i64)> = match holder {
-                Some(holder) => agent.query_row([holder], |r| Ok((r.get(0)?, r.get(1)?))).optional()?,
+            let (seen, row, turn): (Option<i64>, Option<i64>, Option<String>) = match holder {
+                Some(holder) => agent.query_row([holder], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?,
                 None => None,
-            };
-            let state = holder.as_ref().and_then(|id| living.agents.get(id)).map(|told| told.state);
-            let state =
-                state.unwrap_or(if seen.is_some_and(|(_, row)| row <= living.through) { State::Ended } else { State::Unknown });
+            }
+            .unwrap_or_default();
+            let state = holder.as_ref().and_then(|id| living.agents.get(id)).map(|told| told.state(turn.as_deref()).0);
+            let state = state.unwrap_or(if row.is_some_and(|row| row <= living.through) { State::Ended } else { State::Unknown });
             let call: Option<(i64, i64)> =
                 named.query_row([format!("args : \"{id}\"")], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
-            all.push(json!({"id": id, "holder": holder, "state": state, "seen": seen.and_then(|(at, _)| at),
+            all.push(json!({"id": id, "holder": holder, "state": state, "seen": seen,
                 "named": call.map(|(at, _)| at), "call": call.map(|(_, n)| n)}));
         }
         Ok(Value::Array(all))

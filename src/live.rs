@@ -23,11 +23,26 @@ pub enum State {
     Unknown,
 }
 
-/// The state of an agent that lives, in one word, and how that is known.
+/// What the program check established. A holder says nothing about whether a turn is over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Told {
-    pub state: State,
-    pub why: String,
+pub enum Told {
+    Held,
+    Known { state: State, why: String },
+}
+
+impl Told {
+    /// The turn can change several times between checks of who holds the file.
+    pub fn state(&self, turn: Option<&str>) -> (State, &str) {
+        match self {
+            Self::Known { state, why } => (*state, why),
+            Self::Held => match turn {
+                Some("open") => (State::Running, "Its program holds the conversation open, and a turn is not over"),
+                Some("done") => (State::Idle, "Its program holds the conversation open, and its last turn is over"),
+                Some("killed") => (State::Ended, "It was stopped"),
+                _ => (State::Unknown, "Its program holds the conversation open, but whether it works is not recorded"),
+            },
+        }
+    }
 }
 
 /// An absence is evidence only for agents already indexed when the system was asked.
@@ -351,7 +366,7 @@ impl Watch {
                     Some(side) => self.unseen.clone().filter(|_| side == BEYOND),
                 };
                 let (Some(side), None) = (side, &unseen) else {
-                    living.insert(id.into(), Told { state: State::Unknown, why: unseen.unwrap_or_default() });
+                    living.insert(id.into(), Told::Known { state: State::Unknown, why: unseen.unwrap_or_default() });
                     continue;
                 };
                 if !self.lives(side, pid as u32, started) {
@@ -364,7 +379,7 @@ impl Watch {
                     Some(other) => (State::Idle, format!("Its program runs and says \"{other}\"")),
                     None => (State::Unknown, "Its program runs, but does not say what it does".to_string()),
                 };
-                living.insert(id.into(), Told { state, why });
+                living.insert(id.into(), Told::Known { state, why });
                 runs.push(((side, pid as u32), id.to_string()));
                 self.renamed |= note_session(index, home, id, &session)?;
             }
@@ -378,7 +393,7 @@ impl Watch {
         for sub in subagents(index, &main).map_err(|e| e.to_string())? {
             living.insert(
                 sub,
-                Told { state: State::Running, why: "The agent it belongs to runs, and it has not answered yet".into() },
+                Told::Known { state: State::Running, why: "The agent it belongs to runs, and it has not answered yet".into() },
             );
         }
         // The program that has a conversation open identifies itself by holding the file.
@@ -409,13 +424,10 @@ impl Watch {
             open.extend(seen.open.iter().filter_map(|(name, pid)| Some((whose(name)?, BEYOND, *pid))));
         }
         for (agent, side, pid) in open {
-            let (state, why) = match agent.turn.as_deref() {
-                Some("open") => (State::Running, "Its program holds the conversation open, and a turn is not over"),
-                Some("done") => (State::Idle, "Its program holds the conversation open, and its last turn is over"),
-                Some("killed") => continue,
-                _ => (State::Unknown, "Its program holds the conversation open, but whether it works is not recorded"),
-            };
-            living.insert(agent.id.clone(), Told { state, why: why.into() });
+            if agent.turn.as_deref() == Some("killed") {
+                continue;
+            }
+            living.insert(agent.id.clone(), Told::Held);
             runs.push(((side, pid), agent.id.clone()));
         }
         self.follow_antigravity(index, &recent, &runs, &mut living).map_err(|e| e.to_string())?;
@@ -428,7 +440,7 @@ impl Watch {
         for agent in missing {
             is_missed |= asked.is_some_and(|at| agent.started > Some(at));
             if let Some(why) = self.unseen.as_ref().filter(|_| self.shut_in || self.beyond.is_some() || lock(agent).is_none()) {
-                living.insert(agent.id.clone(), Told { state: State::Unknown, why: why.clone() });
+                living.insert(agent.id.clone(), Told::Known { state: State::Unknown, why: why.clone() });
             }
         }
         self.agents = runs.iter().cloned().collect();
@@ -488,7 +500,7 @@ impl Watch {
         let mut active: Vec<_> = holders.chain(still_here).chain(commands).map(String::as_str).collect();
         while let Some(id) = active.pop() {
             if let Some(parent) = work.remove(id) {
-                living.entry(id.to_string()).or_insert_with(|| Told {
+                living.entry(id.to_string()).or_insert_with(|| Told::Known {
                     state: State::Running,
                     why: "Antigravity is still working on this turn or on a subagent's turn".into(),
                 });
@@ -507,7 +519,7 @@ impl Watch {
                 {
                     living.insert(
                         agent.id.clone(),
-                        Told {
+                        Told::Known {
                             state: State::Unknown,
                             why: "Antigravity is running, but the program working on this turn is not known".into(),
                         },
