@@ -1,5 +1,8 @@
 # Praetorium
 
+[![Tests on main](https://github.com/debuggin/praetorium/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/test.yml)
+[![Apache 2.0 licence](https://img.shields.io/github/license/debuggin/praetorium)](LICENSE)
+
 Praetorium shows you what your AI agents are doing. It is one page in your browser on which you see every agent of Claude
 Code, Codex and Antigravity that runs on your machine, what each one is busy with and for how long it has been idle, what
 starts next and what blocks it, and how much of your subscriptions is left. If your agents use

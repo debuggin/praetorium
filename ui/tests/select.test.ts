@@ -78,22 +78,19 @@ test('a drag goes over three rows', () =>
 test('two clicks take a word and three the whole text, though the first one opens the panel', () =>
   onPage('#/agents', async (page) => {
     const title = titles(page).filter({ hasText: 'Fares for groups' }).first()
+    const panel = page.locator('.panel')
     for (const [clicks, text] of [[2, 'Fares'], [3, 'Fares for groups']] as const) {
       const { left, y } = await ends(title)
       await page.mouse.click(left + 10, y, { clickCount: clicks })
       assert.equal((await selected(page)).trim(), text)
       assert.match(page.url(), /way=agent:0a1b2c3d-0000-4000-8000-000000000001\/a11fare0000000001$/)
-      await page.goBack()
-      await page.waitForTimeout(500)
+      // The first click on the same row closes the panel and the title moves back.
+      await panel.waitFor()
+      const now = await ends(title)
+      await page.mouse.click(now.left + 10, now.y, { clickCount: clicks })
+      assert.equal((await selected(page)).trim(), text)
+      await panel.waitFor({ state: 'detached' })
     }
-    // And where a click opens nothing new.
-    await title.click()
-    await page.waitForTimeout(600)
-    const now = await ends(title)
-    await page.mouse.dblclick(now.left + 10, now.y)
-    assert.equal((await selected(page)).trim(), 'Fares')
-    await page.mouse.click(now.left + 10, now.y, { clickCount: 3 })
-    assert.match(await selected(page), /^Fares for groups/)
   }))
 
 test('every other way to use a row is as it was', () =>

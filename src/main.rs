@@ -9,7 +9,8 @@ praetorium --port PORT board NAME
                        the same, from the one at that port of this machine, such as one in a container
 praetorium stop        ends it
 praetorium install     puts this program into .praetorium in your home; one that runs hands over to it
-praetorium uninstall   takes it out of there again, and leaves your data";
+praetorium uninstall   takes it out of there again, and leaves your data
+praetorium --version   shows the version of Praetorium";
 
 fn main() -> std::process::ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -27,6 +28,10 @@ fn main() -> std::process::ExitCode {
         ["stop"] => run::stop(),
         ["install"] => praetorium::install::install(),
         ["uninstall"] => praetorium::install::uninstall(),
+        ["--version"] => {
+            println!("praetorium {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
         ["docker-https"] if std::env::var_os("PRAETORIUM_CONTAINER").is_some() => docker_https(),
         _ => Err(USAGE.to_string()),
     };

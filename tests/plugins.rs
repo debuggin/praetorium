@@ -239,8 +239,15 @@ fn a_live_query_is_asked_once_for_all_and_ends_with_the_last_page() {
     assert_eq!(watch("one").0, 400, "a page that does not listen cannot be told");
     assert_eq!(live.count(), 0);
 
-    let (mut one, mut two) = (News::open(served.port, "one"), News::open(served.port, "two"));
-    let first = watch("one").1;
+    let mut one = News::open(served.port, "one");
+    let mut first = watch("one").1;
+    let n = first["n"].as_u64().unwrap();
+    // Even the local source can miss the first reply. The page then gets its answer through the news.
+    if first == json!({"n": n}) {
+        assert_eq!(one.answer(), n);
+        first = watch("one").1;
+    }
+    let mut two = News::open(served.port, "two");
     let second = watch("two").1;
     assert_eq!((&first["answer"]["json"], &first["n"]), (&json!([1]), &second["n"]));
     assert_eq!(live.count(), 1, "the same question of two pages is one");
@@ -249,7 +256,6 @@ fn a_live_query_is_asked_once_for_all_and_ends_with_the_last_page() {
     until("it is asked again by itself", || source.count() >= asked + 2);
 
     *source.says.lock().unwrap() = (200, "[2]".into());
-    let n = first["n"].as_u64().unwrap();
     assert_eq!((one.answer(), two.answer()), (n, n), "only another answer is told, and to both");
     assert_eq!(watch("one").1["answer"]["json"], json!([2]));
     // That the source is away is told as well, and that it is back.

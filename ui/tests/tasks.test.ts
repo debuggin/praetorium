@@ -22,9 +22,9 @@ test('a copied holds: list leaves one row per child and the rest of the epic int
     const holds = [{ ...child, title: 'Old name' }, ...epic.holds, child]
     await page.route('**/api/task/*', (route) => route.fulfill({ json: { ...epic, holds, history: [{ at: '2026-03-14 08:00Z', who: 'Harbour', text: 'created' }] } }))
     await go(STILL['an epic'])
-    assert.deepEqual(wrong, [])
     const panel = page.locator('.panel')
-    assert.equal(await panel.getByText(epic.texts[0].text).count(), 1)
+    await panel.getByText(epic.texts[0].text).waitFor()
+    assert.deepEqual(wrong, [])
     assert.equal(await panel.getByText(`Holds ${epic.holds.length + 1} items`).count(), 1)
     assert.equal(await panel.locator('.task').count(), epic.holds.length + 1)
     assert.equal(await panel.getByText(child.title, { exact: true }).count(), 1)
@@ -41,8 +41,8 @@ test('a heading repeated in the text leaves both passages readable', async () =>
     const texts = ['First passage', 'Second passage'].map((text) => ({ name: 'description', text }))
     await page.route('**/api/task/*', (route) => route.fulfill({ json: { ...task, texts } }))
     await go(STILL['a task'])
+    for (const { text } of texts) await page.locator('.panel').getByText(text).waitFor()
     assert.deepEqual(wrong, [])
-    for (const { text } of texts) assert.equal(await page.locator('.panel').getByText(text).count(), 1)
   } finally {
     await close()
   }

@@ -24,20 +24,28 @@ fn main() {
         return unseen::go_there();
     }
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("command-{}", std::process::id()));
-    for (program, data) in [("plain", "data"), ("it's a place", "my data")] {
-        a_board_opens(&folder.join(program), data, None);
+    if cfg!(target_os = "macos") {
+        println!(
+            "Skipped a_board_opens, boards_of_a_container and one_server_while_it_starts on macOS. \
+                  The board opens a browser by its full path in /Applications, so the test browser on PATH cannot answer."
+        );
+    } else {
+        for (program, data) in [("plain", "data"), ("it's a place", "my data")] {
+            a_board_opens(&folder.join(program), data, None);
+        }
+        if cfg!(target_os = "linux") {
+            a_board_opens(&folder.join("container"), "data", Some("linux"));
+        }
+        boards_of_a_container(&folder.join("beside"));
+        #[cfg(windows)]
+        a_window_of_its_own_for_a_container(&folder.join("window"));
+        one_server_while_it_starts(&folder.join("starting"));
+        println!("The copied command opens its board.");
     }
-    if cfg!(target_os = "linux") {
-        a_board_opens(&folder.join("container"), "data", Some("linux"));
-    }
-    boards_of_a_container(&folder.join("beside"));
-    #[cfg(windows)]
-    a_window_of_its_own_for_a_container(&folder.join("window"));
-    one_server_while_it_starts(&folder.join("starting"));
     one_server_of_many(&folder.join("many"));
     // The browser in a window lets go of its files a little later.
     wait("the folder can go", || std::fs::remove_dir_all(&folder).ok());
-    println!("The copied command opens its board, and there is one server however many start.");
+    println!("There is one server however many start.");
 }
 
 struct Server(Child);

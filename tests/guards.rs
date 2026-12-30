@@ -47,6 +47,13 @@ fn only_its_own_pages_are_answered() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+#[test]
+fn version_matches_the_package() {
+    let said = std::process::Command::new(env!("CARGO_BIN_EXE_praetorium")).arg("--version").output().unwrap();
+    assert!(said.status.success());
+    assert_eq!(String::from_utf8(said.stdout).unwrap().trim(), concat!("praetorium ", env!("CARGO_PKG_VERSION")));
+}
+
 /// Only who asks for the browser gets it, and what is not known is answered with what there is.
 #[test]
 fn an_unknown_option_starts_nothing() {
