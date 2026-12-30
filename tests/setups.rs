@@ -581,6 +581,44 @@ fn antigravity_prefers_the_first_prompt_to_the_preview_in_either_order() {
 }
 
 #[test]
+fn antigravity_uses_the_newest_summary_in_either_order() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
+    let gemini = harbour.user.join(".gemini");
+    let new = gemini.join("antigravity-cli/conversation_summaries.db");
+    let old = gemini.join("antigravity/conversation_summaries.db");
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    rusqlite::Connection::open(&new).unwrap().execute_batch("UPDATE conversation_summaries SET status='RUNNING'").unwrap();
+    std::fs::copy(&new, &old).unwrap();
+    rusqlite::Connection::open(&old)
+        .unwrap()
+        .execute_batch(
+            "UPDATE conversation_summaries SET status='IDLE', title='Old', agent_name='Other', preview='Old preview',
+             workspace_uris='[\"file:///old\"]', parent_conversation_id='old-parent', last_modified_time='2025-01-01 00:00:00'",
+        )
+        .unwrap();
+    let homes = homes::find(&harbour.user, &[], &Settings::default());
+    let read = |files: &[&PathBuf]| {
+        let data = Folder::new();
+        let index = Index::open(&data.0).unwrap();
+        for &file in files {
+            let which = Which::These(std::slice::from_ref(file));
+            let found = scan::pass(&index, &homes, &data.0.join("copies"), &Progress::default(), which).unwrap();
+            assert!(found.wrong.is_empty(), "{:?}", found.wrong);
+            index.parents().unwrap();
+        }
+        ask::agent(&index, &Living::default(), GULL).unwrap()["agent"].take()
+    };
+    let newest = read(&[&new]);
+    assert_eq!(newest["turn"], "open");
+    for files in [[&new, &old], [&old, &new]] {
+        let agent = read(&files);
+        assert_eq!(agent["turn"], "open");
+        assert_eq!(agent, newest);
+    }
+}
+
+#[test]
 fn ended_agents_exclude_claude_sessions_that_never_had_a_message() {
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &[Part::Claude]);

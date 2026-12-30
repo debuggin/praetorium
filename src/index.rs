@@ -375,9 +375,13 @@ impl Index {
     pub(crate) fn remove_agents(&self, change: impl FnOnce(&Connection) -> Result<usize>) -> Result<usize> {
         let removed = self.write(change)?;
         if removed > 0 {
-            *self.kin.lock().unwrap() = Kin::default();
+            self.forget_parents();
         }
         Ok(removed)
+    }
+
+    pub(crate) fn forget_parents(&self) {
+        *self.kin.lock().unwrap() = Kin::default();
     }
 
     pub fn marks(&self) -> Result<HashMap<String, Mark>> {
@@ -595,6 +599,34 @@ pub fn put_mark(c: &Connection, file: &str, mark: &Mark) -> Result<()> {
          stamp=excluded.stamp, at=excluded.at, line=excluded.line, doing=excluded.doing, updated=excluded.updated",
     )?
     .execute(params![file, mark.stamp, mark.stand.at, mark.stand.line, doing, mark.stand.updated])?;
+    Ok(())
+}
+
+/// Antigravity can keep the same conversation in two homes. Take the whole newer summary
+/// together, leaving the conversation file's model, start time and full prompt alone.
+pub(crate) fn put_summary(c: &Connection, account: &str, project: Option<&str>, agent: &Agent) -> Result<()> {
+    c.prepare_cached(
+        "INSERT INTO agent(id,app,account,sub,parent,name,role,cwd,project,prompt,updated,turn)
+         VALUES(?1,'antigravity',?2,?3,?4,?5,?6,?7,coalesce((SELECT project FROM repository WHERE cwd=?7),?8),?9,?10,?11)
+         ON CONFLICT(id) DO UPDATE SET
+         account=excluded.account, sub=excluded.sub, parent=excluded.parent, name=excluded.name, role=excluded.role,
+         cwd=excluded.cwd, project=excluded.project, updated=excluded.updated, turn=excluded.turn,
+         prompt=CASE WHEN file IS NULL THEN excluded.prompt ELSE coalesce(prompt,excluded.prompt) END
+         WHERE updated IS NULL OR excluded.updated >= updated",
+    )?
+    .execute(params![
+        agent.id,
+        account,
+        agent.sub,
+        agent.parent,
+        agent.name,
+        agent.role,
+        agent.cwd,
+        project,
+        agent.prompt,
+        agent.updated,
+        agent.turn.map(Turn::key),
+    ])?;
     Ok(())
 }
 

@@ -289,7 +289,8 @@ fn summaries(
     if !file.exists() {
         return Ok(false);
     }
-    let (name, stamp) = (file.to_string_lossy().to_string(), antigravity::stamp(&file));
+    // Revisit summaries indexed before a conversation's newest row won across homes.
+    let (name, stamp) = (file.to_string_lossy().to_string(), format!("summary {}", antigravity::stamp(&file)));
     if marks.get(&name).is_some_and(|mark| mark.stamp == stamp) {
         return Ok(false);
     }
@@ -297,12 +298,15 @@ fn summaries(
     let put = index.write(|c| {
         for agent in &agents {
             let project = agent.cwd.as_deref().map(|cwd| projects.of(cwd));
-            index::put_agent(c, App::Antigravity, &home.account, None, project.as_deref(), agent)?;
+            index::put_summary(c, &home.account, project.as_deref(), agent)?;
         }
         c.execute("DELETE FROM apps.antigravity WHERE (SELECT turn FROM agent WHERE agent.id=antigravity.id) <> 'open'", [])?;
         index::put_mark(c, &name, &Mark { stamp, ..Default::default() })
     });
-    put.map_err(|e| e.to_string()).map(|()| true)
+    put.map_err(|e| e.to_string())?;
+    // A newer summary can replace a parent without changing the number of agents.
+    index.forget_parents();
+    Ok(true)
 }
 
 /// Names the project of a working folder: the folder of its git repository, for a worktree that of the main one, or
