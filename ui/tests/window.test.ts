@@ -181,6 +181,50 @@ test('the bar closes the window where Praetorium has one of its own, and only th
   assert.equal(await page.title(), 'closed')
 }))
 
+test('the bar centres equal filter-sized buttons and leaves Close alone at the right', () => open(own, async (page) => {
+  await page.goto(site.url + '#/code')
+  const filter = await page.getByRole('button', { name: 'Any case' }).evaluate((el) => {
+    const { fontSize, padding } = getComputedStyle(el)
+    return { height: el.getBoundingClientRect().height, fontSize, padding }
+  })
+  await page.addInitScript(() => Object.assign(window, { praetoriumClose() {} }))
+  await page.goto(site.url + own)
+  await page.locator('.queue .row').first().waitFor()
+  await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+  const drawer = page.locator('.drawer')
+  const close = drawer.getByRole('button', { name: 'Close', exact: true })
+  await close.waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height] of [[2560, 720], [3840, 2160], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    for (const several of [false, true]) {
+      await page.evaluate((several) => dispatchEvent(new CustomEvent('praetoriumscreens', { detail: several ? [{ key: 'a' }, { key: 'b' }] : [] })), several)
+      const buttons = drawer.getByRole('button')
+      const all = await buttons.evaluateAll((els) => els.map((el) => {
+        const { left, right, top, bottom, width, height } = el.getBoundingClientRect()
+        const { fontSize, padding } = getComputedStyle(el)
+        return { name: el.getAttribute('aria-label') || el.textContent.trim(), left, right, top, bottom, width, height, fontSize, padding, icon: el.querySelector('svg')?.clientWidth }
+      }))
+      const x = all.pop()!
+      assert.equal(x.name, 'Close')
+      assert.deepEqual(all.map(b => b.name), ['Arrange', 'Boards', ...(width > 640 ? ['Light or dark: System'] : []), ...(several ? ['Move to another screen'] : [])])
+      for (const b of all) {
+        assert.deepEqual({ height: b.height, fontSize: b.fontSize, padding: b.padding }, filter, b.name)
+        assert.ok(Math.abs(b.width - all[0].width) < 1, JSON.stringify(all))
+        if (b.icon) assert.equal(b.icon, all[1].icon, b.name)
+      }
+      const last = all.at(-1)!
+      assert.ok(Math.abs(all[0].left + last.right - width) < 1, 'centred on the window')
+      assert.ok(x.left > last.left && (x.left - last.right >= x.width || last.top > x.bottom), 'Close stands apart')
+      assert.equal(width - x.right, await drawer.evaluate(el => parseFloat(getComputedStyle(el).paddingRight)))
+      assert.equal(x.width, x.height)
+      assert.equal(x.height, filter.height)
+      assert.ok(x.icon)
+      assert.equal(await close.getAttribute('data-tip'), 'Close')
+    }
+  }
+}))
+
 test('the mouse takes the window along by an empty place of the bar, and a finger or a button does not', () => open(own, async (page) => {
   const bring = () => page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
   // Nothing takes it along in a browser: there the stroke puts the bar away.
