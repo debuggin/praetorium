@@ -138,6 +138,11 @@
     margin-inline: -6px;
     padding-inline: 6px;
   }
+  /* Leave the beginning of the next state in view as a cue to swipe. */
+  #app .states button {
+    padding-inline: 2ch;
+    gap: 4px;
+  }
   #app .walk {
     min-width: 0;
   }

@@ -41,10 +41,10 @@ async function check(buttons: Locator, next = buttons.last()) {
   assert.deepEqual((await measure(buttons)).map((one) => one.width), before.map(() => width))
 }
 
-for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
+for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844], [360, 800]])
   for (const theme of ['dark', 'light'] as const)
     test(`${width} ${theme}: choices keep their size and their words in the middle`, async () => {
-      const phone = width === 390
+      const phone = width <= 390
       const { page, go, close, wrong } = await still(browser, dist, { viewport: { width, height }, hasTouch: phone, isMobile: phone }, theme, 'http://127.0.0.1/')
       try {
         for (const name of ['tasks, board', 'agents', 'history', 'graph', 'objects'] as const) {
@@ -52,6 +52,11 @@ for (const [width, height] of [[1920, 1080], [2560, 720], [390, 844]])
           if (phone && (name === 'graph' || name === 'objects')) await page.locator('[popovertarget=side]').click()
           if (name === 'graph') await check(page.locator('[aria-label="Root epic"] button'))
           const states = page.locator('.states button')
+          if (phone && (name === 'tasks, board' || name === 'agents' || name === 'history')) {
+            const edge = await page.locator('.states').evaluate(el => el.getBoundingClientRect().right)
+            const buttons = await measure(states)
+            assert.ok(buttons.some(b => b.x < edge && b.x + b.width > edge), name + ' shows that the strip continues')
+          }
           if (name === 'tasks, board') {
             const paths = await states.locator('svg').evaluateAll(all => all.map(svg => {
               if (svg.clientWidth < 14 || svg.getAttribute('viewBox') !== '0 0 20 20') return null
