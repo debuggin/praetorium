@@ -182,7 +182,7 @@ for (const hand of HANDS) {
         await page.locator('header.bar').getByRole('button', { name: / to now/ }).waitFor()
         assert.deepEqual(await marked(), [name])
       }
-      assert.ok(await page.locator('.call').count())
+      await page.locator('.call').first().waitFor()
       const strip = (await page.locator('.times svg').boundingBox())!
       if (hand === 'mouse') {
         await page.mouse.move(strip.x + strip.width / 2, strip.y + 20)

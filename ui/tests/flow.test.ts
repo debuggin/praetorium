@@ -150,15 +150,22 @@ test('the keyboard does what a finger does', () =>
   }))
 
 test('a larger window keeps the boxes', async () => {
-  for (const [width, height] of [[820, 1180], [1366, 700], [1920, 950]]) {
-    const page = await site.open('#/start')
-    try {
+  const page = await site.open('#/start')
+  try {
+    await page.locator('.asked foreignObject').first().waitFor()
+    for (const [width, height] of [[820, 1180], [1366, 700], [1920, 950]]) {
+      const before = await page.locator('.asked .fill svg').getAttribute('width')
       await page.setViewportSize({ width, height })
-      await page.waitForTimeout(400)
+      // The picture is drawn anew for the room that its card has now, with boxes or with names.
+      await page.waitForFunction((before) => {
+        const svg = document.querySelector('.asked .fill svg')
+        const drawn = svg?.getAttribute('width')
+        return drawn && drawn !== before && Number(drawn) === svg!.parentElement!.clientWidth
+      }, before)
       assert.ok(await page.locator('.asked foreignObject').count(), `${width}`)
       assert.equal(await names(page).count(), 0, `${width}`)
-    } finally {
-      await page.close()
     }
+  } finally {
+    await page.close()
   }
 })
