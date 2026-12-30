@@ -86,7 +86,7 @@ for (const [width, height] of [[2560, 720], [1280, 720], [840, 720]])
       await frame.locator('.waiting .hold .copy').first().tap()
       await frame.getByText(/^Copied/).waitFor()
       await page.locator('textarea').focus()
-      await page.keyboard.press('Control+V')
+      await page.keyboard.press('ControlOrMeta+v')
       assert.match(await page.locator('textarea').inputValue(), /^claude:.*Fares for groups/)
 
       // Arranged, and kept.

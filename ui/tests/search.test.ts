@@ -94,7 +94,7 @@ for (const { what, text, ids, opens, missed } of pastes)
       if (hand === 'finger') await paste(page, text)
       else {
         await page.evaluate((text) => navigator.clipboard.writeText(text), text)
-        await page.keyboard.press('Control+v')
+        await page.keyboard.press('ControlOrMeta+v')
       }
       const rows = page.locator('dialog .row')
       await rows.nth(ids.length - 1).filter({ hasText: ids.at(-1) }).waitFor()

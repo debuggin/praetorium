@@ -70,7 +70,9 @@ for (const view of ['start', 'agents', 'history', 'tasks', 'graph', 'progress', 
     const all = ['state', 'tasks', 'memories', 'roots', 'plugins', 'claims', 'agents?live=true', 'strip?hours=2160']
     const { page, asked } = await opened(`#/${view}`)
     try {
-      await page.waitForFunction((n) => performance.getEntriesByType('resource').filter(({ name }) => name.includes('/api/')).length >= n, all.length)
+      // Requests can start during navigation. A resource timing entry waits for the reply and may be for a different query.
+      const sent = () => all.every((path) => asked.some((one) => one.path === path))
+      if (!sent()) await page.waitForRequest(sent)
       await page.locator('main .place > *').first().waitFor()
       assert.deepEqual(asked.filter(({ early }) => early).map(({ path }) => path), [])
       assert.deepEqual(all.map((path) => [path, asked.filter((one) => one.path === path).length]), all.map((path) => [path, 1]))

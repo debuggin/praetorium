@@ -60,8 +60,12 @@ for (const [width, height] of [[1920, 1080], [390, 844], [360, 800]])
           await check(page, name, phone)
           if (phone && name === 'tasks, board') {
             const project = page.getByLabel('Project', { exact: true })
+            // The tap opens the native picker on mousedown. On Mac it can close before tap() returns.
+            await project.evaluate(el => el.addEventListener('mouseup', () => {
+              el.setAttribute('data-opened', String(el.matches(':open')))
+            }, { once: true }))
             await project.tap()
-            assert.ok(await project.evaluate(el => el.matches(':open')))
+            assert.equal(await project.getAttribute('data-opened'), 'true')
             await page.keyboard.press('Escape')
           }
           await page.locator('select:visible').evaluateAll(all => {
@@ -77,7 +81,7 @@ for (const [width, height] of [[1920, 1080], [390, 844], [360, 800]])
             await page.locator('.bar .pin').first().click()
             await check(page, 'pin', phone)
             await page.keyboard.press('Escape')
-            await page.keyboard.press('Control+k')
+            await page.keyboard.press('ControlOrMeta+k')
             await page.locator('dialog input').first().waitFor()
             await check(page, 'search', phone)
           }

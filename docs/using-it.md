@@ -106,7 +106,7 @@ looking at. From there you can click on to the next thing. The back button of yo
 you back the same way, and if something is open on top of the page, they close that first. Go to another view and come back,
 and it's just as you left it, filters included. Every place has its own address that you can keep.
 
-**Search.** `Ctrl+K` opens the search from anywhere, and so does `/` when you aren't typing in a field. Type a few words, or
+**Search.** Press `Ctrl+K` (`Cmd+K` on a Mac) to search from anywhere. Outside a field, `/` works too. Type a few words, or
 paste a piece of a chat, and Praetorium lists the tasks, memories, commits, files, functions and agents it mentions, as they
 are now. Nothing opens until you choose it, and what you typed is still there the next time you open the search.
 
@@ -119,8 +119,8 @@ to an agent:
 pensum:harbour/p-5tb8e "Sell a ticket in one step"
 ```
 
-Paste the line into the search and you'll find the thing again. To copy several at once, hold `Ctrl` or `Shift` while you
-click them.
+Paste the line into the search and you'll find the thing again. To select several rows, hold `Ctrl` (`Cmd` on a Mac)
+while you click them. Use `Shift` to select a range.
 
 **Hiding what you don't need.** Most numbers with a label are also switches. Click "Active 5" and the active agents
 disappear; click it again and they're back. The states above a board or graph work the same way, and so does the legend of
@@ -130,8 +130,8 @@ the tokens.
 it. New rows wait at the top until you click for them or move the pointer away.
 
 **Keys.** Point at a view in the menu to see its shortcut. Outside a field, `1` to `9` and `0` open the first ten views
-in order. Use the same digits with `Shift` for the next ten, starting with `Shift+1` for Boards, and with `Alt` for the
-ten after that. Plugin pages follow Boards. Pages past the thirtieth have no shortcut.
+in order. Use the same digits with `Shift` for the next ten, starting with `Shift+1` for Boards, and with `Alt` (`Option`
+on a Mac) for the ten after that. Plugin pages follow Boards. Pages past the thirtieth have no shortcut.
 
 `j` and `k` go through a list, `Enter` opens something and `Escape` closes it again. `c` copies a reference to the
 selection, the focused row or the open detail. Once you've clicked into a graph, the arrow keys go from one thing

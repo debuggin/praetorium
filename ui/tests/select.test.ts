@@ -41,7 +41,7 @@ test('a title in the agents list is selected by a drag and copied', () =>
     await over(page, title)
     assert.equal(await selected(page), 'Fares for groups')
     assert.doesNotMatch(page.url(), WAY, 'the click that ended it opened nothing')
-    await page.keyboard.press('Control+c')
+    await page.keyboard.press('ControlOrMeta+c')
     assert.equal(await clipboard(page), 'Fares for groups')
 
     // c alone copies a reference, but not in place of a text that is selected.
@@ -100,10 +100,10 @@ test('every other way to use a row is as it was', () =>
       const { left, y } = await ends(row.locator('.name'))
       return [left + 20, y] as const
     }
-    // Ctrl chooses a row, Shift those up to it, and no text is selected by it.
-    await page.keyboard.down('Control')
+    // Ctrl (Command on Mac) chooses a row, Shift those up to it, and no text is selected by it.
+    await page.keyboard.down('ControlOrMeta')
     await page.mouse.click(...(await at(fares)))
-    await page.keyboard.up('Control')
+    await page.keyboard.up('ControlOrMeta')
     assert.equal(await page.locator('.picked').count(), 1)
     await page.keyboard.down('Shift')
     await page.mouse.click(...(await at(page.locator('.hold').nth(3))))

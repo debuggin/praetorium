@@ -148,6 +148,10 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
           // Older search boxes drew Ctrl K in one pill. Keep its space and compare the rest of the header.
           if (await both[0].page.locator('.command > kbd').count() && await both[1].page.locator('.command .keys').count())
             await Promise.all(both.map(({ page }) => page.addStyleTag({ content: '.command kbd { visibility: hidden }' })))
+          // The old page named the Windows key on Macs too. Compare both with the Mac label.
+          await both[0].page.locator('.command .keys kbd').evaluateAll(keys => {
+            if (navigator.platform.startsWith('Mac') && keys[0]?.textContent === 'Ctrl') keys[0].textContent = 'Cmd'
+          })
           // Token totals used to share a text node with their labels.
           if (separate) await both[1].page.locator('.key button .value').evaluateAll((values) => {
             for (const value of values) {

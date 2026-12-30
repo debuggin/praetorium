@@ -17,7 +17,7 @@
   import { groupOf } from './lib/named.svelte.ts'
   import { down, isSelecting, letGo, press, release } from './lib/select.ts'
   import { count, timeOf } from './lib/words.ts'
-  import { phone } from './lib/phone.ts'
+  import { commandKey, mac, optionKey, phone } from './lib/phone.ts'
   import Bar from './parts/Bar.svelte'
   import Copy from './parts/Copy.svelte'
   import Drawer from './parts/Drawer.svelte'
@@ -61,9 +61,9 @@
     { key: 'usage', name: 'Usage', view: Usage },
     { key: 'board', name: 'Boards', view: Board },
   ]
-  const shortcuts = ['', 'Shift ', 'Alt '].flatMap((prefix) => [...'1234567890'].map((digit) => prefix + digit))
+  const shortcuts = ['', 'Shift ', optionKey + ' '].flatMap((prefix) => [...'1234567890'].map((digit) => prefix + digit))
   const views = $derived([...own, ...plugins.pages.map((page) => ({ ...page, view: Plugin }))].map((view, i) => ({ ...view, shortcut: shortcuts[i] })))
-  const search = 'Ctrl K'
+  const search = commandKey + ' K'
   const searchName = 'Search tasks, memories, agents and calls'
   /** A page of a plugin that is not there says so itself. */
   const lost = $derived(route.view.startsWith('plugin/') && { key: route.view, name: 'Plugin', view: Plugin })
@@ -166,10 +166,12 @@
       else route.back(route.way.length - 1)
       return
     }
+    // On a Mac Control-K cuts to the end of the line in a field.
+    if (mac && event.ctrlKey) return
     const command = event.ctrlKey || event.metaKey
     if ((typing && !command) || (event.altKey && event.shiftKey)) return
     // Shift and Alt can change the character (Shift+1 gives !). Read the number row by position.
-    const prefix = event.shiftKey ? 'Shift ' : event.altKey ? 'Alt ' : ''
+    const prefix = event.shiftKey ? 'Shift ' : event.altKey ? optionKey + ' ' : ''
     const digit = /^Digit\d$/.test(event.code) ? event.code.at(-1) : event.key
     const view = !command && views[shortcuts.indexOf(prefix + digit)]
     if (view) {

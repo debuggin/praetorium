@@ -262,7 +262,7 @@ test('a board of references reads the task, epic, agent, search, graph and chart
     const agent = page.locator('.hold').filter({ hasText: 'Fares for groups' }).first()
     await agent.hover()
     await pin(agent.locator('.pin'))
-    await page.keyboard.press('Control+k')
+    await page.keyboard.press('ControlOrMeta+k')
     await page.getByLabel('Search tasks, memories, agents and calls').fill('ticket')
     await pin(page.locator('.ask .pin'))
     await page.keyboard.press('Escape')

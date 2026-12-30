@@ -14,7 +14,7 @@
   import { lookUp, type Learned } from '../lib/spoken.ts'
   import { isReference, type Spoken } from '../lib/text.ts'
   import { app, when } from '../lib/words.ts'
-  import { fine, phone } from '../lib/phone.ts'
+  import { commandKey, fine, optionKey, phone } from '../lib/phone.ts'
   import Chip from './Chip.svelte'
   import Middle from './Middle.svelte'
   import Icon from './Icon.svelte'
@@ -186,7 +186,7 @@
           {#each part.rows as row (row.key)}{@render found(row)}{/each}
         {/if}
       {:else}
-        {#if !pasted}<p class="tell">Tasks and memories are found by what they mean as well as by their words. Paste a copied reference, an id or a text from a chat, and all that it names is listed.{fine.current ? ' Arrow keys choose, Enter opens. Outside a field, 1 to 9 and 0 open the first ten views. Hold Shift for the next ten or Alt for the ten after that. Use j and k to go through a list and c to copy a reference. Ctrl or Shift with a click chooses several.' : ''}</p>{/if}
+        {#if !pasted}<p class="tell">Tasks and memories are found by what they mean as well as by their words. Paste a copied reference, an id or a text from a chat, and all that it names is listed.{fine.current ? ` Arrow keys choose, Enter opens. Outside a field, 1 to 9 and 0 open the first ten views. Hold Shift for the next ten or ${optionKey} for the ten after that. Use j and k to go through a list and c to copy a reference. ${commandKey} or Shift with a click chooses several.` : ''}</p>{/if}
       {/each}
       {#if rows.at(-1)?.key === 'code'}{@render found(rows.at(-1)!)}{/if}
     </div>

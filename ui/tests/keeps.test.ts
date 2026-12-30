@@ -41,7 +41,7 @@ async function on(hand: Hand, address: string, look: (at: At) => Promise<void>, 
       if (phone) await use(page.getByRole('button', { name: /^Parts of/ }))
       await use(page.locator('aside button.part').filter({ hasText: name }).first())
     }
-    const search = () => (hand === 'keys' ? page.keyboard.press('Control+k') : use(page.getByRole('button', { name: /^Search/ }).first()))
+    const search = () => (hand === 'keys' ? page.keyboard.press('ControlOrMeta+k') : use(page.getByRole('button', { name: /^Search/ }).first()))
     await look({ page, use, menu, part, search })
     assert.deepEqual(wrong, [])
   } finally {
