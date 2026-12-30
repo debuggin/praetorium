@@ -593,7 +593,10 @@ pub fn put_agent(
          name=CASE WHEN excluded.name_source >= name_source THEN coalesce(excluded.name,name) ELSE name END,
          name_source=max(name_source,excluded.name_source),
          model=coalesce(excluded.model,model), cwd=coalesce(cwd,excluded.cwd), project=coalesce(project,excluded.project),
-         prompt=coalesce(prompt,excluded.prompt), latest=coalesce(excluded.latest,latest),
+         -- Only Antigravity's conversation file supplies the first prompt even after a summary supplied a preview.
+         prompt=CASE WHEN excluded.app='antigravity' AND excluded.file IS NOT NULL THEN coalesce(excluded.prompt,prompt)
+                     ELSE coalesce(prompt,excluded.prompt) END,
+         latest=coalesce(excluded.latest,latest),
          started=min(coalesce(started,excluded.started),coalesce(excluded.started,started)),
          updated=max(coalesce(updated,excluded.updated),coalesce(excluded.updated,updated)),
          turn=coalesce(excluded.turn,turn), file=coalesce(file,excluded.file),

@@ -528,6 +528,28 @@ fn each_app_can_head_its_own_tree() {
 }
 
 #[test]
+fn antigravity_prefers_the_first_prompt_to_the_preview_in_either_order() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
+    let homes = homes::find(&harbour.user, &[], &Settings::default());
+    let summary = homes[0].path.join("conversation_summaries.db");
+    let conversation = homes[0].path.join(format!("conversations/{TERN}.db"));
+    for files in [[&conversation, &summary], [&summary, &conversation]] {
+        let data = Folder::new();
+        let index = Index::open(&data.0).unwrap();
+        let mut full = false;
+        for file in files {
+            let which = Which::These(std::slice::from_ref(file));
+            let found = scan::pass(&index, &homes, &data.0.join("copies"), &Progress::default(), which).unwrap();
+            assert!(found.wrong.is_empty(), "{:?}", found.wrong);
+            full |= file == &conversation;
+            let agent = ask::agent(&index, &Living::new(), TERN).unwrap();
+            assert_eq!(agent["agent"]["prompt"], if full { "Keep the gulls off the roof" } else { "And the terns" });
+        }
+    }
+}
+
+#[test]
 fn resumed_claude_takes_the_current_session_name_unless_explicitly_named() {
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &[Part::Claude]);
