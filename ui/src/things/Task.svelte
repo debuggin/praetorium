@@ -32,6 +32,8 @@
   const whole = thing<Whole>(() => `task/${encodeURIComponent(id)}`, () => ({}), () => known)
   const calls = thing<{ total: number }>(() => 'calls', () => ({ q: id }), () => data.calls)
   const task = $derived(whole.is)
+  // A copied "holds:" list in the text can precede the current one. Count, copy and show each child once.
+  const holds = $derived([...new Map(task?.holds.map((item) => [item.id, item])).values()])
   const holder = $derived(known && holderOf(known))
   const names: Record<string, string> = { failing_before: 'Failing before', passing_after: 'Passing after', purpose: 'What it is for', acceptance: 'Done when' }
   const nice = (name: string) => names[name] ?? name[0].toUpperCase() + name.slice(1).replaceAll('_', ' ')
@@ -70,7 +72,7 @@
   {#if task}
     {@render items('Blocked by', task.needs)}
     {@render items('Blocks', task.makes_possible)}
-    {#each task.texts as text (text.name)}<h2>{nice(text.name)}</h2><p class="text"><Rich text={text.text} /></p>{/each}
+    {#each task.texts as text, n (n)}<h2>{nice(text.name)}</h2><p class="text"><Rich text={text.text} /></p>{/each}
     {#if task.memories.length}
       <h2>Rests on</h2>
       <div class="rows">{#each task.memories as id (id)}<MemoryLink {id} />{/each}</div>
@@ -84,7 +86,7 @@
         </details>
       {/each}
     {/if}
-    {@render items(`Holds ${many(task.holds.length, 'item')}`, task.holds)}
+    {@render items(`Holds ${many(holds.length, 'item')}`, holds)}
     <h2>Stands in</h2>
     <div class="rows">
       {#each task.places as place (place.id)}
