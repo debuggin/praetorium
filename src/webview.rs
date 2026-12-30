@@ -1499,7 +1499,7 @@ mod tests {
 
         /// Lets another thread do something with the keys and the mouse, since a menu and a move hold this one up. What it sends
         /// goes to whatever has the keyboard here, as Windows does it.
-        fn meanwhile(&self, does: impl FnOnce(&dyn Fn(u32, u16, isize), &dyn Fn() -> (u32, RECT)) + Send) {
+        fn meanwhile(&self, does: impl FnOnce(&dyn Fn(u32, u16, isize), &dyn Fn() -> u32) + Send) {
             let (me, window) = (unsafe { GetCurrentThreadId() }, self.board.window.0 as usize);
             let about = move || {
                 let mut about = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
@@ -1511,12 +1511,7 @@ mod tests {
                     let key = |message, key: u16, l: isize| {
                         unsafe { PostMessageW(Some(about().hwndFocus), message, WPARAM(key as usize), LPARAM(l)).unwrap() };
                     };
-                    let state = || {
-                        let mut at = RECT::default();
-                        unsafe { GetWindowRect(HWND(window as *mut _), &mut at).unwrap() };
-                        (about().flags.0, at)
-                    };
-                    does(&key, &state);
+                    does(&key, &|| about().flags.0);
                     // Whatever still holds the window up ends.
                     unsafe { PostMessageW(Some(HWND(window as *mut _)), WM_CANCELMODE, WPARAM(0), LPARAM(0)).unwrap() };
                 });
@@ -1728,38 +1723,43 @@ mod tests {
         }
         hand.wait(300);
         held(&[VK_MENU, VK_LMENU]);
+        let place = || {
+            let mut at = RECT::default();
+            unsafe { GetWindowRect(window, &mut at).unwrap() };
+            [at.left, at.top, at.right, at.bottom]
+        };
+        let before = place();
         let hook = unsafe { SetWindowsHookExW(WH_GETMESSAGE, Some(keys_only), None, GetCurrentThreadId()).unwrap() };
         hand.meanwhile(|key, state| {
-            let until = |mode| loop {
-                let (flags, at) = state();
-                if flags == mode {
-                    break at;
+            let until = |mode| {
+                while state() != mode {
+                    std::thread::yield_now();
                 }
-                std::thread::yield_now();
             };
-            let before = state().1;
             key(WM_SYSKEYDOWN, VK_SPACE.0, 0x2039_0001);
             until(MENU);
             key(WM_KEYDOWN, VK_M.0, 0x32_0001);
             until(GUI_INMOVESIZE.0);
             key(WM_KEYDOWN, VK_RIGHT.0, 0x14D_0001);
             key(WM_KEYDOWN, VK_RETURN.0, 0x1C_0001);
-            let after = until(0);
-            assert!(after.left > before.left && after.right - after.left == before.right - before.left, "{before:?} {after:?}");
+            until(0);
         });
         unsafe { UnhookWindowsHookEx(hook).unwrap() };
+        // Read on the window thread once Move has returned. A move can finish between two reads on the key thread.
+        let after = place();
+        assert!(after[0] > before[0] && after[2] - after[0] == before[2] - before[0], "{before:?} {after:?}");
         // The page's word lets the mouse take it along, but only while its button is down.
         held(&[]);
         hand.ask("praetoriumMove()");
         hand.meanwhile(|_, state| {
             std::thread::sleep(Duration::from_millis(300));
-            assert_eq!(state().0, 0, "it follows the mouse without a button");
+            assert_eq!(state(), 0, "it follows the mouse without a button");
         });
         held(&[VK_LBUTTON]);
         hand.ask("setTimeout(praetoriumMove, 300)");
         hand.meanwhile(|_, state| {
             std::thread::sleep(Duration::from_millis(900));
-            assert_eq!(state().0, GUI_INMOVESIZE.0, "the bar doesn't move it");
+            assert_eq!(state(), GUI_INMOVESIZE.0, "the bar doesn't move it");
         });
         held(&[]);
         unsafe {
@@ -1774,11 +1774,6 @@ mod tests {
             "window.on = []; addEventListener('pointermove', () => on.push('move')); \
              for (const kind of ['praetoriumkept', 'praetoriumlet']) addEventListener(kind, (e) => on.push(kind, ...e.detail))",
         );
-        let place = || {
-            let mut at = RECT::default();
-            unsafe { GetWindowRect(window, &mut at).unwrap() };
-            [at.left, at.top, at.right, at.bottom]
-        };
         let still = pointer.seen().0;
         let keys = || unsafe { (GetFocus(), GetActiveWindow()) };
         let before = keys();
