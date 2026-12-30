@@ -1,8 +1,9 @@
 # Praetorium
 
-[![Linux tests on main](https://github.com/debuggin/praetorium/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/linux.yml)
-[![Windows tests on main](https://github.com/debuggin/praetorium/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/windows.yml)
-[![macOS tests on main](https://github.com/debuggin/praetorium/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/macos.yml)
+[![Windows x64 tests on main](https://github.com/debuggin/praetorium/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/windows.yml)
+[![Linux x64 tests on main](https://github.com/debuggin/praetorium/actions/workflows/linux-x64.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/linux-x64.yml)
+[![Linux arm64 tests on main](https://github.com/debuggin/praetorium/actions/workflows/linux-arm64.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/linux-arm64.yml)
+[![macOS Intel tests on main](https://github.com/debuggin/praetorium/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/debuggin/praetorium/actions/workflows/macos.yml)
 [![Apache 2.0 licence](https://img.shields.io/github/license/debuggin/praetorium)](LICENSE)
 
 Praetorium shows you what your AI agents are doing. It is one page in your browser on which you see every agent of Claude
@@ -44,6 +45,9 @@ the folder you cloned without it noticing.
 
 Praetorium finds the apps and the three tools by itself, so there is usually nothing to set up. The first start reads all
 your agents' conversations once, which takes anything from seconds to a few minutes. After that it reads only what is new.
+
+On a Mac with Apple silicon, build Praetorium from source in the same way, as [Getting started](docs/getting-started.md#build-it)
+explains; we don't test it there.
 
 It is built and tested on Windows and Linux. It should also run on macOS, but we haven't tried it there. If you'd rather have
 it in a container, see [Run it with Docker](docs/docker.md), and [Getting started](docs/getting-started.md) goes through all
