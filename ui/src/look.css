@@ -327,7 +327,7 @@ praetorium-filters > .choices > button > span {
     --field-height: 44px;
   }
 }
-.bar:has(> .field, > label > .field) :is(.pill, .states button, .copy, .pin),
+.bar:has(> .field, > label > .field) :is(.pill, .copy, .pin),
 .states button,
 .field {
   height: var(--field-height);
@@ -361,6 +361,7 @@ select.field {
   appearance: none;
   field-sizing: content;
   flex: none;
+  text-overflow: ellipsis;
   padding-right: 32px;
   border: 0;
   background: var(--arrow) right 10px center no-repeat color-mix(in srgb, var(--ink) 6%, transparent);

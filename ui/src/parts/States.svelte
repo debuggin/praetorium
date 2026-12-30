@@ -17,7 +17,7 @@
       {const full = $derived(count(n))}
       {const short = $derived(brief(n))}
       {const hint = $derived(off ? 'Hidden. A click shows them again' : 'A click hides them')}
-      <button class:off aria-pressed={!off} onclick={() => route.flip(state, usual)} data-tip={full.length > short.length ? `${full}\n${hint}` : hint}>
+      <button class={{ off }} aria-pressed={!off} onclick={() => route.flip(state, usual)} data-tip={full.length > short.length ? `${full}\n${hint}` : hint}>
         <Glyph {state} /><span class="name">{name ? capital(name) : word(state)}</span><b>{full.length > short.length ? short : full}</b>
       </button>
     {/each}
@@ -29,8 +29,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: var(--field-height);
-    padding: 0 calc(3ch + 4px);
+    padding: 0 calc(2ch + 4px);
     border: 1px solid var(--line-strong);
     border-radius: 99px;
     background: var(--raised);
@@ -43,9 +42,9 @@
     color: var(--ink);
   }
   b {
-    /* Centre the group with three figures. Decimal point and unit extend into the padding
+    /* Centre the group with four figures. Decimal point and unit extend into the padding
        without moving the icon, word or first digit. */
-    width: 3ch;
+    width: 4ch;
     text-align: left;
     color: var(--ink);
     font-weight: 500;

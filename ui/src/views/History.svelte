@@ -4,6 +4,7 @@
   import { data, get, type Call } from '../lib/data.svelte.ts'
   import { spans, timed } from '../lib/filters.ts'
   import { travel } from '../lib/move.ts'
+  import { phone } from '../lib/phone.ts'
   import { write } from '../lib/reference.ts'
   import { keep, keeps, route } from '../lib/route.svelte.ts'
   import { app, count, many, when } from '../lib/words.ts'
@@ -91,7 +92,7 @@
   }
 
   const pickers: [string, string, (value: string) => string][] = [
-    ['app', 'Any app', app], ['account', 'Any account', (v) => data.homes.filter(({ homes }) => homes.includes(v.split('|')[0])).map((home) => data.accountOf(home.app, home.account))[0] ?? v], ['model', 'Any model', (v) => v],
+    ['app', 'Any app', app], ['account', 'Any account', (v) => data.homes.filter(({ homes }) => homes.includes(v.split('|')[0])).map((home) => data.accountLabel(home.app, home.account, phone.current))[0] ?? v], ['model', 'Any model', (v) => v],
   ]
   const facet = (name: string) => page?.facets[name] ?? []
   /** What can be chosen for a filter. The folders of one account are one choice. */

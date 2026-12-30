@@ -14,7 +14,7 @@
   import { lookUp, type Learned } from '../lib/spoken.ts'
   import { isReference, type Spoken } from '../lib/text.ts'
   import { app, when } from '../lib/words.ts'
-  import { fine } from '../lib/phone.ts'
+  import { fine, phone } from '../lib/phone.ts'
   import Chip from './Chip.svelte'
   import Middle from './Middle.svelte'
   import Icon from './Icon.svelte'
@@ -171,7 +171,7 @@
 
 <dialog bind:this={dialog} onclose={close} onclick={(event) => event.target === dialog && close()} onpointermove={(event) => (event.target as Element).closest('.scroll') && hold()} aria-label="Search">
   <div class="card box">
-    <div class="ask"><Icon name="search" /><input class="field" bind:value={q} oninput={() => (pasted = '')} onkeydown={key} onpaste={paste} placeholder="Search tasks, memories, agents and calls" aria-label="Search tasks, memories, agents and calls" />{#if q.trim().length >= 2 && !isLong}<Pin source={'search:' + q.trim()} />{/if}</div>
+    <div class="ask"><Icon name="search" /><input class="field" bind:value={q} oninput={() => (pasted = '')} onkeydown={key} onpaste={paste} placeholder={phone.current ? 'Search or paste a reference' : 'Search tasks, memories, agents and calls'} aria-label="Search tasks, memories, agents and calls" />{#if q.trim().length >= 2 && !isLong}<Pin source={'search:' + q.trim()} />{/if}</div>
     {#if project}<h2 class="small lines">{project}</h2>{/if}
     <div class="scroll" role="listbox" aria-label="Found">
       {#if together}{@render found(together)}{/if}

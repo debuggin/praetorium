@@ -193,6 +193,12 @@ class Data {
   accountOf(key: string, account: string | null) {
     return `${app(key)} (${this.nameOf(key, account)})`
   }
+  /** In narrow filters the account name alone suffices unless another app has the same name. */
+  accountLabel(key: string, account: string | null, narrow: boolean) {
+    const label = this.nameOf(key, account)
+    return narrow && !this.homes.some(home => home.app !== key && this.nameOf(home.app, home.account) === label)
+      ? label : this.accountOf(key, account)
+  }
   /** The tone of an agent; none when it has ended. */
   toneOf(id: string) {
     const state = this.liveById.get(id)?.state
