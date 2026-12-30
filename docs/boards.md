@@ -37,8 +37,8 @@ list or a chart that scrolls sideways keeps your finger for itself, and while yo
 
 ![A finger swipes from the cards to a plugin's page, taps in it, and swipes back](images/swipe-to-a-page.gif)
 
-Start the swipe a little away from the edge of the screen. The outermost edge belongs to the system: on Windows, a swipe from the
-right edge opens the notifications, and on phones, one from the side often goes back. Praetorium can't change that.
+Start the swipe a little way in from the edge. On a phone, swiping from the edge often takes you back. On Windows 11 you
+can [turn off the left and right edge swipes](#keep-widgets-and-notifications-out-of-the-way).
 
 ## Lay it out for another screen
 
@@ -99,6 +99,67 @@ bars.
 If Praetorium runs [with Docker](docker.md), a board has the same window on Windows once you've [installed the program
 there](docker.md#a-boards-own-window-on-windows) too, and what you copy opens it. Without the program, and on Linux and macOS,
 what you copy starts the browser itself, on Windows always Edge, and that window doesn't return to its last place by itself.
+
+## Set up a second touch screen in Windows 11
+
+If you've just plugged in a touch screen such as the Corsair Xeneon Edge, try tapping a task on the board. In
+[Praetorium's own window](#give-it-a-window-of-its-own) the mouse pointer stays where you left it. Swipe down from the
+top to bring the bar into view.
+
+### If a tap lands on the wrong screen
+
+Windows usually [matches the touch panel to its screen](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/digitizer-display-mapping)
+by itself. If a tap on the second screen acts on your main monitor, tell Windows which screen to use.
+
+1. Press **Win+R**, type `MultiDigiMon.exe -touch` and press **Enter**. You can run the same command in PowerShell.
+2. A white screen asks you to touch it. Press **Enter** to skip each monitor until the message appears on the touch screen.
+3. Tap that screen once with one finger. Finish the prompts, then tap the task again. Its details should open on the board.
+
+You can also start this from **Control Panel > Hardware and Sound > Tablet PC Settings > Setup**. If you picked the
+wrong screen, run the command again and choose the right one. There's no single default screen number to restore.
+
+PowerShell can count the saved assignments without showing device names. Only a tap tells you whether the right screen
+responds.
+
+```powershell
+$panels = 'HKLM:\SOFTWARE\Microsoft\Wisp\Pen\Digimon'
+if (Test-Path $panels) { (Get-Item $panels).ValueCount } else { 0 }
+```
+
+### Keep Widgets and notifications out of the way
+
+By default, [Windows opens Widgets](https://support.microsoft.com/en-us/windows/hardware/input-devices/touch-gestures-for-windows)
+when you swipe in from the left and Notification Center when you swipe in from the right.
+
+To keep those panels closed, go to **Settings > Bluetooth & devices > Touch > Touch screen edge gestures**. Turn off
+**Swipe from the left edge of the screen** and **Swipe from the right edge of the screen**. Try both swipes on the
+board. These switches apply to your account across all screens. There's no switch here for the upward swipe that opens Start.
+
+If the right edge offers **Click to Do**, use Settings to choose its action. Otherwise you can also use Windows
+PowerShell 5.1 or PowerShell 7 without administrator rights. Run the first block before either of the others in the
+same session. It reads both switches. `0` means off and `1` means on. A blank means there's no saved value for that edge.
+
+```powershell
+$touch = 'HKCU:\Software\Microsoft\Wisp\Touch'
+Get-ItemProperty $touch | Select-Object Left_Edgy_Enabled, Right_Edgy_Enabled
+```
+
+Run the line for each edge you want to turn off.
+
+```powershell
+Set-ItemProperty $touch -Name Left_Edgy_Enabled -Type DWord -Value 0
+Set-ItemProperty $touch -Name Right_Edgy_Enabled -Type DWord -Value 0
+```
+
+To restore the default behaviour, run the line for each swipe you want back.
+
+```powershell
+Set-ItemProperty $touch -Name Left_Edgy_Enabled -Type DWord -Value 1
+Set-ItemProperty $touch -Name Right_Edgy_Enabled -Type DWord -Value 1
+```
+
+After a PowerShell change, read the switches again, then sign out of Windows and back in to apply the change.
+You don't need to restart the PC.
 
 ## Put it into another program
 

@@ -100,8 +100,9 @@ You don't need all three. Without one of the tools, or without one of the apps, 
 view is empty, and says in one line what is missing and where to add it.
 
 **Boards.** Put the cards you want on a [board](docs/boards.md), for a second screen or for a widget in another program. On
-Windows a board has a window of its own for a touch screen, and when you touch it, your mouse pointer stays where it is. Swipe
-sideways, and you get from the cards to whole pages that your plugins bring.
+Windows a board has a window of its own for a [touch screen](docs/boards.md#set-up-a-second-touch-screen-in-windows-11).
+When you touch it, your mouse pointer stays where it is. Swipe sideways to get from the cards to whole pages that your
+plugins bring.
 
 ![A finger draws the bar down over a board, and pushes it up again](docs/images/bar-by-finger.gif)
 
