@@ -421,7 +421,7 @@ impl Office {
         let was = std::mem::replace(&mut *self.unseen.write().unwrap(), watch.unseen.clone());
         match watch.living(&self.index, homes) {
             Ok(living) => {
-                let is_new = was != watch.unseen || *self.living.read().unwrap() != living;
+                let is_new = watch.renamed || was != watch.unseen || *self.living.read().unwrap() != living;
                 *self.living.write().unwrap() = living;
                 if is_new {
                     self.tell("agents");

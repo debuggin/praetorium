@@ -1,7 +1,7 @@
 //! Claude Code: a file of JSON lines for each conversation, and one for each subagent in a folder beside it.
 
 use super::{asked, conversations, doing, field, has, lines, marked, may_launch, ours, text_of};
-use crate::index::{Agent, Answer, Batch, Call, Doing, End, Stand, Turn, Used};
+use crate::index::{Agent, Answer, Batch, Call, Doing, End, NameSource, Stand, Turn, Used};
 use crate::when;
 use memchr::memmem;
 use serde_json::Value;
@@ -270,8 +270,13 @@ fn title(line: &[u8], agent: &mut Agent, by_name: bool) {
     let Ok(value) = serde_json::from_slice::<Value>(line) else { return };
     let text = ["customTitle", "agentName", "aiTitle"].iter().find_map(|name| value[*name].as_str());
     // A title that the program made up gives way to a name that somebody gave.
-    if by_name || agent.name.is_none() {
-        agent.name = text.map(str::to_string);
+    if (by_name || agent.name.is_none())
+        && let Some(text) = text.filter(|text| !text.is_empty())
+    {
+        agent.name = Some(text.to_string());
+        if by_name {
+            agent.name_source = NameSource::Given;
+        }
     }
 }
 

@@ -528,6 +528,34 @@ fn each_app_can_head_its_own_tree() {
 }
 
 #[test]
+fn resumed_claude_takes_the_current_session_name_unless_explicitly_named() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Claude]);
+    let pid = std::process::id();
+    let mut watch = Watch::new(Some(&[pid])).unwrap();
+    let id = "0a1b2c3d-0000-4000-8000-000000000044";
+    let file = harbour.user.join(format!(".claude/projects/harbour/{id}.jsonl"));
+    let first = json!({"type":"user","timestamp":iso(harbour.now),"message":{"role":"user","content":"Set sail"}});
+    std::fs::write(&file, format!("{first}\n")).unwrap();
+    let resume = |name: &str, watch: &mut Watch| {
+        harbour.runs(".claude", id, name, pid, "idle");
+        harbour.runs(".claude", MAIN, name, pid, "idle");
+        let seen = look(&folder, &harbour, Some(watch));
+        assert_eq!(seen.agent(MAIN)["agent"]["name"], "Spring at the ticket office");
+        seen.agent(id)["agent"]["name"].clone()
+    };
+    assert_eq!(resume("North", &mut watch), "North");
+    assert_eq!(resume("South", &mut watch), "South");
+
+    use std::io::Write;
+    let mut record = std::fs::OpenOptions::new().append(true).open(&file).unwrap();
+    writeln!(record, "{}", json!({"type":"agent-name","agentName":"The ferry"})).unwrap();
+    assert_eq!(resume("East", &mut watch), "The ferry");
+    writeln!(record, "{}", json!({"type":"ai-title","aiTitle":"Automatic"})).unwrap();
+    assert_eq!(resume("West", &mut watch), "The ferry");
+}
+
+#[test]
 fn one_two_and_four_accounts_filter_separately() {
     for count in [1, 2, 4] {
         let folder = Folder::new();

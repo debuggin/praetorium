@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 14;
+const VERSION: i64 = 15;
 
 const TABLES: &str = "
 CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL, updated INTEGER) WITHOUT ROWID;
 CREATE TABLE agent(
     id TEXT PRIMARY KEY, app TEXT NOT NULL, account TEXT NOT NULL, sub INTEGER NOT NULL DEFAULT 0, parent TEXT, name TEXT, role TEXT,
-    model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT, last_line TEXT, turned INTEGER, scripted INTEGER NOT NULL DEFAULT 0);
+    model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT, last_line TEXT, turned INTEGER, scripted INTEGER NOT NULL DEFAULT 0,
+    name_source INTEGER NOT NULL DEFAULT 0);
 -- What calls are counted by, without the long prompts beside it.
 CREATE INDEX agent_about ON agent(id, account, project);
 CREATE INDEX agent_updated ON agent(updated);
@@ -61,6 +62,15 @@ CREATE TABLE IF NOT EXISTS apps.called(app TEXT, account TEXT, at INTEGER NOT NU
     PRIMARY KEY(app, account)) WITHOUT ROWID;
 ";
 
+/// Claude's names in increasing order of precedence, even across separate readings.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub enum NameSource {
+    #[default]
+    Automatic,
+    Session,
+    Given,
+}
+
 /// What is known of an agent; what is not told stays as it was.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Agent {
@@ -68,6 +78,7 @@ pub struct Agent {
     pub sub: bool,
     pub parent: Option<String>,
     pub name: Option<String>,
+    pub name_source: NameSource,
     pub role: Option<String>,
     pub model: Option<String>,
     pub cwd: Option<String>,
@@ -577,8 +588,10 @@ pub fn put_agent(
 ) -> Result<()> {
     c.prepare_cached(
         "INSERT INTO agent VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,coalesce((SELECT project FROM repository WHERE cwd=?9),?10),
-         ?11,?12,?13,?14,?15,?16,?17,?18,?19) ON CONFLICT(id) DO UPDATE SET
-         parent=coalesce(excluded.parent,parent), name=coalesce(excluded.name,name), role=coalesce(excluded.role,role),
+         ?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) ON CONFLICT(id) DO UPDATE SET
+         parent=coalesce(excluded.parent,parent), role=coalesce(excluded.role,role),
+         name=CASE WHEN excluded.name_source >= name_source THEN coalesce(excluded.name,name) ELSE name END,
+         name_source=max(name_source,excluded.name_source),
          model=coalesce(excluded.model,model), cwd=coalesce(cwd,excluded.cwd), project=coalesce(project,excluded.project),
          prompt=coalesce(prompt,excluded.prompt), latest=coalesce(excluded.latest,latest),
          started=min(coalesce(started,excluded.started),coalesce(excluded.started,started)),
@@ -607,7 +620,8 @@ pub fn put_agent(
         file,
         agent.last_line,
         agent.turned,
-        agent.scripted
+        agent.scripted,
+        agent.name_source as i64
     ])?;
     Ok(())
 }

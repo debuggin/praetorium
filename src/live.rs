@@ -4,7 +4,7 @@
 use crate::beyond::Beyond;
 use crate::counters::Counters;
 use crate::homes::{App, Home};
-use crate::index::Index;
+use crate::index::{Index, NameSource};
 use crate::load::{Load, Meter, Program, Programs, Side, Whole};
 use crate::when;
 use serde::Serialize;
@@ -52,6 +52,8 @@ pub struct Watch {
     shut_in: bool,
     /// Why it isn't known which programs run, or what they have open.
     pub unseen: Option<String>,
+    /// A session can change its name without changing its state.
+    pub(crate) renamed: bool,
     /// Whether it runs in a container, beside the machine's programs or not.
     contained: bool,
     /// Claude leaves empty session files behind. Opening each over a Windows mount costs a round trip.
@@ -109,6 +111,7 @@ impl Watch {
             shut_in,
             contained: machine && contained(),
             unseen,
+            renamed: false,
             empty_sessions: (shut_in && std::env::var("PRAETORIUM_CONTAINER").as_deref() == Ok("windows"))
                 .then(|| (Instant::now(), HashSet::new())),
             counters: machine.then(Counters::new),
@@ -310,6 +313,7 @@ impl Watch {
 
     /// All agents that live, by their ids. Keep who started them while their programs can still tell us.
     pub fn living(&mut self, index: &Index, homes: &[Home]) -> Result<Living, String> {
+        self.renamed = false;
         let mut living = Living::new();
         let mut runs: Vec<((Side, u32), String)> = Vec::new();
         // When the system beyond was asked last. Who began later is not known to it.
@@ -350,7 +354,7 @@ impl Watch {
                 };
                 living.insert(id.into(), Told { state, why });
                 runs.push(((side, pid as u32), id.to_string()));
-                note_new(index, home, id, &session)?;
+                self.renamed |= note_session(index, home, id, &session)?;
             }
         }
         let recent = recent(index).map_err(|e| e.to_string())?;
@@ -559,17 +563,23 @@ fn elsewhere(session: &Value) -> bool {
     domain(session).is_some_and(|system| system != here)
 }
 
-/// An agent that has just begun has written nothing yet, but it runs.
-fn note_new(index: &Index, home: &Home, id: &str, session: &Value) -> Result<(), String> {
-    let known = index
-        .read(|c| c.query_row("SELECT count(*) FROM agent WHERE id = ?1 AND name IS NOT NULL", [id], |r| r.get::<_, i64>(0)));
-    if known.is_ok_and(|n| n > 0) {
-        return Ok(());
+/// Note a session before its first message, and any new name it has on resuming.
+fn note_session(index: &Index, home: &Home, id: &str, session: &Value) -> Result<bool, String> {
+    let name = session["name"].as_str().filter(|s| !s.is_empty());
+    let known = index.read(|c| {
+        c.prepare_cached(
+            "SELECT 1 FROM agent WHERE id = ?1 AND (?2 IS NULL OR name_source > ?3 OR (name_source = ?3 AND name = ?2))",
+        )?
+        .exists(rusqlite::params![id, name, NameSource::Session as i64])
+    });
+    if known.map_err(|e| e.to_string())? {
+        return Ok(false);
     }
     let started = session["startedAt"].as_i64();
     let agent = crate::index::Agent {
         id: id.into(),
-        name: session["name"].as_str().map(str::to_string),
+        name: name.map(str::to_string),
+        name_source: if name.is_some() { NameSource::Session } else { NameSource::Automatic },
         cwd: session["cwd"].as_str().map(str::to_string),
         started,
         updated: started,
@@ -578,6 +588,7 @@ fn note_new(index: &Index, home: &Home, id: &str, session: &Value) -> Result<(),
     let project = agent.cwd.as_deref().map(|cwd| crate::scan::Projects::default().of(cwd));
     index
         .write(|c| crate::index::put_agent(c, home.app, &home.account, None, project.as_deref(), &agent))
+        .map(|()| true)
         .map_err(|e| e.to_string())
 }
 
