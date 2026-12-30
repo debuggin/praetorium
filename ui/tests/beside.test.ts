@@ -342,11 +342,14 @@ test('the first direction decides: the bar, a list and a page never move togethe
   const high = water(page).locator('.high')
   const { x, y } = (await high.boundingBox())!
   const scrolled = () => high.evaluate((one) => one.scrollTop)
+  // The list can glide after the finger lifts. Listen before the stroke so even an immediate stop is recorded.
+  await high.evaluate((one) => one.addEventListener('scrollend', () => one.classList.add('scrolled'), { once: true }))
   await finger.down(x + 700, y + 180)
   await finger.to(x + 690, y + 60)
   await finger.to(x + 100, y + 50)
   assert.equal(await moved(page), -2560)
   await finger.up()
+  await water(page).locator('.high.scrolled').waitFor()
   const was = await scrolled()
   assert.ok(was > 50, `the list went ${was}`)
   // The same list, sideways.
