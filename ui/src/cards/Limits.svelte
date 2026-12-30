@@ -4,7 +4,7 @@
   import { clock } from '../lib/clock.svelte.ts'
   import { data } from '../lib/data.svelte.ts'
   import { route } from '../lib/route.svelte.ts'
-  import { brief, keyOf, percent, span, stands, three, told, total, until, type Allowance, type Limit, type Three } from '../lib/usage.ts'
+  import { brief, homeKeys, keyOf, percent, span, stands, three, told, total, until, type Allowance, type Limit, type Three } from '../lib/usage.ts'
   import { touch } from '../lib/phone.ts'
   import { usage } from '../lib/usage.svelte.ts'
   import { app, many, when } from '../lib/words.ts'
@@ -13,7 +13,7 @@
   import Card from './Card.svelte'
   const accounts = $derived(usage.limits?.map((one) => ({ ...one, key: keyOf(one) })) ?? [])
   const own = $derived(route.ask('account'))
-  const used = (home: string) => usage.used?.account.all.find((one) => one.name === home)?.sum
+  const used = (home: string) => usage.used?.account.all.find((one) => (one.key ?? one.name) === home)?.sum
   /** The tokens of all homes of an account. */
   function spent(key: string) {
     const sums = key.split('|').flatMap((home) => used(home) ?? [])
@@ -41,7 +41,10 @@
   const whose = (one: Allowance) =>
     [
       one.limits[0]?.plan && `Plan ${one.limits[0].plan}`,
-      ...(one.homes.length > 1 ? [...one.homes.map((home) => `${home}: ${brief(used(`${one.app}/${home}`) ? total(used(`${one.app}/${home}`)!) : 0)} tokens`), 'The limits are those of the account that the command line uses'] : []),
+      ...(one.homes.length > 1 ? [...homeKeys(one).map((key, i) => {
+        const sum = used(key)
+        return `${one.homes[i]}: ${brief(sum ? total(sum) : 0)} tokens`
+      }), 'The limits are those of the account that the command line uses'] : []),
       !data.homes.find((home) => home.app === one.app && home.account === one.account)?.called && `${app(one.app)} does not tell the name of the account`,
       !touch && 'Show the tokens of this account alone',
     ].filter(Boolean).join('\n')

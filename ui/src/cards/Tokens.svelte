@@ -42,7 +42,7 @@
   const show = (range: number) => route.set({ days: range === 7 ? '' : String(range), day: '' })
   /** With a finger one chooses here whose tokens are shown. */
   const accounts = $derived((usage.limits ?? []).map((one) => ({ key: keyOf(one), name: data.accountLabel(one.app, one.account, phone.current) })))
-  const label = { account: (value: string) => name({ name: value.split('|')[0] }), model: (value: string) => value, project: (value: string) => value }
+  const label = { account: (value: string) => accounts.find((one) => one.key === value)?.name ?? name({ name: value.split('|')[0] }), model: (value: string) => value, project: (value: string) => value }
 </script>
 
 <section class="card tokens" data-move="card tokens">

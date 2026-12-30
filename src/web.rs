@@ -19,7 +19,7 @@ use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::convert::Infallible;
@@ -206,7 +206,9 @@ async fn only_who_may(
 }
 
 /// All answers that can contain the user's data pass here, including errors from the request extractors.
-async fn picture(site: Site, pictures: Pictures, request: Request, next: Next) -> Result<Response, ()> {
+async fn picture(site: Site, pictures: Pictures, mut request: Request, next: Next) -> Result<Response, ()> {
+    let path = request.uri().path().to_owned();
+    request.extensions_mut().insert(pictures.clone());
     let response = next.run(request).await;
     let (mut parts, body) = response.into_parts();
     let Some(kind) = parts.headers.get(header::CONTENT_TYPE) else { return Ok(Response::from_parts(parts, body)) };
@@ -224,6 +226,7 @@ async fn picture(site: Site, pictures: Pictures, request: Request, next: Next) -
         {
             let mut names = pictures.blocking_lock();
             names.learn(&site.office, &site.network)?;
+            names.usage_keys(&path, &mut value);
             names.hide(&mut value, "");
         }
         if json { serde_json::to_vec(&value).map_err(|_| ()) } else { Ok(value.as_str().ok_or(())?.as_bytes().to_vec()) }
@@ -688,7 +691,14 @@ async fn load(State(site): State<Site>) -> Answer {
     .await
 }
 
-async fn used(State(site): State<Site>, Query(asked): Query<crate::used::Asked>) -> Answer {
+async fn used(
+    State(site): State<Site>,
+    Query(mut asked): Query<crate::used::Asked>,
+    pictures: Option<Extension<Pictures>>,
+) -> Answer {
+    if let Some(Extension(names)) = pictures {
+        asked.account = names.lock().await.account_filter(&asked.account);
+    }
     aside(site, move |office| Ok(crate::used::used(&office.index, &asked)?)).await
 }
 

@@ -236,6 +236,9 @@ fn every_answer() {
     assert_eq!(json("/api/agents?account=account", true)["total"], 0);
     assert_eq!(json("/api/used?account=claude/account", true)["whole"]["answers"], 0);
     let usage = json("/api/used", false);
+    let hidden_usage = json("/api/used", true);
+    let limits = json("/api/allowances", true);
+    let mut filters = Vec::new();
     for (index, home) in homes.as_array().unwrap().iter().enumerate() {
         assert_eq!(home["account"], "account");
         assert_eq!(home["homes"], json!(["account"]));
@@ -247,6 +250,18 @@ fn every_answer() {
         let key = format!("{app}/{real}");
         let row = usage["account"]["all"].as_array().unwrap().iter().find(|one| one["name"] == key).unwrap();
         assert_eq!(json(&format!("/api/used?account={key}"), false)["whole"], row["sum"]);
+
+        // Limits looks up each folder's tokens even when two rows have the same visible name.
+        let limit = &limits[index];
+        let shown = format!("{app}/{}", limit["homes"][0].as_str().unwrap());
+        let filter = limit["keys"][0].as_str().unwrap_or(&shown);
+        let rows = hidden_usage["account"]["all"].as_array().unwrap();
+        let found = rows.iter().find(|one| one["key"].as_str().or(one["name"].as_str()) == Some(filter)).unwrap();
+        assert_eq!(found["sum"], row["sum"], "tokens for {real}");
+        filters.push((filter.to_string(), &row["sum"]));
+    }
+    for (filter, sum) in filters {
+        assert_eq!(&json(&format!("/api/used?account={filter}"), true)["whole"], sum);
     }
     for private in [false, true] {
         let mut response = http.get(url(&address("/api/news", private))).call().unwrap();

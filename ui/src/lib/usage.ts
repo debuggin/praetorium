@@ -21,11 +21,13 @@ export type Load = {
   untold: string[]
 }
 export type Limit = { name: string; minutes: number; used: number; until: number | null; plan: string | null; at: number; /** What it holds for, in the words of the app. */ about: string | null }
-export type Allowance = { app: string; account: string; /** The folders that stand for this account: of Antigravity the app has one, and the command line. */ homes: string[]; limits: Limit[]; why: string | null }
+export type Allowance = { app: string; account: string; /** The folders that stand for this account: of Antigravity the app has one, and the command line. */ homes: string[]; keys?: string[]; limits: Limit[]; why: string | null }
+/** In a picture the folders can all have the same name. */
+export const homeKeys = ({ app, homes, keys }: Allowance) => keys ?? homes.map((home) => `${app}/${home}`)
 /** An account as the tokens are asked for by it: all its folders. */
-export const keyOf = ({ app, homes }: Allowance) => homes.map((home) => `${app}/${home}`).join('|')
+export const keyOf = (one: Allowance) => homeKeys(one).join('|')
 export type Sum = { fresh: number; cached: number; written: number; output: number; answers: number }
-export type Named = { name: string; sum: Sum; about?: About | null; variants?: Named[] }
+export type Named = { name: string; key?: string; sum: Sum; about?: About | null; variants?: Named[] }
 export type List = { count: number; all: Named[]; /** The sum of those that are not in it. */ more: Sum }
 export type Used = { whole: Sum; first: number | null; days: { at: number; of: Named[] }[] } & Record<'account' | 'model' | 'project' | 'task' | 'agent', List>
 

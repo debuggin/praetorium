@@ -26,6 +26,8 @@ pub struct Names {
     known: HashMap<String, String>,
     words: Option<Regex>,
     addresses: HashMap<String, String>,
+    /// Private Usage keys refer to folders, even when several share a display name.
+    homes: Vec<String>,
 }
 
 impl Names {
@@ -107,6 +109,9 @@ impl Names {
         if self.known.is_empty() {
             let mut machine = Names::default();
             machine.machine(office).map_err(|_| ())?;
+            for home in office.homes.read().unwrap().iter() {
+                machine.home_key(&format!("{}/{}", home.app.key(), home.account));
+            }
             *self = machine;
         }
         for home in office.homes.read().unwrap().iter() {
@@ -143,6 +148,44 @@ impl Names {
             self.words = Some(Regex::new(&format!(r"(?i)\b(?:{ids}|{})\b", words.join("|"))).map_err(|_| ())?);
         }
         Ok(())
+    }
+
+    fn home_key(&mut self, home: &str) -> String {
+        let slot = self.homes.iter().position(|known| known == home).unwrap_or_else(|| {
+            self.homes.push(home.into());
+            self.homes.len() - 1
+        });
+        format!("~{slot}")
+    }
+
+    /// Join the two Usage answers before replacing every folder name with "account".
+    pub fn usage_keys(&mut self, path: &str, answer: &mut Value) {
+        if path == "/api/allowances" {
+            for row in answer.as_array_mut().into_iter().flatten() {
+                let Some(app) = row["app"].as_str() else { continue };
+                let homes = row["homes"].as_array().into_iter().flatten().filter_map(Value::as_str);
+                row["keys"] = homes.map(|home| self.home_key(&format!("{app}/{home}"))).collect();
+            }
+        } else if path == "/api/used"
+            && let Some(rows) = answer.pointer_mut("/account/all").and_then(Value::as_array_mut)
+        {
+            for row in rows {
+                if let Some(name) = row["name"].as_str() {
+                    row["key"] = self.home_key(name).into();
+                }
+            }
+        }
+    }
+
+    pub fn account_filter(&self, filter: &str) -> String {
+        filter
+            .split('|')
+            .map(|key| {
+                let slot = key.strip_prefix('~').and_then(|n| n.parse::<usize>().ok());
+                slot.and_then(|i| self.homes.get(i)).map_or(key, String::as_str)
+            })
+            .collect::<Vec<_>>()
+            .join("|")
     }
 
     fn address(&mut self, real: &str) -> String {
