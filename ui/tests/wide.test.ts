@@ -31,6 +31,7 @@ const has = (file: string, text: string) => git('show', `${commit}:./src/lib/${f
 /** Older pages had other words for the states of tasks and agents, and the closed tasks in the column of the finished ones. */
 const reworded = !has('heat.ts', "word: 'Assigned'")
 const separate = !git('show', `${commit}:./src/look.css`).toString().includes('.choices {')
+const oldFields = !has('heat.ts', "icon: 'hourglass'")
 if (reworded || !has('progress.ts', 'function parted'))
   for (const item of items) Object.assign(item, JSON.parse(JSON.stringify(item).replaceAll('"closed"', '"completed"')))
 
@@ -63,7 +64,13 @@ const reword = (page: Page, said: Said) => page.evaluate((said) => {
 let browser: Browser
 let dists: string[]
 before(async () => {
-  dists = [await pagesOf(commit), await pagesNow('wide')]
+  // Both the canvas and SVG draw the old marks when no task icon is specified.
+  dists = [await pagesOf(commit), await pagesNow('wide', oldFields ? [{
+    name: 'before-task-icons', enforce: 'pre',
+    transform(source, id) {
+      if (id.endsWith('/lib/heat.ts')) return source.replace(/, icon: '[^']+'/g, '')
+    },
+  }] : [])]
   // Drawn by the graphics card the same line comes out in two ways, now and then: of the same page, with the same svg.
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu-rasterization', '--disable-gpu', '--num-raster-threads=1', '--disable-partial-raster'] })
 })
@@ -73,6 +80,25 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
   for (const theme of ['dark', 'light'] as const)
     test(`${width} by ${height}, ${theme}: as before`, async () => {
       const both = await Promise.all(dists.map((dist) => still(browser, dist, { viewport: { width, height } }, theme)))
+      // Field and legend geometry has its own tests. Give both pages the same layout
+      // before the graphs fit themselves and compare all surrounding pixels.
+      if (oldFields) for (const { page } of both) await page.addInitScript(() => {
+        document.addEventListener('readystatechange', () => {
+          const style = document.createElement('style')
+          style.textContent = `
+            #app .command { height: 40px; visibility: hidden }
+            #app :is(input, select).field { visibility: hidden; height: 32px; width: 180px; max-width: 100%; flex: none }
+            #app .find.field { width: 100% }
+            #app .days { width: 90px; height: 26px; visibility: hidden }
+            #app .key :is(.choices, .choice-strip) { display: contents }
+            #app .key button { display: flex }
+            #app .states button { display: flex; height: 28px; padding: 0 12px 0 8px }
+            #app .states b { width: auto }
+            #app .bar :is(.pill.tight, .pin, .copy) { height: 26px }
+          `
+          document.head.append(style)
+        }, { once: true })
+      })
       // Before groups had one width, each button took its own. Put just that layout back
       // before the graphs fit themselves. Compare every pixel, including the buttons.
       if (separate) await both[1].page.addInitScript(() => {
