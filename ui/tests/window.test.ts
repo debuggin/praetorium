@@ -231,8 +231,10 @@ test('each menu of the board bar opens under its button and fits on the screen',
       { key: 'a', name: 'Edge', width: 2560, height: 720, here: true }, { key: 'b', name: 'Desk', width: 1920, height: 1080 },
     ] })),
   }))
-  await page.request.post(`${site.url}api/boards/change`, { data: { board: { ...board, pages: ['plugin:pier/water'] } } })
-  await page.reload()
+  const withPages = { ...board, id: 'd4', name: 'Pier', pages: ['plugin:pier/water'] }
+  const answer = await page.request.post(`${site.url}api/boards/change`, { data: { board: withPages } })
+  assert.ok(answer.ok(), await answer.text())
+  await page.goto(site.url + '?app=1&private=1#/board/d4')
   await page.locator('.queue .row').first().waitFor()
   await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
   async function check(id: string, how: 'tap' | 'click' | 'key') {
@@ -263,6 +265,14 @@ test('each menu of the board bar opens under its button and fits on the screen',
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(site.url + '#/board/d3')
   await check('light', 'click')
+  await page.locator('[popovertarget="light"]').press('Enter')
+  const light = page.locator('#light')
+  const first = await light.boundingBox()
+  await page.goBack()
+  await light.waitFor({ state: 'hidden' })
+  await page.goForward()
+  await light.waitFor()
+  assert.deepEqual(await light.boundingBox(), first)
 }))
 
 test('the mouse takes the window along by an empty place of the bar, and a finger or a button does not', () => open(own, async (page) => {

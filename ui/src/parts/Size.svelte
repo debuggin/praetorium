@@ -74,11 +74,8 @@
     .pill { padding-inline: 10px }
     .pill .quiet { display: none }
   }
-  #size {
-    inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto;
-    max-height: calc(100% - 66px - 2 * var(--float));
-    width: min(380px, 88vw);
-  }
+  [popovertarget="size"] { anchor-name: --size }
+  #size { position-anchor: --size; width: min(380px, 88vw) }
   .row, .more { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-in) }
   .part { padding-left: 32px }
   .first { margin-top: 6px; border-top: 1px solid var(--line-strong); border-radius: 0 }

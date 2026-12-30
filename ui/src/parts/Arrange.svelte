@@ -78,8 +78,11 @@
   /* Where the bar is short, the hint gives way before all else. */
   .hint { flex: 0 1000 auto; margin-right: 10px }
   .on { color: var(--ember) }
+  [popovertarget="tray"] { anchor-name: --tray }
+  [popovertarget="pages"] { anchor-name: --pages }
+  #tray { position-anchor: --tray }
+  #pages { position-anchor: --pages }
   #tray, #pages {
-    inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto;
     width: min(320px, 88vw);
     overflow-wrap: anywhere;
   }

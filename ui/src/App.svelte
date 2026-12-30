@@ -460,7 +460,14 @@
   .screen :global(.path h1), .screen :global(.path button) { font-size: 18px }
   .screen :global(.path button) { min-height: 44px }
   .screen :global(.path h1), .screen :global(.path button) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  .screen:not(.phone) :global(#light) { inset: calc(52px + var(--float)) calc(14px + var(--float)) auto auto }
+  /* Each menu sits under its button, even on a second line. The menus that Forward can open again
+     name their anchors, since in that case there is no click to tell the browser which button it was. */
+  :global(#app) .screen .line :global(.menu) {
+    --float: 8px;
+    position-area: bottom;
+    inset: var(--float);
+    max-height: calc(100% - 2 * var(--float));
+  }
   .screen .line { flex: none }
   /* A board is used by finger, whatever else the machine has. */
   .screen :global(#light .row), .screen .line :global(.pill:not(.tight)) { height: var(--tap) }

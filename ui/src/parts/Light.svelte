@@ -32,6 +32,8 @@
   .open:hover {
     color: var(--ink);
   }
+  .pill { anchor-name: --light }
+  .pill + .menu { position-anchor: --light }
   .menu {
     width: 176px;
   }
