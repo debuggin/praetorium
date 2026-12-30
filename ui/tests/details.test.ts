@@ -56,6 +56,18 @@ const watch = (page: Page) => page.evaluate(() => {
 })
 const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: number[] }).seen.splice(0))
 
+/** Hold the slide partway in. It can go all the way out before the tap or Back returns to the test. */
+const midway = (page: Page, selector: string) => page.waitForFunction((selector) => {
+  const one = document.querySelector<HTMLElement>(selector)
+  if (!one || one.getBoundingClientRect().left >= 2200) return
+  const slide = one.getAnimations().find((move) => move.playState === 'running' && Number(move.currentTime) > 0)
+  if (!slide) return
+  slide.pause()
+  const turn = { inert: false }
+  one.addEventListener('outrostart', () => (turn.inert = one.isConnected && one.inert), { once: true })
+  return turn
+}, selector)
+
 test('the details lie on the lines of the cards and are one and a half of them wide', () => open(own, async (page) => {
   await ready(page)
   const cards = await boxes(page, '.tile .stand')
@@ -151,10 +163,10 @@ test('the way in can be turned round in the middle', () => open(own, async (page
   await slower(page, 20)
   const row = page.locator('.crew .entry').first()
   await row.tap()
-  await page.waitForFunction(() => (document.querySelector('.panel')?.getBoundingClientRect().left ?? 9999) < 2200)
+  const panel = await midway(page, '.panel')
   await watch(page)
   await row.tap()
-  await page.locator('.panel[inert]').waitFor({ state: 'attached' })
+  await page.waitForFunction((panel) => panel.inert, panel)
   await page.waitForFunction(() => { const { seen } = window as unknown as { seen: number[] }; return seen.at(-1)! - Math.min(...seen) > 100 })
   const all = await seen(page)
   const turn = all.indexOf(Math.min(...all))
@@ -168,8 +180,9 @@ test('one can go back while the list still comes, and the board stands as before
   await slower(page, 20)
   await page.locator('.queue a.pill').first().tap()
   await page.locator('.way-back .pill').waitFor({ state: 'attached' })
+  const list = await midway(page, '.place.over')
   await page.goBack()
-  await page.locator('.place.over[inert]').waitFor({ state: 'attached' })
+  await page.waitForFunction((list) => list.inert, list)
   await slower(page, 1)
   await still(page)
   await page.waitForFunction(() => document.querySelectorAll('.place').length === 1)
