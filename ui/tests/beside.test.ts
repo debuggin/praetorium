@@ -57,7 +57,10 @@ export const boards = {
     element.innerHTML = '<output></output><p class="words"></p><button class="pill choose">Quay</button><button class="pill gone">Goes</button>' +
       '<div class="wide" style="overflow-x:auto;width:600px"><div style="width:3000px;height:60px">Wide</div></div><div class="own" style="touch-action:none;height:60px">Own</div>' +
       '<div class="high" style="overflow-y:auto;height:200px;width:900px">' + '<p style="height:40px;margin:0">Row</p>'.repeat(60) + '</div>'
-    const change = () => (element.querySelector('.words').textContent = JSON.stringify(praetorium.words))
+    const change = () => {
+      element.querySelector('.words').textContent = JSON.stringify(praetorium.words)
+      element.dataset.ink = getComputedStyle(element).getPropertyValue('--ink').trim()
+    }
     change()
     window.drawn = (window.drawn ?? 0) + 1
     window.touch = praetorium.touch
@@ -107,6 +110,22 @@ after(async () => {
 const [WATER, WIND] = ['plugin:pier/water', 'plugin:pier/wind']
 const cards = [{ source: 'crew', x: 0, y: 0, w: 4, h: 12 }, { source: 'queue', x: 4, y: 0, w: 4, h: 12 }, { source: 'plugin:pier/gauge', x: 8, y: 0, w: 4, h: 12 }]
 const EDGE = { viewport: { width: 2560, height: 720 } }
+
+test('a plugin on a board hears when the text brightness changes', () => on([WATER], async (page, _, id) => {
+  await page.goto(site.url + `?app=1#/board/${id}/plugin/pier/water`)
+  const water = page.locator('.drawn:has(.words)')
+  await water.waitFor()
+  assert.equal(await water.getAttribute('data-ink'), '#f1efec')
+  await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+  await page.locator('[popovertarget=light]').tap()
+  await page.getByRole('slider', { name: 'Text brightness' }).press('Home')
+  assert.equal(await water.getAttribute('data-ink'), '#b4b2af')
+  assert.equal(await water.evaluate(el => getComputedStyle(el).color), 'rgb(180, 178, 175)')
+  await page.goto(site.url + `?app=1#/board/${id}`)
+  await page.locator('.crew .entry').first().waitFor()
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).color), 'rgb(180, 178, 175)')
+}, { ...EDGE, colorScheme: 'dark' }))
+
 type Finger = { flick: (from: [number, number], by: [number, number], steps: number) => Promise<void>; down: (x: number, y: number) => Promise<void>; to: (x: number, y: number) => Promise<void>; up: () => Promise<void>; session: CDPSession }
 
 let boards = 0

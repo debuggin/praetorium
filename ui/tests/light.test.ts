@@ -46,6 +46,68 @@ async function choose(page: Page, name: string) {
   await page.locator('#light').waitFor({ state: 'hidden' })
 }
 const own = '?app=1#/board/f1'
+const slider = (page: Page) => page.locator('#light input[type=range]')
+const ink = (page: Page) => page.evaluate(() => getComputedStyle(document.body).color)
+
+test('brightness belongs to one board, survives a reload and only shows in the dark', () => browser(async (context, open) => {
+  const on = await open(own)
+  const bright = await ink(on)
+  await bar(on)
+  await button(on).tap()
+  await slider(on).press('Home')
+  const dim = await ink(on)
+  assert.notEqual(dim, bright)
+  await on.reload()
+  await on.locator('.crew .entry').first().waitFor()
+  assert.equal(await ink(on), dim)
+  await bar(on)
+  await button(on).tap()
+  assert.equal(await slider(on).inputValue(), '0')
+  await on.locator('#light').getByText('Light', { exact: true }).tap()
+  await looks(on, 'light')
+  assert.equal(await slider(on).count(), 0)
+  assert.equal(await ink(on), 'rgb(35, 33, 29)')
+  await choose(on, 'System')
+  assert.equal(await ink(on), dim)
+  await on.emulateMedia({ colorScheme: 'light' })
+  await looks(on, 'light')
+  assert.equal(await slider(on).count(), 0)
+  await on.emulateMedia({ colorScheme: 'dark' })
+  await looks(on, 'dark')
+  assert.equal(await ink(on), dim)
+
+  const other = { ...board, id: 'f3', name: 'Quay' }
+  await context.request.post(`${site.url}api/boards/change`, { data: { board: other } })
+  assert.equal(await ink(await open('?app=1#/board/f3')), bright)
+  const page = await open('#/board/f1')
+  assert.equal(await ink(page), dim)
+  for (const address of ['#/tasks', '#/widget/f1', '#/card/agents']) {
+    await page.goto(site.url + address)
+    await slider(page).waitFor({ state: 'detached' })
+    assert.equal(await ink(page), bright)
+  }
+}))
+
+test("the graph open over a board redraws its canvas text as the board's brightness changes", () => browser(async (context, open) => {
+  const on = await open(own)
+  await context.addInitScript(() => {
+    const canvas = CanvasRenderingContext2D.prototype
+    const write = canvas.fillText
+    canvas.fillText = function (text, x, y) {
+      if (this.fillStyle === '#f1efec') document.body.dataset.bright = text
+      if (text === document.body.dataset.bright) document.body.dataset.ink = String(this.fillStyle)
+      write.call(this, text, x, y)
+    }
+  })
+  const graph = await open('?app=1#/graph?board=board/f1&project=harbour')
+  await graph.waitForFunction(() => document.body.dataset.ink === '#f1efec')
+  await bar(on)
+  await button(on).click()
+  await slider(on).press('Home')
+  await graph.waitForFunction(() => document.body.dataset.ink === '#b4b2af')
+  await slider(on).press('End')
+  await graph.waitForFunction(() => document.body.dataset.ink === '#f1efec')
+}))
 
 test("the board's switch changes the board at once and no other page, the page's the other way round, and both last", () => browser(async (_, open) => {
   const [page, on] = [await open('#/tasks'), await open(own)]

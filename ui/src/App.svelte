@@ -198,7 +198,7 @@
 
 {#snippet controls()}
   {#if boards.current}<Arrange />{/if}
-  {#if !boards.draft || outlined}<Boards />{#if !phone.current}<Light named />{/if}{/if}
+  {#if !boards.draft || outlined}<Boards />{#if alone || !phone.current}<Light named />{/if}{/if}
 {/snippet}
 
 {#snippet note()}
@@ -490,6 +490,7 @@
   @media (max-width: 640px) {
     .screen .pulled { grid-template-columns: minmax(0, 1fr) auto; row-gap: 14px }
     .pulled .choices { grid-area: 2 / 1 / 3 / -1; justify-self: center }
+    .pulled .choices:has(> :global(button:nth-of-type(4))) { grid-auto-flow: row; grid-template-columns: 1fr 1fr }
   }
   /* A board has the space round its cards itself, the same on all sides. */
   .table { --page-right: env(safe-area-inset-right, 0px) }

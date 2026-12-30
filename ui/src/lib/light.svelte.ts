@@ -18,12 +18,22 @@ function kept(name: string) {
 }
 
 const machine = matchMedia('(prefers-color-scheme: light)')
+function brightness(key: string) {
+  const value = Number(visits.getItem(key) ?? 100)
+  return value >= 0 && value <= 100 ? value : 100
+}
 class Light {
   #all = $state({ pages: kept(KEPT.pages), boards: kept(KEPT.boards) })
   #machine = $state(machine.matches)
   #of = $derived<keyof typeof KEPT>(route.onBoard ? 'boards' : 'pages')
+  // A board, its plugin pages and anything opened over it share the same screen.
+  #key = $derived(route.onBoard && !route.bare ? 'board.brightness.' + ((route.board || route.view).split('/')[1] ?? '') : '')
+  #brightness = $derived(this.#key ? brightness(this.#key) : 100)
   constructor() {
     machine.addEventListener('change', () => (this.#machine = machine.matches))
+    window.addEventListener('storage', ({ key }) => {
+      if (key && key === this.#key) this.#brightness = brightness(key)
+    })
   }
   /** What is chosen for what one sees. */
   get set() {
@@ -38,8 +48,20 @@ class Light {
     if (route.bare) return 'dark'
     return this.set === 'system' ? (this.#machine ? 'light' : 'dark') : this.set
   }
+  get brightness() {
+    return this.#key && this.theme === 'dark' ? this.#brightness : null
+  }
+  brighten(value: number) {
+    this.#brightness = value
+    visits.setItem(this.#key, String(value))
+  }
 }
 export const light = new Light()
-export const shine = () => void (document.documentElement.dataset.theme = light.theme)
+export function shine() {
+  const root = document.documentElement
+  root.dataset.theme = light.theme
+  const value = light.brightness ?? 100
+  root.style.setProperty('--ink', value === 100 ? '' : value === 0 ? 'var(--ink-2)' : `color-mix(in oklab, var(--bright) ${value}%, var(--ink-2))`)
+}
 // Before anything is drawn, or what opens would begin in the other colours.
 shine()

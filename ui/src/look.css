@@ -11,7 +11,8 @@
   --lamp: #3d3d42;
   --shade: #000000;
   --line-strong: #46464c;
-  --ink: #f1efec;
+  --bright: #f1efec;
+  --ink: var(--bright);
   --ink-2: #b4b2af;
   --ink-3: #8d8b89;
   --ember: #ff7a2f;

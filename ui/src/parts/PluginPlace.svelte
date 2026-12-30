@@ -47,7 +47,7 @@
     })
   })
   $effect(() => place?.sees(seen))
-  const around = $derived(JSON.stringify([words, theme.now, phone.current]))
+  const around = $derived(JSON.stringify([words, theme.now, theme.ink, phone.current]))
   let was = ''
   $effect(() => {
     const now = around

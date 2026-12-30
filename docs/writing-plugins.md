@@ -261,8 +261,9 @@ export const pages = {
 }
 ```
 
-`change` is called when the theme or `phone` have changed, and on a page also when its [words](#words-in-the-address) have. A
-page's function is only called once while the page is open, so without `change` a page doesn't notice when somebody goes back.
+`change` is called when the theme, the board's text brightness or `phone` changes. On a page it's also called when the
+[words in the address](#words-in-the-address) change. A page's function is only called once while the page is open,
+so without `change` a page doesn't notice when somebody goes back.
 
 ### Ask for data
 

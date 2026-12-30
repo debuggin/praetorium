@@ -18,6 +18,11 @@
   {#each ways as { key, name } (key)}
     <button class="row" aria-pressed={light.set === key} aria-current={light.set === key || undefined} onclick={() => choose(key)}><Icon name={key} size={16} />{name}</button>
   {/each}
+  {#if light.brightness !== null}
+    <label>Text brightness
+      <input type="range" min="0" max="100" value={light.brightness} oninput={(event) => light.brighten(event.currentTarget.valueAsNumber)} />
+    </label>
+  {/if}
 </div>
 
 <style>
@@ -36,6 +41,21 @@
   .pill + .menu { position-anchor: --light }
   .menu {
     width: 176px;
+  }
+  label {
+    display: block;
+    margin-top: 8px;
+    padding: 10px 12px 0;
+    border-top: 1px solid var(--line-strong);
+  }
+  input {
+    display: block;
+    width: 100%;
+    height: var(--tap);
+    margin: 0;
+    accent-color: var(--ember);
+    cursor: pointer;
+    touch-action: none;
   }
   .row {
     display: flex;

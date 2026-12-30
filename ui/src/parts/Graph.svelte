@@ -35,6 +35,7 @@
   import { tip, TOUCH } from '../lib/tip.svelte.ts'
   import { picks } from '../lib/picks.svelte.ts'
   import { touch } from '../lib/phone.ts'
+  import { theme as palette } from '../lib/theme.svelte.ts'
   import Again from './Again.svelte'
   import Copy from './Copy.svelte'
   import Fresh from './Fresh.svelte'
@@ -90,7 +91,8 @@
   let size = $state({ w: 0, h: 0 })
   let eye = $state.raw({ x: 0, y: 0, k: 1 })
   let hover = $state(-1)
-  let theme = $state(0)
+  let fonts = $state(0)
+  const theme = $derived(`${palette.now} ${palette.ink} ${fonts}`)
 
   const worker = new Worker(new URL('../lib/layout.worker.ts', import.meta.url), { type: 'module' })
   let asked = 0
@@ -357,14 +359,12 @@
       else if (aim) bring(aim)
     })
     watch.observe(box)
-    const themes = new MutationObserver(() => theme++)
-    themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    document.fonts.ready.then(() => theme++)
+    document.fonts.ready.then(() => fonts++)
     return () => {
       const own = (last = { canvas: mine.canvas, map: mapped ? mine.map : null })
       // Only for the one that comes in the same moment.
       queueMicrotask(() => last === own && (last = null))
-      watch.disconnect(), themes.disconnect(), worker.terminate(), cancelAnimationFrame(clock)
+      watch.disconnect(), worker.terminate(), cancelAnimationFrame(clock)
     }
   })
 

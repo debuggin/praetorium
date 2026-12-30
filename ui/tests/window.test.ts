@@ -60,6 +60,42 @@ async function stroke(page: Page, how: string, [x, y]: [number, number], [dx, dy
 const bar = (page: Page) => page.locator('.drawer').evaluate((one) => Math.round(one.getBoundingClientRect().bottom))
 
 for (const how of ['touch', 'mouse'])
+  for (const [width, height] of [[2560, 720], [720, 2560], [1920, 1080], [390, 844]])
+    test(`text brightness by ${how} at ${width} by ${height} changes only the strongest tone, even during the stroke`, () => open(own, async (page) => {
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await page.locator('html[data-theme=dark]').waitFor()
+      const tones = () => page.locator('.crew .entry .name').first().evaluate((name) => {
+        const style = getComputedStyle(name)
+        return [style.color, style.getPropertyValue('--ink-2').trim(), style.getPropertyValue('--ink-3').trim()]
+      })
+      const bright = await tones()
+      assert.deepEqual(bright, ['rgb(241, 239, 236)', '#b4b2af', '#8d8b89'])
+      await stroke(page, how, [width / 2, 5], [0, 160])
+      await page.locator('[popovertarget=light]')[how === 'touch' ? 'tap' : 'click']()
+      const slider = page.getByRole('slider', { name: 'Text brightness' })
+      assert.ok(await slider.isVisible())
+      const box = (await slider.boundingBox())!
+      assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= width && box.y + box.height <= height)
+      const y = box.y + box.height / 2
+      await stroke(page, how, [box.x + box.width - 6, y], [12 - box.width, 0], async () => {
+        const middle = await slider.evaluate((el: HTMLInputElement) => {
+          const sample = document.createElement('span')
+          sample.style.color = `color-mix(in oklab, #f1efec ${el.value}%, #b4b2af)`
+          el.after(sample)
+          const colour = getComputedStyle(sample).color
+          sample.remove()
+          return colour
+        })
+        assert.ok(Math.abs(Number(await slider.inputValue()) - 50) <= 1)
+        assert.deepEqual(await tones(), [middle, ...bright.slice(1)])
+      })
+      const dim = ['rgb(180, 178, 175)', ...bright.slice(1)]
+      assert.deepEqual(await tones(), dim)
+      await stroke(page, how, [box.x + 6, y], [box.width - 12, 0])
+      assert.deepEqual(await tones(), bright)
+    }, { width, height }))
+
+for (const how of ['touch', 'mouse'])
   test(`the bar is drawn from the upper edge by ${how}, over cards that stand still`, () => open(own, async (page) => {
     const still = await tiles(page)
     assert.deepEqual([Math.min(...still.map(([x]) => x)), Math.min(...still.map(([, y]) => y)), Math.max(...still.map(([x, , w]) => x + w)), Math.max(...still.map(([, y, , h]) => y + h))], [12, 12, 2548, 708])
@@ -207,7 +243,7 @@ test('the bar centres equal filter-sized buttons and leaves Close alone at the r
       }))
       const x = all.pop()!
       assert.equal(x.name, 'Close')
-      assert.deepEqual(all.map(b => b.name), ['Arrange', 'Boards', ...(width > 640 ? ['Light or dark: System'] : []), ...(several ? ['Move to another screen'] : [])])
+      assert.deepEqual(all.map(b => b.name), ['Arrange', 'Boards', 'Light or dark: System', ...(several ? ['Move to another screen'] : [])])
       for (const b of all) {
         assert.deepEqual({ height: b.height, fontSize: b.fontSize, padding: b.padding }, filter, b.name)
         assert.ok(Math.abs(b.width - all[0].width) < 1, JSON.stringify(all))

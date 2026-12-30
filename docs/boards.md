@@ -64,6 +64,9 @@ beside it and it's gone again. It also goes by itself when you haven't used it f
 The button after **Boards** sets **System**, **Light** or **Dark** for your boards and whatever you open from them. The other
 pages have a setting of their own, so your boards can be dark while the rest is light.
 
+When the board is dark, the same menu has a **Text brightness** slider. Drag it left to dim the brightest text or all
+the way right to restore it. The other shades stay the same. Your browser remembers the setting for each board.
+
 Everything you tap opens in the same window. A task or an agent slides in over the cards. Tap it again on its card, or tap
 the cross, and it slides out. A button such as **Tasks** on a card turns the whole board into your tasks, and **Go back** at
 the bottom left takes you back to the board. Widgets do the same.

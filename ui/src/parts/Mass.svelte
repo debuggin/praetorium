@@ -8,12 +8,13 @@
   // where it stands still; a cell is a way in like any row.
   import { route } from '../lib/route.svelte.ts'
   import { phone, touch } from '../lib/phone.ts'
+  import { theme } from '../lib/theme.svelte.ts'
   import { tip } from '../lib/tip.svelte.ts'
   import { many } from '../lib/words.ts'
   let { groups, what, height = 92 }: { groups: Mass[]; what: string; height?: number } = $props()
   let canvas: HTMLCanvasElement
   let width = $state(0)
-  let theme = $state(0)
+  let fonts = $state(0)
   let over = $state<{ cell: Cell; group: string } | null>(null)
   const GAP = 10
   const LINE = 17
@@ -46,11 +47,8 @@
     })
   })
   $effect(() => {
-    const themes = new MutationObserver(() => theme++)
-    document.fonts.ready.then(() => theme++)
-    document.fonts.load(FONT).then(() => theme++)
-    themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    return () => themes.disconnect()
+    document.fonts.ready.then(() => fonts++)
+    document.fonts.load(FONT).then(() => fonts++)
   })
   /** Cut at the end of a word. */
   function shorter(c: CanvasRenderingContext2D, name: string, room: number) {
@@ -59,7 +57,7 @@
     return `${words.join(' ')} …`
   }
   $effect(() => {
-    void theme
+    void [theme.now, theme.ink, fonts]
     const c = canvas.getContext('2d')
     if (!c || !width) return
     // A canvas may only be so wide.
