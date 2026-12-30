@@ -1,6 +1,6 @@
 //! Praetorium's own index: what the readers took from the apps' files, so that each byte is read once.
 //!
-//! It holds nothing that is not in those files, so it can be deleted at any time and is then made anew.
+//! The folders' repositories come from the machine that holds them. The index can be made anew.
 
 use crate::homes::App;
 use rusqlite::{Connection, OptionalExtension, Result, params};
@@ -293,6 +293,11 @@ impl Index {
         if version(&writer)? == 0 {
             writer.execute_batch(&format!("BEGIN; {TABLES} PRAGMA user_version={VERSION}; COMMIT;"))?;
         }
+        // An existing index can learn the repositories without reading the records again.
+        writer.execute_batch(
+            "CREATE INDEX IF NOT EXISTS agent_cwd ON agent(cwd);
+             CREATE TABLE IF NOT EXISTS repository(cwd TEXT PRIMARY KEY, root TEXT, project TEXT NOT NULL) WITHOUT ROWID;",
+        )?;
         open_accounts(&writer, &file, VERSION)?;
         Ok(Self { file, writer: Mutex::new(writer), readers: Mutex::default(), kin: Mutex::default() })
     }
@@ -570,7 +575,8 @@ pub fn put_agent(
     agent: &Agent,
 ) -> Result<()> {
     c.prepare_cached(
-        "INSERT INTO agent VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19) ON CONFLICT(id) DO UPDATE SET
+        "INSERT INTO agent VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,coalesce((SELECT project FROM repository WHERE cwd=?9),?10),
+         ?11,?12,?13,?14,?15,?16,?17,?18,?19) ON CONFLICT(id) DO UPDATE SET
          parent=coalesce(excluded.parent,parent), name=coalesce(excluded.name,name), role=coalesce(excluded.role,role),
          model=coalesce(excluded.model,model), cwd=coalesce(cwd,excluded.cwd), project=coalesce(project,excluded.project),
          prompt=coalesce(prompt,excluded.prompt), latest=coalesce(excluded.latest,latest),

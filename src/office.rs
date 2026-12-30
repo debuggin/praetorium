@@ -145,7 +145,10 @@ impl Office {
         };
         watch.keep_in(&self.data);
         let mut eyes = Eyes::new();
-        let windows = std::env::var("PRAETORIUM_CONTAINER").as_deref() == Ok("windows");
+        let system = std::env::var("PRAETORIUM_CONTAINER");
+        let windows = system.as_deref() == Ok("windows");
+        let ask_projects = only.is_none() && (windows || system.as_deref() == Ok("macos"));
+        let mut asking = None;
         let mut share = windows.then(Share::default);
         self.round(&mut watch, &mut eyes, share.as_mut());
         let elapsed = since.elapsed();
@@ -156,6 +159,10 @@ impl Office {
         self.tell("agents");
         let (mut all, mut recent, mut living) = (Instant::now(), Instant::now(), Instant::now());
         loop {
+            // A Mac answers on its own schedule. Keep following the records while it does.
+            if ask_projects && asking.as_ref().is_none_or(std::thread::JoinHandle::is_finished) {
+                asking = self.ask_projects(windows);
+            }
             // While somebody looks, what the system tells is read at once; else it is gathered.
             let files = eyes.wait(|| {
                 Duration::from_secs(if !self.watched() {
@@ -213,6 +220,25 @@ impl Office {
             }
             self.see_code();
         }
+    }
+
+    fn ask_projects(self: &Arc<Self>, windows: bool) -> Option<std::thread::JoinHandle<()>> {
+        let folders = scan::unknown(&self.index).inspect_err(|e| println!("Cannot read the working folders: {e}")).ok()?;
+        if folders.is_empty() {
+            return None;
+        }
+        let office = self.clone();
+        Some(std::thread::spawn(move || {
+            let result = crate::beyond::repositories(&folders, windows)
+                .and_then(|roots| scan::repositories(&office.index, &folders, &roots).map_err(|e| e.to_string()));
+            match result {
+                Ok(()) => {
+                    office.tell("agents");
+                    office.tell("calls");
+                }
+                Err(e) => println!("The repositories are not known: {e}"),
+            }
+        }))
     }
 
     fn find_homes(self: &Arc<Self>, watch: &mut Watch, eyes: &mut Eyes) -> Vec<Home> {
@@ -473,8 +499,10 @@ impl Office {
     /// The repositories or plain folders that agents worked in, the last used first.
     pub fn roots(&self) -> Vec<PathBuf> {
         let folders = self.index.read(|c| {
-            let mut all =
-                c.prepare("SELECT cwd FROM agent WHERE cwd IS NOT NULL GROUP BY cwd ORDER BY max(updated) DESC LIMIT 400")?;
+            let mut all = c.prepare(
+                "SELECT coalesce(root, cwd) FROM agent LEFT JOIN repository USING(cwd)
+                 WHERE cwd IS NOT NULL GROUP BY 1 ORDER BY max(updated) DESC LIMIT 400",
+            )?;
             all.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()
         });
         let mut roots = Vec::new();

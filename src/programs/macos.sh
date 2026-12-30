@@ -1,12 +1,44 @@
-#!/bin/sh
+#!/bin/bash
 # Prints one JSON as windows.ps1 does: the programs that run and who holds the conversations of Codex and Antigravity open.
 # Written from Apple's descriptions of ps and lsof; it has run on Linux, whose ps and lsof know the same words, and on no
 # Mac yet. With a folder it is what launchd starts: it answers there when praetorium in its container has asked since the
 # last answer, and ends at once when not.
 LC_ALL=C
 export LC_ALL
+
+# As in scan::root_of. Only the .git file of a worktree points elsewhere.
+repository() {
+  local dir=$1 link
+  while [[ $dir == /* ]]; do
+    dir=${dir%/}
+    if [[ -d $dir/.git ]]; then
+      printf '%s' "${dir:-/}"
+      return
+    elif [[ -f $dir/.git && -r $dir/.git ]]; then
+      IFS= read -r link < "$dir/.git"
+      if [[ $link =~ ^gitdir:[[:space:]]*(.+)$ ]]; then
+        link=${BASH_REMATCH[1]}/
+        [[ $link == /* ]] || link=$dir/$link
+        if [[ $link == */.git/* ]]; then dir=${link%/.git/*}; fi
+      fi
+      printf '%s' "${dir:-/}"
+      return
+    fi
+    [[ -n $dir ]] || return
+    dir=${dir%/*}
+    dir=${dir:-/}
+  done
+}
+
 if [ $# -gt 0 ]; then
-  cd "$1" && [ -e asked ] || exit 0
+  cd "$1" || exit 1
+  if [ -e folders ]; then
+    while IFS= read -r -d '' folder; do
+      repository "$folder"
+      printf '\0'
+    done < folders > new.roots && rm folders && mv new.roots roots
+  fi
+  [ -e asked ] || exit 0
   if [ -e programs.json ] && [ ! asked -nt programs.json ]; then exit 0; fi
   # Whole under another name first, so that nobody reads half of it.
   "$0" > new.json && mv new.json programs.json

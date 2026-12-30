@@ -1,8 +1,40 @@
-# Prints one JSON: the programs that run, who holds the conversations of Codex and Antigravity open, and what the machine
-# does. It is started for one answer and ends. It takes nothing in and only asks, by names that are the same in every
-# language of Windows. When it cannot tell who runs, it says why instead; what a machine does not have is left out.
+# With working folders on stdin, answers only which repositories they belong to. Otherwise prints one JSON with the
+# programs that run, who holds the conversations of Codex and Antigravity open, and what the machine does.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+
+# As in scan::root_of, a missing folder may still have a repository above it.
+function Repository([string]$folder) {
+  if ($folder -notmatch '^(\\\\\?\\)?[a-z]:[\\/]') { return }
+  try {
+    for ($dir = [IO.DirectoryInfo]::new($folder); $dir; $dir = $dir.Parent) {
+      $git = [IO.Path]::Combine($dir.FullName, '.git')
+      if ([IO.Directory]::Exists($git)) { return $dir.FullName }
+      if ([IO.File]::Exists($git)) {
+        $link = [IO.File]::ReadAllText($git).Trim()
+        if ($link -cmatch '^gitdir:\s*(.+)$') {
+          $to = [IO.Path]::Combine($dir.FullName, $Matches[1])
+          for ($p = [IO.DirectoryInfo]::new($to); $p; $p = $p.Parent) {
+            if ($p.Name -ceq '.git' -and $p.Parent) { return $p.Parent.FullName }
+          }
+        }
+        return $dir.FullName
+      }
+    }
+  } catch { return }
+}
+
+$folders = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]::UTF8).ReadToEnd()
+if ($folders.Length) {
+  $out = [Console]::OpenStandardOutput()
+  foreach ($folder in $folders.TrimEnd([char]0).Split([char]0)) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes([string](Repository $folder) + [char]0)
+    $out.Write($bytes, 0, $bytes.Length)
+  }
+  $out.Flush()
+  exit
+}
+
 function Ask($what) { Get-CimInstance -Query $what -ErrorAction SilentlyContinue }
 
 Add-Type -TypeDefinition @'

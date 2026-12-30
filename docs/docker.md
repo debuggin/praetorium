@@ -91,19 +91,25 @@ A container normally can't see what runs outside of it, but which agents are act
 Praetorium finds out from in there depends on your system:
 
 - **On Linux**, the container is allowed to see the programs of the machine, and looks for itself.
-- **On Windows**, it asks. Once at the start, and then every 15 seconds while somebody has a page open, it runs a small
-  script with the PowerShell that Windows has anyway. The script answers and ends. Nothing gets installed on Windows for
-  this, and nothing keeps running there.
+- **On Windows**, it asks which programs run at the start and then every 15 seconds while somebody has a page open.
+  It runs a small script with the PowerShell that Windows has anyway. The script answers and ends. Nothing gets installed
+  on Windows for this, and nothing keeps running there.
 - **On a Mac**, a container can't start anything outside of itself. So `run.sh` adds an entry for you alone to launchd, the
   part of macOS that starts things on a schedule. Every ten seconds it starts a small script, which ends straight away if
   Praetorium hasn't asked. The entry is called `local.praetorium`, or `local.` and the name you gave the container, and the
   script and its answers are in the folder `praetorium` in `~/Library/Application Support`, again under the container's name.
   Nobody has tried any of this on a Mac yet, so you may be the first.
 
+On Windows and on a Mac, Praetorium also asks the script which Git repository each agent's working folder belongs to.
+It sends new folder names together, through standard input on Windows and a file in the same folder as the script on a Mac.
+The script looks for `.git` in each folder and its parents. For a worktree it reads the link there to the main repository.
+If it finds none, the agent is listed under the folder's own name. The index remembers both kinds of answer, so it asks
+only once per folder. No repository is mounted.
+
 On Windows, you should know what this allows. The container starts PowerShell over the connection between WSL and Windows,
 and over that connection it could start any program on Windows as you, though without administrator rights. Any program you
-start on Windows yourself could do the same. Praetorium only uses it to ask which programs are running, how busy the machine
-is, who has a conversation open, and which agent started a program. To answer that last question, the script looks through
+start on Windows yourself could do the same. Besides the repositories, Praetorium only asks which programs are running,
+how busy the machine is, who has a conversation open, and which agent started a program. To answer that last question, it looks through
 the environment variables of your programs for the three in which Claude Code, Codex and Antigravity name the conversation,
 and takes nothing else from them. If you don't want a container to have that connection, run Praetorium [without
 Docker](getting-started.md).
@@ -115,8 +121,8 @@ When Praetorium can't find out which agents are active, it says so and tells you
 - **How much of your limits is used.** Only the apps can tell, and they aren't in the image. On Linux and macOS you see what
   Codex last wrote down, and nothing for the other two. On Windows, sign in to the Linux versions of the apps in WSL, and
   Praetorium asks those.
-- **The names of projects.** The container doesn't see your repositories. An agent that worked in a worktree or a subfolder of
-  one is listed under the name of that folder.
+- **The names of projects on Linux.** The container doesn't see your repositories. An agent that worked in a worktree or
+  a subfolder of one is listed under the name of that folder.
 - **How soon a killed agent disappears.** On Windows, it can stay on the page for up to 18 seconds or so.
 - **How busy the machine was.** On Windows, the graph of the last hour has a gap wherever nobody had a page open. On a Mac,
   you see which agent keeps the machine busy, but not how busy the whole machine is.

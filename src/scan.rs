@@ -265,13 +265,69 @@ impl Projects {
         if let Some(known) = self.0.lock().unwrap().get(cwd) {
             return known.clone();
         }
-        let project = root_of(Path::new(cwd))
-            .and_then(|root| last(&root))
-            .or_else(|| last(Path::new(cwd)))
-            .unwrap_or_else(|| cwd.to_string());
+        let project = project(cwd, root_of(Path::new(cwd)).as_deref());
         self.0.lock().unwrap().insert(cwd.to_string(), project.clone());
         project
     }
+}
+
+fn project(cwd: &str, root: Option<&Path>) -> String {
+    root.and_then(last).or_else(|| last(Path::new(cwd))).unwrap_or_else(|| cwd.to_string())
+}
+
+/// Includes folders seen only in a running session, and those in an index from before the host was asked.
+pub(crate) fn unknown(index: &Index) -> rusqlite::Result<Vec<String>> {
+    index.read(|c| {
+        let mut folders = c.prepare("SELECT cwd FROM agent WHERE cwd > '' EXCEPT SELECT cwd FROM repository")?;
+        let mut all = folders.query_map([], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        all.retain(|cwd| !cwd.contains('\0'));
+        Ok(all)
+    })
+}
+
+/// Keep even a negative answer. New agents inherit it in put_agent.
+pub(crate) fn repositories(index: &Index, folders: &[String], roots: &[String]) -> rusqlite::Result<()> {
+    index.write(|c| {
+        let mut save = c.prepare("INSERT INTO repository VALUES (?1, ?2, ?3)")?;
+        let mut name = c.prepare("UPDATE agent SET project=?2 WHERE cwd=?1 AND project IS NOT ?2")?;
+        for (cwd, root) in folders.iter().zip(roots) {
+            let root = (!root.is_empty()).then_some(root);
+            let project = project(cwd, root.map(Path::new));
+            save.execute((cwd, root, &project))?;
+            name.execute((cwd, &project))?;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn an_answer_names_old_and_new_agents_even_after_reopening_the_index() {
+    use crate::office::Office;
+    let home = std::env::temp_dir().join(format!("praetorium-projects-{}", std::process::id()));
+    let repo = home.join("Harbour");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    let open = || Office::open(home.clone(), home.join("data")).unwrap();
+    let put = |office: &Office, id: &str, cwd: &str| {
+        let agent = index::Agent { id: id.into(), cwd: Some(cwd.into()), ..Default::default() };
+        office.index.write(|c| index::put_agent(c, App::Claude, "one", None, Some(cwd), &agent)).unwrap();
+    };
+    let office = open();
+    put(&office, "one", "copy");
+    put(&office, "two", "copy");
+    put(&office, "three", "gone");
+    let folders = unknown(&office.index).unwrap();
+    assert_eq!(folders, ["copy", "gone"]);
+    repositories(&office.index, &folders, &[repo.to_str().unwrap().into(), String::new()]).unwrap();
+    drop(office);
+
+    let office = open();
+    put(&office, "four", "copy");
+    assert!(unknown(&office.index).unwrap().is_empty());
+    assert_eq!(office.roots(), [repo]);
+    let sql = "SELECT count(*) FROM agent WHERE project='Harbour'";
+    assert_eq!(office.index.read(|c| c.query_row(sql, [], |r| r.get::<_, i64>(0))).unwrap(), 3);
+    drop(office);
+    std::fs::remove_dir_all(home).unwrap();
 }
 
 fn last(path: &Path) -> Option<String> {

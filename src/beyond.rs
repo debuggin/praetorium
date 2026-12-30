@@ -7,7 +7,7 @@ use crate::counters::{gpu, physical};
 use crate::load::{Program, Programs, Whole};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -142,12 +142,12 @@ impl Way {
                 let shell = shell().ok_or(
                     "Which programs run on Windows is not known: its folder System32 is not here. Start the container again with deploy/run.sh.",
                 )?;
-                run(&shell, WINDOWS).map_err(|why| {
+                run(&shell, WINDOWS, Vec::new()).map_err(|why| {
                     let (short, whole) = across(&why, Path::new(SOCKETS).read_dir().is_ok_and(|mut all| all.next().is_some()));
                     format!("Which programs run on Windows is not known: {short}. It is tried again by itself; if this stays, start the container again with deploy/run.sh.{whole}")
                 })?
             }
-            Way::Folder(folder) => answered(folder).map_err(|why| {
+            Way::Folder(folder) => answered(folder, "asked", &[], "programs.json").map_err(|why| {
                 format!("Which programs run on the Mac is not known: {why}. Run deploy/run.sh again, which sets up who answers.")
             })?,
         };
@@ -168,8 +168,26 @@ fn across(why: &str, has_socket: bool) -> (&str, String) {
     }
 }
 
-/// Runs a script of Windows to its end. Nothing but the script is given to it.
-fn run(shell: &Path, script: &str) -> Result<Vec<u8>, String> {
+/// A batch of paths in each direction, separated by NUL. An empty answer for one path means no repository.
+pub(crate) fn repositories(folders: &[String], windows: bool) -> Result<Vec<String>, String> {
+    let mut input = folders.join("\0").into_bytes();
+    input.push(0);
+    let answer = if windows {
+        let shell = shell().ok_or("Windows PowerShell is not here")?;
+        run(&shell, WINDOWS, input)?
+    } else {
+        answered(Path::new(FOLDER), "folders", &input, "roots")?
+    };
+    let roots = std::str::from_utf8(&answer).map_err(|e| e.to_string())?;
+    let roots: Vec<_> = roots.split_terminator('\0').map(str::to_string).collect();
+    if roots.len() != folders.len() || answer.last() != Some(&0) {
+        return Err("incomplete list of repositories".into());
+    }
+    Ok(roots)
+}
+
+/// The script is fixed. Folder names go over stdin alone.
+fn run(shell: &Path, script: &str, input: Vec<u8>) -> Result<Vec<u8>, String> {
     let mut command = Command::new(shell);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
@@ -178,11 +196,14 @@ fn run(shell: &Path, script: &str) -> Result<Vec<u8>, String> {
         command.current_dir(folder);
     }
     command.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]);
-    let started = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let started = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
     let mut child = started.map_err(|e| format!("its PowerShell does not start, {e}"))?;
     let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let (tell, heard) = std::sync::mpsc::channel();
+    let mut stdin = child.stdin.take().unwrap();
     std::thread::spawn(move || {
+        let _ = stdin.write_all(&input);
+        drop(stdin);
         let mut said = Vec::new();
         let done = out.read_to_end(&mut said).map(|_| said);
         let mut wrong = String::new();
@@ -204,11 +225,14 @@ fn run(shell: &Path, script: &str) -> Result<Vec<u8>, String> {
 }
 
 /// Asks by a file, and waits for the answer beside it.
-fn answered(folder: &Path) -> Result<Vec<u8>, String> {
-    let file = folder.join("programs.json");
+fn answered(folder: &Path, question: &str, input: &[u8], answer: &str) -> Result<Vec<u8>, String> {
+    let file = folder.join(answer);
     let written = || std::fs::metadata(&file).and_then(|about| about.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
     let before = written();
-    std::fs::write(folder.join("asked"), "").map_err(|e| format!("it cannot be asked, {e}"))?;
+    let new = folder.join(format!("new.{question}"));
+    std::fs::write(&new, input)
+        .and_then(|_| std::fs::rename(new, folder.join(question)))
+        .map_err(|e| format!("it cannot be asked, {e}"))?;
     let begin = Instant::now();
     while written() == before {
         if begin.elapsed() >= LONGEST {
@@ -216,7 +240,11 @@ fn answered(folder: &Path) -> Result<Vec<u8>, String> {
         }
         std::thread::sleep(Duration::from_secs(1));
     }
-    std::fs::read(&file).map_err(|e| e.to_string())
+    let said = std::fs::read(&file).map_err(|e| e.to_string())?;
+    if !input.is_empty() {
+        let _ = std::fs::remove_file(file);
+    }
+    Ok(said)
 }
 
 fn read(said: &[u8], looked: Instant) -> Result<Seen, serde_json::Error> {
@@ -294,6 +322,36 @@ fn read(said: &[u8], looked: Instant) -> Result<Seen, serde_json::Error> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_host_names_the_repository_of_each_working_folder() {
+        let home = std::env::temp_dir().join(format!("praetorium-roots-{}", std::process::id()));
+        let repo = home.join("Quai d'été [1] $(exit)");
+        let tree = home.join("copy");
+        let sub = tree.join("sub");
+        std::fs::create_dir_all(repo.join(".git/worktrees/copy")).unwrap();
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(tree.join(".git"), format!("gitdir: {}/.git/worktrees/copy\n", repo.display())).unwrap();
+        let folders = [sub, repo.join("gone"), PathBuf::from("plain")];
+        let mut input = Vec::new();
+        for folder in &folders {
+            input.extend_from_slice(folder.to_str().unwrap().as_bytes());
+            input.push(0);
+        }
+        #[cfg(windows)]
+        let answer = run(Path::new("powershell.exe"), WINDOWS, input).unwrap();
+        #[cfg(unix)]
+        let answer = {
+            std::fs::write(home.join("folders"), input).unwrap();
+            assert!(Command::new("bash").arg("src/programs/macos.sh").arg(&home).status().unwrap().success());
+            std::fs::read(home.join("roots")).unwrap()
+        };
+        let expected = folders.map(|folder| crate::scan::root_of(&folder).unwrap_or_default());
+        std::fs::remove_dir_all(home).unwrap();
+        let roots = std::str::from_utf8(&answer).unwrap().split_terminator('\0').map(PathBuf::from).collect::<Vec<_>>();
+        assert_eq!(roots.len(), expected.len());
+        assert_eq!(roots, expected);
+    }
+
     /// The script itself is run, with invented answers of the system.
     #[test]
     #[cfg(windows)]
@@ -325,7 +383,7 @@ function Get-CimInstance($Query) {
         std::fs::write(folder.join("over.jsonl"), "").unwrap();
         let open = std::fs::File::create(folder.join("open.jsonl")).unwrap();
         let script = format!("$env:CODEX_THREAD_ID = 'pier'\n$env:USERPROFILE = '{}'\n{fixture}{WINDOWS}", home.display());
-        let said = run(Path::new("powershell.exe"), &script).unwrap();
+        let said = run(Path::new("powershell.exe"), &script, Vec::new()).unwrap();
         drop(open);
         std::fs::remove_dir_all(&home).unwrap();
         let seen = read(&said, Instant::now()).unwrap();
@@ -342,7 +400,8 @@ function Get-CimInstance($Query) {
         assert_eq!((gpu.busy, gpu.memory, gpu.by[&7]), (30.0, Some(5000), 30.0));
         assert!((crate::when::now() - seen.at).abs() < 60_000);
 
-        let why = run(Path::new("powershell.exe"), "[Console]::Error.WriteLine('no way across.'); exit 1").unwrap_err();
+        let why =
+            run(Path::new("powershell.exe"), "[Console]::Error.WriteLine('no way across.'); exit 1", Vec::new()).unwrap_err();
         assert_eq!(why, "no way across");
     }
 
