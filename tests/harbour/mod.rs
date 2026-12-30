@@ -761,16 +761,19 @@ const HELD_BY_ALL: [&str; 2] = ["t-sh0rt", "t-t3sts"];
 pub struct Desk {
     pub url: String,
     pub heard: Arc<Mutex<Vec<String>>>,
+    pub searched: Arc<Mutex<Vec<String>>>,
 }
 
 pub fn desk(now: i64, project: &Path) -> Desk {
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/mcp", server.local_addr().unwrap());
     let heard = Arc::new(Mutex::new(Vec::new()));
+    let searched = Arc::new(Mutex::new(Vec::new()));
+    let paths = searched.clone();
     let (list, folder) = (heard.clone(), project.to_string_lossy().replace('\\', "/"));
     std::thread::spawn(move || {
         for mut stream in server.incoming().flatten() {
-            let (list, folder) = (list.clone(), folder.clone());
+            let (list, folder, paths) = (list.clone(), folder.clone(), paths.clone());
             std::thread::spawn(move || {
                 let mut request = Vec::new();
                 let mut part = [0; 8192];
@@ -805,7 +808,12 @@ pub fn desk(now: i64, project: &Path) -> Desk {
                     "empty-tabula" => Ok("0 memories, here 0 from offset 0".into()),
                     "pensum" => pensum(&call, asked, now),
                     "tabula" => tabula(&call, asked, now),
-                    _ => Ok(forma(asked, &folder)),
+                    _ => {
+                        if let Some(path) = asked["path"][0].as_str().or_else(|| asked["path"].as_str()) {
+                            paths.lock().unwrap().push(path.to_string());
+                        }
+                        Ok(forma(asked, &folder))
+                    }
                 };
                 let (text, failed) = answer.map_or_else(|text| (text, true), |text| (text, false));
                 let said = json!({"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": text}], "isError": failed}}).to_string();
@@ -817,7 +825,7 @@ pub fn desk(now: i64, project: &Path) -> Desk {
             });
         }
     });
-    Desk { url, heard }
+    Desk { url, heard, searched }
 }
 
 fn listed(one: &Item, all: &[Item], now: i64) -> String {

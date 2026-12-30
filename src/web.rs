@@ -227,6 +227,7 @@ async fn picture(site: Site, pictures: Pictures, mut request: Request, next: Nex
             let mut names = pictures.blocking_lock();
             names.learn(&site.office, &site.network)?;
             names.usage_keys(&path, &mut value);
+            names.code_paths(&path, &value);
             names.hide(&mut value, "");
         }
         if json { serde_json::to_vec(&value).map_err(|_| ()) } else { Ok(value.as_str().ok_or(())?.as_bytes().to_vec()) }
@@ -582,7 +583,10 @@ struct FindCode {
     ignore_case: bool,
 }
 
-async fn code(State(site): State<Site>, Query(asked): Query<FindCode>) -> Answer {
+async fn code(State(site): State<Site>, Query(mut asked): Query<FindCode>, pictures: Option<Extension<Pictures>>) -> Answer {
+    if let Some(Extension(names)) = pictures {
+        asked.path = names.lock().await.code_path(&asked.path).map_err(|why| Wrong(StatusCode::BAD_REQUEST, why))?;
+    }
     aside(site, move |office| {
         let asked_at = SystemTime::now();
         let globs: Vec<&str> = asked.glob.split_whitespace().collect();

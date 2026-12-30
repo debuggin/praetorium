@@ -28,6 +28,8 @@ pub struct Names {
     addresses: HashMap<String, String>,
     /// Private Usage keys refer to folders, even when several share a display name.
     homes: Vec<String>,
+    /// Only paths returned by Code and its folder list. Two paths can look the same in a picture.
+    paths: HashMap<String, Option<String>>,
 }
 
 impl Names {
@@ -188,6 +190,54 @@ impl Names {
             .join("|")
     }
 
+    /// Code sends back a folder, or a file below the base returned by Forma. Keep only paths
+    /// that changed, never a general translation of words like "User" in arbitrary text.
+    pub fn code_paths(&mut self, path: &str, answer: &Value) {
+        if path == "/api/roots" {
+            for root in answer.as_array().into_iter().flatten().filter_map(Value::as_str) {
+                let mut shown = root.to_owned();
+                self.text(&mut shown, "path");
+                self.note_path(root, &shown);
+            }
+        } else if path == "/api/code"
+            && let Some(base) = answer["base"].as_str()
+        {
+            let mut folder = base.to_owned();
+            self.text(&mut folder, "base");
+            self.note_path(base, &folder);
+            for file in answer["files"].as_array().into_iter().flatten().filter_map(|file| file["path"].as_str()) {
+                let mut shown = file.to_owned();
+                self.text(&mut shown, "path");
+                if file != shown {
+                    self.note_path(&format!("{base}/{file}"), &format!("{folder}/{shown}"));
+                }
+            }
+        }
+    }
+
+    fn note_path(&mut self, real: &str, shown: &str) {
+        if shown != real {
+            let real = real.replace('\\', "/");
+            let known = self.paths.entry(shown.replace('\\', "/")).or_insert_with(|| Some(real.clone()));
+            if known.as_ref() != Some(&real) {
+                *known = None;
+            }
+        }
+    }
+
+    pub fn code_path(&self, asked: &str) -> Result<String, String> {
+        let path = asked.replace('\\', "/");
+        let mut base = path.as_str();
+        loop {
+            if let Some(real) = self.paths.get(base) {
+                let real = real.as_ref().ok_or("Several folders have this name in private mode.")?;
+                return Ok(format!("{real}{}", &path[base.len()..]));
+            }
+            let Some((parent, _)) = base.rsplit_once('/') else { return Ok(asked.into()) };
+            base = parent;
+        }
+    }
+
     fn address(&mut self, real: &str) -> String {
         let n = self.addresses.len() + 1;
         self.addresses
@@ -240,5 +290,26 @@ impl Names {
             Value::String(text) => self.text(text, field),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn code_paths_match_whole_folders_and_never_guess_between_two() {
+        let mut names = Names::default();
+        names.add("North", "User");
+        names.add("South", "User");
+        names.words = Some(Regex::new(r"North|South").unwrap());
+        names.code_paths("/api/code", &json!({"base": "D:/work", "files": [{"path":"North/src/main.rs"}]}));
+        assert_eq!(names.code_path("D:/work/User/src/main.rs").unwrap(), "D:/work/North/src/main.rs");
+        names.code_paths("/api/roots", &json!(["D:/North/port"]));
+        assert_eq!(names.code_path(r"D:\User\port\a.rs").unwrap(), "D:/North/port/a.rs");
+        assert_eq!(names.code_path("D:/User/portal/a.rs").unwrap(), "D:/User/portal/a.rs");
+        names.code_paths("/api/roots", &json!(["D:/South/port"]));
+        assert!(names.code_path("D:/User/port/a.rs").is_err());
     }
 }

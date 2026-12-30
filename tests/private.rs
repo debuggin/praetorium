@@ -68,7 +68,7 @@ fn every_answer() {
     }
 
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("picture-{}", std::process::id())).join("Wren72");
-    let harbour = Harbour::make(&root, praetorium::when::now(), &ALL);
+    let harbour = Harbour::make(&root.join("Márin Tide"), praetorium::when::now(), &ALL);
     let tools = desk(harbour.now, &harbour.project);
     let home = |name: &str| format!("'{}'", harbour.user.join(name).display());
     let settings = format!(
@@ -133,6 +133,26 @@ fn every_answer() {
     let call = json("/api/call/1", false);
     let line = format!("/api/call_at?agent={}&line={}", call["agent"].as_str().unwrap(), call["line"]);
     let agent = format!("/api/agent?id={MAIN}");
+    // A click in Code searches the file below the returned base, with forward slashes even on Windows.
+    let search = |path: &str, private: bool| {
+        let mut response = http.get(url(&address("/api/code?pattern=price", private))).query("path", path).call().unwrap();
+        let body = response.body_mut().read_to_string().unwrap();
+        if private {
+            assert_eq!(hits(&body), 0);
+        }
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    let found = search("src", true);
+    let base = found["base"].as_str().unwrap();
+    assert!(base.contains("/username/User/harbour"));
+    let path = found["files"][0]["path"].as_str().unwrap();
+    let file = format!("{base}/{path}");
+    let opened = search(&file, true);
+    assert_eq!(opened["files"][0]["parts"][0]["name"], "price");
+    let project = harbour.project.to_string_lossy().replace('\\', "/");
+    assert_eq!(tools.searched.lock().unwrap().last().unwrap(), &format!("{project}/{path}"));
+    search(&file, false);
+    assert_eq!(tools.searched.lock().unwrap().last().unwrap(), &file);
     let routes = [
         "/",
         "/index.html",
@@ -185,6 +205,8 @@ fn every_answer() {
     let at = roots.as_array().unwrap().iter().position(|root| *root == json!(notes)).expect("working folder");
     let hidden = json("/api/roots", true);
     assert!(hidden[at].as_str().unwrap().contains("notes-"));
+    search(hidden[at].as_str().unwrap(), true);
+    assert_eq!(tools.searched.lock().unwrap().last().unwrap().replace('\\', "/"), notes.to_string_lossy().replace('\\', "/"));
     if nested {
         std::fs::remove_dir(notes.join(".git")).unwrap();
     }
