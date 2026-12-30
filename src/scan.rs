@@ -299,6 +299,7 @@ fn summaries(
             let project = agent.cwd.as_deref().map(|cwd| projects.of(cwd));
             index::put_agent(c, App::Antigravity, &home.account, None, project.as_deref(), agent)?;
         }
+        c.execute("DELETE FROM apps.antigravity WHERE (SELECT turn FROM agent WHERE agent.id=antigravity.id) <> 'open'", [])?;
         index::put_mark(c, &name, &Mark { stamp, ..Default::default() })
     });
     put.map_err(|e| e.to_string()).map(|()| true)

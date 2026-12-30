@@ -56,8 +56,6 @@ pub struct Watch {
     /// What the environment of each program said, so that it is read once.
     marks: HashMap<(u32, u64), HashMap<String, String>>,
     held: Held,
-    /// Antigravity closes even a working conversation's database between writes. Its program lives on.
-    antigravity: HashMap<String, (Side, u32, u64)>,
     /// Whether it runs in a container that has none of the machine's programs beside it.
     shut_in: bool,
     /// Why it isn't known which programs run, or what they have open.
@@ -117,7 +115,6 @@ impl Watch {
             only: only.map(|pids| pids.iter().copied().map(Pid::from_u32).collect()),
             marks: HashMap::new(),
             held: Held::default(),
-            antigravity: HashMap::new(),
             shut_in,
             contained: machine && contained(),
             unseen,
@@ -421,7 +418,7 @@ impl Watch {
             living.insert(agent.id.clone(), Told { state, why: why.into() });
             runs.push(((side, pid), agent.id.clone()));
         }
-        self.follow_antigravity(&recent, &runs, &mut living);
+        self.follow_antigravity(index, &recent, &runs, &mut living).map_err(|e| e.to_string())?;
         let missing: Vec<&Recent> =
             recent.iter().filter(|a| a.turn.as_deref() == Some("open") && !living.contains_key(&a.id)).collect();
         if self.contained && !self.shut_in {
@@ -442,23 +439,37 @@ impl Watch {
 
     /// An open turn alone can be left behind by a crash. Follow the very same program until the turn
     /// ends or the program exits. A working child also identifies the parent waiting for it.
-    fn follow_antigravity(&mut self, recent: &[Recent], runs: &[((Side, u32), String)], living: &mut HashMap<String, Told>) {
+    fn follow_antigravity(
+        &mut self,
+        index: &Index,
+        recent: &[Recent],
+        runs: &[((Side, u32), String)],
+        living: &mut HashMap<String, Told>,
+    ) -> rusqlite::Result<()> {
         let mut work: HashMap<_, _> = recent
             .iter()
             .filter(|a| a.app == App::Antigravity && a.turn.as_deref() == Some("open"))
             .map(|a| (a.id.as_str(), a.parent.as_deref()))
             .collect();
-        let mut owners = std::mem::take(&mut self.antigravity);
         if work.is_empty() {
-            return;
+            return Ok(());
         }
-        owners.retain(|id, (side, pid, started)| {
-            work.contains_key(id.as_str()) && self.about(*side, *pid).is_some_and(|(at, _)| at == *started)
-        });
+        let mut owners = index.read(|c| {
+            let mut all = c.prepare_cached("SELECT id,side,pid,started FROM apps.antigravity")?;
+            all.query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, (r.get::<_, u8>(1)? as Side, r.get(2)?, r.get::<_, i64>(3)? as u64)))
+            })?
+            .collect::<rusqlite::Result<HashMap<_, _>>>()
+        })?;
         for ((side, pid), id) in runs {
             if work.contains_key(id.as_str())
                 && let Some((at, _)) = self.about(*side, *pid)
+                && at != 0
+                && owners.get(id) != Some(&(*side, *pid, at))
             {
+                index.write(|c| {
+                    c.execute("INSERT OR REPLACE INTO apps.antigravity VALUES(?1,?2,?3,?4)", (id, *side as u8, pid, at as i64))
+                })?;
                 owners.insert(id.clone(), (*side, *pid, at));
             }
         }
@@ -471,7 +482,10 @@ impl Watch {
         let here = self.marks.iter().filter_map(|(&(pid, at), marks)| (self.about(HERE, pid)?.0 == at).then_some(marks));
         let beyond = self.beyond.iter().filter_map(|b| b.seen.as_ref().ok()).flat_map(|s| s.marks.values());
         let commands = here.chain(beyond).filter_map(|marks| marks.get(ANTIGRAVITY));
-        let mut active: Vec<_> = owners.keys().chain(commands).map(String::as_str).collect();
+        let still_here =
+            owners.iter().filter_map(|(id, &(side, pid, started))| (self.about(side, pid)?.0 == started).then_some(id));
+        let holders = runs.iter().map(|(_, id)| id);
+        let mut active: Vec<_> = holders.chain(still_here).chain(commands).map(String::as_str).collect();
         while let Some(id) = active.pop() {
             if let Some(parent) = work.remove(id) {
                 living.entry(id.to_string()).or_insert_with(|| Told {
@@ -481,7 +495,36 @@ impl Watch {
                 active.extend(parent);
             }
         }
-        self.antigravity = owners;
+        // On a first look between writes, the name alone cannot identify the conversation.
+        if !work.is_empty()
+            && self.unseen.is_none()
+            && let Some(first) = self.antigravity_since()
+        {
+            for agent in recent {
+                if work.contains_key(agent.id.as_str())
+                    && !owners.contains_key(&agent.id)
+                    && agent.updated.max(agent.started).is_none_or(|at| at >= first)
+                {
+                    living.insert(
+                        agent.id.clone(),
+                        Told {
+                            state: State::Unknown,
+                            why: "Antigravity is running, but the program working on this turn is not known".into(),
+                        },
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// An open record left by a crash can predate every running copy of the app.
+    fn antigravity_since(&self) -> Option<i64> {
+        let app =
+            |name: &str| matches!(name.to_ascii_lowercase().as_str(), "agy" | "agy.exe" | "antigravity" | "antigravity.exe");
+        let here = self.system.processes().values().filter(|p| app(&p.name().to_string_lossy())).map(|p| p.start_time());
+        let beyond = self.beyond.iter().filter_map(|b| b.seen.as_ref().ok()).flat_map(|s| s.programs.values());
+        here.chain(beyond.filter(|p| app(&p.name)).map(|p| p.started)).min().map(|s| s as i64 * 1000)
     }
 
     /// Each agent whose program was started from the command line of another one.
@@ -617,6 +660,7 @@ struct Recent {
     turn: Option<String>,
     file: Option<String>,
     started: Option<i64>,
+    updated: Option<i64>,
     parent: Option<String>,
 }
 
@@ -627,14 +671,22 @@ fn recent(index: &Index) -> rusqlite::Result<Vec<Recent>> {
         found.extend(index.read(|c| {
             let mut all = c.prepare_cached(
                 // Antigravity can leave last_modified_time at year 1 until well into a turn.
-                "SELECT * FROM (SELECT id, turn, file, started, parent FROM agent
+                "SELECT * FROM (SELECT id, turn, file, started, parent, updated FROM agent
                  WHERE app = ?1 AND file IS NOT NULL AND updated > ?2 ORDER BY updated DESC LIMIT ?3)
-                 UNION SELECT id, turn, file, started, parent FROM agent
+                 UNION SELECT id, turn, file, started, parent, updated FROM agent
                  WHERE app = ?1 AND app = 'antigravity' AND turn = 'open'",
             )?;
             let since = when::now() - DAYS * 86_400_000;
             all.query_map(rusqlite::params![app.key(), since, LOOKED_AT as i64], |r| {
-                Ok(Recent { id: r.get(0)?, app, turn: r.get(1)?, file: r.get(2)?, started: r.get(3)?, parent: r.get(4)? })
+                Ok(Recent {
+                    id: r.get(0)?,
+                    app,
+                    turn: r.get(1)?,
+                    file: r.get(2)?,
+                    started: r.get(3)?,
+                    parent: r.get(4)?,
+                    updated: r.get(5)?,
+                })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()
         })?);

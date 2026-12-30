@@ -828,6 +828,40 @@ fn holds_a_file_open() {
 }
 
 #[test]
+fn an_open_antigravity_turn_with_no_known_holder() {
+    use std::io::BufRead;
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Antigravity]);
+    let home = harbour.user.join(".gemini/antigravity-cli");
+    let db = rusqlite::Connection::open(home.join("conversation_summaries.db")).unwrap();
+    // The test helper has the CLI's name, but never opens either conversation.
+    let exe = folder.0.join(format!("agy{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+    let mut program = child(&exe)
+        .args(["--exact", "holds_a_file_open", "--ignored", "--nocapture"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = std::io::BufReader::new(program.stdout.take().unwrap()).lines();
+    while !said.next().unwrap().unwrap().contains("holding") {}
+    db.execute_batch("UPDATE conversation_summaries SET status='CASCADE_RUN_STATUS_RUNNING', killed=0").unwrap();
+    db.execute(
+        "UPDATE conversation_summaries SET last_modified_time=?1 WHERE conversation_id=?2",
+        [iso(when::now()), GULL.into()],
+    )
+    .unwrap();
+    let mut watch = Watch::new(Some(&[program.id()])).unwrap();
+    let seen = look(&folder, &harbour, Some(&mut watch));
+    drop(program.stdin.take());
+    program.wait().unwrap();
+    // The earlier, interrupted turn predates every possible owner.
+    assert_eq!(seen.agent(TERN)["agent"]["state"], "ended");
+    assert_eq!(seen.agent(GULL)["agent"]["state"], "unknown");
+    assert_eq!(look(&folder, &harbour, Some(&mut watch)).agent(GULL)["agent"]["state"], "ended");
+}
+
+#[test]
 fn antigravity_lets_go_of_the_database_while_a_command_runs() {
     use std::io::{BufRead, Write};
     let folder = Folder::new();
@@ -863,6 +897,19 @@ fn antigravity_lets_go_of_the_database_while_a_command_runs() {
     assert_eq!(said.next().unwrap().unwrap(), "closed");
     std::fs::remove_file(lock).unwrap();
     assert_eq!(states(&mut watch), ["running", "running"]);
+    // Praetorium restarts while the same program thinks, with no database open or command running.
+    let mut watch = Watch::new(Some(&[program.id()])).unwrap();
+    assert_eq!(states(&mut watch), ["running", "running"]);
+    // Rebuilding the index keeps the observation, but a different program with the same PID cannot inherit it.
+    let data = folder.0.join("data");
+    rusqlite::Connection::open(data.join("index.db")).unwrap().execute_batch("PRAGMA user_version=1").unwrap();
+    let mut watch = Watch::new(Some(&[program.id()])).unwrap();
+    assert_eq!(states(&mut watch), ["running", "running"]);
+    let accounts = rusqlite::Connection::open(data.join("accounts.db")).unwrap();
+    accounts.execute("UPDATE antigravity SET started=started-1", []).unwrap();
+    assert_eq!(states(&mut watch), ["ended", "ended"]);
+    accounts.execute("UPDATE antigravity SET started=started+1", []).unwrap();
+    assert_eq!(states(&mut watch), ["running", "running"]);
     // An interrupted agent can leave an open turn in its summary.
     drop(program.stdin.take());
     program.wait().unwrap();
@@ -882,6 +929,7 @@ fn antigravity_lets_go_of_the_database_while_a_command_runs() {
     assert_eq!(states(&mut watch), ["running", "running"]);
     db.execute_batch("UPDATE conversation_summaries SET not_fully_idle=0").unwrap();
     assert_eq!(states(&mut watch), ["ended", "ended"]);
+    assert_eq!(accounts.query_row("SELECT count(*) FROM antigravity", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
     drop(command.stdin.take());
     command.wait().unwrap();
 }

@@ -56,6 +56,8 @@ CREATE TABLE linked(id TEXT PRIMARY KEY, stamp TEXT NOT NULL, links TEXT NOT NUL
 const ACCOUNTS: &str = "
 -- Who started an agent, from the process tree or its environment.
 CREATE TABLE IF NOT EXISTS apps.started_by(child TEXT PRIMARY KEY, parent TEXT NOT NULL) WITHOUT ROWID;
+-- Antigravity closes its files even while thinking. Keep the program seen holding each unfinished conversation.
+CREATE TABLE IF NOT EXISTS apps.antigravity(id TEXT PRIMARY KEY, side INTEGER NOT NULL, pid INTEGER NOT NULL, started INTEGER NOT NULL) WITHOUT ROWID;
 -- What an app last said of the limits of an account.
 CREATE TABLE IF NOT EXISTS apps.allowance(app TEXT, account TEXT, name TEXT, minutes INTEGER, used REAL NOT NULL, until INTEGER,
     plan TEXT, at INTEGER NOT NULL, about TEXT, PRIMARY KEY(app, account, name, minutes)) WITHOUT ROWID;
