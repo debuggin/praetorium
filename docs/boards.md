@@ -76,7 +76,7 @@ usual](settings.md), say where: `praetorium --data FOLDER board NAME`.
 On Windows it's a window of Praetorium's own, made for a touch screen beside the one you work at. When you touch it, the
 mouse pointer stays where it is and the program you're working in stays in front. Only when you tap a field to type in does
 the window take the keyboard, and it gives it back when you're done. It has no frame, and it isn't in the taskbar or in
-Alt+Tab. **Close** at the end of the bar closes it.
+Alt+Tab. The red cross at the right end of the bar closes it. The other buttons are in the middle, well away from it.
 
 To move that window with a finger, bring the bar down and hold an empty place of it until the window's edges light up. The
 window then follows your finger until you let go. To change its size, hold a finger still on the board near an edge or a

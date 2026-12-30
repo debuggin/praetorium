@@ -129,7 +129,7 @@ to the next, `+` and `-` zoom, and `0` shows the whole graph.
 
 Put `?private=1` before the `#` in the address, as in `http://127.0.0.1:8790/?private=1#/usage`, and Praetorium replaces your
 name, your accounts, your mail addresses, the name of your machine and the addresses of your network before anything reaches
-the page. It stays that way in that tab until you close it.
+the page. It stays that way in that tab until you close it. That's how we made the pictures on these pages.
 
 It's a plain search and replace for screenshots, so look at a picture before you send it to anyone. The names of your
 projects are still in it, and so is whatever your agents wrote about. You can [add words of your

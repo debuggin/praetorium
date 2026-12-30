@@ -192,9 +192,10 @@ cargo build --bin praetorium --example harbour
 cd ui && npm run test:browser
 ```
 
-All tests run on an invented harbour that sells ferry tickets. The pictures on these pages show it too, with some more tasks
-and agents. You can walk around in it yourself, without any agents or tools of your own: `cargo run --example harbour -- demo`
-builds it in the folder `demo` and tells you how to start Praetorium on it.
+All tests run on an invented harbour that sells ferry tickets. You can walk around in it too, without any agents or tools of
+your own: `cargo run --example harbour -- demo` builds it in the folder `demo` and tells you how to start Praetorium on it.
+The pictures on these pages aren't of the harbour. They show our own agents at work, [with our names
+hidden](docs/using-it.md#showing-it-to-others).
 
 ## Origin and licence
 

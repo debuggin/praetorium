@@ -4,9 +4,10 @@ Praetorium usually needs no settings, because it finds the apps and tools by its
 different, goes into a file called `settings.toml` in its data folder. The file isn't there until you create it, or until you
 switch on something in the page that Praetorium has to remember. If you change it by hand, restart Praetorium.
 
-Two things about the file. Lines that belong to a table, such as `[pensum]` or `[private]`, come after all the others,
-because in this format everything below a table's name belongs to that table. And if a line is misspelt or in the wrong
-place, Praetorium doesn't start, and tells you which one it is.
+Three things about the file. Lines that belong to a table, such as `[pensum]` or `[private]`, come after all the others,
+because in this format everything below a table's name belongs to that table. Paths are written in full, without `~`. Your
+home folder is `/home/you` on Linux, `/Users/you` on macOS and `C:/Users/you` on Windows, with `/` there too. And if a line
+is misspelt or in the wrong place, Praetorium doesn't start, and tells you which one it is.
 
 ## The data folder
 

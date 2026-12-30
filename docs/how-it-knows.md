@@ -10,6 +10,9 @@ result and the tokens it took. Praetorium reads these files and keeps an index o
 in the settings of the apps, and in the `.mcp.json` of the projects your agents work on, for the addresses of the three tools
 and the tokens that go with them. It uses a token to ask the tool it belongs to and for nothing else.
 
+**The folders your agents work in.** Praetorium looks there and in the folders above for `.git`, so that work in a worktree or a
+subfolder is listed under its project. If a text you paste into the search names a file, it looks whether that file is there.
+
 **The three tools.** It asks Pensum, Tabula and Forma through the same interface your agents use, but only ever sends calls
 that read. In Pensum these are `read` and `find`, in Tabula `recall`, `read` and `list`, and in Forma `grep` and `searches`.
 
