@@ -179,9 +179,7 @@ fn a_call_is_found_again_by_the_line_it_stands_in() {
 
 #[test]
 fn what_was_read_in_two_parts_is_the_same_as_in_one() {
-    let whole = Folder::new();
     let now = when::now();
-    let once = look(&whole, &Harbour::make(&whole.0, now, &ALL), None);
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, now, &ALL);
     let files: Vec<PathBuf> =
@@ -197,32 +195,55 @@ fn what_was_read_in_two_parts_is_the_same_as_in_one() {
     for (file, text) in files.iter().zip(&texts) {
         std::fs::write(file, text).unwrap();
     }
+
+    // A title can precede the first message. The title alone is no conversation.
+    let parent = harbour.user.join(".claude/projects/harbour/deliveries.jsonl");
+    let title = json!({"type":"custom-title", "customTitle":"The ticket office is ready"});
+    std::fs::write(&parent, format!("{title}\n")).unwrap();
+    let early = look(&folder, &harbour, None);
+    assert!(!early.index.read(|c| c.prepare("SELECT 1 FROM agent WHERE id='deliveries'")?.exists([])).unwrap());
+    drop(early);
+
+    // A queue entry and an attachment can each arrive alone, after the last message.
+    let note = |id| format!("<task-notification>\n<task-id>{id}</task-id>\n</task-notification>");
+    let first = json!({"type":"user", "timestamp":iso(now - 1), "message":{"role":"user", "content":note(SIGNS)}});
+    let queued = json!({"type":"queue-operation", "timestamp":iso(now), "content":note(FARES)});
+    let attached = json!({"type":"attachment", "timestamp":iso(now), "rendered":note(SIGNS)});
+    let text = format!("{title}\n{first}\n{queued}\n{attached}\n");
+    for end in [text.find(FARES).unwrap(), text.rfind(SIGNS).unwrap(), text.len() - 1] {
+        std::fs::write(&parent, &text[..end]).unwrap();
+        look(&folder, &harbour, None);
+    }
+    std::fs::write(&parent, text).unwrap();
     let parts = look(&folder, &harbour, None);
-    let table = |seen: &Seen, sql: &str| -> Vec<String> {
+
+    // Read the same files into a fresh index so even the paths and stamps can be compared.
+    let whole = Folder::new();
+    let once = look(&whole, &harbour, None);
+    let table = |seen: &Seen, sql: &str| -> Vec<Vec<rusqlite::types::Value>> {
         seen.index
             .read(|c| {
                 let mut all = c.prepare(sql)?;
                 let count = all.column_count();
-                all.query_map([], |r| {
-                    (0..count)
-                        .map(|n| r.get::<_, rusqlite::types::Value>(n).map(|v| format!("{v:?}")))
-                        .collect::<Result<Vec<_>, _>>()
-                        .map(|row| row.join(" | "))
-                })?
-                .collect()
+                all.query_map([], |r| (0..count).map(|n| r.get(n)).collect())?.collect()
             })
             .unwrap()
     };
+    assert_eq!(table(&once, "SELECT at FROM handed WHERE child LIKE 'deliveries/%'"), [vec![now.into()], vec![now.into()]]);
     for sql in [
-        "SELECT id, agent, model, tool, name, at, took, state, args, answer, line FROM call ORDER BY id",
-        "SELECT id, sub, parent, name, role, model, prompt, latest, started, updated, turn, last_line, turned, scripted FROM agent ORDER BY id",
-        "SELECT child, agent FROM told ORDER BY 1",
-        "SELECT line, doing FROM file ORDER BY path",
+        "SELECT * FROM handed ORDER BY child",
+        "SELECT * FROM spawn ORDER BY id",
+        "SELECT * FROM launch ORDER BY id",
+        "SELECT * FROM told ORDER BY child, agent",
+        "SELECT id, agent, app, model, tool, name, at, took, state, args, answer, line FROM call ORDER BY id",
+        "SELECT * FROM words ORDER BY args, answer",
+        "SELECT * FROM agent ORDER BY id",
+        "SELECT * FROM file ORDER BY path",
         "SELECT * FROM used ORDER BY at, agent, model, label",
         "SELECT * FROM counted ORDER BY id",
-        "SELECT app, account, name, minutes, used, until, plan FROM allowance ORDER BY app, account, minutes",
+        "SELECT * FROM allowance ORDER BY app, account, name, minutes",
     ] {
-        assert_eq!(table(&once, sql), table(&parts, sql));
+        assert_eq!(table(&once, sql), table(&parts, sql), "{sql}");
     }
 }
 
