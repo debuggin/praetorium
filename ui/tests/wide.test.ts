@@ -148,8 +148,14 @@ for (const [width, height] of [[1920, 950], [1366, 700], [820, 1180]])
           // Each choice there has an entry for all now.
           const all = both.map(({ page }) => page.locator('aside .part', { hasText: /^\s*(All kinds|Off)/ }))
           if (!(await all[0].count())) await all[1].evaluateAll((entries) => entries.forEach((one) => ((one as HTMLElement).style.display = 'none')))
-          // The card of the agents that load the machine had another name.
-          await both[0].page.locator('h2').evaluateAll((all) => { for (const one of all) if (one.textContent === 'Who loads this machine') one.textContent = 'Agent utilisation' })
+          // Compare the cards with the same titles, including the time span on Start.
+          if (name === 'start') assert.equal(await both[1].page.locator('.asked h2').textContent(), 'Who asked what, in the last 24 hours')
+          await both[0].page.locator('h2').evaluateAll((all) => {
+            for (const one of all) {
+              if (one.textContent === 'Who loads this machine') one.textContent = 'Agent utilisation'
+              if (one.textContent === 'Who asked what, the last 24 hours') one.textContent = 'Who asked what, in the last 24 hours'
+            }
+          })
           if (reworded) {
             // None is closed here, so the state that is new is empty.
             await both[1].page.evaluate(() => {
