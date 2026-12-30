@@ -398,8 +398,7 @@ Your own style applies to the whole of Praetorium, not just to your plugin. So s
 `example-list`, and don't style plain elements such as `button`.
 
 Then look at your plugin in dark and in light, in a narrow window, and on a board. The window of a phone is 390 pixels wide, and
-a finger needs something 44 pixels high to hit. Praetorium's own classes see to that by themselves: a `pill` looks lower on a
-touch screen, but it can be hit over 44 pixels.
+a finger needs something 44 pixels high to hit. On a touch screen Praetorium gives both `field` and `pill` that height.
 
 ## When it doesn't work
 

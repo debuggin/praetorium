@@ -58,6 +58,12 @@ for (const [width, height] of [[1920, 1080], [390, 844], [360, 800]])
           await go(STILL[name])
           if (phone && (name === 'graph' || name === 'objects, list')) await page.locator('[popovertarget=side]').tap()
           await check(page, name, phone)
+          if (phone && name === 'tasks, board') {
+            const project = page.getByLabel('Project', { exact: true })
+            await project.tap()
+            assert.ok(await project.evaluate(el => el.matches(':open')))
+            await page.keyboard.press('Escape')
+          }
           await page.locator('select:visible').evaluateAll(all => {
             for (const el of all as HTMLSelectElement[]) {
               const pen = document.createElement('canvas').getContext('2d')!
