@@ -12,8 +12,8 @@ const VIEWS = ['start', 'agents', 'history', 'tasks', 'graph', 'progress', 'obje
 for (const [name, options] of [['a phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }], ['a wide window', { viewport: { width: 1600, height: 900 } }]] as const)
   test(`on ${name} all views open, also when words of one's own make two projects alike`, async () => {
     const context = await site.browser.newContext(options)
+    const page = await context.newPage()
     try {
-      const page = await context.newPage()
       const wrong: string[] = []
       page.on('pageerror', (error) => wrong.push(`${new URL(page.url()).hash}: ${error.message}`))
       // The harbour has one project. Two whose names have the same stand-in in settings.toml are told like this.
@@ -47,6 +47,7 @@ for (const [name, options] of [['a phone', { viewport: { width: 390, height: 844
       }
       assert.deepEqual(wrong, [])
     } finally {
+      await page.unrouteAll({ behavior: 'wait' })
       await context.close()
     }
   })

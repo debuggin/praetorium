@@ -29,6 +29,8 @@ async function open(address: string, use: (page: Page) => Promise<void>, size = 
     assert.equal(context.pages().length, 1, 'nothing opens in another window')
     assert.deepEqual(wrong, [])
   } finally {
+    // The other device can still be reading a response that belongs to this context.
+    await page.unrouteAll({ behavior: 'wait' })
     await context.close()
   }
 }

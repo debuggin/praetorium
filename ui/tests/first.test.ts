@@ -104,6 +104,7 @@ test('a page that is seen again asks also for the code and the ended agents that
     await seen(page, false)
     await page.getByText('Counted the gulls').first().waitFor()
   } finally {
+    await page.unrouteAll({ behavior: 'wait' })
     await page.close()
   }
 })

@@ -79,8 +79,8 @@ for (const { what, width, height, finger, mouse, board, size } of [
 ])
   test(`${what}, ${width} by ${height}: the signs of the rows are of one size and stand apart`, async () => {
     const context = await (mouse ? both : site.browser).newContext({ viewport: { width, height }, hasTouch: finger, reducedMotion: 'reduce' })
+    const page = await context.newPage()
     try {
-      const page = await context.newPage()
       page.setDefaultTimeout(10_000)
       await page.route('**/api/tasks', async (route) => {
         const answer = await (await route.fetch()).json()
@@ -97,6 +97,7 @@ for (const { what, width, height, finger, mouse, board, size } of [
         if (size) assert.ok(copies && (pins || view === 'history'), `${view}: ${pins} pins, ${copies} signs`)
       }
     } finally {
+      await page.unrouteAll({ behavior: 'wait' })
       await context.close()
     }
   })

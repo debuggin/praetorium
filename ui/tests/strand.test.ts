@@ -39,8 +39,8 @@ async function strands(width: number, reducedMotion?: 'reduce') {
     await route.fulfill({ json: [...answer, ...later] })
   })
   await page.goto(`${site.url}#/start`)
-  await page.locator('.loom').waitFor()
-  await page.waitForTimeout(800)
+  // Without the first marks, a new call would be part of the opening picture.
+  await page.getByRole('button', { name: /^[1-9][\d,]* calls? in the last/ }).waitFor()
   const come = async (...tools: string[]) => {
     for (const tool of tools) later.push([Date.now() + later.length, tool, 1])
     const told = page.waitForResponse('**/api/strip?*')

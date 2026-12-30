@@ -111,6 +111,7 @@ test('an agent leaving while the pointer holds its row clears the question, and 
     assert.deepEqual(await page.locator('.reading p > span:not(.widest)').allTextContents(), Array(4).fill('Unknown'))
     assert.equal(await page.locator('.loaded .hold, .hour').count(), 0)
   } finally {
+    await page.unrouteAll({ behavior: 'wait' })
     await page.close()
   }
 })
@@ -211,6 +212,7 @@ test('Start says why it is not known who works, and counts nobody', async () => 
     await work.getByText(unseen).waitFor()
     assert.doesNotMatch(await work.innerText(), /\d\s*active|No agent/)
   } finally {
+    await page.unrouteAll({ behavior: 'wait' })
     await page.close()
   }
 })
