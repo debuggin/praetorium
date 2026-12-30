@@ -298,7 +298,7 @@
       {#if chosen}<Panel on={{ board, over: !!over, strip }} style={lying} />{/if}
       {#if over}
         <div class="way-back" transition:comes bind:offsetWidth={foot[0]} bind:offsetHeight={foot[1]}>
-          <a class="pill" href={to(over)} onclick={(event) => { event.preventDefault(); route.toBoard() }}><Icon name="back" size={16} />Go back</a>
+          <a class={['pill', { tasks: now.key === 'tasks' }]} aria-label="Go back" href={to(over)} onclick={(event) => { event.preventDefault(); route.toBoard() }}><Icon name="back" size={16} /><span>Go back</span></a>
           {#if besides()}{@render parts()}{/if}
         </div>
       {/if}
@@ -513,6 +513,10 @@
   @media (orientation: landscape) {
     main > .strip, main > :global(.panel.strip) { --left: calc(var(--foot-w) + 24px) }
     .way-back { flex-direction: column-reverse }
+  }
+  @media (orientation: landscape) and (max-width: 400px) {
+    .way-back .tasks { width: 44px; padding: 0; justify-content: center }
+    .way-back .tasks span { display: none }
   }
   @media (orientation: portrait) {
     main > .strip, main > :global(.panel.strip) { --low: calc(var(--foot-h) + 24px) }

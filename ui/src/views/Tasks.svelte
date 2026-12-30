@@ -195,6 +195,14 @@
 </div>
 
 <style>
+  /* In a low window leave the height to the list, as on a phone on its side. */
+  @media (max-height: 500px) {
+    .bench > :global(.mass) { display: none }
+    .bench > header.bar { flex-wrap: nowrap; overflow-x: auto }
+    :global(#app) .bench > header.bar > :global(*) { flex: none; max-width: none }
+    /* A single column needn't leave space for a glimpse of the next one. */
+    :global(#app) .board:has(> .column:only-child) { grid-template-columns: 1fr }
+  }
   .board {
     display: grid;
     grid-template-columns: repeat(var(--columns), minmax(200px, 1fr));
