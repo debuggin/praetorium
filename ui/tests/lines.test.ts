@@ -16,6 +16,23 @@ after(() => browser?.close())
 
 const LONG = 'No ticket is sold for a day that is over, whoever asks for it and however good the reason is. '.repeat(14)
 
+for (const [width, height] of [[1010, 660], [390, 844]])
+  test(`${width}: the panel heading stays behind its tools as the agent scrolls`, async () => {
+    const phone = width === 390
+    const { page, go, close } = await still(browser, dist, { viewport: { width, height }, hasTouch: phone, isMobile: phone }, 'dark', 'http://127.0.0.1/')
+    try {
+      await go(STILL['an agent'])
+      const inner = page.locator('.panel .inner')
+      await inner.locator('.task').first().evaluate(row => row.scrollIntoView())
+      assert.ok(await inner.evaluate(el => el.scrollTop > 0))
+      const bar = (await inner.locator('header > .bar').first().boundingBox())!
+      const tools = (await page.locator('.panel .tools').boundingBox())!
+      assert.ok(bar.y <= tools.y && bar.y + bar.height >= tools.y + tools.height, JSON.stringify({ bar, tools }))
+    } finally {
+      await close()
+    }
+  })
+
 for (const [width, height, phone] of [[2560, 1300], [1600, 900], [1000, 900], [390, 844, true]] as const)
   test(`${width} by ${height}: no line is seen below the last one of a text that is cut`, async () => {
     const { page, wrong, go, close } = await still(browser, dist, { viewport: { width, height }, isMobile: !!phone, hasTouch: !!phone }, 'dark')

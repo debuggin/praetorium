@@ -255,25 +255,9 @@
     flex: 1 0 100%;
     overflow-wrap: anywhere;
   }
-  /* What a thing is stays at the top of its panel, beside the buttons, and the text goes away below it. */
-  #app .inner > header {
-    display: contents;
-  }
-  #app .inner > header > * {
-    margin-bottom: 8px;
-  }
-  #app .inner > header > :last-child {
-    margin-bottom: 20px;
-  }
   #app .inner > header > .bar:first-child {
-    position: sticky;
-    z-index: 1;
-    top: 1px;
-    min-height: 50px;
-    margin: 1px -13px 0;
+    margin-inline: -13px;
     padding-left: 13px;
-    border-radius: var(--radius) var(--radius) 0 0;
-    background: var(--card);
   }
   #app .panel .row .lines {
     --n: 6;
@@ -360,7 +344,6 @@
     padding: 0 14px 20px;
   }
   #app .panel .tools {
-    top: 3px;
     right: 4px;
   }
   #app .page > .card,

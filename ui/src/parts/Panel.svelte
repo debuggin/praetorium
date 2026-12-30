@@ -43,6 +43,7 @@
   /* It stands at the right edge of the page, over what is there. A view leaves it the room beside itself (App), a board does
      not: there it is a card over the others, on their lines (views/Board tells them). It goes out over the right edge. */
   .panel {
+    --heading: 50px;
     --right: 0px;
     --away-x: calc(100% + var(--right) + var(--page-right));
     position: absolute;
@@ -81,7 +82,7 @@
   }
   .inner {
     outline: none;
-    padding: 16px 20px 24px;
+    padding: 0 20px 24px;
   }
   .whole .inner {
     padding-inline: max(20px, calc(50% - 480px));
@@ -89,7 +90,9 @@
   .tools {
     position: absolute;
     z-index: 2;
-    top: 12px;
+    top: 1px;
+    height: var(--heading);
+    align-items: center;
     right: 14px;
     display: flex;
     gap: 4px;

@@ -22,14 +22,20 @@
 </header>
 
 <style>
-  header {
-    display: grid;
-    gap: 8px;
-    margin-bottom: 20px;
-  }
+  /* The first line sticks to the panel, beyond the end of the header. */
+  header { display: contents }
+  header > * { margin-bottom: 8px }
+  header > :last-child { margin-bottom: 20px }
   .bar:first-child {
+    position: sticky;
+    z-index: 1;
+    top: 1px;
+    min-height: var(--heading);
+    margin: 1px -10px 0;
+    padding-left: 10px;
+    background: var(--card);
+    border-radius: var(--radius) var(--radius) 0 0;
     flex-wrap: nowrap;
-    min-height: 26px;
     padding-right: 112px;
   }
   h1 {
