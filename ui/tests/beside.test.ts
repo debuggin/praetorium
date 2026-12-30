@@ -258,6 +258,8 @@ test('let go early it glides back; a quick stroke goes on', () => on([WATER], as
 }))
 
 test('it glides there, and none of that is seen when a board is opened at a page', () => on([WATER], async (page, finger, id) => {
+  // We measure the row by the Crew card, which first comes in from the left on its own.
+  await page.waitForFunction(() => document.querySelector('.row-of.moves .crew')?.getBoundingClientRect().left === 12)
   // Stop the transition when the tap changes the row, before even the first paint can be missed.
   const row = page.locator('.row-of.moves')
   await row.evaluate((row) => {
