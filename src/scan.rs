@@ -86,7 +86,7 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
         Which::These(files) => index.marks_of(files),
         _ => index.marks(),
     };
-    let marks = marks.map_err(told)?;
+    let mut marks = marks.map_err(told)?;
     let projects = Projects::default();
     let mut found = Found::default();
     let mut jobs = Vec::new();
@@ -120,20 +120,24 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
             },
         };
         for path in files {
-            let known = marks.get(path.to_string_lossy().as_ref());
-            if matches!(which, Which::Recent) && known.is_some_and(|mark| changed_at(&mark.stamp) < when::now() - 86_400_000) {
+            let name = path.to_string_lossy();
+            if matches!(which, Which::Recent)
+                && marks.get(name.as_ref()).is_some_and(|mark| changed_at(&mark.stamp) < when::now() - 86_400_000)
+            {
+                marks.remove(name.as_ref());
                 continue;
             }
             let Ok(about) = std::fs::metadata(&path) else { continue };
+            let known = marks.remove(name.as_ref());
             let time = about.modified().map_or(0, when::of);
             let stamp = match home.app {
                 App::Antigravity => antigravity::stamp(&path),
                 _ => format!("{}@{time}", about.len()),
             };
-            if known.is_some_and(|mark| mark.stamp == stamp) {
+            if known.as_ref().is_some_and(|mark| mark.stamp == stamp) {
                 continue;
             }
-            let mut from = known.map(|mark| mark.stand.clone()).unwrap_or_default();
+            let mut from = known.map(|mark| mark.stand).unwrap_or_default();
             if home.app != App::Antigravity && from.at > about.len() as i64 {
                 from = Stand::default();
             }
@@ -147,6 +151,7 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
     }
     if jobs.is_empty() {
         progress.done.store(0, Ordering::Relaxed);
+        found.files += removed(index, homes, &marks).map_err(told)?;
         return Ok(found);
     }
     let waiting = index.waiting().map_err(told)?;
@@ -220,8 +225,52 @@ pub fn pass(index: &Index, homes: &[Home], copies: &Path, progress: &Progress, w
     });
     progress.total.store(0, Ordering::Relaxed);
     failed?;
-    found.files += jobs.len();
+    found.files += jobs.len() + removed(index, homes, &marks).map_err(told)?;
     Ok(found)
+}
+
+/// Check only unmatched transcripts. A missed directory or a read error does not prove a deletion.
+fn removed(index: &Index, homes: &[Home], unmatched: &HashMap<String, Mark>) -> rusqlite::Result<usize> {
+    let transcript = |name: &str| {
+        let path = Path::new(name);
+        let home = homes.iter().find(|home| path.starts_with(&home.path))?;
+        match home.app {
+            App::Claude => claude::id_of(path).map(|(id, _)| id),
+            App::Codex => codex::id_of(path),
+            App::Antigravity => None, // An agent can also be known from a summary.
+        }
+    };
+    let gone: Vec<_> = unmatched
+        .keys()
+        .filter(|name| name.ends_with(".jsonl"))
+        .filter_map(|name| Some((name, transcript(name)?)))
+        .filter(|(name, _)| matches!(Path::new(name).try_exists(), Ok(false)))
+        .collect();
+    if gone.is_empty() {
+        return Ok(0);
+    }
+    index.remove_agents(|c| {
+        for (path, _) in &gone {
+            c.prepare_cached("DELETE FROM file WHERE path=?1")?.execute([path])?;
+        }
+        // Another copy or a move may still supply the same agent.
+        let mut files = c.prepare("SELECT path FROM file WHERE updated IS NOT NULL")?;
+        let mut kept = HashMap::new();
+        for path in files.query_map([], |row| row.get::<_, String>(0))? {
+            let path = path?;
+            if let Some(id) = transcript(&path) {
+                kept.insert(id, path);
+            }
+        }
+        for (path, id) in &gone {
+            if let Some(other) = kept.get(id) {
+                c.prepare_cached("UPDATE agent SET file=?2 WHERE file=?1")?.execute([path, other])?;
+            } else {
+                c.prepare_cached("DELETE FROM agent WHERE file=?1")?.execute([path])?;
+            }
+        }
+        Ok(gone.len())
+    })
 }
 
 /// The later of the times in a stamp, that of the file and that of the log beside it.

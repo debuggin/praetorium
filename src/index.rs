@@ -367,6 +367,15 @@ impl Index {
         Ok(answer)
     }
 
+    /// A removal and an arrival can leave all four counts in the parent cache unchanged.
+    pub(crate) fn remove_agents(&self, change: impl FnOnce(&Connection) -> Result<usize>) -> Result<usize> {
+        let removed = self.write(change)?;
+        if removed > 0 {
+            *self.kin.lock().unwrap() = Kin::default();
+        }
+        Ok(removed)
+    }
+
     pub fn marks(&self) -> Result<HashMap<String, Mark>> {
         self.read(|c| {
             let mut all = c.prepare("SELECT path, stamp, at, line, doing, updated FROM file")?;

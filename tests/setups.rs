@@ -581,6 +581,61 @@ fn antigravity_prefers_the_first_prompt_to_the_preview_in_either_order() {
 }
 
 #[test]
+fn ended_agents_exclude_claude_sessions_that_never_had_a_message() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Claude]);
+    let pid = std::process::id();
+    let mut watch = Watch::new(Some(&[pid])).unwrap();
+    harbour.runs(".claude", NIGHT, "Waiting", pid, "idle");
+    harbour.runs(".claude", MAIN, "Sailing", pid, "busy");
+    let mut seen = look(&folder, &harbour, Some(&mut watch));
+    assert_eq!(seen.agent(NIGHT)["agent"]["state"], "idle");
+
+    std::fs::remove_dir_all(harbour.user.join(".claude/sessions")).unwrap();
+    seen.living = watch.living(&seen.index, &seen.homes).unwrap();
+    let fresh = look(&Folder::new(), &harbour, None).agents();
+    assert_eq!(seen.agent(MAIN)["agent"]["state"], "ended");
+    assert_eq!(seen.agents()["total"], fresh["total"]);
+    assert_eq!(seen.agents()["homes"], fresh["homes"]);
+}
+
+#[test]
+fn ended_agents_follow_removed_and_moved_records() {
+    let folder = Folder::new();
+    let harbour = Harbour::make(&folder.0, when::now(), &[Part::Claude]);
+    let seen = look(&folder, &harbour, None);
+    let files = harbour.user.join(".claude/projects/harbour");
+    let from = files.join(format!("{MAIN}.jsonl"));
+    let to = files.with_file_name("pier").join(from.file_name().unwrap());
+    std::fs::create_dir(to.parent().unwrap()).unwrap();
+    let scan = |which| scan::pass(&seen.index, &seen.homes, &folder.0.join("copies"), &Progress::default(), which).unwrap();
+    std::fs::copy(&from, &to).unwrap();
+    scan(Which::All);
+    let indexed = || PathBuf::from(seen.agent(MAIN)["agent"]["file"].as_str().unwrap());
+    let held = indexed();
+    let other = if held == from { &to } else { &from };
+    std::fs::remove_file(&held).unwrap();
+    scan(Which::All);
+    assert_eq!(&indexed(), other);
+    std::fs::rename(other, &held).unwrap();
+    scan(Which::All);
+    assert_eq!(indexed(), held);
+    let replacement = held.with_file_name(format!("{NIGHT}.jsonl"));
+    let line = json!({"type":"user","timestamp":iso(harbour.now),"message":{"role":"user","content":"New voyage"}});
+    std::fs::write(replacement, format!("{line}\n")).unwrap();
+    let parent = "remembered";
+    seen.index.write(|c| c.execute("INSERT INTO started_by VALUES(?1,?2)", [NIGHT, parent])).unwrap();
+    assert!(!seen.index.parents().unwrap().contains_key(NIGHT));
+    std::fs::remove_file(&held).unwrap();
+    let files = praetorium::eyes::Share::default().first(&seen.index, &seen.homes).unwrap();
+    scan(Which::These(&files));
+    let fresh = look(&Folder::new(), &harbour, None).agents();
+    assert_eq!(seen.agent(NIGHT)["agent"]["parent"], parent);
+    assert_eq!(seen.agents()["total"], fresh["total"]);
+    assert_eq!(seen.agents()["homes"], fresh["homes"]);
+}
+
+#[test]
 fn resumed_claude_takes_the_current_session_name_unless_explicitly_named() {
     let folder = Folder::new();
     let harbour = Harbour::make(&folder.0, when::now(), &[Part::Claude]);

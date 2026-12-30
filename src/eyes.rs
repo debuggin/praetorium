@@ -106,6 +106,8 @@ impl Share {
         files.retain(|file| {
             marks.get(file.to_string_lossy().as_ref()).is_none_or(|mark| crate::scan::changed_at(&mark.stamp) >= since)
         });
+        // Include transcripts that disappeared while the server was away.
+        files.extend(marks.keys().filter(|name| name.ends_with(".jsonl")).map(PathBuf::from).filter(|p| !self.known.contains(p)));
         Ok(files)
     }
 

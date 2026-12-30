@@ -357,6 +357,10 @@ impl Watch {
                 self.renamed |= note_session(index, home, id, &session)?;
             }
         }
+        // Until its first message a Claude agent exists only for the life of the session.
+        let sessions = serde_json::to_string(&living.keys().collect::<Vec<_>>()).unwrap();
+        let ended = "DELETE FROM agent WHERE app='claude' AND file IS NULL AND id NOT IN (SELECT value FROM json_each(?1))";
+        self.renamed |= index.remove_agents(|c| c.execute(ended, [sessions])).map_err(|e| e.to_string())? > 0;
         let recent = recent(index).map_err(|e| e.to_string())?;
         let main: Vec<String> = runs.iter().map(|(_, id)| id.clone()).collect();
         for sub in subagents(index, &main).map_err(|e| e.to_string())? {
