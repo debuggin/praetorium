@@ -64,7 +64,7 @@
       <span>{data.has.memories ? (found ? `${count(shown.length)} found` : many(shown.length, 'memory', 'memories')) : ''}</span>
       <Again />
       <Copy pin={pinList('memories')} all={() => shown.map(write.memory)} n={shown.length} says="memories{query ? ` found for ${JSON.stringify(query)}` : ''}" />
-      <input class="field push" size={ghost.length} placeholder={ghost} aria-label={ghost} value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
+      <input class="field push" size="48" placeholder={ghost} aria-label={ghost} value={route.ask('q')} oninput={(event) => route.set({ q: event.currentTarget.value }, false)} />
     </header>
     {#if !data.memoriesAway}<Mass groups={mass} what="memory" />{/if}
     <div class="scroll rows" {@attach keep('list')} {@attach rows.hold}>

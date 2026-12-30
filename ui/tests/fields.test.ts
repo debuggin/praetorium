@@ -96,6 +96,18 @@ for (const [width, height] of [[1920, 1080], [390, 844], [360, 800]])
       }
     })
 
+test('Memories has room for a question', async () => {
+  const { page, go, close } = await still(browser, dist, { viewport: { width: 1920, height: 1080 } }, 'dark')
+  try {
+    await go(STILL.memories)
+    const field = page.getByPlaceholder('Search memories by meaning')
+    await field.fill('can somebody get their money back')
+    await check(page, 'Memories', false)
+  } finally {
+    await close()
+  }
+})
+
 test('picker takes the keyboard, dismisses outside, and opens upwards with room to scroll', async () => {
   const { page, go, close } = await still(browser, dist, { viewport: { width: 1920, height: 1080 } }, 'dark')
   try {
