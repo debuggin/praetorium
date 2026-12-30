@@ -52,7 +52,7 @@ Click an agent and you see its prompt and what it is doing right now. None of th
 <a href="docs/images/agents-dark.webp">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/images/agents-light.webp">
-    <img src="docs/images/agents-dark.webp" alt="All agents with the command each is running, its model and account, and how long it has been idle">
+    <img src="docs/images/agents-dark.webp" alt="The agents found by the word praetorium: one that is active, with the command it is running, its model and account and how long it has been idle, and below it those that have ended">
   </picture>
 </a>
 
