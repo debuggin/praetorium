@@ -46,7 +46,7 @@ rcgen = "0.14"
 
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
-windows = { version = "0.62", features = ["Win32_Security", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_StationsAndDesktops", "Win32_System_SystemInformation"] }
+windows = { version = "0.62", features = ["Win32_Security", "Win32_System_Diagnostics_Debug", "Win32_System_JobObjects", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_StationsAndDesktops", "Win32_System_SystemInformation"] }
 
 # It is also the browser that its own commands start, so it needs a main of its own.
 [[test]]

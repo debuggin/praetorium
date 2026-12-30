@@ -23,6 +23,8 @@ fn main() {
     if !unseen::is_here() {
         return unseen::go_there();
     }
+    #[cfg(windows)]
+    let job = unseen::job();
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("command-{}", std::process::id()));
     if cfg!(target_os = "macos") {
         println!(
@@ -43,8 +45,11 @@ fn main() {
         println!("The copied command opens its board.");
     }
     one_server_of_many(&folder.join("many"));
-    // The browser in a window lets go of its files a little later.
-    wait("the folder can go", || std::fs::remove_dir_all(&folder).ok());
+    #[cfg(windows)]
+    unseen::finish(job, &folder);
+    #[cfg(not(windows))]
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert!(!folder.try_exists().unwrap(), "{} remains", folder.display());
     println!("There is one server however many start.");
 }
 
@@ -306,7 +311,9 @@ fn a_window_of_its_own_for_a_container(folder: &Path) {
 /// A desktop of its own, which nobody sees. All that the test starts opens there, and not on the screen of whoever tests.
 #[cfg(windows)]
 mod unseen {
-    use windows::Win32::Foundation::{CloseHandle, GENERIC_ALL, WAIT_OBJECT_0};
+    use std::path::Path;
+    use windows::Win32::Foundation::{CloseHandle, GENERIC_ALL, HANDLE, WAIT_OBJECT_0};
+    use windows::Win32::System::JobObjects::*;
     use windows::Win32::System::StationsAndDesktops::{CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS};
     use windows::Win32::System::Threading::*;
     use windows::core::{HSTRING, PWSTR};
@@ -315,6 +322,43 @@ mod unseen {
 
     pub fn is_here() -> bool {
         std::env::var_os(HERE).is_some()
+    }
+
+    // Closing a board destroys its window before WebView's processes let go of their files.
+    pub fn job() -> HANDLE {
+        unsafe {
+            let job = CreateJobObjectW(None, None).unwrap();
+            AssignProcessToJobObject(job, GetCurrentProcess()).unwrap();
+            job
+        }
+    }
+
+    pub fn finish(job: HANDLE, folder: &Path) {
+        unsafe {
+            super::wait("only the test is left in its job", || {
+                let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+                let size = size_of_val(&info) as u32;
+                QueryInformationJobObject(Some(job), JobObjectBasicAccountingInformation, (&raw mut info).cast(), size, None)
+                    .unwrap();
+                (info.ActiveProcesses == 1).then_some(())
+            });
+            CloseHandle(job).unwrap();
+        }
+        remove(folder);
+    }
+
+    // Windows can put junctions in the browser's home (INetCache/Content.IE5) that allow deletion but deny listing.
+    // remove_dir_all opens even these for listing. Only descend into real directories.
+    fn remove(path: &Path) {
+        use std::os::windows::fs::FileTypeExt;
+        let kind = path.symlink_metadata().unwrap().file_type();
+        if kind.is_dir() {
+            for entry in std::fs::read_dir(path).unwrap() {
+                remove(&entry.unwrap().path());
+            }
+        }
+        let result = if kind.is_dir() || kind.is_symlink_dir() { std::fs::remove_dir(path) } else { std::fs::remove_file(path) };
+        result.unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     }
 
     pub fn go_there() {
