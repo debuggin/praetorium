@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Goes up when the tables or what the readers take change; an index of another version is made anew.
-const VERSION: i64 = 12;
+const VERSION: i64 = 13;
 
 const TABLES: &str = "
-CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE file(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, at INTEGER NOT NULL, line INTEGER NOT NULL, doing TEXT NOT NULL, updated INTEGER) WITHOUT ROWID;
 CREATE TABLE agent(
     id TEXT PRIMARY KEY, app TEXT NOT NULL, account TEXT NOT NULL, sub INTEGER NOT NULL DEFAULT 0, parent TEXT, name TEXT, role TEXT,
     model TEXT, cwd TEXT, project TEXT, prompt TEXT, latest TEXT, started INTEGER, updated INTEGER, turn TEXT, file TEXT, last_line TEXT, turned INTEGER, scripted INTEGER NOT NULL DEFAULT 0);
@@ -216,6 +216,8 @@ pub struct Stand {
     pub at: i64,
     pub line: i64,
     pub doing: Vec<Doing>,
+    /// The latest message time in the transcript up to this position.
+    pub updated: Option<i64>,
 }
 
 /// `stamp` changes when the file does.
@@ -343,7 +345,7 @@ impl Index {
 
     pub fn marks(&self) -> Result<HashMap<String, Mark>> {
         self.read(|c| {
-            let mut all = c.prepare("SELECT path, stamp, at, line, doing FROM file")?;
+            let mut all = c.prepare("SELECT path, stamp, at, line, doing, updated FROM file")?;
             all.query_map([], mark)?.collect()
         })
     }
@@ -356,7 +358,7 @@ impl Index {
             files.iter().filter_map(|file| Some(file.parent()?.join("conversation_summaries.db").to_string_lossy().to_string())),
         );
         self.read(|c| {
-            let mut one = c.prepare_cached("SELECT path, stamp, at, line, doing FROM file WHERE path = ?1")?;
+            let mut one = c.prepare_cached("SELECT path, stamp, at, line, doing, updated FROM file WHERE path = ?1")?;
             let found = names.iter().map(|name| one.query_row([name], mark).optional());
             found.filter_map(Result::transpose).collect()
         })
@@ -546,16 +548,16 @@ pub fn put_allowances(c: &Connection, app: App, account: &str, all: &[Allowance]
 
 fn mark(r: &rusqlite::Row) -> Result<(String, Mark)> {
     let doing = serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default();
-    Ok((r.get(0)?, Mark { stamp: r.get(1)?, stand: Stand { at: r.get(2)?, line: r.get(3)?, doing } }))
+    Ok((r.get(0)?, Mark { stamp: r.get(1)?, stand: Stand { at: r.get(2)?, line: r.get(3)?, doing, updated: r.get(5)? } }))
 }
 
 pub fn put_mark(c: &Connection, file: &str, mark: &Mark) -> Result<()> {
     let doing = serde_json::to_string(&mark.stand.doing).unwrap_or_else(|_| "[]".into());
     c.prepare_cached(
-        "INSERT INTO file VALUES(?1,?2,?3,?4,?5) ON CONFLICT(path) DO UPDATE SET
-         stamp=excluded.stamp, at=excluded.at, line=excluded.line, doing=excluded.doing",
+        "INSERT INTO file VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(path) DO UPDATE SET
+         stamp=excluded.stamp, at=excluded.at, line=excluded.line, doing=excluded.doing, updated=excluded.updated",
     )?
-    .execute(params![file, mark.stamp, mark.stand.at, mark.stand.line, doing])?;
+    .execute(params![file, mark.stamp, mark.stand.at, mark.stand.line, doing, mark.stand.updated])?;
     Ok(())
 }
 

@@ -119,7 +119,7 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
         }
     })?;
     known.extend(steps.iter().filter_map(|(id, line)| step(id, line)));
-    Ok((batch, Stand { at: end, line: count, doing: known }))
+    Ok(super::transcript(batch, from, end, count, known))
 }
 
 /// What Codex counts as input has what came from the cache in it, and its output what the model thought.

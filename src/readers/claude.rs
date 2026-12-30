@@ -121,7 +121,7 @@ pub fn read(path: &Path, from: &Stand, waiting: &[String]) -> std::io::Result<(B
             batch.agent.last_line = super::last_line(&text_of(&value["message"]["content"]));
         }
     }
-    Ok((batch, Stand { at, line, doing: steps.left() }))
+    Ok(super::transcript(batch, from, at, line, steps.left()))
 }
 
 /// The steps that are not over: those of the last message, but for those that have a result.

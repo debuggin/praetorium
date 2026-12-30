@@ -277,7 +277,7 @@ pub fn read(path: &Path, from: &Stand, copies: &Path) -> std::result::Result<Opt
             answer.label = names.numbers.get(&id).and_then(|model| model.label.clone());
             answer.join(&mut batch.used);
         }
-        Ok((batch, Stand { at, line, doing: now.into_iter().collect() }))
+        Ok((batch, Stand { at, line, doing: now.into_iter().collect(), updated: None }))
     })
 }
 

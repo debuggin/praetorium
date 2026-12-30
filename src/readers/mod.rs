@@ -4,7 +4,7 @@ pub mod antigravity;
 pub mod claude;
 pub mod codex;
 
-use crate::index::{Doing, Stand};
+use crate::index::{Batch, Doing, Stand};
 use memchr::memmem;
 use serde_json::Value;
 use std::fs::File;
@@ -55,6 +55,15 @@ pub fn lines(path: &Path, from: &Stand, mut each: impl FnMut(&[u8], i64)) -> std
         number += 1;
         each(&line[..line.len() - 1], number);
     }
+}
+
+/// A conversation counts from its first message. Until then leave its header to be read with that message.
+/// After it, even a reading with only titles or notifications belongs to the same conversation.
+fn transcript(mut batch: Batch, from: &Stand, at: i64, line: i64, doing: Vec<Doing>) -> (Batch, Stand) {
+    let updated = from.updated.max(batch.agent.updated);
+    batch.agent.updated = updated;
+    let stand = if updated.is_some() { Stand { at, line, doing, updated } } else { Stand::default() };
+    (batch, stand)
 }
 
 /// A step that has begun, told in the words of its command, path or question.
