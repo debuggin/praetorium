@@ -116,7 +116,7 @@ for (const [presses, says] of [[1, 'by content'], [2, 'all alike']] as const) te
       const moves = sheets.flatMap((sheet) => sheet.getAnimations())
       for (const move of moves) move.pause()
       for (const part of [0, 1 / 8, 1 / 4, 1 / 2, 3 / 4]) {
-        for (const move of moves) move.currentTime = part * move.effect!.getComputedTiming().endTime
+        for (const move of moves) move.currentTime = part * Number(move.effect!.getComputedTiming().endTime)
         frames.push(look())
       }
       for (const move of moves) move.finish()

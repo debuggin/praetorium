@@ -258,14 +258,26 @@ test('let go early it glides back; a quick stroke goes on', () => on([WATER], as
 }))
 
 test('it glides there, and none of that is seen when a board is opened at a page', () => on([WATER], async (page, finger, id) => {
+  // Stop the transition when the tap changes the row, before even the first paint can be missed.
+  const row = page.locator('.row-of.moves')
+  await row.evaluate((row) => {
+    const watch = new MutationObserver(() => {
+      const slide = row.getAnimations().find((one) => one instanceof CSSTransition && one.transitionProperty === 'translate')
+      if (!slide) return
+      watch.disconnect()
+      slide.pause()
+      slide.currentTime = Number(slide.effect!.getComputedTiming().endTime) / 2
+    })
+    watch.observe(row, { attributes: true, attributeFilter: ['style'] })
+  })
   await dots(page).nth(1).tap()
-  const way: number[] = []
-  for (let n = 0; n < 6; n++) way.push(await moved(page)), await page.waitForTimeout(25)
-  assert.ok(way.some((at) => at < 0 && at > -2560), `on its way: ${way}`)
-  await page.waitForTimeout(500)
+  const at = await moved(page)
+  assert.ok(at < 0 && at > -2560, `on its way: ${at}`)
+  await row.evaluate((row) => row.getAnimations().forEach((one) => one.finish()))
   assert.equal(await moved(page), -2560)
   await page.addInitScript(() => {
-    const seen = ((window as unknown as { seen: number[] }).seen = [])
+    const seen: number[] = []
+    Object.assign(window, { seen })
     const look = () => {
       const row = document.querySelector('[data-page]')
       if (row) seen.push(Math.round(row.getBoundingClientRect().left))
@@ -275,7 +287,7 @@ test('it glides there, and none of that is seen when a board is opened at a page
   })
   await page.goto(`${site.url}?app=1&again=1#/board/${id}/plugin/pier/water`)
   await water(page).getByText('water 3').waitFor()
-  await page.waitForTimeout(500)
+  await page.waitForFunction(() => (window as unknown as { seen: number[] }).seen.length && document.querySelector('.row-of.moves')?.getAnimations().length === 0)
   assert.deepEqual(await page.evaluate(() => [...new Set((window as unknown as { seen: number[] }).seen)]), [0])
 }, { ...EDGE, reducedMotion: 'no-preference' }))
 
