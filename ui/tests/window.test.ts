@@ -225,6 +225,46 @@ test('the bar centres equal filter-sized buttons and leaves Close alone at the r
   }
 }))
 
+test('each menu of the board bar opens under its button and fits on the screen', () => open(own, async (page) => {
+  await page.addInitScript(() => Object.assign(window, {
+    praetoriumScreens: () => dispatchEvent(new CustomEvent('praetoriumscreens', { detail: [
+      { key: 'a', name: 'Edge', width: 2560, height: 720, here: true }, { key: 'b', name: 'Desk', width: 1920, height: 1080 },
+    ] })),
+  }))
+  await page.request.post(`${site.url}api/boards/change`, { data: { board: { ...board, pages: ['plugin:pier/water'] } } })
+  await page.reload()
+  await page.locator('.queue .row').first().waitFor()
+  await page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
+  async function check(id: string, how: 'tap' | 'click' | 'key') {
+    const button = page.locator(`[popovertarget="${id}"]`)
+    const menu = page.locator('#' + id)
+    if (how === 'key') await button.press('Enter')
+    else await button[how]()
+    await menu.waitFor()
+    const { width, height } = page.viewportSize()!
+    const b = (await button.boundingBox())!, m = (await menu.boundingBox())!
+    const x = b.x + b.width / 2, gap = m.y - (b.y + b.height)
+    const where = JSON.stringify({ id, how, width, height, b, m })
+    assert.ok(m.x >= 0 && m.x + m.width <= width && m.y + m.height <= height, where)
+    assert.ok(gap >= 0 && gap <= b.height / 2 && m.x <= x && x <= m.x + m.width, where)
+    if (Math.min(x, width - x) >= m.width / 2 + gap) assert.ok(Math.abs(m.x + m.width / 2 - x) < 1, where)
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+  }
+  await check('light', 'tap')
+  await check('screens', 'key')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await check('screens', 'tap')
+  await page.getByRole('button', { name: 'Arrange', exact: true }).tap()
+  await check('tray', 'click')
+  await check('pages', 'key')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await check('size', 'tap')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(site.url + '#/board/d3')
+  await check('light', 'click')
+}))
+
 test('the mouse takes the window along by an empty place of the bar, and a finger or a button does not', () => open(own, async (page) => {
   const bring = () => page.evaluate(() => dispatchEvent(new Event('praetoriumbar')))
   // Nothing takes it along in a browser: there the stroke puts the bar away.
