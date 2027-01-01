@@ -284,6 +284,12 @@ fn a_window_of_its_own_for_a_container(folder: &Path) {
         unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)).unwrap() };
         wait("the window closes", || find().is_none().then_some(()));
     };
+    // As Windows tells it when somebody drags the window there. Any other move is undone.
+    let drag = |window, height| unsafe {
+        SendMessageW(window, WM_ENTERSIZEMOVE, None, None);
+        MoveWindow(window, 60, 50, 700, height, true).unwrap();
+        SendMessageW(window, WM_EXITSIZEMOVE, None, None);
+    };
     let size = |place: PathBuf| {
         let place: serde_json::Value = serde_json::from_slice(&std::fs::read(place).ok()?).ok()?;
         Some((place["width"].as_i64()?, place["height"].as_i64()?))
@@ -293,11 +299,11 @@ fn a_window_of_its_own_for_a_container(folder: &Path) {
     let mut tall = 400;
     wait("the container's page is there", || {
         tall = 801 - tall;
-        unsafe { MoveWindow(window, 60, 50, 700, tall, true).unwrap() };
+        drag(window, tall);
         std::thread::sleep(Duration::from_secs(1));
         (size(all.data.join(format!("screen-{ID}.json"))) == Some((700, tall.into()))).then_some(())
     });
-    unsafe { MoveWindow(window, 60, 50, 700, 400, true).unwrap() };
+    drag(window, 400);
     assert_eq!(size(all.own.join(format!("window-{ID}.json"))), Some((700, 400)));
     assert!(!all.data.join(format!("window-{ID}.json")).exists() && told_port(&all.own).is_none());
     assert_eq!(open(), window, "there are two windows of one board");

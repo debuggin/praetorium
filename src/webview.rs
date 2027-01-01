@@ -32,6 +32,8 @@ pub const WORD: &str = "board-window";
 const EDGE: i32 = 5;
 /// The same board was opened again.
 const AGAIN: u32 = WM_APP;
+/// Something else than the user's hand has moved the window.
+const CARRIED: u32 = WM_APP + 1;
 
 /// Chromium itself sets the pointer to where a finger comes down, whenever the mouse is outside its window, to be ready for a
 /// drag to another program (DesktopWindowTreeHostWin::HandleTouchEvent). It is a feature that can be switched off.
@@ -867,6 +869,13 @@ impl Board {
         Some(Place { left, top, width: right - left, height: bottom - top, maximised, screen: screen(on) }.at_home())
     }
 
+    /// Windows' own keys, such as Win+Shift+Left, move a window without a word of who did it. They are for the window in
+    /// front, and the Windows key is still down then.
+    fn by_keys(&self) -> bool {
+        unsafe { GetActiveWindow() == self.window && [VK_LWIN, VK_RWIN].iter().any(|key| GetKeyState(key.0 as i32) < 0) }
+    }
+
+    /// Only after the user's own hand has moved the window.
     fn remember(&self) {
         if !unsafe { IsWindowVisible(self.window) }.as_bool() || self.view.get().is_none() {
             return;
@@ -1100,6 +1109,14 @@ impl Board {
                     let _ = SetWindowPos(self.window, None, left, top, right - left, bottom - top, SWP_NOZORDER | SWP_NOACTIVATE);
                     DONE
                 }
+                // The window's menu, and the mouse at its edge or its bar.
+                WM_SYSCOMMAND if [SC_MAXIMIZE, SC_RESTORE, SC_MOVE, SC_SIZE].contains(&(w.0 as u32 & 0xFFF0)) => {
+                    self.moving.set(Moving::Windows);
+                    let done = DefWindowProcW(self.window, message, w, l);
+                    self.moving.set(Moving::Still);
+                    self.remember();
+                    Some(done)
+                }
                 WM_ENTERSIZEMOVE => {
                     self.moving.set(Moving::Windows);
                     None
@@ -1119,9 +1136,26 @@ impl Board {
                     // It may only have come over or under another one.
                     let still = SWP_NOMOVE | SWP_NOSIZE;
                     if self.moving.get() == Moving::Still && (*(l.0 as *const WINDOWPOS)).flags & still != still {
-                        self.remember();
+                        if self.by_keys() {
+                            self.remember();
+                        } else {
+                            // Not from here, since whoever moves it may not be done.
+                            let _ = PostMessageW(Some(self.window), CARRIED, WPARAM(0), LPARAM(0));
+                        }
                     }
                     None
+                }
+                CARRIED => {
+                    let now = screens();
+                    let home = self.place.borrow().as_ref().is_some_and(|place| place.on(&now).is_some());
+                    // Opened while its screen is away, it has no home to go to.
+                    if self.moving.get() == Moving::Still
+                        && IsWindowVisible(self.window).as_bool()
+                        && (home || *self.screens.borrow() != now)
+                    {
+                        let _ = self.stand(false);
+                    }
+                    DONE
                 }
                 WM_DISPLAYCHANGE => {
                     self.let_go();
@@ -1581,6 +1615,29 @@ mod tests {
             self.wait(100);
         }
 
+        /// What another program does with the window, or Windows itself, while this thread hears of it.
+        fn from_outside(&self, does: impl FnOnce(HWND) + Send) {
+            let window = self.board.window.0 as usize;
+            std::thread::scope(|threads| {
+                let other = threads.spawn(move || does(HWND(window as *mut _)));
+                while !other.is_finished() {
+                    self.pump();
+                }
+                other.join().unwrap();
+            });
+            self.pump();
+        }
+
+        /// As Windows tells it when somebody drags the window there.
+        fn drag(&self, left: i32, top: i32, width: i32, height: i32) {
+            self.tell(WM_ENTERSIZEMOVE, 0, 0, 0);
+            // Coming from another scale, it gets another size on the way.
+            for _ in 0..2 {
+                unsafe { MoveWindow(self.board.window, left, top, width, height, true).unwrap() };
+            }
+            self.tell(WM_EXITSIZEMOVE, 0, 0, 0);
+        }
+
         /// The browser's own windows that one sees here, in which it believes the page to be.
         fn browsers(&self) -> Vec<RECT> {
             let (mut all, mut last) = (vec![], None);
@@ -1849,7 +1906,7 @@ mod tests {
         hand.board.may.set(false);
 
         // A finger that is held still takes the window along, exactly, or an edge of it, and the page hears nothing of the way.
-        unsafe { MoveWindow(window, 100, 90, 700, 500, true).unwrap() };
+        hand.drag(100, 90, 700, 500);
         hand.laid_out();
         hand.ask(
             "window.on = []; addEventListener('pointermove', () => on.push('move')); \
@@ -1863,6 +1920,8 @@ mod tests {
         hand.wait(200);
         for n in 1..=40 {
             hand.touch_glass(WM_POINTERUPDATE, 1, POINT { x: 163 + 3 * n, y: 167 + n });
+            // It doesn't go home out of one's hand.
+            hand.tell(CARRIED, 0, 0, 0);
             assert_eq!(place(), [100 + 3 * n, 90 + n, 800 + 3 * n, 590 + n], "it isn't under the finger");
         }
         hand.touch_glass(WM_POINTERUP, 1, POINT { x: 284, y: 208 });
@@ -1958,6 +2017,8 @@ mod tests {
         assert!(!seen(), "it covers another screen");
         hand.tell(AGAIN, 0, 0, 0);
         assert!(seen() && !unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) }.is_invalid(), "nobody can open it");
+        hand.from_outside(|window| unsafe { MoveWindow(window, 210, 160, 700, 500, true).unwrap() });
+        assert!(seen(), "it hides from who opened it");
         assert_eq!(hand.board.place.borrow().as_ref(), Some(&away), "its place is forgotten");
         remember(here.clone());
         hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
@@ -2001,7 +2062,10 @@ mod tests {
                     let what = format!("{wakes:?}, maximised {maximised}, {on:?}");
                     let (left, top) = (work.left + 31, work.top + 17);
                     let chosen = Place { left, top, width: 601, height: 403, maximised, screen: Some(on.clone()) };
+                    hand.board.moving.set(Moving::Board);
                     hand.board.go(&chosen).unwrap();
+                    hand.board.moving.set(Moving::Still);
+                    hand.board.remember();
                     let normal = RECT { left, top, right: left + 601, bottom: top + 403 };
                     let area = if maximised { work } else { normal };
                     let is_home = |when: &str| {
@@ -2082,6 +2146,64 @@ mod tests {
                     hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
                     is_home("moved");
                     stays("moved");
+                    if !matches!(wakes, Wakes::WindowsBringsIt) {
+                        continue;
+                    }
+
+                    // The screens stay as they are, and something else than the user's hand moves the window.
+                    let there = info(other).rcWork;
+                    let by = if maximised { 8 } else { 0 };
+                    let to_other = move |window: HWND| unsafe {
+                        let size = (there.right - there.left + 2 * by, there.bottom - there.top + 2 * by);
+                        let quiet = SWP_NOZORDER | SWP_NOACTIVATE;
+                        SetWindowPos(window, None, there.left - by, there.top - by, size.0, size.1, quiet).unwrap();
+                    };
+                    let undone = |when: &str| {
+                        is_home(when);
+                        assert_eq!(hand.board.place.borrow().as_ref(), Some(&chosen), "{when}, {what}");
+                        assert_eq!(Place::read(&data, "ab").as_ref(), Some(&chosen), "{when}, {what}");
+                    };
+                    let quiet = keys();
+                    hand.from_outside(to_other);
+                    undone("carried to another screen");
+                    hand.from_outside(|window| drop(unsafe { ShowWindow(window, SW_SHOWMINNOACTIVE) }));
+                    undone("minimised");
+                    hand.from_outside(|window| unsafe {
+                        let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+                        SetWindowPos(window, None, 0, 0, 444, 333, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE).unwrap();
+                    });
+                    undone("made smaller");
+                    // The key is for the window in front, which is another one.
+                    held(&[VK_LWIN]);
+                    hand.from_outside(to_other);
+                    undone("carried while a key is for somebody else");
+                    assert_eq!(keys(), quiet, "it took the keyboard, {what}");
+
+                    // The user's own hand: Windows' keys for the window in front, and the window's menu.
+                    let kept = |when: &str| {
+                        hand.pump();
+                        let now = hand.board.stands();
+                        assert_ne!(now.as_ref(), Some(&chosen), "{when}, {what}");
+                        assert_eq!(hand.board.place.borrow().clone(), now, "{when}, {what}");
+                        assert_eq!(Place::read(&data, "ab"), now, "{when}, {what}");
+                    };
+                    hand.board.may.set(true);
+                    unsafe {
+                        let _ = SetActiveWindow(window);
+                    }
+                    held(&[VK_LWIN]);
+                    if other != home {
+                        hand.from_outside(to_other);
+                        kept("moved by the keys");
+                        assert_eq!(hand.board.stands().unwrap().screen, screen(other), "{what}");
+                    }
+                    held(&[]);
+                    hand.tell(WM_SYSCOMMAND, if maximised { SC_RESTORE } else { SC_MAXIMIZE } as usize, 0, 0);
+                    kept("by its menu");
+                    hand.board.may.set(false);
+                    unsafe {
+                        let _ = SetActiveWindow(GetWindow(window, GW_OWNER).unwrap());
+                    }
                 }
             }
         }
@@ -2089,7 +2211,7 @@ mod tests {
         hand.board.go(&Place { maximised: false, ..remember(here.clone()) }).unwrap();
 
         // The same board once more, while its window stands outside all screens.
-        unsafe { MoveWindow(window, -30000, 80, 700, 500, true).unwrap() };
+        hand.drag(-30000, 80, 700, 500);
         let [x, y, right, bottom] = place();
         let work = hand.board.info().rcWork;
         let width = (right - x).min(work.right - work.left);
@@ -2102,13 +2224,13 @@ mod tests {
         assert_eq!(place(), [work.left, work.top, work.left + width, work.top + height]);
         hand.laid_out();
 
-        unsafe { MoveWindow(window, 90, 80, 700, 500, true).unwrap() };
+        hand.drag(90, 80, 700, 500);
         let on = screen(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) });
         let place = Place { left: 90, top: 80, width: 700, height: 500, maximised: false, screen: on };
         assert_eq!(Place::read(&data, "ab"), Some(place.clone()));
         let mut whole = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         unsafe {
-            let _ = ShowWindow(window, SW_MAXIMIZE);
+            SendMessageW(window, WM_SYSCOMMAND, Some(WPARAM(SC_MAXIMIZE as usize)), None);
             GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONULL), &mut whole).ok().unwrap();
         }
         let whole = (whole.rcWork.right - whole.rcWork.left, whole.rcWork.bottom - whole.rcWork.top);
