@@ -1616,7 +1616,7 @@ mod tests {
         }
 
         /// What another program does with the window, or Windows itself, while this thread hears of it.
-        fn from_outside(&self, does: impl FnOnce(HWND) + Send) {
+        fn outside(&self, does: impl FnOnce(HWND) + Send) {
             let window = self.board.window.0 as usize;
             std::thread::scope(|threads| {
                 let other = threads.spawn(move || does(HWND(window as *mut _)));
@@ -2017,7 +2017,7 @@ mod tests {
         assert!(!seen(), "it covers another screen");
         hand.tell(AGAIN, 0, 0, 0);
         assert!(seen() && !unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) }.is_invalid(), "nobody can open it");
-        hand.from_outside(|window| unsafe { MoveWindow(window, 210, 160, 700, 500, true).unwrap() });
+        hand.outside(|window| unsafe { MoveWindow(window, 210, 160, 700, 500, true).unwrap() });
         assert!(seen(), "it hides from who opened it");
         assert_eq!(hand.board.place.borrow().as_ref(), Some(&away), "its place is forgotten");
         remember(here.clone());
@@ -2164,18 +2164,20 @@ mod tests {
                         assert_eq!(Place::read(&data, "ab").as_ref(), Some(&chosen), "{when}, {what}");
                     };
                     let quiet = keys();
-                    hand.from_outside(to_other);
+                    hand.outside(to_other);
                     undone("carried to another screen");
-                    hand.from_outside(|window| drop(unsafe { ShowWindow(window, SW_SHOWMINNOACTIVE) }));
+                    hand.outside(|window| unsafe {
+                        let _ = ShowWindow(window, SW_SHOWMINNOACTIVE);
+                    });
                     undone("minimised");
-                    hand.from_outside(|window| unsafe {
+                    hand.outside(|window| unsafe {
                         let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
                         SetWindowPos(window, None, 0, 0, 444, 333, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE).unwrap();
                     });
                     undone("made smaller");
                     // The key is for the window in front, which is another one.
                     held(&[VK_LWIN]);
-                    hand.from_outside(to_other);
+                    hand.outside(to_other);
                     undone("carried while a key is for somebody else");
                     assert_eq!(keys(), quiet, "it took the keyboard, {what}");
 
@@ -2193,13 +2195,14 @@ mod tests {
                     }
                     held(&[VK_LWIN]);
                     if other != home {
-                        hand.from_outside(to_other);
+                        hand.outside(to_other);
                         kept("moved by the keys");
                         assert_eq!(hand.board.stands().unwrap().screen, screen(other), "{what}");
                     }
                     held(&[]);
                     hand.tell(WM_SYSCOMMAND, if maximised { SC_RESTORE } else { SC_MAXIMIZE } as usize, 0, 0);
                     kept("by its menu");
+                    assert_eq!(hand.board.stands().unwrap().maximised, !maximised, "{what}");
                     hand.board.may.set(false);
                     unsafe {
                         let _ = SetActiveWindow(GetWindow(window, GW_OWNER).unwrap());
