@@ -1638,26 +1638,52 @@ mod tests {
             self.tell(WM_EXITSIZEMOVE, 0, 0, 0);
         }
 
-        /// The browser's own windows that one sees here, in which it believes the page to be.
-        fn browsers(&self) -> Vec<RECT> {
+        /// The browser's own windows that are shown, which lie where it believes the page to be. None when it has no window on
+        /// this desktop. For a program with administrator rights, as on GitHub's machines, WebView2 has Explorer start the
+        /// browser. Then it is on Explorer's desktop, and from there it doesn't know where our window is.
+        fn browsers(&self) -> Option<Vec<RECT>> {
+            let (mut browser, mut here) = (0, false);
             let (mut all, mut last) = (vec![], None);
             unsafe {
-                while let Ok(next) = FindWindowExW(None, last, w!("Chrome_WidgetWin_1"), None) {
-                    let mut at = RECT::default();
-                    if IsWindowVisible(next).as_bool() && GetWindowRect(next, &mut at).is_ok() && at.right > at.left {
-                        all.push(at);
+                self.board.view.get().unwrap().page.BrowserProcessId(&mut browser).unwrap();
+                while let Ok(next) = FindWindowExW(None, last, None, None) {
+                    let (mut process, mut at) = (0, RECT::default());
+                    GetWindowThreadProcessId(next, Some(&mut process));
+                    if process == browser {
+                        here = true;
+                        if IsWindowVisible(next).as_bool() && GetWindowRect(next, &mut at).is_ok() && at.right > at.left {
+                            all.push(at);
+                        }
                     }
                     last = Some(next);
                 }
             }
-            all
+            here.then_some(all)
         }
 
-        fn browser_is(&self, at: &[RECT], what: &str) {
+        /// The page is shown there, or nowhere.
+        fn page_is(&self, at: Option<RECT>, what: &str) {
             let since = Instant::now();
-            while self.browsers() != at {
-                assert!(since.elapsed() < Duration::from_secs(10), "{what}: the page is at {:?}, not {at:?}", self.browsers());
-                self.pump();
+            let size = at.map(|at| (at.right - at.left, at.bottom - at.top));
+            loop {
+                let (mut shown, mut area) = (BOOL::default(), RECT::default());
+                unsafe {
+                    let controller = &self.board.view.get().unwrap().controller;
+                    controller.IsVisible(&mut shown).unwrap();
+                    controller.Bounds(&mut area).unwrap();
+                }
+                let told = shown.as_bool().then_some((area.right, area.bottom));
+                // Hidden after it was minimised, it still says that it is visible.
+                let says = self.ask("document.visibilityState");
+                let windows = self.browsers();
+                if told == size
+                    && (at.is_none() || says == "\"visible\"")
+                    && windows.as_ref().is_none_or(|all| all.iter().eq(&at))
+                {
+                    return;
+                }
+                let late = since.elapsed() > Duration::from_secs(10);
+                assert!(!late, "{what}: the page is at {told:?}, {says}, its windows at {windows:?}, not {at:?}");
             }
         }
 
@@ -1739,6 +1765,9 @@ mod tests {
         let hand = Hand { board: show(&data, &base, "ab").unwrap(), told, heard: RefCell::default(), frame: Cell::new(0) };
         let window = hand.board.window;
         hand.hears("here function");
+        if hand.browsers().is_none() {
+            println!("The browser is on another desktop, so its own window tells nothing of the page's place.");
+        }
         assert_eq!(inside(window), (width, height), "the page fills the window, without a frame");
         hand.laid_out();
 
@@ -2077,7 +2106,7 @@ mod tests {
                         let now = RECT { left: at.x, top: at.y, right: at.x + inner.right, bottom: at.y + inner.bottom };
                         assert_eq!((seen(), now), (true, area), "{when}, {what}");
                         assert_eq!(hand.board.stands().as_ref(), Some(&chosen), "{when}, {what}");
-                        hand.browser_is(&[area], &format!("{when}, {what}"));
+                        hand.page_is(Some(area), &format!("{when}, {what}"));
                         hand.laid_out();
                     };
                     let stays = |when: &str| {
@@ -2099,7 +2128,7 @@ mod tests {
                     }
                     hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
                     assert!(!seen(), "it covers another screen, {what}");
-                    hand.browser_is(&[], &what);
+                    hand.page_is(None, &what);
 
                     *hand.board.place.borrow_mut() = Some(chosen.clone());
                     hand.board.screens.borrow_mut().clear();
