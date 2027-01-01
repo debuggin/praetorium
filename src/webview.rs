@@ -98,8 +98,26 @@ impl Place {
     fn read(data: &Path, id: &str) -> Option<Self> {
         ["window", "screen"].iter().find_map(|kind| {
             let place: Self = serde_json::from_slice(&std::fs::read(data.join(format!("{kind}-{id}.json"))).ok()?).ok()?;
-            (place.width > 0 && place.height > 0).then_some(place)
+            (place.width > 0 && place.height > 0).then(|| place.at_home())
         })
+    }
+
+    /// Windows may carry a maximised window to another screen and leave the place it had before on the old one. It would be
+    /// maximised there again, so that place becomes the whole screen it is on.
+    fn at_home(self) -> Self {
+        match &self.screen {
+            Some(screen)
+                if self.maximised
+                    && (self.left >= screen.right
+                        || self.top >= screen.bottom
+                        || self.left + self.width <= screen.left
+                        || self.top + self.height <= screen.top) =>
+            {
+                let &Screen { left, top, right, bottom, .. } = screen;
+                Self { left, top, width: right - left, height: bottom - top, ..self }
+            }
+            _ => self,
+        }
     }
 
     /// The same place on its screen when that lies elsewhere now or has another size, so that what filled it fills it again.
@@ -183,6 +201,17 @@ fn screen(monitor: HMONITOR) -> Option<Screen> {
     };
     let RECT { left, top, right, bottom } = info.monitorInfo.rcMonitor;
     Some(Screen { name, left, top, right, bottom })
+}
+
+fn info(monitor: HMONITOR) -> MONITORINFO {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let _ = unsafe { GetMonitorInfoW(monitor, &mut info) };
+    info
+}
+
+/// How far the task bar moves the corner of a screen. Windows counts the place of a maximised window from there.
+fn corner(screen: &MONITORINFO) -> (i32, i32) {
+    (screen.rcWork.left - screen.rcMonitor.left, screen.rcWork.top - screen.rcMonitor.top)
 }
 
 /// The class is the board's own, so that a second start finds the first one's window.
@@ -331,7 +360,7 @@ fn show(data: &Path, base: &str, id: &str) -> Result<Box<Board>> {
     let board = Board::window(data, id)?;
     board.view(&data.join("webview"), &format!("{base}/?app=1#/board/{id}"))?;
     *board.place.borrow_mut() = Place::read(data, id);
-    board.stand()?;
+    board.stand(true)?;
     board.fit()?;
     // Without it the bar still comes for the mouse.
     let _ = Panels::listen(board.window);
@@ -742,20 +771,23 @@ impl Board {
     }
 
     fn info(&self) -> MONITORINFO {
-        let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let _ = unsafe { GetMonitorInfoW(MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST), &mut screen) };
-        screen
+        info(unsafe { MonitorFromWindow(self.window, MONITOR_DEFAULTTONEAREST) })
     }
 
-    /// Goes where it was left, also when its screen lies elsewhere now or has another size. While that screen is away it goes
-    /// to the corner of the nearest one, no larger than that, and its place stays remembered.
-    fn stand(&self) -> Result<()> {
+    /// Goes where it was left, also when its screen lies elsewhere now or has another size. While that screen is away nobody
+    /// sees the window, so that it covers no other screen, unless somebody asked for it: then it goes to the corner of the
+    /// nearest one, no larger than that. Its place stays remembered either way.
+    fn stand(&self, asked: bool) -> Result<()> {
         *self.screens.borrow_mut() = screens();
         let place = self.place.borrow().clone();
         let there = place.as_ref().and_then(|place| place.on(&self.screens.borrow()));
         let away = place.is_some() && there.is_none();
         self.moving.set(Moving::Board);
         let stood = match there.or(place) {
+            _ if away && !asked => unsafe {
+                let hide = SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+                SetWindowPos(self.window, None, 0, 0, 0, 0, hide)
+            },
             // Where it is while its screen is away, Windows and one's hand may have chosen.
             _ if away && unsafe { IsWindowVisible(self.window) }.as_bool() => Ok(()),
             Some(place) => self.go(&place),
@@ -764,9 +796,10 @@ impl Board {
                 Ok(())
             }
         };
-        let stood = stood.and_then(|()| self.come_back());
+        let stood = if away && !asked { stood } else { stood.and_then(|()| self.come_back()) };
         self.moving.set(Moving::Still);
-        if !away {
+        // A place that somebody chose stays as it was chosen, or each change of the screens would leave its rounding in it.
+        if self.place.borrow().as_ref().is_none_or(|place| place.screen.is_none()) {
             self.remember();
         }
         stood
@@ -779,7 +812,16 @@ impl Board {
             }
             let &Place { left, top, width, height, maximised, .. } = place;
             if IsZoomed(self.window).as_bool() || IsIconic(self.window).as_bool() {
-                let _ = ShowWindow(self.window, SW_SHOWNOACTIVATE);
+                // Straight to its own screen. ShowWindow would show it first where Windows last had it.
+                let at = RECT { left, top, right: left + width, bottom: top + height };
+                let (x, y) = corner(&info(MonitorFromRect(&at, MONITOR_DEFAULTTONEAREST)));
+                let all = WINDOWPLACEMENT {
+                    length: size_of::<WINDOWPLACEMENT>() as u32,
+                    showCmd: SW_SHOWNOACTIVATE.0 as u32,
+                    rcNormalPosition: area_from(at, POINT { x, y }),
+                    ..Default::default()
+                };
+                SetWindowPlacement(self.window, &all)?;
             }
             SetWindowPos(self.window, None, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE)?;
             let _ = ShowWindow(self.window, if maximised { SW_SHOWMAXIMIZED } else { SW_SHOWNOACTIVATE });
@@ -811,17 +853,15 @@ impl Board {
             if maximised {
                 let mut all = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
                 GetWindowPlacement(self.window, &mut all).ok()?;
-                // This one is counted from the corner of what the task bar leaves.
-                let (screen, corner) = (self.info(), all.rcNormalPosition);
-                let (x, y) = (screen.rcWork.left - screen.rcMonitor.left, screen.rcWork.top - screen.rcMonitor.top);
-                at = RECT { left: corner.left + x, top: corner.top + y, right: corner.right + x, bottom: corner.bottom + y };
+                let (x, y) = corner(&self.info());
+                at = area_from(all.rcNormalPosition, POINT { x: -x, y: -y });
             } else {
                 GetWindowRect(self.window, &mut at).ok()?;
             }
         }
         let on = unsafe { MonitorFromWindow(self.window, MONITOR_DEFAULTTONULL) };
         let RECT { left, top, right, bottom } = at;
-        Some(Place { left, top, width: right - left, height: bottom - top, maximised, screen: screen(on) })
+        Some(Place { left, top, width: right - left, height: bottom - top, maximised, screen: screen(on) }.at_home())
     }
 
     fn remember(&self) {
@@ -829,8 +869,10 @@ impl Board {
             return;
         }
         let Some(place) = self.stands() else { return };
+        let now = screens();
+        let known = self.place.borrow().as_ref().and_then(|place| place.on(&now));
         // When the screens change, Windows moves windows before it says so. That is no place somebody chose.
-        if self.place.borrow().as_ref() != Some(&place) && *self.screens.borrow() == screens() {
+        if known.as_ref() != Some(&place) && *self.screens.borrow() == now {
             let _ = std::fs::write(&self.file, serde_json::to_vec(&place).unwrap());
             *self.place.borrow_mut() = Some(place);
         }
@@ -1028,25 +1070,24 @@ impl Board {
                     }
                     None
                 }
-                // No frame. A maximised window is larger than its screen by the frame that it doesn't have here.
+                // No frame. A maximised window is larger than its screen by the frame that it doesn't have here. The screen is
+                // the one it goes to: Windows asks before the window is there.
                 WM_NCCALCSIZE if w.0 != 0 => {
                     if IsZoomed(self.window).as_bool() {
-                        (*(l.0 as *mut NCCALCSIZE_PARAMS)).rgrc[0] = self.info().rcWork;
+                        let area = &mut (*(l.0 as *mut NCCALCSIZE_PARAMS)).rgrc[0];
+                        *area = info(MonitorFromRect(area, MONITOR_DEFAULTTONEAREST)).rcWork;
                     }
                     DONE
                 }
                 WM_NCACTIVATE => Some(DefWindowProcW(self.window, message, w, LPARAM(-1))),
-                WM_SIZE | WM_SHOWWINDOW => {
-                    let _ = self.fit();
-                    None
-                }
                 // A remembered place, the work area and a finger already give the size in pixels.
                 WM_DPICHANGED if self.moving.get() == Moving::Board => DONE,
                 // Its screen has another scale now, and it covers as much of that as before.
                 WM_DPICHANGED
                     if self.moving.get() == Moving::Still
                         && self.stands().is_some_and(|now| {
-                            now.screen.is_some() && self.place.borrow().as_ref().is_some_and(|place| place.screen == now.screen)
+                            let name = |place: &Place| place.screen.as_ref().map(|screen| screen.name.clone());
+                            name(&now).is_some() && self.place.borrow().as_ref().and_then(name) == name(&now)
                         }) =>
                 {
                     DONE
@@ -1067,6 +1108,8 @@ impl Board {
                     None
                 }
                 WM_WINDOWPOSCHANGED => {
+                    // Windows says that it shows or hides a window before it does. Only here is that so.
+                    let _ = self.fit();
                     if let Some(view) = self.view.get() {
                         let _ = view.controller.NotifyParentWindowPositionChanged();
                     }
@@ -1079,15 +1122,23 @@ impl Board {
                 }
                 WM_DISPLAYCHANGE => {
                     self.let_go();
-                    let _ = self.stand();
+                    let _ = self.stand(false);
                     self.say_screens();
                     DONE
+                }
+                // A monitor gets its name as a device, and of devices Windows tells with this message only.
+                WM_DEVICECHANGE => {
+                    if *self.screens.borrow() != screens() {
+                        let _ = self.stand(false);
+                        self.say_screens();
+                    }
+                    None
                 }
                 AGAIN => {
                     if IsIconic(self.window).as_bool() {
                         let _ = ShowWindow(self.window, SW_SHOWNOACTIVATE);
                     }
-                    let _ = self.stand();
+                    let _ = self.stand(true);
                     let _ = SetWindowPos(self.window, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     DONE
                 }
@@ -1266,6 +1317,10 @@ mod tests {
             assert_eq!(whole.on(&[main.clone(), now]), Some(fills), "it doesn't fill its screen again");
         }
         assert_eq!(whole.on(std::slice::from_ref(&main)), None);
+        // Windows left the place it had before on another screen.
+        let lost = Place { maximised: true, ..place(0, 0, 3840, 2160, Some(then.clone())) };
+        assert_eq!(lost.at_home(), Place { maximised: true, ..whole.clone() });
+        assert_eq!(part.clone().at_home(), part);
         // A file from before says no screen.
         let older = place(1, 2, 3, 4, None);
         assert_eq!(older.on(&[main]).as_ref(), Some(&older));
@@ -1521,6 +1576,29 @@ mod tests {
                 other.join().unwrap();
             });
             self.wait(100);
+        }
+
+        /// The browser's own windows that one sees here, in which it believes the page to be.
+        fn browsers(&self) -> Vec<RECT> {
+            let (mut all, mut last) = (vec![], None);
+            unsafe {
+                while let Ok(next) = FindWindowExW(None, last, w!("Chrome_WidgetWin_1"), None) {
+                    let mut at = RECT::default();
+                    if IsWindowVisible(next).as_bool() && GetWindowRect(next, &mut at).is_ok() && at.right > at.left {
+                        all.push(at);
+                    }
+                    last = Some(next);
+                }
+            }
+            all
+        }
+
+        fn browser_is(&self, at: &[RECT], what: &str) {
+            let since = Instant::now();
+            while self.browsers() != at {
+                assert!(since.elapsed() < Duration::from_secs(10), "{what}: the page is at {:?}, not {at:?}", self.browsers());
+                self.pump();
+            }
         }
 
         fn tell(&self, message: u32, w: usize, x: i32, y: i32) {
@@ -1854,8 +1932,7 @@ mod tests {
         let here = screen(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) }).unwrap();
         let fills = |what: &str| {
             assert_eq!(inside(window), (here.right - here.left, here.bottom - here.top), "{what}");
-            let place = Place::read(&data, "ab").unwrap();
-            assert_eq!((place.left, place.top, place.screen.as_ref()), (here.left, here.top, Some(&here)), "{what}");
+            assert_eq!(place(), [here.left, here.top, here.right, here.bottom], "{what}");
         };
         remember(Screen {
             left: here.left + 100,
@@ -1873,13 +1950,112 @@ mod tests {
         let away = remember(Screen { name: "away".into(), left: -9000, top: 0, right: -7000, bottom: 900 });
         hand.board.screens.borrow_mut().clear();
         unsafe { MoveWindow(window, 200, 150, 700, 500, true).unwrap() };
+        let seen = || unsafe { IsWindowVisible(window) }.as_bool();
         hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+        assert!(!seen(), "it covers another screen");
         hand.tell(AGAIN, 0, 0, 0);
+        assert!(seen() && !unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) }.is_invalid(), "nobody can open it");
         assert_eq!(hand.board.place.borrow().as_ref(), Some(&away), "its place is forgotten");
-        assert_eq!(inside(window), (700, 500));
         remember(here.clone());
         hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
         fills("back again");
+
+        // The monitors sleep and wake, for a board on each of the screens, and Windows carries the window about meanwhile.
+        thread_local!(static SHOWN: RefCell<Vec<RECT>> = const { RefCell::new(vec![]) });
+        unsafe extern "system" fn watch(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+            unsafe {
+                let told = &*(l.0 as *const CWPSTRUCT);
+                let mut at = RECT::default();
+                if told.message == WM_WINDOWPOSCHANGED
+                    && GetWindowLongPtrW(told.hwnd, GWLP_USERDATA) != 0
+                    && IsWindowVisible(told.hwnd).as_bool()
+                    && GetWindowRect(told.hwnd, &mut at).is_ok()
+                {
+                    SHOWN.with_borrow_mut(|shown| shown.push(at));
+                }
+                CallNextHookEx(None, code, w, l)
+            }
+        }
+        #[derive(Clone, Copy, Debug)]
+        enum Wakes {
+            WindowsBringsIt,
+            ItStaysAway,
+            Minimised,
+        }
+        let hook = unsafe { SetWindowsHookExW(WH_CALLWNDPROC, Some(watch), None, GetCurrentThreadId()).unwrap() };
+        for home in monitors() {
+            let other = monitors().into_iter().find(|other| *other != home).unwrap_or(home);
+            let (on, work) = (screen(home).unwrap(), info(home).rcWork);
+            // As Windows does it, with the frame that a maximised window has round its screen.
+            let carry = |to: HMONITOR| unsafe {
+                let RECT { left, top, right, bottom } = info(to).rcWork;
+                let by = if IsZoomed(window).as_bool() { 8 } else { 0 };
+                let size = (right - left + 2 * by, bottom - top + 2 * by);
+                SetWindowPos(window, None, left - by, top - by, size.0, size.1, SWP_NOZORDER | SWP_NOACTIVATE).unwrap();
+            };
+            for maximised in [true, false] {
+                for wakes in [Wakes::WindowsBringsIt, Wakes::ItStaysAway, Wakes::Minimised] {
+                    let what = format!("{wakes:?}, maximised {maximised}, {on:?}");
+                    let (left, top) = (work.left + 31, work.top + 17);
+                    let chosen = Place { left, top, width: 601, height: 403, maximised, screen: Some(on.clone()) };
+                    hand.board.go(&chosen).unwrap();
+                    let normal = RECT { left, top, right: left + 601, bottom: top + 403 };
+                    let area = if maximised { work } else { normal };
+                    let is_home = |when: &str| {
+                        let (mut inner, mut at) = (RECT::default(), POINT::default());
+                        unsafe {
+                            GetClientRect(window, &mut inner).unwrap();
+                            let _ = ClientToScreen(window, &mut at);
+                        }
+                        let now = RECT { left: at.x, top: at.y, right: at.x + inner.right, bottom: at.y + inner.bottom };
+                        assert_eq!((seen(), now), (true, area), "{when}, {what}");
+                        assert_eq!(hand.board.stands().as_ref(), Some(&chosen), "{when}, {what}");
+                        hand.browser_is(&[area], &format!("{when}, {what}"));
+                        hand.laid_out();
+                    };
+                    is_home("before");
+                    assert_eq!(Place::read(&data, "ab").as_ref(), Some(&chosen), "{what}");
+                    let before = keys();
+
+                    // The screens that there are can't be changed here, so the board looks for one that isn't there.
+                    hand.board.place.borrow_mut().as_mut().unwrap().screen.as_mut().unwrap().name = "asleep".into();
+                    hand.board.screens.borrow_mut().clear();
+                    match wakes {
+                        Wakes::Minimised => drop(unsafe { ShowWindow(window, SW_SHOWMINNOACTIVE) }),
+                        _ => carry(other),
+                    }
+                    hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+                    assert!(!seen(), "it covers another screen, {what}");
+                    hand.browser_is(&[], &what);
+
+                    *hand.board.place.borrow_mut() = Some(chosen.clone());
+                    hand.board.screens.borrow_mut().clear();
+                    if let Wakes::WindowsBringsIt = wakes {
+                        carry(home);
+                    }
+                    SHOWN.take();
+                    // The name of the monitor may come after the screen.
+                    hand.tell(if maximised { WM_DISPLAYCHANGE } else { WM_DEVICECHANGE }, 7, 0, 0);
+                    is_home("after");
+                    for at in SHOWN.take() {
+                        assert_eq!(unsafe { MonitorFromRect(&at, MONITOR_DEFAULTTONULL) }, home, "on its way at {at:?}, {what}");
+                    }
+                    assert_eq!(Place::read(&data, "ab").as_ref(), Some(&chosen), "{what}");
+                    assert_eq!(keys(), before, "it took the keyboard, {what}");
+
+                    // Windows carries it there and back and nobody is told in between.
+                    hand.board.screens.borrow_mut().clear();
+                    carry(other);
+                    if maximised {
+                        carry(home);
+                    }
+                    hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+                    is_home("there and back");
+                }
+            }
+        }
+        unsafe { UnhookWindowsHookEx(hook).unwrap() };
+        hand.board.go(&Place { maximised: false, ..remember(here.clone()) }).unwrap();
 
         // The same board once more, while its window stands outside all screens.
         unsafe { MoveWindow(window, -30000, 80, 700, 500, true).unwrap() };

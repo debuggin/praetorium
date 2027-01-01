@@ -97,8 +97,8 @@ edges as those of any other window.
 For the keys, click in the window with the mouse first, since a touch leaves the keyboard with the program you're working
 in. Win+Shift+Left or Right then moves it to another screen, Win+Up makes it fill the screen, Alt+Space and then M lets you
 move it with the arrow keys, and Alt+F4 closes it. If you move, turn or resize its screen in Windows' settings, the window
-goes along and covers as much of it as before. If you unplug that screen, the window comes back to it when you plug it in
-again. Opening the board a second time brings back the window you already have. This uses WebView2, which is part of Windows
+goes along and covers as much of it as before. While that screen is asleep or unplugged, so that Windows no longer counts it,
+the window hides instead of covering another one. It comes back by itself as soon as the screen is there again. Opening the board a second time brings back the window you already have. This uses WebView2, which is part of Windows
 11. If your Windows 10 doesn't have it, the board opens in a browser and Praetorium says so.
 
 On Linux and macOS, and on a Windows without WebView2, the window is one of Chrome, Edge or Chromium without the browser's
