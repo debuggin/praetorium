@@ -2013,6 +2013,12 @@ mod tests {
                         hand.browser_is(&[area], &format!("{when}, {what}"));
                         hand.laid_out();
                     };
+                    let stays = |when: &str| {
+                        for at in SHOWN.take() {
+                            let on = unsafe { MonitorFromRect(&at, MONITOR_DEFAULTTONULL) };
+                            assert_eq!(on, home, "on its way at {at:?}, {when}, {what}");
+                        }
+                    };
                     is_home("before");
                     assert_eq!(Place::read(&data, "ab").as_ref(), Some(&chosen), "{what}");
                     let before = keys();
@@ -2037,9 +2043,7 @@ mod tests {
                     // The name of the monitor may come after the screen.
                     hand.tell(if maximised { WM_DISPLAYCHANGE } else { WM_DEVICECHANGE }, 7, 0, 0);
                     is_home("after");
-                    for at in SHOWN.take() {
-                        assert_eq!(unsafe { MonitorFromRect(&at, MONITOR_DEFAULTTONULL) }, home, "on its way at {at:?}, {what}");
-                    }
+                    stays("after");
                     assert_eq!(Place::read(&data, "ab").as_ref(), Some(&chosen), "{what}");
                     assert_eq!(keys(), before, "it took the keyboard, {what}");
 
@@ -2051,6 +2055,15 @@ mod tests {
                     }
                     hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
                     is_home("there and back");
+
+                    // Another screen is now where its own was, with all that Windows knows of the window.
+                    hand.board.screens.borrow_mut().clear();
+                    let old = info(other).rcWork;
+                    hand.board.go(&Place { left: old.left + 31, top: old.top + 17, ..chosen.clone() }).unwrap();
+                    SHOWN.take();
+                    hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+                    is_home("moved");
+                    stays("moved");
                 }
             }
         }
