@@ -784,10 +784,13 @@ impl Board {
         let away = place.is_some() && there.is_none();
         self.moving.set(Moving::Board);
         let stood = match there.or(place) {
-            _ if away && !asked => unsafe {
-                let hide = SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
-                SetWindowPos(self.window, None, 0, 0, 0, 0, hide)
-            },
+            _ if away && !asked => {
+                // The keyboard doesn't stay with a window that nobody sees, or it would be here again with the screen.
+                self.typed();
+                let _ = unsafe { ShowWindow(self.window, SW_HIDE) };
+                self.may.set(false);
+                Ok(())
+            }
             // Where it is while its screen is away, Windows and one's hand may have chosen.
             _ if away && unsafe { IsWindowVisible(self.window) }.as_bool() => Ok(()),
             Some(place) => self.go(&place),
@@ -2055,6 +2058,21 @@ mod tests {
                     }
                     hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
                     is_home("there and back");
+
+                    // One types on the board as its screen goes. That ends there, and doesn't begin again by itself.
+                    hand.board.may.set(true);
+                    let _ = unsafe { SetActiveWindow(window) };
+                    hand.board.place.borrow_mut().as_mut().unwrap().screen.as_mut().unwrap().name = "asleep".into();
+                    hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+                    *hand.board.place.borrow_mut() = Some(chosen.clone());
+                    hand.tell(WM_DISPLAYCHANGE, 32, 0, 0);
+                    is_home("after one typed");
+                    // Nothing is in front on this desktop, so Windows passes the keyboard on only on the user's. Here one sees that
+                    // the window may not ask for it.
+                    assert!(!hand.board.may.get(), "it may take the keyboard, {what}");
+                    unsafe {
+                        let _ = SetActiveWindow(GetWindow(window, GW_OWNER).unwrap());
+                    }
 
                     // Another screen is now where its own was, with all that Windows knows of the window.
                     hand.board.screens.borrow_mut().clear();
